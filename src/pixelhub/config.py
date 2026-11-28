@@ -1,162 +1,118 @@
-"""Boot configuration: defaults < TOML file < ``PIXELHUB_*`` environment variables.
+"""Boot options: the few inputs needed before the store can be opened.
 
-The TOML file is ``--config PATH``, else ``$PIXELHUB_CONFIG``, else ``./pixelhub.toml``
-if it exists. Nested environment keys use ``__``, e.g. ``PIXELHUB_SERVER__PORT=9000``
-or ``PIXELHUB_APPS__CLOCK__TIMEZONE=Europe/London``; app config values are
-parsed as JSON when they are valid JSON (so ``12``, ``true`` and ``["a"]`` work).
+Everything else (display geometry, apps, rotation, location, credentials) is
+kept in the SQLite store and edited in the web UI. Each option comes from its
+command-line flag, else its environment variable, else the default:
+
+=============  ======================  =========================================
+Flag           Environment             Default
+=============  ======================  =========================================
+``--host``     ``PIXELHUB_HOST``       ``127.0.0.1`` (this machine only)
+``--port``     ``PIXELHUB_PORT``       ``8080``
+``--data-dir`` ``PIXELHUB_DATA_DIR``   per-user data directory (``default_data_dir``)
+=============  ======================  =========================================
+
+``PIXELHUB_FIXED_TIME`` (ISO 8601 with offset) freezes the clock; it exists for
+end-to-end tests and demos only.
 """
 
 from __future__ import annotations
 
-import json
 import os
-import tomllib
+import sys
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
-from pydantic_settings import (
-    BaseSettings,
-    EnvSettingsSource,
-    PydanticBaseSettingsSource,
-    SettingsConfigDict,
-)
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
-from pixelhub.sdk.manifest import APP_ID_PATTERN
-
-ENV_PREFIX = "PIXELHUB_"
-CONFIG_ENV = "PIXELHUB_CONFIG"
-DEFAULT_CONFIG_FILE = Path("pixelhub.toml")
-MIN_DISPLAY_SIZE = 8
-MAX_DISPLAY_SIZE = 512
+ENV_HOST = "PIXELHUB_HOST"
+ENV_PORT = "PIXELHUB_PORT"
+ENV_DATA_DIR = "PIXELHUB_DATA_DIR"
+ENV_FIXED_TIME = "PIXELHUB_FIXED_TIME"
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8080
+MAX_PORT = 65535
 
 
 class ConfigError(Exception):
-    """The configuration is missing, unreadable or invalid."""
+    """A boot option is invalid."""
 
 
-def default_data_dir() -> Path:
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if os.name == "nt" and local_app_data:
-        return Path(local_app_data) / "pixelhub"
-    xdg = os.environ.get("XDG_DATA_HOME")
+def default_data_dir(environ: Mapping[str, str] | None = None) -> Path:
+    """The per-user data directory for this platform.
+
+    Linux and other Unixes: ``$XDG_DATA_HOME/pixelhub`` or ``~/.local/share/pixelhub``;
+    macOS: ``~/Library/Application Support/PixelHub``; Windows:
+    ``%LOCALAPPDATA%\\PixelHub``. A system service passes ``--data-dir`` instead
+    (e.g. ``/var/lib/pixelhub``).
+    """
+    env = os.environ if environ is None else environ
+    if sys.platform == "win32" and env.get("LOCALAPPDATA"):
+        return Path(env["LOCALAPPDATA"]) / "PixelHub"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "PixelHub"
+    xdg = env.get("XDG_DATA_HOME")
     return (Path(xdg) if xdg else Path.home() / ".local" / "share") / "pixelhub"
 
 
-class ServerSettings(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+@dataclass(frozen=True, slots=True)
+class BootConfig:
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+    data_dir: Path = Path()
+    fixed_time: datetime | None = None
+    """Testing and demos only: the clock stands still at this time."""
 
-    host: str = Field(default="127.0.0.1", min_length=1)
-    port: int = Field(default=8080, ge=1, le=65535)
-
-
-class DisplaySettings(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    width: int = Field(default=128, ge=MIN_DISPLAY_SIZE, le=MAX_DISPLAY_SIZE)
-    height: int = Field(default=64, ge=MIN_DISPLAY_SIZE, le=MAX_DISPLAY_SIZE)
-    brightness: int = Field(default=100, ge=0, le=100)
-
-
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix=ENV_PREFIX,
-        env_nested_delimiter="__",
-        extra="forbid",
-    )
-
-    server: ServerSettings = Field(default_factory=ServerSettings)
-    display: DisplaySettings = Field(default_factory=DisplaySettings)
-    data_dir: Path = Field(
-        default_factory=default_data_dir,
-        description="Where PixelHub keeps persistent data (used from Phase 2)",
-    )
-    default_app: str = Field(default="clock", pattern=APP_ID_PATTERN)
-    apps: dict[str, dict[str, Any]] = Field(
-        default_factory=dict, description="Per-app config, keyed by app id"
-    )
-    plugin_dirs: list[Path] = Field(
-        default_factory=list,
-        description="Directories of trusted local plugins. Plugins run unsandboxed.",
-    )
-    fixed_time: AwareDatetime | None = Field(
-        default=None,
-        description="Testing/demo only: freeze the clock at this ISO 8601 time",
-    )
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # Constructor arguments carry the TOML file, so they rank below the environment.
-        del env_settings, dotenv_settings, file_secret_settings
-        return (_AppConfigEnvSource(settings_cls), init_settings)
+    @property
+    def plugin_dir(self) -> Path:
+        """Trusted local plugins are loaded from here by convention."""
+        return self.data_dir / "plugins"
 
 
-class _AppConfigEnvSource(EnvSettingsSource):
-    """The standard env source, plus JSON decoding of ``PIXELHUB_APPS__<app>__<key>`` values.
-
-    App configs are free-form dicts, so pydantic-settings leaves their env values as
-    strings; decoding them lets ``...__HOUR_FORMAT=12`` or ``...__CYCLE='["red","blue"]'``
-    work. A value that is not valid JSON (``Europe/London``) stays a string.
-    """
-
-    def __call__(self) -> dict[str, Any]:
-        data = super().__call__()
-        apps = data.get("apps")
-        if isinstance(apps, dict):
-            data["apps"] = _decode_json_leaves(apps)
-        return data
-
-
-def _decode_json_leaves(value: Any) -> Any:  # noqa: ANN401 - arbitrary nested config
-    if isinstance(value, dict):
-        return {key: _decode_json_leaves(item) for key, item in value.items()}
-    if isinstance(value, str):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return value
-    return value
-
-
-def resolve_config_path(explicit: Path | None) -> Path | None:
-    """The TOML file to load, or None to run on defaults and environment only."""
-    if explicit is not None:
-        return explicit
-    from_env = os.environ.get(CONFIG_ENV)
-    if from_env:
-        return Path(from_env)
-    return DEFAULT_CONFIG_FILE if DEFAULT_CONFIG_FILE.is_file() else None
-
-
-def load_settings(config_path: Path | None = None) -> Settings:
-    """Load and validate settings; raises ``ConfigError`` with a readable message."""
-    path = resolve_config_path(config_path)
-    data: dict[str, Any] = {}
-    if path is not None:
-        try:
-            with path.open("rb") as fh:
-                data = tomllib.load(fh)
-        except FileNotFoundError as exc:
-            raise ConfigError(f"config file not found: {path}") from exc
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise ConfigError(f"cannot read config file {path}: {exc}") from exc
+def parse_port(value: str) -> int:
     try:
-        return Settings(**data)
-    except ValidationError as exc:
-        source = f"{path} or {ENV_PREFIX}* environment" if path else f"{ENV_PREFIX}* environment"
-        raise ConfigError(f"invalid configuration ({source}):\n{format_errors(exc)}") from exc
+        port = int(value)
+    except ValueError as exc:
+        raise ConfigError(f"port must be an integer, got {value!r}") from exc
+    if not 1 <= port <= MAX_PORT:
+        raise ConfigError(f"port must be 1..{MAX_PORT}, got {port}")
+    return port
 
 
-def format_errors(exc: ValidationError) -> str:
-    lines = []
-    for error in exc.errors():
-        location = ".".join(str(part) for part in error["loc"]) or "(root)"
-        lines.append(f"  {location}: {error['msg']}")
-    return "\n".join(lines)
+def parse_aware_datetime(value: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ConfigError(f"not an ISO 8601 time: {value!r}") from exc
+    if parsed.tzinfo is None:
+        raise ConfigError(f"time needs a UTC offset or 'Z': {value!r}")
+    return parsed
+
+
+def resolve_boot_config(
+    *,
+    host: str | None = None,
+    port: int | None = None,
+    data_dir: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> BootConfig:
+    """Combine flags (the arguments) with the environment; raises ``ConfigError``."""
+    env = os.environ if environ is None else environ
+    resolved_host = host or env.get(ENV_HOST) or DEFAULT_HOST
+    if port is None:
+        raw_port = env.get(ENV_PORT)
+        port = parse_port(raw_port) if raw_port else DEFAULT_PORT
+    if data_dir is None:
+        raw_dir = env.get(ENV_DATA_DIR)
+        data_dir = Path(raw_dir) if raw_dir else default_data_dir(env)
+    raw_time = env.get(ENV_FIXED_TIME)
+    fixed_time = parse_aware_datetime(raw_time) if raw_time else None
+    return BootConfig(
+        host=resolved_host,
+        port=port,
+        data_dir=data_dir.expanduser(),
+        fixed_time=fixed_time,
+    )

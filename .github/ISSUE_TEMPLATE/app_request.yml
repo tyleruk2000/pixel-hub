@@ -1,0 +1,35 @@
+name: Feature or app request
+description: Suggest a feature, or a new app for the display.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - New app
+        - Feature or improvement
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would it show or do, and for whom?
+      description: The problem first, then your idea. For an app, sketch the 128x64 screen if you can (see docs/design-language.md).
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data sources
+      description: For apps that need external data, which source? Is it free, and do its terms allow this use? Does it work offline or locally?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to build this myself (see CONTRIBUTING.md and docs/plugins.md).

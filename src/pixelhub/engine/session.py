@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from pixelhub.clock import Clock
-    from pixelhub.engine.runtime import AppRuntime
+    from pixelhub.engine.runtime import AppRuntime, RenderEnvironment
 
 log = logging.getLogger(__name__)
 
@@ -44,11 +44,13 @@ class RenderSession:
     error card is published instead.
     """
 
-    def __init__(self, key: SessionKey, runtime: AppRuntime, clock: Clock, brightness: int) -> None:
+    def __init__(
+        self, key: SessionKey, runtime: AppRuntime, clock: Clock, env: RenderEnvironment
+    ) -> None:
         self.key = key
         self._runtime = runtime
         self._clock = clock
-        self._brightness = brightness
+        self._env = env
         self._sinks: list[FrameSink] = []
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -120,13 +122,23 @@ class RenderSession:
         self.renders += 1
         now = self._clock.now()
         k = self.key
-        ctx = RenderContext(now, k.width, k.height, self._brightness, self.wake)
+        if self._runtime.failed:
+            self._publish(self._error_frame(now))
+            return now
+        env = self._env
+        ctx = RenderContext(now, k.width, k.height, env.brightness, self.wake, env.preferences)
         canvas = Canvas(k.width, k.height)
         try:
             self._runtime.app.plugin.render(canvas, ctx)
         except Exception as exc:
             if self._runtime.record_render(exc):
-                log.exception("app %s failed to render at %dx%d", k.app_id, k.width, k.height)
+                log.exception(
+                    "app %s failed to render at %dx%d",
+                    k.app_id,
+                    k.width,
+                    k.height,
+                    extra={"app_id": k.app_id},
+                )
             self._publish(self._error_frame(now))
             return now
         self._runtime.record_render(None)

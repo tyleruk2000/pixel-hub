@@ -77,6 +77,7 @@ ColorValue = Annotated[
     WithJsonSchema(
         {
             "type": "string",
+            "format": "color",
             "description": "Colour as '#rrggbb' or a palette name: " + ", ".join(sorted(PALETTE)),
             "examples": ["amber", "#ffb000"],
         }

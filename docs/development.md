@@ -1,0 +1,141 @@
+# Development
+
+How to work on PixelHub itself. To try it, the [README](../README.md#quick-start-no-hardware)
+is enough.
+
+## Requirements
+
+- [uv](https://docs.astral.sh/uv/) (manages Python 3.11+ and the virtual environment)
+- Node.js 22.18 or newer, for the frontend
+- GNU Make (optional; each target is a one-line command you can run directly)
+- [Beads](#tracking-work-with-beads) (`bd`), to pick up and track work
+
+```bash
+make install            # uv sync --locked (runtime + dev dependencies into .venv)
+make frontend-install   # npm ci in frontend/
+make frontend-build     # vite build into src/pixelhub/web/static
+```
+
+## Repository layout
+
+```
+src/pixelhub/
+  sdk/          public plugin API: AppPlugin, AppManifest, contexts, re-exported drawing types
+  render/       Canvas, BDF bitmap fonts (fonts/ holds the bundled fonts and their licences), colours
+  apps/         built-in apps (clock, testpattern)
+  registry.py   discovery and validation of built-in and local plugins
+  engine/       render sessions, frame scheduling, error cards
+  displays/     display adapters (virtual WebSocket fan-out, headless PNG)
+  api/          FastAPI app: REST, WebSocket, serving the built UI
+  config.py     typed settings (defaults < TOML < PIXELHUB_* env)
+  cli.py        the pixelhub command
+  web/static/   frontend build output (gitignored, packaged into the wheel)
+tests/          pytest suite; golden/ holds reference PNGs
+frontend/       React + TypeScript + Vite + Tailwind (see frontend/README.md)
+  src/lib/      framework-free logic with Vitest unit tests
+  e2e/          Playwright end-to-end tests
+  dev/          development mock of the service
+scripts/        maintenance scripts (e.g. subset_bdf.py for fonts)
+docs/           architecture, design language, hardware, these guides
+.beads/         Beads issue database export (do not edit by hand)
+```
+
+[architecture.md](architecture.md) explains how the pieces fit together and
+records the design decisions (ADRs). Read it before larger changes.
+
+## Make targets
+
+| Target | What it runs |
+|---|---|
+| `make install` | `uv sync --locked` |
+| `make lint` | `ruff check` and `ruff format --check` on `src tests scripts` |
+| `make format` | Ruff auto-fix and format |
+| `make typecheck` | `mypy` (strict) |
+| `make test` | `pytest` |
+| `make check` | `lint`, `typecheck` and `test`: the backend part of CI |
+| `make run` | `uv run pixelhub run` |
+| `make frontend-install` | `npm ci` in `frontend/` |
+| `make frontend-build` | Type-check and build the UI |
+| `make e2e` | Build the UI, then run the Playwright tests |
+
+The frontend's own checks run from `frontend/`:
+
+```bash
+cd frontend
+npm run lint        # ESLint, type-aware
+npm run typecheck   # tsc -b (app, Node-side files and e2e tests)
+npm test            # Vitest unit tests
+npm run e2e         # Playwright (needs a build: npm run build)
+```
+
+CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs all of the
+above on every push and pull request, with Python 3.11 and 3.13, plus
+`pip-audit` and `npm audit`.
+
+## Tests
+
+### Backend
+
+`make test` runs pytest. Apps never read the system clock while rendering:
+they receive `ctx.now`, so tests inject a fixed time and get identical pixels
+on every platform.
+
+Rendering is checked against golden images in `tests/golden/`. When a test
+fails, the actual image is written to pytest's temporary directory and the
+path is printed. If the change is intended, regenerate the goldens and review
+the PNG diff before committing:
+
+```bash
+PIXELHUB_UPDATE_GOLDEN=1 uv run pytest
+git diff --stat tests/golden/
+```
+
+### End-to-end
+
+`make e2e` (or `npm run e2e` in `frontend/` after a build) starts the real
+service with `uv run pixelhub run`, on a free port, with the clock frozen by
+`PIXELHUB_FIXED_TIME` and the settings in `frontend/e2e/pixelhub.e2e.toml`, so
+your own `pixelhub.toml` does not affect it. The tests compare the emulator
+canvas with the server's framebuffer LED by LED.
+
+Playwright needs its Chromium build once per machine:
+
+```bash
+cd frontend && npx playwright install chromium
+```
+
+If a Chromium is already installed elsewhere, set `PIXELHUB_E2E_CHROMIUM` to
+its path instead. `PIXELHUB_E2E_PORT` fixes the port. Traces are off; to
+debug a failure, run `npx playwright test --trace on` and open the result with
+`npx playwright show-trace`.
+
+## Frontend development loop
+
+Run the backend and Vite side by side. Vite serves the UI with hot reload on
+port 5173 and proxies `/api` and `/ws` to the backend on 8080.
+
+```bash
+uv run pixelhub run                 # terminal 1: the real service on :8080
+cd frontend && npm run dev          # terminal 2: open http://localhost:5173/display/matrix
+```
+
+Add `PIXELHUB_FIXED_TIME=2026-11-28T09:41:00Z` to the first command for a
+still clock. Without Python, `npm run mock` in `frontend/` starts a small mock
+service on port 8080 instead (see [frontend/README.md](../frontend/README.md)).
+
+## Tracking work with Beads
+
+Issues live in [Beads](https://github.com/gastownhall/beads) (`bd`), a
+git-friendly issue tracker. Install it with `npm install -g @beads/bd`.
+Phases are epics; tickets are their children.
+
+```bash
+bd ready                                 # what can be started now
+bd show ph-th7.13                        # details, acceptance criteria, dependencies
+bd update ph-th7.13 --status in_progress # or: bd update <id> --claim
+bd close ph-th7.13 --reason "Done in #42"
+bd create --title "Short summary" --description "Why and what" --type task --priority 2 --parent ph-6nb
+```
+
+Reference the ticket id in your pull request. If you do not use `bd`,
+describe the work in a GitHub issue or in the pull request instead.

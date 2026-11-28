@@ -35,3 +35,8 @@ src/pixelhub/web/static/
 
 # Local configuration
 /pixelhub.toml
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

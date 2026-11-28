@@ -1,13 +1,14 @@
 """Discover, validate and instantiate built-in and trusted local plugins.
 
-A local plugin is a ``.py`` file or a package directory inside one of
-``settings.plugin_dirs`` that defines ``PLUGIN = <AppPlugin subclass>``. Plugins
-are ordinary Python running with PixelHub's privileges: they are trusted, not
-sandboxed. Nothing is ever fetched from the network.
+A local plugin is a ``.py`` file or a package directory inside the plugin
+directory (``<data_dir>/plugins``) that defines ``PLUGIN = <AppPlugin subclass>``.
+Plugins are ordinary Python running with PixelHub's privileges: they are
+trusted, not sandboxed. Nothing is ever fetched from the network.
 
 Built-in apps failing validation is a bug and raises. A broken local plugin is
-logged, reported in ``AppRegistry.problems`` and skipped. Invalid user config
-for any app raises ``ConfigError`` (configuration fails loudly).
+logged, reported in ``AppRegistry.problems`` and skipped. A stored config that
+no longer validates (say, after an app upgrade) is reported and the app starts
+with its defaults, so one bad value never stops the service.
 """
 
 from __future__ import annotations
@@ -17,20 +18,17 @@ import inspect
 import logging
 import re
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError
 
-from pixelhub.config import ConfigError, format_errors
 from pixelhub.sdk import AppManifest, AppPlugin
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from types import ModuleType
-
-    from pixelhub.config import Settings
 
 log = logging.getLogger(__name__)
 
@@ -66,20 +64,59 @@ class InstalledApp:
     def manifest(self) -> AppManifest:
         return self.plugin.manifest
 
+    @property
+    def module(self) -> str:
+        """The plugin's module; log records from it are attributed to this app."""
+        return type(self.plugin).__module__
+
     def config_schema(self) -> dict[str, Any]:
         return self.plugin.config_schema()
+
+    def validate_config(self, raw: Mapping[str, Any]) -> BaseModel:
+        """Validate ``raw`` with the app's ``Config``; raises ``pydantic.ValidationError``."""
+        return type(self.plugin).Config.model_validate(raw)
+
+    def with_config(self, config: BaseModel) -> InstalledApp:
+        """A fresh instance of this app with ``config``; raises whatever the plugin raises."""
+        return InstalledApp(type(self.plugin)(config), self.source)
 
 
 @dataclass(slots=True)
 class AppRegistry:
+    """User-facing apps (in catalogue order) plus internal system screens.
+
+    System apps (such as the first-run setup screen) can be rendered by the
+    engine but are never listed, configured or previewed through the API.
+    """
+
     apps: dict[str, InstalledApp]
     problems: list[PluginProblem] = field(default_factory=list)
+    system: dict[str, InstalledApp] = field(default_factory=dict)
 
     def get(self, app_id: str) -> InstalledApp:
+        """A user-facing app."""
         try:
             return self.apps[app_id]
         except KeyError:
             raise UnknownAppError(app_id) from None
+
+    def resolve(self, app_id: str) -> InstalledApp:
+        """A user-facing or system app (for the engine)."""
+        found = self.apps.get(app_id) or self.system.get(app_id)
+        if found is None:
+            raise UnknownAppError(app_id)
+        return found
+
+    def replace(self, app: InstalledApp) -> None:
+        """Swap in a reconfigured instance of an installed app."""
+        table = self.system if app.manifest.id in self.system else self.apps
+        if app.manifest.id not in table:
+            raise UnknownAppError(app.manifest.id)
+        table[app.manifest.id] = app
+
+    def all(self) -> Iterator[InstalledApp]:
+        yield from self.apps.values()
+        yield from self.system.values()
 
     def __contains__(self, app_id: object) -> bool:
         return app_id in self.apps
@@ -109,13 +146,26 @@ def validate_plugin_class(candidate: object) -> type[AppPlugin[Any]]:
     return candidate
 
 
-def build_registry(settings: Settings, builtins: Iterable[type[AppPlugin[Any]]]) -> AppRegistry:
-    """Load built-ins and local plugins, validate configs and create one instance per app."""
+def build_registry(
+    builtins: Iterable[type[AppPlugin[Any]]],
+    *,
+    plugin_dir: Path | None = None,
+    configs: Mapping[str, Mapping[str, Any]] | None = None,
+    system: Iterable[AppPlugin[Any]] = (),
+) -> AppRegistry:
+    """Load built-ins and local plugins and create one instance per app.
+
+    ``configs`` holds stored per-app configs keyed by app id; configs for apps
+    that are not installed are ignored (they stay stored for when the plugin
+    returns). ``system`` adds ready-made internal screens.
+    """
     problems: list[PluginProblem] = []
+    stored = configs or {}
     candidates: list[tuple[type[AppPlugin[Any]], str]] = [
         (validate_plugin_class(cls), BUILTIN_SOURCE) for cls in builtins
     ]
-    candidates.extend(_discover_local(settings.plugin_dirs, problems))
+    if plugin_dir is not None and plugin_dir.is_dir():
+        candidates.extend(_discover_local(plugin_dir, problems))
 
     apps: dict[str, InstalledApp] = {}
     for cls, source in candidates:
@@ -127,7 +177,7 @@ def build_registry(settings: Settings, builtins: Iterable[type[AppPlugin[Any]]])
                 problems, source, f"app id {app_id!r} is already provided by {apps[app_id].source}"
             )
             continue
-        config = _validate_config(cls, settings.apps.get(app_id, {}))
+        config = _stored_config(cls, stored.get(app_id, {}), problems)
         try:
             plugin = cls(config)
         except Exception as exc:
@@ -137,36 +187,33 @@ def build_registry(settings: Settings, builtins: Iterable[type[AppPlugin[Any]]])
             continue
         apps[app_id] = InstalledApp(plugin, source)
 
-    _check_config_keys(settings, apps, problems)
-    if settings.default_app not in apps:
-        raise ConfigError(
-            f"default_app {settings.default_app!r} is not installed; "
-            f"available: {', '.join(sorted(apps))}"
-        )
-    return AppRegistry(apps, problems)
+    system_apps = {p.manifest.id: InstalledApp(p, BUILTIN_SOURCE) for p in system}
+    clash = sorted(set(system_apps) & set(apps))
+    if clash:
+        raise PluginError(f"system app ids clash with installed apps: {', '.join(clash)}")
+    return AppRegistry(apps, problems, system_apps)
 
 
-def _validate_config(cls: type[AppPlugin[Any]], raw: dict[str, Any]) -> BaseModel:
+def format_errors(exc: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(part) for part in error['loc']) or '(root)'}: {error['msg']}"
+        for error in exc.errors()
+    )
+
+
+def _stored_config(
+    cls: type[AppPlugin[Any]], raw: Mapping[str, Any], problems: list[PluginProblem]
+) -> BaseModel:
     try:
         return cls.Config.model_validate(raw)
     except ValidationError as exc:
-        raise ConfigError(
-            f"invalid config for app {cls.manifest.id!r}:\n{format_errors(exc)}"
-        ) from exc
-
-
-def _check_config_keys(
-    settings: Settings, apps: dict[str, InstalledApp], problems: list[PluginProblem]
-) -> None:
-    unknown = sorted(set(settings.apps) - set(apps))
-    if not unknown:
-        return
-    message = f"config given for apps that are not installed: {', '.join(unknown)}"
-    if problems:
-        # The config may belong to a local plugin that failed to load; that is already reported.
-        _report(problems, "config", message)
-        return
-    raise ConfigError(f"{message}; installed: {', '.join(sorted(apps))}")
+        _report(
+            problems,
+            "config",
+            f"stored config for {cls.manifest.id!r} is invalid ({format_errors(exc)}); "
+            "using defaults until it is saved again",
+        )
+        return cls.Config()
 
 
 def _report(problems: list[PluginProblem], source: str, message: str) -> None:
@@ -175,37 +222,33 @@ def _report(problems: list[PluginProblem], source: str, message: str) -> None:
 
 
 def _discover_local(
-    plugin_dirs: Iterable[Path], problems: list[PluginProblem]
+    directory: Path, problems: list[PluginProblem]
 ) -> Iterator[tuple[type[AppPlugin[Any]], str]]:
-    for index, directory in enumerate(plugin_dirs):
-        if not directory.is_dir():
-            _report(problems, str(directory), "plugin directory does not exist")
+    for entry in sorted(directory.iterdir()):
+        if entry.name.startswith(("_", ".")):
             continue
-        for entry in sorted(directory.iterdir()):
-            if entry.name.startswith(("_", ".")):
-                continue
-            is_package = entry.is_dir() and (entry / "__init__.py").is_file()
-            if not (is_package or (entry.is_file() and entry.suffix == ".py")):
-                continue
-            try:
-                cls = _load_plugin(entry, is_package=is_package, index=index)
-            except Exception as exc:  # noqa: BLE001 - arbitrary plugin code; reported, never fatal
-                _report(problems, str(entry), f"{type(exc).__name__}: {exc}")
-                continue
-            yield cls, str(entry)
+        is_package = entry.is_dir() and (entry / "__init__.py").is_file()
+        if not (is_package or (entry.is_file() and entry.suffix == ".py")):
+            continue
+        try:
+            cls = _load_plugin(entry, is_package=is_package)
+        except Exception as exc:  # noqa: BLE001 - arbitrary plugin code; reported, never fatal
+            _report(problems, str(entry), f"{type(exc).__name__}: {exc}")
+            continue
+        yield cls, str(entry)
 
 
-def _load_plugin(entry: Path, *, is_package: bool, index: int) -> type[AppPlugin[Any]]:
-    module = _import_plugin(entry, is_package=is_package, index=index)
+def _load_plugin(entry: Path, *, is_package: bool) -> type[AppPlugin[Any]]:
+    module = _import_plugin(entry, is_package=is_package)
     candidate = getattr(module, PLUGIN_ATTRIBUTE, None)
     if candidate is None:
         raise PluginError(f"module must define {PLUGIN_ATTRIBUTE} = <AppPlugin subclass>")
     return validate_plugin_class(candidate)
 
 
-def _import_plugin(entry: Path, *, is_package: bool, index: int) -> ModuleType:
+def _import_plugin(entry: Path, *, is_package: bool) -> ModuleType:
     stem = re.sub(r"\W", "_", entry.stem)
-    name = f"pixelhub_local_plugin_{index}_{stem}"
+    name = f"pixelhub_local_plugin_{stem}"
     location = entry / "__init__.py" if is_package else entry
     spec = importlib.util.spec_from_file_location(
         name, location, submodule_search_locations=[str(entry)] if is_package else None

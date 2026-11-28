@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
-from pixelhub.engine.runtime import AppRuntime
+from pixelhub.engine.runtime import AppRuntime, ErrorListener, RenderEnvironment
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
-from pixelhub.sdk import DisplayMode, HealthStatus
+from pixelhub.sdk import DisplayMode, HealthStatus, Preferences
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -59,18 +59,54 @@ class Engine:
     app, if it has no other sessions) stops when its last sink leaves.
     """
 
-    def __init__(self, registry: AppRegistry, *, clock: Clock, brightness: int) -> None:
+    def __init__(
+        self,
+        registry: AppRegistry,
+        *,
+        clock: Clock,
+        brightness: int = 100,
+        preferences: Preferences | None = None,
+        on_error: ErrorListener | None = None,
+    ) -> None:
         self.registry = registry
         self.clock = clock
-        self.brightness = brightness
-        self._runtimes = {app.manifest.id: AppRuntime(app, clock) for app in registry}
+        self._env = RenderEnvironment(brightness, preferences or Preferences())
+        self._runtimes = {
+            app.manifest.id: AppRuntime(app, clock, self._env, on_error) for app in registry.all()
+        }
         self._sessions: dict[SessionKey, RenderSession] = {}
         self._stopping: set[asyncio.Task[None]] = set()
         self._closed = False
 
+    @property
+    def brightness(self) -> int:
+        return self._env.brightness
+
+    @property
+    def preferences(self) -> Preferences:
+        return self._env.preferences
+
+    def set_brightness(self, brightness: int) -> None:
+        self._env.brightness = brightness
+        self._wake_all()
+
+    def set_preferences(self, preferences: Preferences) -> None:
+        """New system-wide preferences; every session re-renders with them now."""
+        self._env.preferences = preferences
+        self._wake_all()
+
+    def _wake_all(self) -> None:
+        for session in self._sessions.values():
+            session.wake()
+
+    async def reconfigure(self, app: InstalledApp) -> None:
+        """Swap in a new instance of an installed app (new config) without dropping clients."""
+        self.registry.replace(app)
+        await self._runtimes[app.manifest.id].replace(app)
+
     def check(self, app_id: str, width: int, height: int) -> InstalledApp:
         """Validate that ``app_id`` exists and can render at this size."""
-        app = self.registry.get(app_id)
+        app = self.registry.resolve(app_id)
         manifest = app.manifest
         if DisplayMode.MATRIX not in manifest.display_modes:
             raise UnsupportedGeometryError(f"app {app_id!r} does not render to a matrix")
@@ -88,7 +124,7 @@ class Engine:
         key = SessionKey(app_id, width, height)
         session = self._sessions.get(key)
         if session is None:
-            session = RenderSession(key, self._runtimes[app_id], self.clock, self.brightness)
+            session = RenderSession(key, self._runtimes[app_id], self.clock, self._env)
             self._sessions[key] = session
             session.start()
             log.debug("session %s started", key)
@@ -136,11 +172,11 @@ class Engine:
         return list(self._sessions.values())
 
     def health(self, app_id: str) -> HealthStatus:
-        self.registry.get(app_id)
+        self.registry.resolve(app_id)
         return self._runtimes[app_id].health()
 
     def is_running(self, app_id: str) -> bool:
-        self.registry.get(app_id)
+        self.registry.resolve(app_id)
         return self._runtimes[app_id].running
 
     async def shutdown(self) -> None:

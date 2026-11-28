@@ -3,21 +3,33 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.tasks import cancel_and_wait, spawn
-from pixelhub.sdk import HealthStatus, UpdateContext
+from pixelhub.sdk import HealthStatus, Preferences, UpdateContext
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from pixelhub.clock import Clock
     from pixelhub.registry import InstalledApp
 
 log = logging.getLogger(__name__)
+
+ErrorListener = Callable[[str, str], None]
+"""Called with ``(app_id, message)`` when an app newly fails to start, update or render."""
+
+
+@dataclass(slots=True)
+class RenderEnvironment:
+    """Display-wide values every session reads at render time; changed live by the hub."""
+
+    brightness: int = 100
+    preferences: Preferences = field(default_factory=Preferences)
 
 
 class AppStartError(RuntimeError):
@@ -36,12 +48,21 @@ class AppRuntime:
     The first session triggers ``start()`` and an initial ``update()``; further
     updates run every ``manifest.refresh_interval`` on their own task, outside
     the render path. When the last session leaves, updates stop and ``stop()``
-    is awaited.
+    is awaited. ``replace`` swaps in a reconfigured instance without the
+    sessions noticing anything but new frames.
     """
 
-    def __init__(self, app: InstalledApp, clock: Clock) -> None:
+    def __init__(
+        self,
+        app: InstalledApp,
+        clock: Clock,
+        env: RenderEnvironment,
+        on_error: ErrorListener | None = None,
+    ) -> None:
         self.app = app
         self._clock = clock
+        self._env = env
+        self._on_error = on_error
         self._lock = asyncio.Lock()
         self._listeners: set[Callable[[], None]] = set()
         self._update_task: asyncio.Task[None] | None = None
@@ -57,6 +78,11 @@ class AppRuntime:
     def running(self) -> bool:
         return bool(self._listeners)
 
+    @property
+    def failed(self) -> bool:
+        """The current instance failed to start; sessions show an error card."""
+        return self._start_error is not None
+
     async def acquire(self, wake: Callable[[], None]) -> None:
         """Register a session (its wake-up callback); starts the app if it is the first."""
         async with self._lock:
@@ -70,6 +96,19 @@ class AppRuntime:
             if not self._listeners:
                 await self._stop()
 
+    async def replace(self, app: InstalledApp) -> None:
+        """Switch to ``app`` (a new instance); restarts it in place if it is running."""
+        async with self._lock:
+            if self._listeners:
+                await self._stop()
+            self.app = app
+            self._start_error = self._update_error = self._render_error = None
+            if self._listeners:
+                # A failure is recorded in health; the sessions then render the error card.
+                with contextlib.suppress(AppStartError):
+                    await self._start()
+        self.request_render()
+
     async def _start(self) -> None:
         plugin = self.app.plugin
         try:
@@ -77,7 +116,8 @@ class AppRuntime:
             await plugin.update(self._update_context())
         except Exception as exc:
             self._start_error = f"start failed: {exc!r}"
-            log.exception("app %s failed to start", self.app_id)
+            log.exception("app %s failed to start", self.app_id, extra=self._log_extra)
+            self._report(self._start_error)
             raise AppStartError(self._start_error) from exc
         self._start_error = None
         self._update_error = None
@@ -86,17 +126,18 @@ class AppRuntime:
             self._update_task = spawn(
                 self._update_loop(interval), name=f"pixelhub-update-{self.app_id}"
             )
-        log.info("app %s started", self.app_id)
+        log.info("app %s started", self.app_id, extra=self._log_extra)
 
     async def _stop(self) -> None:
         if self._update_task is not None:
             task, self._update_task = self._update_task, None
             await cancel_and_wait(task)
-        try:
-            await self.app.plugin.stop()
-        except Exception:
-            log.exception("app %s raised in stop()", self.app_id)
-        log.info("app %s stopped", self.app_id)
+        if self._start_error is None:
+            try:
+                await self.app.plugin.stop()
+            except Exception:
+                log.exception("app %s raised in stop()", self.app_id, extra=self._log_extra)
+        log.info("app %s stopped", self.app_id, extra=self._log_extra)
 
     async def _update_loop(self, interval: float) -> None:
         while True:
@@ -106,13 +147,22 @@ class AppRuntime:
             except Exception as exc:
                 message = f"update failed: {exc!r}"
                 if message != self._update_error:
-                    log.exception("app %s update failed", self.app_id)
+                    log.exception("app %s update failed", self.app_id, extra=self._log_extra)
+                    self._report(message)
                 self._update_error = message
             else:
                 self._update_error = None
 
     def _update_context(self) -> UpdateContext:
-        return UpdateContext(self._clock.now(), self.request_render)
+        return UpdateContext(self._clock.now(), self.request_render, self._env.preferences)
+
+    @property
+    def _log_extra(self) -> dict[str, str]:
+        return {"app_id": self.app_id}
+
+    def _report(self, message: str) -> None:
+        if self._on_error is not None:
+            self._on_error(self.app_id, message)
 
     def request_render(self) -> None:
         """Wake every session of this app."""
@@ -127,6 +177,8 @@ class AppRuntime:
         message = f"render failed: {error!r}"
         is_new = message != self._render_error
         self._render_error = message
+        if is_new:
+            self._report(message)
         return is_new
 
     def health(self) -> HealthStatus:
@@ -138,5 +190,5 @@ class AppRuntime:
         try:
             return self.app.plugin.health()
         except Exception as exc:
-            log.exception("app %s raised in health()", self.app_id)
+            log.exception("app %s raised in health()", self.app_id, extra=self._log_extra)
             return HealthStatus.degraded(f"health() failed: {exc!r}")

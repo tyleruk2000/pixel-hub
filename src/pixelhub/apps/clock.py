@@ -17,7 +17,9 @@ from pixelhub.sdk import (
     BitmapFont,
     Canvas,
     ColorValue,
+    Preferences,
     RenderContext,
+    TimeZoneName,
     UpdateContext,
     load_font,
 )
@@ -31,11 +33,13 @@ TICK_TRACK_DIM = 0.12
 class ClockConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    timezone: str | None = Field(
+    timezone: TimeZoneName | None = Field(
         default=None,
-        description="IANA time zone, e.g. 'Europe/London'. Empty uses the host's local zone.",
+        description="IANA time zone, e.g. 'Europe/London'. Empty follows the system setting.",
     )
-    hour_format: Literal[12, 24] = 24
+    hour_format: Literal[12, 24] | None = Field(
+        default=None, description="12 or 24. Empty follows the system setting."
+    )
     show_seconds: bool = Field(default=False, description="Small seconds digits after HH:MM")
     seconds_ticker: bool = Field(default=True, description="A row of 60 dots filling each minute")
     show_date: bool = True
@@ -47,16 +51,10 @@ class ClockConfig(BaseModel):
         default=None, description="Defaults to a dimmed version of 'color'"
     )
 
-    @field_validator("timezone")
+    @field_validator("timezone", mode="before")
     @classmethod
-    def _known_zone(cls, value: str | None) -> str | None:
-        if value is None or value == "":
-            return None
-        try:
-            zoneinfo.ZoneInfo(value)
-        except (zoneinfo.ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError(f"unknown IANA time zone {value!r}") from exc
-        return value
+    def _empty_zone_follows_system(cls, value: object) -> object:
+        return None if value == "" else value
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,12 +100,15 @@ class ClockApp(AppPlugin[ClockConfig]):
         self._zone = zoneinfo.ZoneInfo(config.timezone) if config.timezone else None
         self._state: dict[str, Any] = {}
 
-    def _local(self, now: datetime) -> datetime:
-        return now.astimezone(self._zone) if self._zone else now.astimezone()
+    def _local(self, now: datetime, preferences: Preferences) -> datetime:
+        return now.astimezone(self._zone) if self._zone else preferences.localize(now)
+
+    def _hour_format(self, preferences: Preferences) -> int:
+        return self.config.hour_format or preferences.hour_format
 
     async def update(self, ctx: UpdateContext) -> None:
-        local = self._local(ctx.now)
-        hours, minutes, seconds, meridiem = self._parts(local)
+        local = self._local(ctx.now, ctx.preferences)
+        hours, minutes, seconds, meridiem = self._parts(local, self._hour_format(ctx.preferences))
         self._state = {
             "iso": local.isoformat(timespec="seconds"),
             "time": f"{hours}:{minutes}",
@@ -120,8 +121,9 @@ class ClockApp(AppPlugin[ClockConfig]):
     def state(self) -> dict[str, Any]:
         return dict(self._state)
 
-    def _parts(self, local: datetime) -> tuple[str, str, str, str | None]:
-        if self.config.hour_format == 24:  # noqa: PLR2004
+    @staticmethod
+    def _parts(local: datetime, hour_format: int) -> tuple[str, str, str, str | None]:
+        if hour_format == 24:  # noqa: PLR2004
             return f"{local.hour:02d}", f"{local.minute:02d}", f"{local.second:02d}", None
         hour = local.hour % 12 or 12
         meridiem = "AM" if local.hour < 12 else "PM"  # noqa: PLR2004
@@ -132,8 +134,8 @@ class ClockApp(AppPlugin[ClockConfig]):
         return text.upper() if self.config.uppercase_date else text
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
-        local = self._local(ctx.now)
-        hours, minutes, seconds, meridiem = self._parts(local)
+        local = self._local(ctx.now, ctx.preferences)
+        hours, minutes, seconds, meridiem = self._parts(local, self._hour_format(ctx.preferences))
         suffix = seconds if self.config.show_seconds else meridiem
         date = self._date_text(local) if self.config.show_date else None
         layout = _fit(canvas, f"{hours}:{minutes}", suffix, date, self.config)

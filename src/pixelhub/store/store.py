@@ -1,0 +1,225 @@
+"""Typed access to the PixelHub database.
+
+Methods are synchronous and thread-safe (one connection behind a lock); async
+callers run writes with ``asyncio.to_thread``. Writes happen only when a value
+actually changes, and nothing is written periodically, to spare SD cards.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from pixelhub.store.database import StoreError, connect, prepare_data_dir
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+    from contextlib import AbstractContextManager
+    from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True)
+class AppRecord:
+    enabled: bool
+    config: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class SecretInfo:
+    name: str
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRecord:
+    token_hash: str
+    created_at: datetime
+    expires_at: datetime
+
+
+def _dumps(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+class Store:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.Lock()
+
+    @classmethod
+    def open(cls, data_dir: Path) -> Store:
+        return cls(connect(prepare_data_dir(data_dir)))
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def _locked(self) -> AbstractContextManager[sqlite3.Connection]:
+        return _Transaction(self._conn, self._lock)
+
+    def _query(self, sql: str, params: tuple[object, ...] = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            try:
+                cursor = self._conn.execute(sql, params)
+                cursor.row_factory = sqlite3.Row
+                return cursor.fetchall()
+            except sqlite3.Error as exc:
+                raise StoreError(f"database read failed: {exc}") from exc
+
+    # -- settings: one JSON document per key ---------------------------------------------
+
+    def settings(self) -> dict[str, Any]:
+        """Every stored setting, JSON-decoded (the caller validates each one)."""
+        rows = self._query("SELECT key, value FROM settings")
+        return {row["key"]: json.loads(row["value"]) for row in rows}
+
+    def put_setting(self, key: str, value: object) -> bool:
+        """Store ``value`` under ``key``; returns False (and writes nothing) if unchanged."""
+        with self._locked() as conn:
+            return _upsert_setting(conn, key, value)
+
+    # -- apps ----------------------------------------------------------------------------
+
+    def apps(self) -> dict[str, AppRecord]:
+        return {
+            row["app_id"]: AppRecord(bool(row["enabled"]), json.loads(row["config"]))
+            for row in self._query("SELECT * FROM apps")
+        }
+
+    def put_app(self, app_id: str, record: AppRecord) -> bool:
+        with self._locked() as conn:
+            return _upsert_app(conn, app_id, record)
+
+    # -- configuration as a whole (restore) ----------------------------------------------
+
+    def replace_configuration(
+        self, settings: Mapping[str, object], apps: Mapping[str, AppRecord]
+    ) -> None:
+        """Write the given settings and app records in one transaction."""
+        with self._locked() as conn:
+            for key, value in settings.items():
+                _upsert_setting(conn, key, value)
+            for app_id, record in apps.items():
+                _upsert_app(conn, app_id, record)
+
+    # -- secrets -------------------------------------------------------------------------
+
+    def secrets(self) -> list[SecretInfo]:
+        rows = self._query("SELECT name, updated_at FROM secrets ORDER BY name")
+        return [SecretInfo(r["name"], datetime.fromisoformat(r["updated_at"])) for r in rows]
+
+    def secret(self, name: str) -> str | None:
+        rows = self._query("SELECT value FROM secrets WHERE name = ?", (name,))
+        return str(rows[0]["value"]) if rows else None
+
+    def put_secret(self, name: str, value: str, now: datetime) -> None:
+        with self._locked() as conn:
+            conn.execute(
+                "INSERT INTO secrets (name, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (name) DO UPDATE SET value = excluded.value, "
+                "updated_at = excluded.updated_at WHERE value IS NOT excluded.value",
+                (name, value, now.isoformat()),
+            )
+
+    def delete_secret(self, name: str) -> bool:
+        with self._locked() as conn:
+            return conn.execute("DELETE FROM secrets WHERE name = ?", (name,)).rowcount > 0
+
+    # -- admin credentials and sessions --------------------------------------------------
+
+    def password_hash(self) -> str | None:
+        rows = self._query("SELECT password_hash FROM admin WHERE id = 1")
+        return str(rows[0]["password_hash"]) if rows else None
+
+    def set_password_hash(self, password_hash: str, now: datetime) -> None:
+        with self._locked() as conn:
+            conn.execute(
+                "INSERT INTO admin (id, password_hash, updated_at) VALUES (1, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, "
+                "updated_at = excluded.updated_at",
+                (password_hash, now.isoformat()),
+            )
+
+    def clear_admin(self) -> None:
+        """Forget the admin password and every session: the next start runs setup again."""
+        with self._locked() as conn:
+            conn.execute("DELETE FROM admin")
+            conn.execute("DELETE FROM sessions")
+
+    def sessions(self) -> list[SessionRecord]:
+        return [
+            SessionRecord(
+                r["token_hash"],
+                datetime.fromisoformat(r["created_at"]),
+                datetime.fromisoformat(r["expires_at"]),
+            )
+            for r in self._query("SELECT * FROM sessions")
+        ]
+
+    def add_session(self, record: SessionRecord) -> None:
+        with self._locked() as conn:
+            conn.execute(
+                "INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)",
+                (record.token_hash, record.created_at.isoformat(), record.expires_at.isoformat()),
+            )
+
+    def delete_sessions(self, token_hashes: Iterable[str]) -> None:
+        hashes = [(h,) for h in token_hashes]
+        if not hashes:
+            return
+        with self._locked() as conn:
+            conn.executemany("DELETE FROM sessions WHERE token_hash = ?", hashes)
+
+
+def _upsert_setting(conn: sqlite3.Connection, key: str, value: object) -> bool:
+    cursor = conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) "
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value "
+        "WHERE value IS NOT excluded.value",
+        (key, _dumps(value)),
+    )
+    return cursor.rowcount > 0
+
+
+def _upsert_app(conn: sqlite3.Connection, app_id: str, record: AppRecord) -> bool:
+    cursor = conn.execute(
+        "INSERT INTO apps (app_id, enabled, config) VALUES (?, ?, ?) "
+        "ON CONFLICT (app_id) DO UPDATE SET enabled = excluded.enabled, config = excluded.config "
+        "WHERE enabled IS NOT excluded.enabled OR config IS NOT excluded.config",
+        (app_id, int(record.enabled), _dumps(record.config)),
+    )
+    return cursor.rowcount > 0
+
+
+class _Transaction:
+    """Hold the lock and run the body in ``BEGIN IMMEDIATE`` ... ``COMMIT``/``ROLLBACK``."""
+
+    def __init__(self, conn: sqlite3.Connection, lock: threading.Lock) -> None:
+        self._conn = conn
+        self._lock = lock
+
+    def __enter__(self) -> sqlite3.Connection:
+        self._lock.acquire()
+        try:
+            self._conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.Error as exc:
+            self._lock.release()
+            raise StoreError(f"database write failed: {exc}") from exc
+        return self._conn
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: object, tb: object) -> None:
+        try:
+            if exc_type is None:
+                self._conn.execute("COMMIT")
+            else:
+                self._conn.execute("ROLLBACK")
+        except sqlite3.Error as error:
+            raise StoreError(f"database write failed: {error}") from error
+        finally:
+            self._lock.release()
+        if isinstance(exc, sqlite3.Error):
+            raise StoreError(f"database write failed: {exc}") from exc

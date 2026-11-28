@@ -15,9 +15,10 @@ from pixelhub.render import (
     load_font,
     parse_color,
 )
-from pixelhub.sdk.context import RenderContext, UpdateContext
+from pixelhub.sdk.context import Location, Preferences, RenderContext, UpdateContext
 from pixelhub.sdk.manifest import AppManifest, DisplayMode
 from pixelhub.sdk.plugin import AppPlugin, HealthState, HealthStatus, NoConfig
+from pixelhub.sdk.types import TimeZoneName
 
 __all__ = [
     "RGB",
@@ -32,8 +33,11 @@ __all__ = [
     "DisplayMode",
     "HealthState",
     "HealthStatus",
+    "Location",
     "NoConfig",
+    "Preferences",
     "RenderContext",
+    "TimeZoneName",
     "UpdateContext",
     "load_font",
     "parse_color",

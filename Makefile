@@ -30,3 +30,7 @@ frontend-install:  ## Install frontend dependencies
 
 frontend-build:  ## Build the web UI into src/pixelhub/web/static
 	$(NPM) --prefix frontend run build
+
+.PHONY: e2e
+e2e: frontend-build  ## Playwright end-to-end tests against the real service and built UI
+	$(NPM) --prefix frontend run e2e
