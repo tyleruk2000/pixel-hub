@@ -14,7 +14,7 @@ from pixelhub.engine import (
     next_boundary,
 )
 from pixelhub.registry import AppRegistry, InstalledApp, UnknownAppError
-from pixelhub.sdk import AppPlugin, DisplayMode, HealthState, NoConfig
+from pixelhub.sdk import AppPlugin, DisplayMode, HealthState, NoConfig, Preferences
 from tests.fakes import (
     T0,
     BrokenStartApp,
@@ -290,3 +290,80 @@ def test_frame_validates_size_and_encodes_png() -> None:
         Frame("a", 2, 2, b"\x00", T0)
     png = Frame("a", 2, 2, bytes(12), T0).to_png()
     assert png.startswith(b"\x89PNG")
+
+
+async def test_reconfigure_swaps_running_instance_and_keeps_sinks() -> None:
+    clock = FakeClock()
+    first = SecondsApp(NoConfig())
+    engine = make_engine(first, clock=clock)
+    sink = RecordingSink()
+    engine.attach("seconds", 8, 8, sink)
+    await settle()
+    replacement = SecondsApp(NoConfig())
+    await engine.reconfigure(InstalledApp(replacement, "builtin"))
+    await clock.advance(0.02)
+    assert SecondsApp.events == ["start", "stop", "start"]
+    assert replacement.render_requests  # the new instance renders for the same sink
+    assert engine.registry.get("seconds").plugin is replacement
+    assert len(engine.sessions()) == 1
+    await engine.shutdown()
+
+
+async def test_reconfigure_idle_app_does_not_start_it() -> None:
+    engine = make_engine(SecondsApp(NoConfig()))
+    await engine.reconfigure(InstalledApp(SecondsApp(NoConfig()), "builtin"))
+    assert SecondsApp.events == []
+    assert not engine.is_running("seconds")
+
+
+async def test_reconfigure_to_failing_start_shows_error_card() -> None:
+    class Fragile(BrokenStartApp):
+        manifest = manifest("fragile")
+
+    class Healthy(StaticApp):
+        manifest = manifest("fragile")
+
+    errors: list[tuple[str, str]] = []
+    registry = AppRegistry({"fragile": InstalledApp(Healthy(NoConfig()), "builtin")})
+    clock = FakeClock()
+    engine = Engine(registry, clock=clock, on_error=lambda app, msg: errors.append((app, msg)))
+    sink = RecordingSink()
+    attachment = engine.attach("fragile", 8, 8, sink)
+    await settle()
+    assert not sink.frames[-1].error
+    await engine.reconfigure(InstalledApp(Fragile(NoConfig()), "builtin"))
+    await clock.advance(0.02)
+    assert sink.frames[-1].error
+    assert engine.health("fragile").status is HealthState.FAILED
+    assert errors == [("fragile", "start failed: OSError('device missing')")]
+    await engine.detach(attachment)  # no stop() on an instance that never started
+    assert engine.sessions() == []
+
+
+async def test_render_errors_are_reported_once() -> None:
+    errors: list[tuple[str, str]] = []
+    registry = AppRegistry({"flaky": InstalledApp(FlakyApp(NoConfig()), "builtin")})
+    clock = FakeClock()
+    engine = Engine(registry, clock=clock, on_error=lambda app, msg: errors.append((app, msg)))
+    engine.attach("flaky", 8, 8, RecordingSink())
+    await settle()
+    await clock.advance(1)
+    await clock.advance(1)
+    assert errors == [("flaky", "render failed: RuntimeError('boom')")]
+    await engine.shutdown()
+
+
+async def test_brightness_and_preferences_reach_render_context() -> None:
+    clock = FakeClock()
+    app = SecondsApp(NoConfig())
+    engine = make_engine(app, clock=clock)
+    engine.attach("seconds", 8, 8, RecordingSink())
+    await settle()
+    preferences = Preferences(hour_format=12, units="imperial")
+    engine.set_brightness(25)
+    engine.set_preferences(preferences)
+    await clock.advance(0.02)
+    ctx = app.render_requests[-1]
+    assert (ctx.brightness, ctx.preferences) == (25, preferences)
+    assert engine.brightness == 25
+    await engine.shutdown()

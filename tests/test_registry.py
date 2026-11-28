@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from pixelhub.apps import BUILTIN_APPS
-from pixelhub.config import ConfigError
+from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.registry import (
     BUILTIN_SOURCE,
     PluginError,
@@ -18,10 +18,7 @@ from pixelhub.sdk import AppPlugin, NoConfig
 from tests.fakes import StaticApp, manifest
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
-
-    from pixelhub.config import Settings
 
 GOOD_PLUGIN = """
 from pydantic import BaseModel
@@ -48,41 +45,52 @@ def write_plugin(directory: Path, name: str, source: str) -> Path:
     return path
 
 
-def test_builtins(make_settings: Callable[..., Settings]) -> None:
-    registry = build_registry(make_settings(), BUILTIN_APPS)
+def test_builtins() -> None:
+    registry = build_registry(BUILTIN_APPS)
     assert [app.manifest.id for app in registry] == ["clock", "testpattern"]
     assert all(app.source == BUILTIN_SOURCE for app in registry)
     assert "clock" in registry
     assert registry.problems == []
+    assert registry.get("clock").module == "pixelhub.apps.clock"
     with pytest.raises(UnknownAppError, match="nope"):
         registry.get("nope")
 
 
-def test_app_config_is_validated_and_passed(make_settings: Callable[..., Settings]) -> None:
-    settings = make_settings(apps={"clock": {"hour_format": 12, "color": "green"}})
-    clock = build_registry(settings, BUILTIN_APPS).get("clock").plugin
+def test_stored_config_is_validated_and_passed() -> None:
+    registry = build_registry(
+        BUILTIN_APPS,
+        configs={"clock": {"hour_format": 12, "color": "green"}, "uninstalled": {"x": 1}},
+    )
+    clock = registry.get("clock").plugin
     assert clock.config.hour_format == 12
     assert clock.config.color == (0, 255, 0)
+    assert registry.problems == []  # config for an app that is not installed stays stored
 
 
-def test_invalid_app_config_is_fatal(make_settings: Callable[..., Settings]) -> None:
-    settings = make_settings(apps={"clock": {"timezone": "Mars/Olympus"}})
-    with pytest.raises(ConfigError, match=r"app 'clock'.*\n.*timezone.*Mars/Olympus"):
-        build_registry(settings, BUILTIN_APPS)
+def test_invalid_stored_config_falls_back_to_defaults() -> None:
+    registry = build_registry(BUILTIN_APPS, configs={"clock": {"timezone": "Mars/Olympus"}})
+    assert registry.get("clock").plugin.config.timezone is None
+    [problem] = registry.problems
+    assert problem.source == "config"
+    assert "Mars/Olympus" in problem.message
 
 
-def test_unknown_app_config_and_default_app_are_fatal(
-    make_settings: Callable[..., Settings],
-) -> None:
-    with pytest.raises(ConfigError, match="not installed: clcok"):
-        build_registry(make_settings(apps={"clcok": {}}), BUILTIN_APPS)
-    with pytest.raises(ConfigError, match="default_app 'weather' is not installed"):
-        build_registry(make_settings(default_app="weather"), BUILTIN_APPS)
+def test_reconfigure_and_system_apps() -> None:
+    setup = SetupScreenApp(SetupScreenConfig(address="pi:8080", code="AAAA-BBBB"))
+    registry = build_registry(BUILTIN_APPS, system=[setup])
+    assert [a.manifest.id for a in registry] == ["clock", "testpattern"]
+    assert registry.resolve("setup").plugin is setup
+    with pytest.raises(UnknownAppError):
+        registry.get("setup")
+    clock = registry.get("clock")
+    updated = clock.with_config(clock.validate_config({"show_seconds": True}))
+    registry.replace(updated)
+    assert registry.get("clock").plugin.config.show_seconds
+    with pytest.raises(PluginError, match="clash"):
+        build_registry([*BUILTIN_APPS, StaticApp], system=[StaticApp(NoConfig())])
 
 
-def test_local_plugins_file_and_package(
-    tmp_path: Path, make_settings: Callable[..., Settings]
-) -> None:
+def test_local_plugins_file_and_package(tmp_path: Path) -> None:
     plugins = tmp_path / "plugins"
     write_plugin(plugins, "hello.py", GOOD_PLUGIN.format(app_id="hello"))
     package = plugins / "fancy"
@@ -96,8 +104,9 @@ def test_local_plugins_file_and_package(
     )
     write_plugin(plugins, "_private.py", "raise RuntimeError('never imported')\n")
     write_plugin(plugins, "notes.txt", "ignored\n")
-    settings = make_settings(plugin_dirs=[plugins], apps={"hello": {"greeting": "hey"}})
-    registry = build_registry(settings, BUILTIN_APPS)
+    registry = build_registry(
+        BUILTIN_APPS, plugin_dir=plugins, configs={"hello": {"greeting": "hey"}}
+    )
     assert registry.problems == []
     hello = registry.get("hello")
     assert hello.source == str(plugins / "hello.py")
@@ -106,8 +115,12 @@ def test_local_plugins_file_and_package(
     assert "fancy" in registry
 
 
+def test_missing_plugin_dir_is_fine(tmp_path: Path) -> None:
+    assert build_registry(BUILTIN_APPS, plugin_dir=tmp_path / "missing").problems == []
+
+
 def test_broken_local_plugins_are_reported_and_skipped(
-    tmp_path: Path, make_settings: Callable[..., Settings], caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     plugins = tmp_path / "plugins"
     write_plugin(plugins, "a_syntax.py", "def broken(:\n")
@@ -123,8 +136,7 @@ def test_broken_local_plugins_are_reported_and_skipped(
             'version="0.1.0"', 'version="0.1.0", required_providers=("openmeteo",)'
         ),
     )
-    settings = make_settings(plugin_dirs=[plugins, tmp_path / "missing"], apps={"maybe-broken": {}})
-    registry = build_registry(settings, BUILTIN_APPS)
+    registry = build_registry(BUILTIN_APPS, plugin_dir=plugins)
     assert sorted(registry.apps) == ["clock", "okay", "testpattern"]
     messages = {p.source.rsplit("/", 1)[-1]: p.message for p in registry.problems}
     assert "SyntaxError" in messages["a_syntax.py"]
@@ -133,8 +145,6 @@ def test_broken_local_plugins_are_reported_and_skipped(
     assert "already provided by builtin" in messages["d_dupe.py"]
     assert "missing dependency" in messages["e_raises.py"]
     assert "unavailable providers: openmeteo" in messages["g_provider.py"]
-    assert "does not exist" in messages["missing"]
-    assert "maybe-broken" in messages["config"]  # downgraded to a problem: may be a broken plugin
     assert "plugin" in caplog.text
 
 
@@ -165,6 +175,6 @@ def test_validate_plugin_class(candidate: object, message: str) -> None:
         validate_plugin_class(candidate)
 
 
-def test_broken_builtin_is_fatal(make_settings: Callable[..., Settings]) -> None:
+def test_broken_builtin_is_fatal() -> None:
     with pytest.raises(PluginError, match="duplicate built-in"):
-        build_registry(make_settings(default_app="static"), [StaticApp, StaticApp])
+        build_registry([StaticApp, StaticApp])

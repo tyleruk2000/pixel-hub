@@ -23,7 +23,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -91,6 +91,7 @@ class Scheduler:
         self._wake = asyncio.Event()
         now = clock.now()
         self._since = now
+        self._active = plan.selected
         self._active, self._mode = self._choose(now)
 
     @property
@@ -144,7 +145,7 @@ class Scheduler:
 
     async def _sleep(self, deadline: datetime | None) -> None:
         woken = asyncio.ensure_future(self._wake.wait())
-        waiters: set[asyncio.Future[None] | asyncio.Future[bool]] = {woken}
+        waiters: set[asyncio.Future[Any]] = {woken}
         if deadline is not None:
             waiters.add(asyncio.ensure_future(self._clock.sleep_until(deadline)))
         try:

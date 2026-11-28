@@ -52,7 +52,7 @@ class SetupScreenApp(AppPlugin[SetupScreenConfig]):
     )
     Config = SetupScreenConfig
 
-    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:  # noqa: ARG002 - static screen
         if canvas.height < FULL_FRAME_HEIGHT:
             self._compact(canvas)
             return

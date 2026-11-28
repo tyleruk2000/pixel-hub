@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,43 +10,48 @@ from PIL import Image
 
 from pixelhub import __version__
 from pixelhub.cli import main
+from pixelhub.store import AppRecord, Store
 from tests.golden import assert_golden
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+AT = "2026-11-28T21:47:38Z"
 
-def test_render_clock_at_fixed_time(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    config = tmp_path / "pixelhub.toml"
-    config.write_text('[apps.clock]\ntimezone = "Europe/London"\n', encoding="utf-8")
+
+def seed(data_dir: Path) -> None:
+    store = Store.open(data_dir)
+    store.put_setting("general", {"timezone": "Europe/London"})
+    store.put_app("testpattern", AppRecord(enabled=False, config={"pattern": "grid"}))
+    store.close()
+
+
+def test_render_uses_stored_settings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = tmp_path / "data"
+    seed(data)
     out = tmp_path / "clock.png"
-    code = main(
-        [
-            "render",
-            "--config",
-            str(config),
-            "--app",
-            "clock",
-            "--out",
-            str(out),
-            "--at",
-            "2026-11-28T21:47:38Z",
-        ]
+    assert (
+        main(["--data-dir", str(data), "render", "--app", "clock", "--out", str(out), "--at", AT])
+        == 0
     )
-    assert code == 0
     assert "wrote" in capsys.readouterr().out
     with Image.open(out) as image:
         assert_golden(image, "clock_128x64", tmp_path)
+    grid = tmp_path / "grid.png"
+    args = ["--data-dir", str(data), "render", "--app", "testpattern", "--out", str(grid)]
+    assert main(args) == 0
+    with Image.open(grid) as image:
+        assert_golden(image, "testpattern_grid_128x64", tmp_path)
 
 
-def test_render_size_and_env_fixed_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PIXELHUB_FIXED_TIME", "2026-11-28T21:47:38Z")
-    monkeypatch.setenv("PIXELHUB_APPS__CLOCK__TIMEZONE", "Europe/London")
+def test_render_size_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = tmp_path / "env-data"
+    seed(data)
+    monkeypatch.setenv("PIXELHUB_FIXED_TIME", AT)
+    monkeypatch.setenv("PIXELHUB_DATA_DIR", str(data))
     out = tmp_path / "small.png"
-    assert (
-        main(["render", "--app", "clock", "--out", str(out), "--width", "64", "--height", "32"])
-        == 0
-    )
+    args = ["render", "--app", "clock", "--out", str(out), "--width", "64", "--height", "32"]
+    assert main(args) == 0
     with Image.open(out) as image:
         assert_golden(image, "clock_64x32", tmp_path)
 
@@ -54,6 +60,7 @@ def test_render_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     out = str(tmp_path / "x.png")
     assert main(["render", "--app", "nope", "--out", out]) == 2
     assert "unknown app 'nope'" in capsys.readouterr().err
+    assert main(["render", "--app", "setup", "--out", out]) == 2  # system apps are not public
     assert main(["render", "--app", "clock", "--out", out, "--width", "16", "--height", "16"]) == 2
     assert "needs at least 32x16" in capsys.readouterr().err
     with pytest.raises(SystemExit):
@@ -63,21 +70,43 @@ def test_render_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
         main(["render", "--app", "clock", "--out", out, "--width", "4"])
 
 
-def test_invalid_config_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    bad = tmp_path / "bad.toml"
-    bad.write_text("[display]\nwidth = 2\n", encoding="utf-8")
-    assert main(["apps", "--config", str(bad)]) == 2
-    err = capsys.readouterr().err
-    assert "invalid configuration" in err
-    assert "display.width" in err
+def test_invalid_boot_options(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PIXELHUB_FIXED_TIME", "yesterday")
+    assert main(["apps"]) == 2
+    assert "not an ISO 8601 time" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["run", "--port", "0"])
+    assert "port must be 1..65535" in capsys.readouterr().err
 
 
-def test_apps_lists_installed(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["apps"]) == 0
-    out = capsys.readouterr().out
-    assert "clock" in out
-    assert "(default)" in out
-    assert "testpattern" in out
+def test_unusable_data_dir_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("not a directory", encoding="utf-8")
+    assert main(["--data-dir", str(blocker / "data"), "apps"]) == 2
+    assert "cannot create data directory" in capsys.readouterr().err
+
+
+def test_apps_lists_installed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = tmp_path / "data"
+    seed(data)
+    assert main(["--data-dir", str(data), "apps"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split()[:3] == ["clock", "1.0.0", "enabled"]
+    assert lines[1].split()[:3] == ["testpattern", "1.0.0", "disabled"]
+
+
+def test_reset_password(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = tmp_path / "data"
+    store = Store.open(data)
+    store.set_password_hash("scrypt$x", datetime.fromisoformat(AT))
+    store.close()
+    assert main(["--data-dir", str(data), "reset-password"]) == 0
+    assert "restart PixelHub" in capsys.readouterr().out
+    store = Store.open(data)
+    assert store.password_hash() is None
+    store.close()
 
 
 def test_python_dash_m(tmp_path: Path) -> None:

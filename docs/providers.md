@@ -1,0 +1,213 @@
+# Data providers
+
+`pixelhub.providers` owns all external data access. Apps never fetch in
+`render()`; they subscribe to a provider through the `ProviderManager` and read
+the latest `Snapshot`. One fetch and one cache entry serve every app that wants
+the same data.
+
+## Writing a provider
+
+```python
+from collections.abc import Hashable
+from datetime import datetime, timedelta
+
+import httpx
+from pydantic import BaseModel, ConfigDict
+
+from pixelhub.providers import Provider, get_json
+
+
+class Current(BaseModel):
+    model_config = ConfigDict(frozen=True)  # snapshots are shared: keep values immutable
+
+    temperature_c: float
+
+
+class SimulatedCurrent:
+    def sample(self, now: datetime) -> Current:
+        return Current(temperature_c=10.0 + now.hour % 12)  # depends only on `now`
+
+
+class Weather(Provider[Current]):
+    id = "weather"
+    refresh_interval = timedelta(minutes=10)
+    stale_after = timedelta(minutes=30)          # must be >= refresh_interval
+    timeout = timedelta(seconds=10)              # default
+    min_request_interval = timedelta(seconds=2)  # optional, across all keys of this id
+    source = "api.example.com"                   # label on live snapshots
+
+    def __init__(self, latitude: float, longitude: float) -> None:
+        self.latitude, self.longitude = latitude, longitude
+
+    @property
+    def params(self) -> tuple[Hashable, ...]:
+        return (round(self.latitude, 2), round(self.longitude, 2))
+
+    async def fetch(self, client: httpx.AsyncClient) -> Current:
+        return await get_json(client, "https://api.example.com/current", Current,
+                              params={"lat": self.latitude, "lon": self.longitude})
+
+    def simulated(self) -> SimulatedCurrent:
+        return SimulatedCurrent()
+```
+
+Rules:
+
+- **Key.** `provider.key` is `ProviderKey(id, params)`. Instances with equal
+  keys must be interchangeable; the manager keeps the first one. Round
+  parameters (as above) so near-identical requests share one entry. Two
+  different classes using one id are rejected.
+- **`fetch` raises on any failure.** `get_json` streams the body with a byte cap
+  (1 MB default), calls `raise_for_status()` and validates with your Pydantic
+  model. An HTTP error, a timeout, an oversize body and a `ValidationError` all
+  count as failed fetches. Never return placeholder data.
+- **`simulated()` is required** (architecture §5): a deterministic source of the
+  same type, used in simulation mode, demos and tests.
+- Settings are checked when first subscribed: positive durations,
+  `stale_after >= refresh_interval`, `source` may not be `"simulated"`.
+  `backoff_base` (5 s) and `backoff_max` (15 min) can also be overridden.
+
+## Using a provider from an app
+
+```python
+async def start(self) -> None:
+    self._weather = providers.subscribe(Weather(lat, lon), on_change=lambda _s: request_render())
+
+async def stop(self) -> None:
+    self._weather.close()
+
+def render(self, canvas, ctx) -> None:
+    snapshot = self._weather.snapshot      # Snapshot[Current] | None
+    if snapshot is None:
+        ...                                # show "no data"; never invent values
+    elif snapshot.is_stale(ctx.now):
+        ...                                # draw the value plus a stale marker
+    if snapshot is not None and snapshot.simulated:
+        ...                                # optional SIM badge
+```
+
+`on_change` runs synchronously in the event loop when there is new data: the
+first snapshot, a value different from the previous one (`!=`), or fresh data
+after the previous snapshot had gone stale. Repeated identical fetches only
+update `fetched_at`. Exceptions in callbacks are logged and contained.
+`Subscription` is also a context manager.
+
+## Lifecycle and freshness
+
+- **Polling only while subscribed.** An entry starts polling with its first
+  subscriber and stops (its task is cancelled) when the last one closes.
+- **Cache survives unsubscribe.** An idle entry keeps its last snapshot and its
+  schedule: re-subscribing within `refresh_interval` serves the cached snapshot
+  and does not refetch early (apps in a rotation do not hammer APIs). Overdue
+  data is fetched immediately.
+- **Bounded memory.** One snapshot per key. At most `max_entries` (64) keys; when
+  a new key is added, least-recently-used *idle* entries are evicted. Subscribed
+  entries are never evicted (the cap is exceeded with a warning instead).
+- **Schedule.** After success the next fetch is `refresh_interval` later. After
+  the *n*-th consecutive failure it is
+  `min(backoff_base * 2**(n-1), backoff_max)` scaled by a random factor in
+  [0.5, 1.0) ("equal jitter"). A 429 or 503 with `Retry-After` (seconds or
+  HTTP-date) waits at least that long, clamped to one hour. Success resets the
+  count.
+- **Timeout.** `provider.timeout` bounds the whole `fetch`, measured on the
+  injected clock. The shared client's own socket timeouts (30 s, connect 10 s)
+  are only a backstop.
+- **Rate limit.** `min_request_interval` spaces requests across all keys with
+  the same provider id (e.g. many locations against one API).
+- **Last-known-good.** A failure never clears the snapshot. Apps keep showing
+  it, and `is_stale` flips once it is older than `stale_after`.
+
+`Snapshot` fields: `value`, `fetched_at` (aware), `source`, `stale_after`;
+helpers `age(now)` (never negative), `is_stale(now)` (`age > stale_after`),
+`simulated`.
+
+### Status (for health and UI)
+
+`manager.statuses()`, `manager.status(key)` and `subscription.status()` return a
+frozen, JSON-serialisable `ProviderStatus`:
+
+| field | meaning |
+|---|---|
+| `state` | `idle` (no subscribers), `error` (last attempt failed; snapshot may still be served), `pending` (no data yet), `stale` (succeeded but data older than `stale_after`), `ok` |
+| `stale` | a snapshot exists and is stale (independent of `state`) |
+| `last_success`, `last_attempt`, `next_attempt` | aware datetimes; `next_attempt` is None while idle |
+| `last_error`, `consecutive_failures` | short message (no request URLs, so API keys in query strings do not leak) and count |
+| `source`, `subscribers`, `key`, `provider_id` | for display |
+
+## Running the manager
+
+```python
+manager = ProviderManager(
+    clock=clock,               # anything with now() and async sleep_until(); the engine's Clock fits
+    simulate=False,            # True = global simulation mode, or a set of provider ids
+    max_entries=64,
+    user_agent="PixelHub/0.1.0",  # default; generic, no personal data
+)
+manager.start()        # inside the running loop; subscribe() may be called before
+...
+await manager.aclose() # cancels and awaits every task, closes the HTTP client
+```
+
+There is one shared `httpx.AsyncClient` (8 connections, 4 keep-alive, no
+redirect following), created lazily on the first live fetch, so pure
+simulation never builds one. Tests pass `transport=httpx.MockTransport(...)`, a
+virtual clock and `rng=lambda: 1.0` (no jitter); nothing sleeps for real.
+
+## Simulation and replay
+
+With `simulate=True` (or the provider's id in `simulate`) the manager calls
+`provider.simulated().sample(now)` on the same schedule instead of fetching.
+Snapshots and statuses carry `source == "simulated"`, so UIs can show a SIM
+badge. No network access happens.
+
+`Replay` plays recorded `(timestamp, value)` samples against the clock, e.g.
+for historical race playback:
+
+```python
+replay = Replay(samples, started_at=clock.now(), speed=1.0, delay=timedelta(seconds=8))
+replay.latest(now)            # (timestamp, value) | None
+replay.position(now)          # origin + (now - started_at - delay) * speed
+async for ts, value in replay.play(clock):  # current sample, then each one when due
+    ...
+```
+
+`delay` may be changed while playing (to match a delayed broadcast); `play`
+picks it up the next time it wakes. A simulated source can be built from a
+replay: `def sample(self, now): return replay.latest(now)`, falling back to an
+explicit "no data" value of your output type.
+
+## User-supplied URLs: the SSRF guard
+
+`pixelhub.providers.netguard` is for URLs typed in by users (custom JSON sources).
+Fetch them with a `guarded_client(...)` and `fetch_json(...)`, never with the
+shared provider client.
+
+- Only `http`/`https` with a host. Every redirect hop is checked again; at most
+  `max_redirects` (3) hops.
+- The host is resolved once per request and **all** answers must be public
+  (`ipaddress.is_global`, not multicast). IPv4-mapped, NAT64, 6to4 and Teredo
+  IPv6 addresses are judged by the IPv4 address inside them. Mixed answers
+  (one public, one private) are refused.
+- `allow_private=True` is an explicit per-source opt-in for LAN devices (a local
+  dump1090, a Home Assistant box). It admits loopback, RFC 1918, link-local,
+  CGNAT and unique-local addresses. Multicast, unspecified, `255.255.255.255`
+  and cloud-metadata addresses (`169.254.169.254`, `169.254.170.2`,
+  `fd00:ec2::254`) stay blocked. Loopback includes PixelHub's own API, so only
+  offer the opt-in to authenticated owners.
+- **DNS rebinding.** `GuardedTransport` rewrites the request to the IP address
+  it just validated and keeps the original `Host` header and TLS SNI, so the
+  certificate is still checked against the hostname. Nothing resolves the name
+  a second time between the check and the connect. If one address refuses the
+  connection, the next validated one is tried.
+- `fetch_json` accepts `application/json` and any `+json` type (configurable),
+  and reads at most `max_bytes` (1 MB) of the *decoded* body: an oversize
+  `Content-Length` is refused up front, a streamed body is cut off, and gzip
+  bombs are caught too.
+
+Known limits: connection pooling is keyed by IP, so two hostnames on the same
+validated IP may share a keep-alive connection. Addresses are tried in resolver
+order with no Happy-Eyeballs racing. IPv6 zone ids (`fe80::1%eth0`) are
+rejected. Environment proxies are ignored (`trust_env=False`), because a proxy
+would resolve names itself and pinning would mean nothing. The public/private
+classification relies on the Python `ipaddress` tables, which differ slightly
+between patch releases.

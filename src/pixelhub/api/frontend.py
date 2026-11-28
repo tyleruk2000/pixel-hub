@@ -25,7 +25,7 @@ code{background:#222;padding:.1em .3em;border-radius:3px}a{color:#ffb000}
 <pre><code>make frontend-install
 make frontend-build</code></pre>
 <p>then reload this page. The API is available meanwhile:
-<a href="/api/health">/api/health</a>, <a href="/api/apps">/api/apps</a>,
+<a href="/api/health">/api/health</a>,
 <a href="/api/display/frame.png">/api/display/frame.png</a>.</p>
 </body></html>
 """

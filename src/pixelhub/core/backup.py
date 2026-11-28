@@ -10,8 +10,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstrai
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 from pixelhub.settings import DisplaySettings, GeneralSettings, RotationSettings, SelectedApp
 
-FORMAT = "pixelhub-backup"
-VERSION = 1
 MAX_APPS = 200
 
 AppId = Annotated[str, StringConstraints(pattern=APP_ID_PATTERN, max_length=40)]
@@ -29,8 +27,8 @@ class Backup(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    format: Literal["pixelhub-backup"] = FORMAT
-    version: Literal[1] = VERSION
+    format: Literal["pixelhub-backup"] = "pixelhub-backup"
+    version: Literal[1] = 1
     created_at: AwareDatetime
     pixelhub_version: str = Field(max_length=40)
     display: DisplaySettings
