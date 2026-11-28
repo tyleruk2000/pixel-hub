@@ -1,0 +1,142 @@
+"""Per-app lifecycle: start/stop around its sessions, the update loop, and health."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from pixelhub.sdk import HealthStatus, UpdateContext
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pixelhub.clock import Clock
+    from pixelhub.registry import InstalledApp
+
+log = logging.getLogger(__name__)
+
+
+class AppStartError(RuntimeError):
+    """The app's ``start()`` or first ``update()`` raised."""
+
+
+def next_boundary(now: datetime, interval: float) -> datetime:
+    """The first multiple of ``interval`` seconds since the Unix epoch after ``now``."""
+    ticks = math.floor(now.timestamp() / interval) + 1
+    return datetime.fromtimestamp(ticks * interval, tz=UTC)
+
+
+class AppRuntime:
+    """Runs one app instance while at least one render session uses it.
+
+    The first session triggers ``start()`` and an initial ``update()``; further
+    updates run every ``manifest.refresh_interval`` on their own task, outside
+    the render path. When the last session leaves, updates stop and ``stop()``
+    is awaited.
+    """
+
+    def __init__(self, app: InstalledApp, clock: Clock) -> None:
+        self.app = app
+        self._clock = clock
+        self._lock = asyncio.Lock()
+        self._listeners: set[Callable[[], None]] = set()
+        self._update_task: asyncio.Task[None] | None = None
+        self._start_error: str | None = None
+        self._update_error: str | None = None
+        self._render_error: str | None = None
+
+    @property
+    def app_id(self) -> str:
+        return self.app.manifest.id
+
+    @property
+    def running(self) -> bool:
+        return bool(self._listeners)
+
+    async def acquire(self, wake: Callable[[], None]) -> None:
+        """Register a session (its wake-up callback); starts the app if it is the first."""
+        async with self._lock:
+            if not self._listeners:
+                await self._start()
+            self._listeners.add(wake)
+
+    async def release(self, wake: Callable[[], None]) -> None:
+        async with self._lock:
+            self._listeners.discard(wake)
+            if not self._listeners:
+                await self._stop()
+
+    async def _start(self) -> None:
+        plugin = self.app.plugin
+        try:
+            await plugin.start()
+            await plugin.update(self._update_context())
+        except Exception as exc:
+            self._start_error = f"start failed: {exc!r}"
+            log.exception("app %s failed to start", self.app_id)
+            raise AppStartError(self._start_error) from exc
+        self._start_error = None
+        self._update_error = None
+        interval = self.app.manifest.refresh_interval
+        if interval is not None:
+            self._update_task = asyncio.create_task(
+                self._update_loop(interval), name=f"pixelhub-update-{self.app_id}"
+            )
+        log.info("app %s started", self.app_id)
+
+    async def _stop(self) -> None:
+        if self._update_task is not None:
+            self._update_task.cancel()
+            await asyncio.gather(self._update_task, return_exceptions=True)
+            self._update_task = None
+        try:
+            await self.app.plugin.stop()
+        except Exception:
+            log.exception("app %s raised in stop()", self.app_id)
+        log.info("app %s stopped", self.app_id)
+
+    async def _update_loop(self, interval: float) -> None:
+        while True:
+            await self._clock.sleep_until(next_boundary(self._clock.now(), interval))
+            try:
+                await self.app.plugin.update(self._update_context())
+            except Exception as exc:
+                message = f"update failed: {exc!r}"
+                if message != self._update_error:
+                    log.exception("app %s update failed", self.app_id)
+                self._update_error = message
+            else:
+                self._update_error = None
+
+    def _update_context(self) -> UpdateContext:
+        return UpdateContext(self._clock.now(), self.request_render)
+
+    def request_render(self) -> None:
+        """Wake every session of this app."""
+        for wake in list(self._listeners):
+            wake()
+
+    def record_render(self, error: Exception | None) -> bool:
+        """Record a render outcome; returns True if this is a new error worth logging."""
+        if error is None:
+            self._render_error = None
+            return False
+        message = f"render failed: {error!r}"
+        is_new = message != self._render_error
+        self._render_error = message
+        return is_new
+
+    def health(self) -> HealthStatus:
+        if self._start_error is not None:
+            return HealthStatus.failed(self._start_error)
+        errors = [e for e in (self._render_error, self._update_error) if e is not None]
+        if errors:
+            return HealthStatus.degraded("; ".join(errors))
+        try:
+            return self.app.plugin.health()
+        except Exception as exc:
+            log.exception("app %s raised in health()", self.app_id)
+            return HealthStatus.degraded(f"health() failed: {exc!r}")

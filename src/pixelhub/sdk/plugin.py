@@ -1,0 +1,92 @@
+"""The ``AppPlugin`` base class every app subclasses."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+
+from pydantic import BaseModel, ConfigDict
+
+if TYPE_CHECKING:
+    from pixelhub.render.canvas import Canvas
+    from pixelhub.sdk.context import RenderContext, UpdateContext
+    from pixelhub.sdk.manifest import AppManifest
+
+
+class HealthState(StrEnum):
+    OK = "ok"
+    DEGRADED = "degraded"
+    FAILED = "failed"
+
+
+class HealthStatus(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: HealthState
+    message: str | None = None
+
+    @classmethod
+    def ok(cls) -> HealthStatus:
+        return cls(status=HealthState.OK)
+
+    @classmethod
+    def degraded(cls, message: str) -> HealthStatus:
+        return cls(status=HealthState.DEGRADED, message=message)
+
+    @classmethod
+    def failed(cls, message: str) -> HealthStatus:
+        return cls(status=HealthState.FAILED, message=message)
+
+
+class NoConfig(BaseModel):
+    """Config model for apps without options."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+ConfigT = TypeVar("ConfigT", bound=BaseModel)
+
+
+class AppPlugin(ABC, Generic[ConfigT]):
+    """Base class for apps.
+
+    Subclasses set ``manifest`` and ``Config`` (a Pydantic model; its JSON
+    schema is the app's config schema) and implement ``render``. The registry
+    validates the user's config with ``Config`` and passes it to ``__init__``.
+
+    Keep the three concerns apart: ``update`` fetches data (may await, runs on
+    ``manifest.refresh_interval``), ``state`` exposes a JSON-serialisable view
+    model, ``render`` draws pixels synchronously with no I/O.
+    """
+
+    manifest: ClassVar[AppManifest]
+    Config: ClassVar[type[BaseModel]] = NoConfig
+
+    def __init__(self, config: ConfigT) -> None:
+        self.config = config
+
+    @classmethod
+    def config_schema(cls) -> dict[str, Any]:
+        return cls.Config.model_json_schema()
+
+    async def start(self) -> None:
+        """Called before the first ``update`` when the app gains its first consumer."""
+
+    async def stop(self) -> None:
+        """Called when the app's last consumer leaves. Release resources here."""
+
+    async def update(self, ctx: UpdateContext) -> None:
+        """Refresh data. Runs once after ``start`` and then every ``refresh_interval``."""
+
+    def state(self) -> dict[str, Any]:
+        """JSON-serialisable view model for the API and the native dashboard."""
+        return {}
+
+    @abstractmethod
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """Draw the current state. Synchronous, no I/O, any size >= the manifest minimum."""
+
+    def health(self) -> HealthStatus:
+        """The app's own view of its health; the engine adds render/update failures."""
+        return HealthStatus.ok()

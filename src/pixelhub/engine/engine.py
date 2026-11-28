@@ -1,0 +1,146 @@
+"""The engine: reference-counted render sessions keyed by (app, width, height)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
+from pixelhub.engine.runtime import AppRuntime
+from pixelhub.engine.session import RenderSession, SessionKey
+from pixelhub.sdk import DisplayMode, HealthStatus
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from pixelhub.clock import Clock
+    from pixelhub.registry import AppRegistry, InstalledApp
+
+log = logging.getLogger(__name__)
+
+SNAPSHOT_TIMEOUT = 5.0
+"""Seconds ``snapshot`` waits for an app to start and render its first frame."""
+
+
+class EngineClosedError(RuntimeError):
+    """The engine has shut down."""
+
+
+class UnsupportedGeometryError(ValueError):
+    """The app cannot render at the requested size."""
+
+
+@dataclass(frozen=True, slots=True)
+class Attachment:
+    key: SessionKey
+    sink: FrameSink
+
+
+class _SlotSink:
+    def __init__(self) -> None:
+        self.slot = LatestFrameSlot()
+
+    def submit(self, frame: Frame) -> None:
+        self.slot.put(frame)
+
+    def close(self) -> None:
+        self.slot.close()
+
+
+class Engine:
+    """Owns app runtimes and render sessions.
+
+    ``attach`` adds a sink to the session for ``(app, width, height)``, creating
+    and starting it if needed; ``detach`` removes it, and the session (and the
+    app, if it has no other sessions) stops when its last sink leaves.
+    """
+
+    def __init__(self, registry: AppRegistry, *, clock: Clock, brightness: int) -> None:
+        self.registry = registry
+        self.clock = clock
+        self.brightness = brightness
+        self._runtimes = {app.manifest.id: AppRuntime(app, clock) for app in registry}
+        self._sessions: dict[SessionKey, RenderSession] = {}
+        self._closed = False
+
+    def check(self, app_id: str, width: int, height: int) -> InstalledApp:
+        """Validate that ``app_id`` exists and can render at this size."""
+        app = self.registry.get(app_id)
+        manifest = app.manifest
+        if DisplayMode.MATRIX not in manifest.display_modes:
+            raise UnsupportedGeometryError(f"app {app_id!r} does not render to a matrix")
+        if width < manifest.min_width or height < manifest.min_height:
+            raise UnsupportedGeometryError(
+                f"app {app_id!r} needs at least {manifest.min_width}x{manifest.min_height}, "
+                f"got {width}x{height}"
+            )
+        return app
+
+    def attach(self, app_id: str, width: int, height: int, sink: FrameSink) -> Attachment:
+        if self._closed:
+            raise EngineClosedError("engine is shut down")
+        self.check(app_id, width, height)
+        key = SessionKey(app_id, width, height)
+        session = self._sessions.get(key)
+        if session is None:
+            session = RenderSession(key, self._runtimes[app_id], self.clock, self.brightness)
+            self._sessions[key] = session
+            session.start()
+            log.debug("session %s started", key)
+        session.add_sink(sink)
+        return Attachment(key, sink)
+
+    async def detach(self, attachment: Attachment) -> None:
+        session = self._sessions.get(attachment.key)
+        if session is None:  # already stopped by shutdown()
+            return
+        session.remove_sink(attachment.sink)
+        if session.sink_count == 0:
+            del self._sessions[attachment.key]
+            await session.stop()
+            log.debug("session %s stopped", attachment.key)
+
+    @asynccontextmanager
+    async def attached(
+        self, app_id: str, width: int, height: int, sink: FrameSink
+    ) -> AsyncIterator[Attachment]:
+        attachment = self.attach(app_id, width, height, sink)
+        try:
+            yield attachment
+        finally:
+            await self.detach(attachment)
+
+    async def snapshot(self, app_id: str, width: int, height: int) -> Frame:
+        """The current frame for ``(app, size)``, rendering one if no session is running."""
+        sink = _SlotSink()
+        async with self.attached(app_id, width, height, sink):
+            async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+                frame = await sink.slot.get()
+        if frame is None:
+            raise EngineClosedError("engine shut down while rendering")
+        return frame
+
+    def session(self, app_id: str, width: int, height: int) -> RenderSession | None:
+        return self._sessions.get(SessionKey(app_id, width, height))
+
+    def sessions(self) -> list[RenderSession]:
+        return list(self._sessions.values())
+
+    def health(self, app_id: str) -> HealthStatus:
+        self.registry.get(app_id)
+        return self._runtimes[app_id].health()
+
+    def is_running(self, app_id: str) -> bool:
+        self.registry.get(app_id)
+        return self._runtimes[app_id].running
+
+    async def shutdown(self) -> None:
+        """Stop every session (closing their sinks) and every running app."""
+        self._closed = True
+        sessions = list(self._sessions.values())
+        self._sessions.clear()
+        await asyncio.gather(*(session.stop() for session in sessions))
+        log.info("engine stopped (%d sessions)", len(sessions))

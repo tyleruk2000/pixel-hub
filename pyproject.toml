@@ -1,0 +1,102 @@
+[project]
+name = "pixelhub"
+version = "0.1.0"
+description = "Local-first information display platform for LED matrices, browsers and dashboards"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "wsproto>=1.2",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pillow>=11.0",
+    "tzdata>=2024.2",
+]
+
+[project.scripts]
+pixelhub = "pixelhub.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.27",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pixelhub"]
+# The Vite build output is gitignored but must ship in the wheel (ADR-6).
+artifacts = ["src/pixelhub/web/static/**"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "A",     # builtins shadowing
+    "ANN",   # annotations
+    "ARG",   # unused arguments
+    "ASYNC", # async pitfalls
+    "B",     # bugbear
+    "BLE",   # blind except
+    "C4",    # comprehensions
+    "DTZ",   # naive datetimes
+    "E", "W",
+    "ERA",   # commented-out code
+    "F",
+    "FBT",   # boolean positional traps
+    "I",     # isort
+    "ISC",
+    "LOG",
+    "N",
+    "PERF",
+    "PIE",
+    "PL",    # pylint
+    "PT",    # pytest style
+    "PTH",   # pathlib
+    "RET",
+    "RSE",
+    "RUF",
+    "S",     # bandit
+    "SIM",
+    "T20",   # print
+    "TRY",
+    "UP",
+]
+ignore = [
+    "PLR0913", # app/config constructors legitimately take many keyword arguments
+    "TRY003",  # long messages in exceptions are how we give clear errors
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "ANN401", "FBT", "S603"]
+"src/pixelhub/cli.py" = ["T201"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+addopts = "-ra --strict-markers"

@@ -1,0 +1,144 @@
+"""A render session: one app rendered at one size for a set of sinks."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from pixelhub.engine.error_card import render_error_card
+from pixelhub.engine.frame import Frame, FrameSink
+from pixelhub.engine.runtime import AppStartError, next_boundary
+from pixelhub.render import Canvas
+from pixelhub.sdk import RenderContext
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from pixelhub.clock import Clock
+    from pixelhub.engine.runtime import AppRuntime
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionKey:
+    app_id: str
+    width: int
+    height: int
+
+
+class RenderSession:
+    """Renders on wall-clock-aligned frame boundaries or on request; publishes on change.
+
+    The first frame is rendered as soon as the app has started. After that the
+    session sleeps until the next multiple of ``manifest.frame_interval`` (or a
+    ``request_render``), renders, and publishes only if the bytes changed. Render
+    exceptions are contained here: the app's health is marked degraded and an
+    error card is published instead.
+    """
+
+    def __init__(self, key: SessionKey, runtime: AppRuntime, clock: Clock, brightness: int) -> None:
+        self.key = key
+        self._runtime = runtime
+        self._clock = clock
+        self._brightness = brightness
+        self._sinks: list[FrameSink] = []
+        self._wake = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self._acquired = False
+        self.latest: Frame | None = None
+        self.renders = 0
+        """Number of render passes, published or not (for diagnostics and tests)."""
+
+    @property
+    def sink_count(self) -> int:
+        return len(self._sinks)
+
+    def add_sink(self, sink: FrameSink) -> None:
+        self._sinks.append(sink)
+        if self.latest is not None:
+            self._deliver(sink, self.latest)
+
+    def remove_sink(self, sink: FrameSink) -> None:
+        self._sinks.remove(sink)
+
+    def wake(self) -> None:
+        self._wake.set()
+
+    def start(self) -> None:
+        k = self.key
+        self._task = asyncio.create_task(
+            self._run(), name=f"pixelhub-session-{k.app_id}-{k.width}x{k.height}"
+        )
+
+    async def stop(self) -> None:
+        """Stop rendering, release the app, and close any sinks still attached."""
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
+        if self._acquired:
+            self._acquired = False
+            await self._runtime.release(self.wake)
+        for sink in self._sinks:
+            sink.close()
+        self._sinks.clear()
+
+    async def _run(self) -> None:
+        try:
+            await self._runtime.acquire(self.wake)
+        except AppStartError:
+            self._publish(self._error_frame(self._clock.now()))
+            return
+        self._acquired = True
+        interval = self._runtime.app.manifest.frame_interval
+        while True:
+            self._render()
+            await self._wait(next_boundary(self._clock.now(), interval))
+
+    async def _wait(self, deadline: datetime) -> None:
+        sleeper = asyncio.ensure_future(self._clock.sleep_until(deadline))
+        woken = asyncio.ensure_future(self._wake.wait())
+        try:
+            await asyncio.wait({sleeper, woken}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            sleeper.cancel()
+            woken.cancel()
+
+    def _render(self) -> None:
+        self._wake.clear()
+        self.renders += 1
+        now = self._clock.now()
+        k = self.key
+        ctx = RenderContext(now, k.width, k.height, self._brightness, self.wake)
+        canvas = Canvas(k.width, k.height)
+        try:
+            self._runtime.app.plugin.render(canvas, ctx)
+        except Exception as exc:
+            if self._runtime.record_render(exc):
+                log.exception("app %s failed to render at %dx%d", k.app_id, k.width, k.height)
+            self._publish(self._error_frame(now))
+            return
+        self._runtime.record_render(None)
+        self._publish(Frame(k.app_id, k.width, k.height, canvas.to_bytes(), now))
+
+    def _error_frame(self, now: datetime) -> Frame:
+        k = self.key
+        card = render_error_card(k.width, k.height, k.app_id)
+        return Frame(k.app_id, k.width, k.height, card.to_bytes(), now, error=True)
+
+    def _publish(self, frame: Frame) -> None:
+        if self.latest is not None and self.latest.data == frame.data:
+            return
+        self.latest = frame
+        for sink in list(self._sinks):
+            self._deliver(sink, frame)
+
+    @staticmethod
+    def _deliver(sink: FrameSink, frame: Frame) -> None:
+        try:
+            sink.submit(frame)
+        except Exception:
+            log.exception("display sink %r rejected a frame", sink)
