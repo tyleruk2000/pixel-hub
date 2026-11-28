@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/*
+ * PixelHub design language: an instrument panel, not a dashboard.
+ * Dark anodised surfaces, hairline borders, engraved labels, monospace
+ * readouts and restrained signal colours (amber = attention/active,
+ * green = nominal, red = fault). Corners are nearly square on purpose.
+ */
+@theme {
+  --color-*: initial;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-panel-950: #060708;
+  --color-panel-900: #0b0d0e;
+  --color-panel-850: #101314;
+  --color-panel-800: #151a1b;
+  --color-panel-700: #1e2426;
+
+  --color-hairline: #262d30;
+  --color-hairline-strong: #3a4448;
+
+  --color-ink: #d9ddd5;
+  --color-ink-dim: #959e98;
+  --color-ink-faint: #616a66;
+
+  --color-amber: #ffb000;
+  --color-amber-dim: #8a6100;
+  --color-green: #5fd38a;
+  --color-green-dim: #2d6b45;
+  --color-red: #ff5b3a;
+
+  --font-*: initial;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas,
+    "DejaVu Sans Mono", "Liberation Mono", monospace;
+
+  --radius-*: initial;
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+
+  --tracking-label: 0.18em;
+  --tracking-wordmark: 0.32em;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-panel-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-amber-dim);
+    color: var(--color-ink);
+  }
+}
+
+/* Small upper-case label that reads as engraved into the panel. */
+@utility label-engraved {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 1;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+  text-shadow:
+    0 1px 0 rgb(0 0 0 / 0.9),
+    0 -1px 0 rgb(255 255 255 / 0.035);
+}
+
+/* Machined surface: flat fill, hairline edge, faint top bevel. */
+@utility surface {
+  background-color: var(--color-panel-900);
+  border: 1px solid var(--color-hairline);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+}
+
+/* Fine screen-printed scale behind hero areas. */
+@utility graticule {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
