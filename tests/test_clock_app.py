@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import zoneinfo
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 
 from pixelhub.apps.clock import ClockApp, ClockConfig
 from pixelhub.render import Canvas
-from pixelhub.sdk import RenderContext, UpdateContext
+from pixelhub.sdk import Preferences, RenderContext, UpdateContext
 from tests.golden import assert_golden
 
 if TYPE_CHECKING:
@@ -106,3 +107,17 @@ def test_empty_timezone_means_local() -> None:
     canvas = Canvas(128, 64)
     ClockApp(ClockConfig()).render(canvas, RenderContext(NOW, 128, 64, 100, lambda: None))
     assert canvas.image.getbbox() is not None
+
+
+def test_follows_system_preferences_unless_overridden() -> None:
+    tokyo = Preferences(timezone=zoneinfo.ZoneInfo("Asia/Tokyo"), hour_format=12)
+    follows = ClockApp(ClockConfig())
+    asyncio.run(follows.update(UpdateContext(NOW, lambda: None, tokyo)))
+    assert (follows.state()["time"], follows.state()["meridiem"]) == ("6:47", "AM")
+    own = ClockApp(ClockConfig(timezone="Europe/London", hour_format=24))
+    asyncio.run(own.update(UpdateContext(NOW, lambda: None, tokyo)))
+    assert (own.state()["time"], own.state()["meridiem"]) == ("21:47", None)
+    a, b = Canvas(128, 64), Canvas(128, 64)
+    follows.render(a, RenderContext(NOW, 128, 64, 100, lambda: None, tokyo))
+    own.render(b, RenderContext(NOW, 128, 64, 100, lambda: None, tokyo))
+    assert a.to_bytes() != b.to_bytes()

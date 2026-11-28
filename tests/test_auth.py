@@ -91,7 +91,7 @@ def test_limiter_memory_is_bounded() -> None:
     limiter = AttemptLimiter(Ticker())
     for i in range(MAX_CLIENTS + 50):
         limiter.failure(f"10.0.{i // 256}.{i % 256}")
-    assert len(limiter._records) == MAX_CLIENTS  # noqa: SLF001
+    assert len(limiter._records) == MAX_CLIENTS
 
 
 async def test_setup_then_login_and_sessions(store: Store) -> None:
