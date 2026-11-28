@@ -18,3 +18,20 @@ dist/
 
 # Built frontend (produced by `make frontend-build`)
 src/pixelhub/web/static/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Built web UI (vite build output, packaged into the wheel; ADR-6)
+src/pixelhub/web/static/
+
+# Local configuration
+/pixelhub.toml

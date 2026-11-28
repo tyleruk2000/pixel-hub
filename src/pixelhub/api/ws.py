@@ -16,7 +16,6 @@ reason. Server shutdown closes with 1001. Messages from the client are ignored.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from typing import TYPE_CHECKING
 
@@ -118,7 +117,9 @@ async def _stream(websocket: WebSocket, display: VirtualDisplay) -> bool:
     finally:
         for task in (sender, receiver):
             task.cancel()
-    for task in (sender, receiver):
-        with contextlib.suppress(asyncio.CancelledError):
-            await task  # re-raises a real error (e.g. WebSocketDisconnect) from either side
+    # Wait (not gather) so a cancellation of this handler propagates unchanged.
+    await asyncio.wait({sender, receiver})
+    for task in done:
+        if (exc := task.exception()) is not None:
+            raise exc  # e.g. WebSocketDisconnect while sending
     return sender in done and receiver not in done

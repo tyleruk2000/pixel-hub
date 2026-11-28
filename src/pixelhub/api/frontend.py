@@ -43,8 +43,12 @@ def frontend_router(static_dir: Path) -> APIRouter:
         if parts and parts[0] in RESERVED_PREFIXES:
             raise HTTPException(status_code=404, detail="not found")
         if path:
-            candidate = (root / path).resolve()
-            if candidate.is_relative_to(root) and candidate.is_file():
+            try:
+                candidate = (root / path).resolve()
+                is_file = candidate.is_relative_to(root) and candidate.is_file()
+            except (OSError, ValueError) as exc:  # e.g. NUL bytes or over-long names
+                raise HTTPException(status_code=404, detail="not found") from exc
+            if is_file:
                 return FileResponse(candidate)
             if "." in parts[-1]:
                 # A missing asset must 404, not return HTML in place of JS or CSS.

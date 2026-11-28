@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
 from pixelhub.engine.runtime import AppRuntime
 from pixelhub.engine.session import RenderSession, SessionKey
+from pixelhub.engine.tasks import spawn
 from pixelhub.sdk import DisplayMode, HealthStatus
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ class Engine:
         self.brightness = brightness
         self._runtimes = {app.manifest.id: AppRuntime(app, clock) for app in registry}
         self._sessions: dict[SessionKey, RenderSession] = {}
+        self._stopping: set[asyncio.Task[None]] = set()
         self._closed = False
 
     def check(self, app_id: str, width: int, height: int) -> InstalledApp:
@@ -95,12 +97,16 @@ class Engine:
 
     async def detach(self, attachment: Attachment) -> None:
         session = self._sessions.get(attachment.key)
-        if session is None:  # already stopped by shutdown()
-            return
-        session.remove_sink(attachment.sink)
+        if session is None or not session.remove_sink(attachment.sink):
+            return  # already detached, or the session was stopped by shutdown()
         if session.sink_count == 0:
             del self._sessions[attachment.key]
-            await session.stop()
+            # Finish stopping even if the caller is cancelled (e.g. a client handler torn
+            # down mid-cleanup); otherwise the app could be left running with no session.
+            task = spawn(session.stop(), name=f"pixelhub-stop-{attachment.key.app_id}")
+            self._stopping.add(task)
+            task.add_done_callback(self._stopping.discard)
+            await asyncio.shield(task)
             log.debug("session %s stopped", attachment.key)
 
     @asynccontextmanager
@@ -142,5 +148,5 @@ class Engine:
         self._closed = True
         sessions = list(self._sessions.values())
         self._sessions.clear()
-        await asyncio.gather(*(session.stop() for session in sessions))
+        await asyncio.gather(*(session.stop() for session in sessions), *self._stopping)
         log.info("engine stopped (%d sessions)", len(sessions))

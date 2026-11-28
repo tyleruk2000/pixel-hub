@@ -2,18 +2,25 @@
 
 The TOML file is ``--config PATH``, else ``$PIXELHUB_CONFIG``, else ``./pixelhub.toml``
 if it exists. Nested environment keys use ``__``, e.g. ``PIXELHUB_SERVER__PORT=9000``
-or ``PIXELHUB_APPS__CLOCK__TIMEZONE=Europe/London``.
+or ``PIXELHUB_APPS__CLOCK__TIMEZONE=Europe/London``; app config values are
+parsed as JSON when they are valid JSON (so ``12``, ``true`` and ``["a"]`` work).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from pathlib import Path
 from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 
@@ -87,8 +94,35 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         # Constructor arguments carry the TOML file, so they rank below the environment.
-        del settings_cls, dotenv_settings, file_secret_settings
-        return (env_settings, init_settings)
+        del env_settings, dotenv_settings, file_secret_settings
+        return (_AppConfigEnvSource(settings_cls), init_settings)
+
+
+class _AppConfigEnvSource(EnvSettingsSource):
+    """The standard env source, plus JSON decoding of ``PIXELHUB_APPS__<app>__<key>`` values.
+
+    App configs are free-form dicts, so pydantic-settings leaves their env values as
+    strings; decoding them lets ``...__HOUR_FORMAT=12`` or ``...__CYCLE='["red","blue"]'``
+    work. A value that is not valid JSON (``Europe/London``) stays a string.
+    """
+
+    def __call__(self) -> dict[str, Any]:
+        data = super().__call__()
+        apps = data.get("apps")
+        if isinstance(apps, dict):
+            data["apps"] = _decode_json_leaves(apps)
+        return data
+
+
+def _decode_json_leaves(value: Any) -> Any:  # noqa: ANN401 - arbitrary nested config
+    if isinstance(value, dict):
+        return {key: _decode_json_leaves(item) for key, item in value.items()}
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
 
 
 def resolve_config_path(explicit: Path | None) -> Path | None:

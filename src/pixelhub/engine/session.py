@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.error_card import render_error_card
 from pixelhub.engine.frame import Frame, FrameSink
 from pixelhub.engine.runtime import AppStartError, next_boundary
+from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.render import Canvas
 from pixelhub.sdk import RenderContext
+from pixelhub.sdk.manifest import MIN_FRAME_INTERVAL
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -20,6 +23,8 @@ if TYPE_CHECKING:
     from pixelhub.engine.runtime import AppRuntime
 
 log = logging.getLogger(__name__)
+
+MIN_RENDER_SPACING = timedelta(seconds=MIN_FRAME_INTERVAL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,24 +66,25 @@ class RenderSession:
         if self.latest is not None:
             self._deliver(sink, self.latest)
 
-    def remove_sink(self, sink: FrameSink) -> None:
+    def remove_sink(self, sink: FrameSink) -> bool:
+        """Remove ``sink``; False if it was not attached."""
+        if sink not in self._sinks:
+            return False
         self._sinks.remove(sink)
+        return True
 
     def wake(self) -> None:
         self._wake.set()
 
     def start(self) -> None:
         k = self.key
-        self._task = asyncio.create_task(
-            self._run(), name=f"pixelhub-session-{k.app_id}-{k.width}x{k.height}"
-        )
+        self._task = spawn(self._run(), name=f"pixelhub-session-{k.app_id}-{k.width}x{k.height}")
 
     async def stop(self) -> None:
         """Stop rendering, release the app, and close any sinks still attached."""
         if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
-            self._task = None
+            task, self._task = self._task, None
+            await cancel_and_wait(task)
         if self._acquired:
             self._acquired = False
             await self._runtime.release(self.wake)
@@ -95,8 +101,10 @@ class RenderSession:
         self._acquired = True
         interval = self._runtime.app.manifest.frame_interval
         while True:
-            self._render()
+            rendered_at = self._render()
             await self._wait(next_boundary(self._clock.now(), interval))
+            # A request_render() storm must not spin the event loop: cap the rate.
+            await self._clock.sleep_until(rendered_at + MIN_RENDER_SPACING)
 
     async def _wait(self, deadline: datetime) -> None:
         sleeper = asyncio.ensure_future(self._clock.sleep_until(deadline))
@@ -107,7 +115,7 @@ class RenderSession:
             sleeper.cancel()
             woken.cancel()
 
-    def _render(self) -> None:
+    def _render(self) -> datetime:
         self._wake.clear()
         self.renders += 1
         now = self._clock.now()
@@ -120,9 +128,10 @@ class RenderSession:
             if self._runtime.record_render(exc):
                 log.exception("app %s failed to render at %dx%d", k.app_id, k.width, k.height)
             self._publish(self._error_frame(now))
-            return
+            return now
         self._runtime.record_render(None)
         self._publish(Frame(k.app_id, k.width, k.height, canvas.to_bytes(), now))
+        return now
 
     def _error_frame(self, now: datetime) -> Frame:
         k = self.key

@@ -8,6 +8,7 @@ import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.sdk import HealthStatus, UpdateContext
 
 if TYPE_CHECKING:
@@ -82,16 +83,15 @@ class AppRuntime:
         self._update_error = None
         interval = self.app.manifest.refresh_interval
         if interval is not None:
-            self._update_task = asyncio.create_task(
+            self._update_task = spawn(
                 self._update_loop(interval), name=f"pixelhub-update-{self.app_id}"
             )
         log.info("app %s started", self.app_id)
 
     async def _stop(self) -> None:
         if self._update_task is not None:
-            self._update_task.cancel()
-            await asyncio.gather(self._update_task, return_exceptions=True)
-            self._update_task = None
+            task, self._update_task = self._update_task, None
+            await cancel_and_wait(task)
         try:
             await self.app.plugin.stop()
         except Exception:

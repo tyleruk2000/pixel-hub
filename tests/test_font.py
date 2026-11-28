@@ -86,7 +86,10 @@ def test_text_width_and_ink_box() -> None:
         (MINI_BDF.replace("DWIDTH 4 0\nBBX 4 6 0 -1\nBITMAP\n00\nE0", "BITMAP\n00\nE0"), "lacks"),
         (MINI_BDF.replace("BBX 4 6 0 -1\nBITMAP\n00\n40", "BBX 4 6 0 -1\nBITMAP\nZZ\n40"), "hex"),
         (MINI_BDF.replace("A0\n00\nENDCHAR", "A0\nENDCHAR", 1), "ENDCHAR"),
-        (MINI_BDF.replace("ENCODING 63", "ENCODING 66"), "fallback"),
+        (
+            MINI_BDF.replace("ENCODING 63", "ENCODING 66").replace("ENCODING 32", "ENCODING 67"),
+            "fallback",
+        ),
     ],
 )
 def test_parse_errors(source: str, message: str) -> None:

@@ -7,7 +7,15 @@ from datetime import datetime, timedelta
 from typing import Any, ClassVar
 
 from pixelhub.engine import Frame
-from pixelhub.sdk import AppManifest, AppPlugin, Canvas, HealthStatus, NoConfig, RenderContext, UpdateContext
+from pixelhub.sdk import (
+    AppManifest,
+    AppPlugin,
+    Canvas,
+    HealthStatus,
+    NoConfig,
+    RenderContext,
+    UpdateContext,
+)
 
 T0 = datetime.fromisoformat("2026-11-28T12:00:00.300+00:00")
 

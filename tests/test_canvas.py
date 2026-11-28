@@ -102,7 +102,9 @@ def test_text_scale_doubles_every_pixel() -> None:
     small, big = Canvas(8, 6), Canvas(16, 12)
     small.text(0, 0, "8", font, WHITE)
     big.text(0, 0, "8", font, WHITE, scale=2)
-    assert lit(big) == {(2 * x + dx, 2 * y + dy) for x, y in lit(small) for dx in (0, 1) for dy in (0, 1)}
+    assert lit(big) == {
+        (2 * x + dx, 2 * y + dy) for x, y in lit(small) for dx in (0, 1) for dy in (0, 1)
+    }
 
 
 def test_text_ink_box_matches_drawn_pixels() -> None:

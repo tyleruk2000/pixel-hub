@@ -50,7 +50,7 @@ def parse_color(value: object) -> RGB:
         match = _HEX.match(value.strip())
         if match is None:
             names = ", ".join(sorted(PALETTE))
-            raise ValueError(f"expected '#rrggbb' or one of: {names}; got {value!r}")
+            raise ValueError(f"not a colour: {value!r}; expected '#rrggbb' or one of: {names}")
         raw = int(match.group(1), 16)
         return ((raw >> 16) & 0xFF, (raw >> 8) & 0xFF, raw & 0xFF)
     if isinstance(value, (tuple, list)) and len(value) == 3:  # noqa: PLR2004
