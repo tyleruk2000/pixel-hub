@@ -1,0 +1,33 @@
+/// <reference types="vitest/config" />
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+// The PixelHub service (FastAPI) listens here in development.
+const BACKEND = "http://127.0.0.1:8080";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  build: {
+    // Served by the Python package; see ADR-6 in docs/architecture.md.
+    outDir: "../src/pixelhub/web/static",
+    emptyOutDir: true,
+    target: "es2020",
+  },
+  server: {
+    proxy: {
+      "/api": { target: BACKEND },
+      "/ws": { target: BACKEND, ws: true },
+    },
+  },
+  preview: {
+    proxy: {
+      "/api": { target: BACKEND },
+      "/ws": { target: BACKEND, ws: true },
+    },
+  },
+  test: {
+    include: ["src/**/*.test.ts"],
+    environment: "node",
+  },
+});
