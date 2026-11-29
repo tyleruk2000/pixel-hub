@@ -30,6 +30,27 @@ describe("placeWithPush", () => {
   it("refuses a move that pushes past the last row", () => {
     expect(placeWithPush(layout, "c", r(0, 1, 4, 2), 6)).toBeNull();
   });
+  it("lets pushed widgets rise into the room the mover left", () => {
+    const row = new Map([
+      ["a", r(0, 0, 4, 2)],
+      ["b", r(4, 0, 4, 2)],
+      ["c", r(0, 2, 12, 2)],
+    ]);
+    // b takes a's place: a goes below it and c below a.
+    const next = placeWithPush(row, "b", r(0, 0, 4, 2), 6);
+    expect(next?.get("a")).toEqual(r(0, 2, 4, 2));
+    expect(next?.get("c")).toEqual(r(0, 4, 12, 2));
+    const tall = new Map([
+      ["a", r(0, 0, 6, 4)],
+      ["b", r(6, 0, 6, 2)],
+      ["c", r(6, 2, 6, 2)],
+    ]);
+    // Move a down by one row: b is not covered; nothing changes but a.
+    expect(placeWithPush(tall, "a", r(0, 1, 6, 4), 6)?.get("b")).toEqual(r(6, 0, 6, 2));
+    // Move c up over b: b is pushed below c, then rises back to fill c's old place.
+    const swapped = placeWithPush(tall, "c", r(6, 0, 6, 2), 4);
+    expect(swapped?.get("b")).toEqual(r(6, 2, 6, 2));
+  });
   it("leaves the layout alone when nothing is covered", () => {
     const next = placeWithPush(layout, "c", r(8, 0, 4, 4), 8);
     expect(next?.get("a")).toEqual(r(0, 0, 4, 2));
@@ -56,6 +77,19 @@ describe("portrait", () => {
     expect(portraitSize(r(0, 0, 8, 3))).toEqual({ w: 6, h: 2 });
     expect(portraitSize(r(0, 0, 4, 3))).toEqual({ w: 3, h: 2 });
     expect(portraitSize(r(0, 0, 2, 2))).toEqual({ w: 2, h: 2 });
+  });
+  it("makes middling widgets full width on narrow phones", () => {
+    expect(portraitSize(r(0, 0, 4, 3), true)).toEqual({ w: 6, h: 5 });
+    expect(portraitSize(r(0, 0, 2, 2), true)).toEqual({ w: 3, h: 3 });
+  });
+  it("never places a widget above the one before it", () => {
+    const placed = autoPortrait([
+      { id: "a", landscape: r(0, 0, 4, 3) },
+      { id: "b", landscape: r(4, 0, 8, 3) },
+      { id: "c", landscape: r(8, 3, 2, 2) },
+    ]);
+    expect(placed.get("b")?.y).toBe(2);
+    expect(placed.get("c")?.y).toBeGreaterThanOrEqual(2);
   });
   it("packs in landscape reading order", () => {
     const placed = autoPortrait([

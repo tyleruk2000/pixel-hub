@@ -7,14 +7,15 @@
 import { useEffect, useRef } from "react";
 import { useDisplayStream } from "../../hooks/useDisplayStream";
 import { frameRenderSize } from "../adapters";
-import { option, type WidgetProps } from "./context";
+import { option, useEnv, type WidgetProps } from "./context";
 import { useSize } from "./useSize";
 
 export function AppFrame({ widget }: WidgetProps) {
   const look = option(widget.options, "look", "screen");
-  const [box, size] = useSize<HTMLDivElement>();
+  const { theme } = useEnv();
+  const [box, size] = useSize();
   const wanted = look === "screen" ? frameRenderSize(size.width, size.height) : null;
-  const profile = wanted ? `lcd-${wanted.w}x${wanted.h}` : undefined;
+  const profile = wanted ? `${theme === "paper" ? "eink" : "lcd"}-${wanted.w}x${wanted.h}` : undefined;
   const ready = Boolean(widget.app) && (look === "led" || profile !== undefined);
   const stream = useDisplayStream({
     app: widget.app ?? undefined,

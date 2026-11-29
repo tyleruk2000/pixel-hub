@@ -104,6 +104,12 @@ export function sentence(text: string | null): string | null {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
+/** Title case for names apps send in upper case (`NEW YORK` → `New York`). */
+export function titleCase(text: string | null): string | null {
+  if (!text) return text;
+  return text.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase());
+}
+
 /** Lower-case unit suffixes (`28 KMH` → `28 km/h`). */
 export function unitText(text: string | null): string | null {
   if (!text) return text;
@@ -229,7 +235,7 @@ export function worldCities(state: unknown, zones: readonly string[], homeZone: 
   if (!isObj(state)) return [];
   return arr(state.cities)
     .filter(isObj)
-    .map((c) => ({ label: sentence(str(c.label)) ?? "", zone: str(c.zone) ?? "UTC", home: c.home === true }))
+    .map((c) => ({ label: titleCase(str(c.label)) ?? "", zone: str(c.zone) ?? "UTC", home: c.home === true }))
     .filter((c) => c.label !== "");
 }
 

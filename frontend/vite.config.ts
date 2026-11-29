@@ -29,5 +29,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // The dashboard theme test reads its stylesheet (?raw) to check every token.
+    css: { include: [/dashboard\.css/] },
   },
 });

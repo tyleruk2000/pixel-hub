@@ -116,7 +116,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
   const index = Math.min(pageIndex, pages.length - 1);
   const page = pages[index] ?? pages[0];
   const manualAt = useRef(0);
-  const lastInput = useRef(Date.now());
+  const [lastInput, setLastInput] = useState(() => Date.now());
   const now = useNow(1000);
   const access = snapshot.hello?.access ?? null;
   const care = dashboard.display.burn_in;
@@ -133,20 +133,21 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
   );
 
   // Page rotation: each page's own dwell, else the dashboard's; paused after a manual move.
-  const shownAt = useRef(Date.now());
+  const shownAt = useRef(0);
   useEffect(() => {
-    shownAt.current = Date.now();
+    shownAt.current = 0;
   }, [index]);
   useEffect(() => {
     if (!dashboard.display.rotate || pages.length < 2) return;
     const dwell = (page?.dwell_s ?? dashboard.display.dwell_s) * 1000;
+    if (shownAt.current === 0) shownAt.current = now;
     if (now - shownAt.current >= dwell && now - manualAt.current >= MANUAL_PAUSE_MS) go(1, false);
   }, [dashboard.display.rotate, dashboard.display.dwell_s, page, pages.length, go, now]);
 
   // Keyboard and swipe navigation; any input wakes a dimmed screen.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      lastInput.current = Date.now();
+      setLastInput(Date.now());
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
       if (event.key === "ArrowRight" || event.key === "PageDown") go(1);
       else if (event.key === "ArrowLeft" || event.key === "PageUp") go(-1);
@@ -154,7 +155,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
     };
     let start: { x: number; y: number } | null = null;
     const onDown = (event: PointerEvent) => {
-      lastInput.current = Date.now();
+      setLastInput(Date.now());
       start = { x: event.clientX, y: event.clientY };
     };
     const onUp = (event: PointerEvent) => {
@@ -188,18 +189,36 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
       units: snapshot.hello?.units ?? "metric",
       link: snapshot.link,
       runAction,
+      theme: params.theme ?? dashboard.theme,
     }),
-    [snapshot.offsetMs, snapshot.hello, snapshot.link, runAction],
+    [snapshot.offsetMs, snapshot.hello, snapshot.link, runAction, params.theme, dashboard.theme],
   );
 
   const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const drift = care.shift && !reduced ? driftOffset(now) : { x: 0, y: 0 };
-  const dim = shouldDim(lastInput.current, now, care.dim_after_min);
+  const dim = shouldDim(lastInput, now, care.dim_after_min);
   const night = care.night_screen && snapshot.display?.night === true;
   const serverNow = now + snapshot.offsetMs;
   const clock = clockParts(serverNow, env.zone);
   const hour = hourText(clock.hours, env.hourFormat);
   const time = `${hour.text}:${String(clock.minutes).padStart(2, "0")}${hour.meridiem ?? ""}`;
+
+  const dots = pages.length > 1 && (
+      <nav className="dash-dots" aria-label="Pages">
+        {pages.map((p, i) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-label={`Page ${i + 1}: ${p.name}`}
+            aria-current={i === index}
+            onClick={() => {
+              manualAt.current = Date.now();
+              setPageIndex(i);
+            }}
+          />
+        ))}
+      </nav>
+    );
 
   if (!page) return null;
   return (
@@ -218,6 +237,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
               <span className="dash-head-name">{dashboard.name}</span>
               {pages.length > 1 && <span className="dash-head-page">{page.name}</span>}
               <span className="dash-head-spacer" />
+              {dots}
               <span className="dash-head-time">{time}</span>
               {fullscreenSupported && (
                 <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} title="Full screen (F)">
@@ -241,22 +261,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
                 : `Offline for ${duration((now - snapshot.lastSeen) / 1000)}. Showing the last data; reconnecting.`}
           </div>
         )}
-        {pages.length > 1 && (
-          <nav className="dash-dots" aria-label="Pages">
-            {pages.map((p, i) => (
-              <button
-                key={p.id}
-                type="button"
-                aria-label={`Page ${i + 1}: ${p.name}`}
-                aria-current={i === index}
-                onClick={() => {
-                  manualAt.current = Date.now();
-                  setPageIndex(i);
-                }}
-              />
-            ))}
-          </nav>
-        )}
+        {!showHeader && dots}
         {snapshot.display?.takeover && (
           <TakeoverPanel
             takeover={snapshot.display.takeover}

@@ -59,7 +59,7 @@ export function WeatherHourly({ widget, state }: WidgetProps) {
   const env = useEnv();
   const now = useServerNow(60_000);
   const gradient = useId();
-  const [ref, size] = useSize<HTMLDivElement>();
+  const [ref, size] = useSize();
   const view = weatherView(state);
   const hours = option(widget.options, "hours", 24);
   const start = now - 3_600_000;
@@ -68,9 +68,9 @@ export function WeatherHourly({ widget, state }: WidgetProps) {
   const { width, height } = size;
   const left = 4;
   const right = 6;
-  const top = 18;
-  const axis = 16;
-  const rainH = Math.max(10, (height - top - axis) * 0.28);
+  const top = Math.max(18, height * 0.1);
+  const axis = Math.max(16, height * 0.075);
+  const rainH = Math.max(10, (height - top - axis) * 0.22);
   const plotBottom = height - axis - rainH - 6;
   const temps = points.map((p) => p.temperature ?? NaN).filter(Number.isFinite);
   const lo = Math.min(...temps);
@@ -83,6 +83,7 @@ export function WeatherHourly({ widget, state }: WidgetProps) {
     .filter(Boolean)
     .join(" L");
   const every = width / points.length < 22 ? 6 : 3;
+  const text = Math.round(Math.max(11, Math.min(20, height * 0.055)));
   const barW = Math.max(2, ((width - left - right) / points.length) * 0.55);
   return (
     <div ref={ref} className="w-fill">
@@ -106,10 +107,10 @@ export function WeatherHourly({ widget, state }: WidgetProps) {
             i % every === 0 && p.temperature !== null ? (
               <g key={`t${p.time}`}>
                 <circle cx={x(i)} cy={y(p.temperature)} r="2.4" fill="var(--panel)" stroke="var(--accent)" strokeWidth="1.5" />
-                <text className="chart-value" x={x(i)} y={y(p.temperature) - 7} textAnchor={i === 0 ? "start" : "middle"}>
+                <text className="chart-value" fontSize={text} x={x(i)} y={y(p.temperature) - text * 0.6} textAnchor={i === 0 ? "start" : "middle"}>
                   {round(p.temperature)}°
                 </text>
-                <text className="chart-axis" x={x(i)} y={height - 2} textAnchor={i === 0 ? "start" : "middle"}>
+                <text className="chart-axis" fontSize={text * 0.9} x={x(i)} y={height - 2} textAnchor={i === 0 ? "start" : "middle"}>
                   {i === 0 ? "Now" : hourLabel(p.time, env.zone, env.hourFormat)}
                 </text>
               </g>

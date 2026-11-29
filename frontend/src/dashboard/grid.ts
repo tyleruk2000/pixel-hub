@@ -27,12 +27,14 @@ export type Layout = ReadonlyMap<string, Rect>;
 
 /**
  * Put `id` at `rect` and push every widget it now covers straight down, below it,
- * cascading (each pushed widget pushes those it lands on). Returns the new layout, or
- * null when something would be pushed past `rows`.
+ * cascading (each pushed widget pushes those it lands on). Pushed widgets then rise
+ * into any room above them (such as the place the moved widget left). Returns the new
+ * layout, or null when something would still end past `rows`.
  */
 export function placeWithPush(layout: Layout, id: string, rect: Rect, rows: number): Map<string, Rect> | null {
   const next = new Map(layout);
   next.set(id, rect);
+  const pushed = new Set<string>();
   const settle = (moverId: string, depth: number): boolean => {
     if (depth > 64) return false;
     const mover = next.get(moverId);
@@ -43,14 +45,23 @@ export function placeWithPush(layout: Layout, id: string, rect: Rect, rows: numb
     for (const [other, r] of hit) {
       const current = next.get(other) ?? r;
       if (!overlaps(current, mover)) continue;
-      const moved = { ...current, y: mover.y + mover.h };
-      if (moved.y + moved.h > rows) return false;
-      next.set(other, moved);
+      next.set(other, { ...current, y: mover.y + mover.h });
+      pushed.add(other);
       if (!settle(other, depth + 1)) return false;
     }
     return true;
   };
-  return settle(id, 0) ? next : null;
+  if (!settle(id, 0)) return null;
+  const order = [...pushed].sort((a, b) => (next.get(a)?.y ?? 0) - (next.get(b)?.y ?? 0));
+  for (const other of order) {
+    const r = next.get(other);
+    if (!r) continue;
+    let y = r.y;
+    const free = (top: number) => ![...next.entries()].some(([k, o]) => k !== other && overlaps(o, { ...r, y: top }));
+    while (y > 0 && free(y - 1)) y -= 1;
+    next.set(other, { ...r, y });
+  }
+  return [...next.values()].every((r) => r.y + r.h <= rows) ? next : null;
 }
 
 /** Slide widgets up into empty rows above them (reading order), as far as they go. */
@@ -82,28 +93,33 @@ export function freeSpot(taken: readonly Rect[], w: number, h: number, columns: 
 
 /**
  * The portrait size of a landscape widget on the 6-column grid. Wide widgets become
- * full width, middling ones half width, small ones keep their width; the height follows
- * so the widget keeps about the same shape.
+ * full width, middling ones half width (full width on narrow phones), small ones keep
+ * their width; the height follows so the widget keeps about the same shape.
  */
-export function portraitSize(rect: Rect): { w: number; h: number } {
-  const w = rect.w >= 5 ? PORTRAIT_COLUMNS : rect.w >= 3 ? 3 : rect.w;
+export function portraitSize(rect: Rect, narrow = false): { w: number; h: number } {
+  const w = rect.w >= 5 || (narrow && rect.w >= 3) ? PORTRAIT_COLUMNS : rect.w >= 3 || narrow ? 3 : rect.w;
   const h = Math.max(1, Math.round((rect.h * w) / rect.w));
   return { w, h };
 }
 
-/** Pack widgets in landscape reading order onto the portrait grid, first fit. */
-export function autoPortrait(widgets: readonly Pick<Widget, "id" | "landscape">[]): Map<string, Rect> {
+/**
+ * Pack widgets in landscape reading order onto the portrait grid. A widget never goes
+ * above the one before it, so the upright page reads in the same order.
+ */
+export function autoPortrait(widgets: readonly Pick<Widget, "id" | "landscape">[], narrow = false): Map<string, Rect> {
   const placed = new Map<string, Rect>();
   const sorted = [...widgets].sort((a, b) => a.landscape.y - b.landscape.y || a.landscape.x - b.landscape.x);
+  let floor = 0;
   for (const widget of sorted) {
-    const { w, h } = portraitSize(widget.landscape);
+    const { w, h } = portraitSize(widget.landscape, narrow);
     const taken = [...placed.values()];
-    for (let y = 0; ; y += 1) {
+    for (let y = floor; ; y += 1) {
       const x = Array.from({ length: PORTRAIT_COLUMNS - w + 1 }, (_, i) => i).find(
         (cx) => !taken.some((r) => overlaps(r, { x: cx, y, w, h })),
       );
       if (x !== undefined) {
         placed.set(widget.id, { x, y, w, h });
+        floor = y;
         break;
       }
     }
@@ -118,11 +134,11 @@ export interface PageLayout {
 }
 
 /** Where each widget of a page sits in an orientation (custom portrait falls back per widget). */
-export function pageLayout(page: Page, orientation: Orientation): PageLayout {
+export function pageLayout(page: Page, orientation: Orientation, narrow = false): PageLayout {
   if (orientation === "landscape") {
     return { columns: COLUMNS, rows: page.rows, rects: new Map(page.widgets.map((w) => [w.id, w.landscape])) };
   }
-  const auto = autoPortrait(page.widgets);
+  const auto = autoPortrait(page.widgets, narrow);
   const rects = new Map<string, Rect>();
   if (page.portrait === "custom") {
     for (const widget of page.widgets) if (widget.portrait) rects.set(widget.id, widget.portrait);
@@ -130,7 +146,7 @@ export function pageLayout(page: Page, orientation: Orientation): PageLayout {
     let bottom = Math.max(0, ...[...rects.values()].map((r) => r.y + r.h));
     for (const widget of page.widgets) {
       if (rects.has(widget.id)) continue;
-      const { w, h } = portraitSize(widget.landscape);
+      const { w, h } = portraitSize(widget.landscape, narrow);
       rects.set(widget.id, { x: 0, y: bottom, w, h });
       bottom += h;
     }
@@ -140,6 +156,9 @@ export function pageLayout(page: Page, orientation: Orientation): PageLayout {
   const rows = Math.max(1, ...[...rects.values()].map((r) => r.y + r.h));
   return { columns: PORTRAIT_COLUMNS, rows, rects };
 }
+
+/** Phones: half-width widgets would be too small to read. */
+export const NARROW_PX = 600;
 
 /** Portrait when the screen is clearly taller than wide. */
 export function orientationFor(width: number, height: number): Orientation {

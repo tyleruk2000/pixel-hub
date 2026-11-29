@@ -1,11 +1,16 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-/** An element's content size in CSS pixels, kept current with a ResizeObserver. */
-export function useSize<T extends HTMLElement>(): [RefObject<T | null>, { width: number; height: number }] {
-  const ref = useRef<T>(null);
+/**
+ * An element's content size in CSS pixels, kept current with a ResizeObserver. Returns a
+ * callback ref, so it works for elements that mount later (after data arrives).
+ */
+export function useSize(): [(element: HTMLElement | null) => void, { width: number; height: number }] {
+  const [element, setElement] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    const element = ref.current;
+  const ref = useCallback((node: HTMLElement | null) => {
+    setElement(node);
+  }, []);
+  useEffect(() => {
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
@@ -16,6 +21,6 @@ export function useSize<T extends HTMLElement>(): [RefObject<T | null>, { width:
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [element]);
   return [ref, size];
 }

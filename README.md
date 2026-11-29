@@ -197,6 +197,7 @@ code and are **not** sandboxed.
 
 - [Architecture and decisions](docs/architecture.md)
 - [Configuration and data directory](docs/configuration.md)
+- [Browser dashboards: widgets, the designer, display links](docs/dashboards.md)
 - [HTTP API](docs/api.md)
 - [Optional HTTPS and trusting its certificate](docs/https.md)
 - [Devices: network and virtual displays](docs/devices.md), the [display protocol](docs/display-protocol.md) and the [universal display plan](docs/universal-displays.md)

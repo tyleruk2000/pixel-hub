@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { gridArea, pageLayout, type PageLayout } from "../grid";
+import { gridArea, NARROW_PX, pageLayout, type PageLayout } from "../grid";
 import type { Appearance, Orientation, Page } from "../model";
 import type { SourceState } from "../stream";
 import { useSize } from "../widgets/useSize";
@@ -27,8 +27,8 @@ export function PageGrid({
   /** Extra grid items over the tiles (the editor's handles). */
   readonly children?: ReactNode;
 }) {
-  const layout = override ?? pageLayout(page, orientation);
-  const [ref, size] = useSize<HTMLDivElement>();
+  const [ref, size] = useSize();
+  const layout = override ?? pageLayout(page, orientation, size.width > 0 && size.width < NARROW_PX);
   const rowHeight = orientation === "portrait" ? Math.max(56, (size.width / layout.columns) * PORTRAIT_ROW_RATIO) : null;
   const inherited = { ...appearance, ...Object.fromEntries(Object.entries(page.appearance ?? {}).filter(([, v]) => v != null)) };
   return (

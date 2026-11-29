@@ -6,7 +6,7 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clockParts, hourText } from "../../dashboard/adapters";
 import { editLayout, findPage, placeWidget } from "../../dashboard/edit";
-import { gridArea, pageLayout } from "../../dashboard/grid";
+import { gridArea, NARROW_PX, pageLayout } from "../../dashboard/grid";
 import type { DashboardBody, Orientation, Rect } from "../../dashboard/model";
 import { PageGrid } from "../../dashboard/runtime/PageGrid";
 import type { Screen } from "../../dashboard/screens";
@@ -48,7 +48,7 @@ function describe(rect: Rect): string {
 }
 
 export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, onSelect, onCommit, maxHeight }: EditorCanvasProps) {
-  const [box, available] = useSize<HTMLDivElement>();
+  const [box, available] = useSize();
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const now = useNow(10_000);
@@ -62,8 +62,9 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
   };
 
   if (!page) return null;
-  const layout = pageLayout(page, orientation);
-  const editRects = editLayout(page, orientation);
+  const narrow = screen.width < NARROW_PX;
+  const layout = pageLayout(page, orientation, narrow);
+  const editRects = editLayout(page, orientation, narrow);
 
   const begin = (event: ReactPointerEvent<HTMLElement>, id: string, mode: Drag["mode"]) => {
     if (event.button !== 0) return;
@@ -104,7 +105,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
         ? { ...o, x: o.x + dx, y: o.y + dy }
         : { ...o, w: Math.max(minW, Math.min(layout.columns - o.x, o.w + dx)), h: Math.max(minH, o.h + dy) };
     if (target.x === current.ghost.x && target.y === current.ghost.y && target.w === current.ghost.w && target.h === current.ghost.h && current.moved) return;
-    const preview = placeWidget(body, pageId, current.id, target, orientation);
+    const preview = placeWidget(body, pageId, current.id, target, orientation, narrow);
     update({ ...current, moved: true, ghost: target, preview: preview ?? current.preview });
   };
 
@@ -127,7 +128,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
     event.preventDefault();
     const [dx, dy] = step;
     const target = event.shiftKey ? { ...origin, w: Math.max(1, origin.w + dx), h: Math.max(1, origin.h + dy) } : { ...origin, x: origin.x + dx, y: origin.y + dy };
-    const next = placeWidget(body, pageId, id, target, orientation);
+    const next = placeWidget(body, pageId, id, target, orientation, narrow);
     if (next) onCommit(next, event.shiftKey ? "Resize" : "Move");
   };
 

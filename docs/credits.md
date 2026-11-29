@@ -58,4 +58,12 @@ the project's licence:
   with Stay and Go now) are inspired by its push API and page countdown. They
   are written from scratch for PixelHub's trigger model, tokens and design
   language: no PhoneBox code, text, branding or artwork was copied.
+  The **dashboard designer** ([dashboards.md](dashboards.md)) took its
+  interaction ideas from PhoneBox's page editor after studying its live demo:
+  a device-shaped canvas, landscape and upright layouts where the upright one is
+  packed automatically from the landscape one until the owner moves a widget,
+  a categorised searchable widget palette, per-page tabs and a live preview with
+  unsaved changes. The grid maths (push-down collisions, the order-keeping
+  upright packing), the editor and every widget were written from scratch in
+  TypeScript for PixelHub; no PhoneBox code was ported.
 

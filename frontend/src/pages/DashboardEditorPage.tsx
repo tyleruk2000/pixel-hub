@@ -28,6 +28,7 @@ import {
 } from "../dashboard/edit";
 import { record, redo, start, undo, type History } from "../dashboard/history";
 import { bodyOf, sourcesOf, type DashboardBody, type DashboardLink, type Orientation, type Rect, type Widget } from "../dashboard/model";
+import { NARROW_PX } from "../dashboard/grid";
 import { DEFAULT_SCREEN, SCREENS, screenFor, screenOrientation, type Screen } from "../dashboard/screens";
 import { useDashboardStream } from "../dashboard/useStream";
 import { defaultApp, type WidgetSpec } from "../dashboard/widgets/catalogue";
@@ -149,8 +150,9 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
       units: snapshot.hello?.units ?? "metric",
       link: snapshot.link,
       runAction: null,
+      theme: body.theme,
     }),
-    [snapshot.offsetMs, snapshot.hello, snapshot.link],
+    [snapshot.offsetMs, snapshot.hello, snapshot.link, body.theme],
   );
 
   const commit = useCallback(
@@ -312,7 +314,8 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   });
 
   if (!page) return null;
-  const rects = editLayout(page, orientation);
+  const narrow = screen.width < NARROW_PX;
+  const rects = editLayout(page, orientation, narrow);
   const columns = orientation === "landscape" ? 12 : 6;
   const saveText = {
     saved: "Draft saved",
@@ -497,7 +500,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
                   commit(updateWidget(body, page.id, id, change), key);
                 }}
                 onPlace={(id, rect: Rect) => {
-                  const next = placeWidget(body, page.id, id, rect, orientation);
+                  const next = placeWidget(body, page.id, id, rect, orientation, narrow);
                   if (next) commit(next, `${id}:place`);
                   else setProblem("That place is off the page or pushes widgets off it.");
                   return next !== null;
@@ -566,7 +569,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
               commit(updatePage(body, page.id, (p) => ({ ...p, dwell_s: dwell })), `${page.id}:dwell`);
             }}
             onPortrait={(mode) => {
-              commit(updatePage(body, page.id, mode === "custom" ? toCustomPortrait : toAutoPortrait));
+              commit(updatePage(body, page.id, mode === "custom" ? (p) => toCustomPortrait(p, narrow) : toAutoPortrait));
             }}
           />
         </Panel>

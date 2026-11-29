@@ -56,8 +56,8 @@
 }
 
 .dash[data-theme="oled"] {
-  --bg: #000;
-  --panel: #000;
+  --bg: #000000;
+  --panel: #000000;
   --panel-2: #07090a;
   --line: #1a2022;
   --line-strong: #2d3538;
@@ -93,7 +93,7 @@
 }
 
 .dash[data-theme="amber"] {
-  --bg: #000;
+  --bg: #000000;
   --panel: #060400;
   --panel-2: #0d0900;
   --line: #2e2000;
@@ -179,6 +179,7 @@
   gap: 4px;
   z-index: 3;
 }
+.dash-head .dash-dots { position: static; transform: none; }
 .dash-dots button {
   width: 22px;
   height: 22px;
@@ -223,8 +224,9 @@
   align-items: center;
   gap: 4px 24px;
   padding: 18px max(24px, 3vw) 22px;
-  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  background: var(--panel);
   border-top: 1px solid var(--line-strong);
+  box-shadow: 0 -24px 48px rgb(0 0 0 / 0.45);
 }
 .dash-takeover-kicker { grid-column: 1; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
 .dash-takeover-title { grid-column: 1; font-size: clamp(22px, 3.4vw, 54px); font-weight: 600; line-height: 1.1; color: var(--ink); }
@@ -509,6 +511,12 @@
 @container (max-height: 120px) {
   .sun-arc { display: none; }
 }
+@container (max-width: 420px) {
+  .sun-moon-row { display: none; }
+}
+@container (max-width: 260px) {
+  .sun-facts { display: grid; grid-template-columns: repeat(3, 1fr); }
+}
 
 /* -- tiles ------------------------------------------------------------------------------ */
 
@@ -557,7 +565,6 @@
 
 .frame { display: grid; place-items: center; height: 100%; }
 .frame canvas { display: block; max-width: 100%; max-height: 100%; image-rendering: pixelated; }
-.frame[data-look="screen"] canvas { image-rendering: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .dash-shell, .dash-night-clock, .clock-word span { transition: none; }

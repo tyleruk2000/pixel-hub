@@ -554,6 +554,23 @@ async def update(self, ctx: UpdateContext) -> None:
   that removes the oldest files first, so treat it as a cache. It is `None`
   where PixelHub runs without a data directory. It is not in backups either.
 
+## Dashboards: your state in a browser
+
+Browser dashboards ([dashboards.md](dashboards.md)) show `state()` with web
+widgets; any app works at once through the App screen widget, and the Value
+widget can show any number or word from your state by its path. Keep `state()`
+JSON-serialisable and under 256 KiB; keys that look secret (`token`,
+`password`, `api_key`…) are always removed. Mark personal top-level keys so
+public dashboards leave them out:
+
+```python
+class DiaryApp(AppPlugin[DiaryConfig]):
+    sensitive_state: ClassVar[tuple[str, ...]] = ("entries",)
+```
+
+Call `ctx.request_render()` when your data changes: dashboards pick the new state
+up at once instead of at their next 2-second check.
+
 ## Other displays: render profiles and input
 
 Besides the LED matrix, PixelHub drives e-paper and colour screens

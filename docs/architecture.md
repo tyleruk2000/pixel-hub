@@ -288,6 +288,22 @@ source (checked per integration in Phase 4).
   keep HTTP (their firmware cannot verify certificates). Keys are `0600`,
   write-only through the API and never in backups.
 
+- **ADR-19 Browser dashboards read state, are private by default, and keep their
+  catalogue in the browser.** Dashboards (`pixelhub.dashboards`, table
+  `dashboards`, migration 5) are grids of React widgets fed by app `state()` over
+  `/ws/dashboard`, never frames (apps without a widget use the App screen
+  widget, a server render at the widget's size). One feed per source holds the
+  app running (`Engine.hold`, reference counted with render sessions), polls
+  `state()` on redraw requests and every 2 s, at most once a second, and sends
+  changes only; viewers keep the newest message per source. Because state can
+  be personal (messages, home entities, host figures), dashboards are private:
+  the session cookie (same origin), or a per-dashboard display link token
+  (SHA-256 stored, shown once, revocable, read-only unless issued with control),
+  or an explicit "public on my network" mode that removes the system source and
+  keys apps mark `sensitive_state`. Secret-looking keys are removed from every
+  state. The widget catalogue lives in the frontend; the server validates shape,
+  bounds and app ids only. See [dashboards.md](dashboards.md).
+
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 
 Providers own all network access: one HTTPX client, per-provider timeout,

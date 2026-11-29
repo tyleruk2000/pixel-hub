@@ -93,7 +93,8 @@ export function reduce(snapshot: StreamSnapshot, message: Message, nowMs: number
   const seen = { ...snapshot, link: "live" as const, lastSeen: nowMs, reason: null };
   switch (message.type) {
     case "hello": {
-      const { type: _type, ...hello } = message;
+      const { dashboard, access, server_time, timezone, hour_format, units } = message;
+      const hello: Hello = { dashboard, access, server_time, timezone, hour_format, units };
       return { ...seen, hello, offsetMs: Date.parse(hello.server_time) - nowMs };
     }
     case "state": {
@@ -102,7 +103,7 @@ export function reduce(snapshot: StreamSnapshot, message: Message, nowMs: number
       return { ...seen, sources };
     }
     case "display": {
-      const { type: _type, ...display } = message;
+      const display: DisplayInfo = { night: message.night, brightness: message.brightness, takeover: message.takeover };
       return { ...seen, display };
     }
     case "ping":

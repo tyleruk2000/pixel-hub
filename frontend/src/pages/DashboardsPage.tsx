@@ -28,7 +28,7 @@ function download(name: string, body: DashboardBody) {
 /** A dashboard file from Export, or a bare dashboard body. */
 function parseImport(text: string): DashboardBody {
   const parsed: unknown = JSON.parse(text);
-  const candidate = typeof parsed === "object" && parsed !== null && "dashboard" in parsed ? (parsed as { dashboard: unknown }).dashboard : parsed;
+  const candidate = typeof parsed === "object" && parsed !== null && "dashboard" in parsed ? parsed.dashboard : parsed;
   if (typeof candidate !== "object" || candidate === null || !("pages" in candidate)) throw new Error("That file is not a PixelHub dashboard.");
   return bodyOf(candidate as DashboardBody);
 }

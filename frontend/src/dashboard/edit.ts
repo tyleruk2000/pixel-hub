@@ -23,9 +23,9 @@ export function findPage(body: DashboardBody, pageId: string): Page | undefined 
 }
 
 /** Give every widget its automatic portrait place, so the owner can move them from there. */
-export function toCustomPortrait(page: Page): Page {
+export function toCustomPortrait(page: Page, narrow = false): Page {
   if (page.portrait === "custom") return page;
-  const auto = autoPortrait(page.widgets);
+  const auto = autoPortrait(page.widgets, narrow);
   return { ...page, portrait: "custom", widgets: page.widgets.map((w) => ({ ...w, portrait: auto.get(w.id) ?? null })) };
 }
 
@@ -47,10 +47,10 @@ const PORTRAIT_EDIT_ROWS = 96;
  * Move or resize one widget, pushing what it covers downwards. Editing the portrait
  * layout of an automatic page makes it custom first. Null when it does not fit.
  */
-export function placeWidget(body: DashboardBody, pageId: string, widgetId: string, rect: Rect, orientation: Orientation): DashboardBody | null {
+export function placeWidget(body: DashboardBody, pageId: string, widgetId: string, rect: Rect, orientation: Orientation, narrow = false): DashboardBody | null {
   const original = findPage(body, pageId);
   if (!original) return null;
-  const page = orientation === "portrait" ? toCustomPortrait(original) : original;
+  const page = orientation === "portrait" ? toCustomPortrait(original, narrow) : original;
   const columns = orientation === "landscape" ? COLUMNS : PORTRAIT_COLUMNS;
   const rows = orientation === "landscape" ? page.rows : PORTRAIT_EDIT_ROWS;
   const layout = new Map(page.widgets.map((w) => [w.id, rectOf(w, orientation) ?? { x: 0, y: rows - 1, w: 1, h: 1 }]));
@@ -64,8 +64,8 @@ export function placeWidget(body: DashboardBody, pageId: string, widgetId: strin
 }
 
 /** The layout an orientation shows while editing (custom portrait or automatic). */
-export function editLayout(page: Page, orientation: Orientation): Map<string, Rect> {
-  return pageLayout(page, orientation).rects;
+export function editLayout(page: Page, orientation: Orientation, narrow = false): Map<string, Rect> {
+  return pageLayout(page, orientation, narrow).rects;
 }
 
 export interface NewWidget {

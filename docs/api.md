@@ -54,6 +54,12 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | `GET /api/display/frame.png?app=&orientation=` | The current frame as PNG. `app` previews a catalogue app; `orientation=panel` turns it as a rotated panel receives it |
 | `WS /ws/display` | The live frame stream, below |
 
+## Dashboards
+
+Browser dashboards (`/api/dashboards…`, `WS /ws/dashboard`): management,
+display links, display-side actions and the state stream are described in
+[dashboards.md](dashboards.md#api).
+
 ## Apps
 
 | Method and path | Body | Result |

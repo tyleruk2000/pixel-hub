@@ -14,6 +14,11 @@ const body: DashboardBody = {
   pages: [{ id: "p1", name: "One", rows: 6, portrait: "auto", widgets: [w("w1", 0, 0, 4, 2), w("w2", 4, 0, 4, 2)] }],
 };
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
+
 describe("editing", () => {
   it("adds a widget at the first free place", () => {
     const result = addWidget(body, "p1", { type: "note", app: null, options: {}, size: { w: 4, h: 2 } });
@@ -21,7 +26,7 @@ describe("editing", () => {
     expect(result.body.pages[0]?.widgets.at(-1)?.landscape).toEqual({ x: 8, y: 0, w: 4, h: 2 });
   });
   it("says when the page is full", () => {
-    const full = { ...body, pages: [{ ...body.pages[0]!, rows: 2, widgets: [w("w1", 0, 0, 12, 2)] }] };
+    const full = { ...body, pages: [{ ...must(body.pages[0]), rows: 2, widgets: [w("w1", 0, 0, 12, 2)] }] };
     expect(addWidget(full, "p1", { type: "note", app: null, options: {}, size: { w: 1, h: 1 } })).toHaveProperty("error");
   });
   it("moves with push, and refuses what does not fit", () => {
@@ -37,7 +42,7 @@ describe("editing", () => {
     expect(page?.widgets.find((x) => x.id === "w1")?.portrait?.y).toBe(2);
   });
   it("aligns to the first selected widget", () => {
-    const tall = placeWidget(body, "p1", "w2", { x: 4, y: 0, w: 4, h: 3 }, "landscape")!;
+    const tall = must(placeWidget(body, "p1", "w2", { x: 4, y: 0, w: 4, h: 3 }, "landscape"));
     const aligned = alignWidgets(tall, "p1", ["w1", "w2"], "height", "landscape");
     expect(aligned?.pages[0]?.widgets.find((x) => x.id === "w2")?.landscape.h).toBe(2);
   });
@@ -55,7 +60,7 @@ describe("editing", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(removePage(body, "p1")).toBeNull();
     expect(setRows(body, "p1", 1)?.pages[0]?.rows).toBe(2);
-    const low = placeWidget(body, "p1", "w2", { x: 4, y: 4, w: 4, h: 2 }, "landscape")!;
+    const low = must(placeWidget(body, "p1", "w2", { x: 4, y: 4, w: 4, h: 2 }, "landscape"));
     expect(setRows(low, "p1", 5)).toBeNull();
     expect(setRows(body, "p1", 8)?.pages[0]?.rows).toBe(8);
   });

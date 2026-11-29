@@ -37,7 +37,9 @@ export function Tile({ widget, source, lastSeen, inherited }: TileProps) {
   const appearance = { ...inherited, ...stripNulls(widget.appearance ?? {}) };
   const title = widget.title ?? (spec?.bare ? null : (spec?.name ?? widget.type));
   const showTitle = appearance.title !== false && Boolean(title);
-  const fresh = freshness(source, env.link, now - env.offsetMs, lastSeen, Boolean(widget.app));
+  const measured = freshness(source, env.link, now - env.offsetMs, lastSeen, Boolean(widget.app));
+  // App screens draw their own SIM and age marks.
+  const fresh = widget.type === "frame" ? { ...measured, chips: measured.chips.filter((c) => c.tone !== "sim") } : measured;
   const Body = spec?.component;
   const chips = fresh.chips.length > 0 && (
     <span className={`tile-chips ${showTitle ? "" : "tile-chips-float"}`}>
@@ -82,5 +84,5 @@ export function Tile({ widget, source, lastSeen, inherited }: TileProps) {
 }
 
 function stripNulls(appearance: Appearance): Appearance {
-  return Object.fromEntries(Object.entries(appearance).filter(([, v]) => v !== null && v !== undefined)) as Appearance;
+  return Object.fromEntries(Object.entries(appearance).filter(([, v]) => v !== null && v !== undefined));
 }

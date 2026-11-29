@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { useNow } from "../../hooks/useNow";
-import type { Options, Widget } from "../model";
+import type { Options, Theme, Widget } from "../model";
 import type { LinkState, SourceMeta } from "../stream";
 
 /** What every widget knows about where it is shown. */
@@ -13,6 +13,8 @@ export interface WidgetEnv {
   readonly link: LinkState;
   /** Run an app action, when this viewer may (null: buttons are hidden). */
   readonly runAction: ((app: string, action: string) => Promise<void>) | null;
+  /** App screens draw as e-paper on the Paper theme. */
+  readonly theme: Theme;
 }
 
 export const DEFAULT_ENV: WidgetEnv = {
@@ -22,6 +24,7 @@ export const DEFAULT_ENV: WidgetEnv = {
   units: "metric",
   link: "live",
   runAction: null,
+  theme: "instrument",
 };
 
 export const WidgetEnvContext = createContext<WidgetEnv>(DEFAULT_ENV);
