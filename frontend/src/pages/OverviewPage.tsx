@@ -3,19 +3,23 @@ import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo 
 import { DataLine, SimBadge } from "../components/DataStatus";
 import { EventList } from "../components/EventList";
 import { MatrixPreview } from "../components/MatrixPreview";
+import { WhyStrip } from "../components/automation/WhyStrip";
 import { Lamp } from "../components/panel";
 import { Gauge, Loading, Notice, PageHeader, Panel, Readout } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useEventFeed } from "../hooks/useEventFeed";
 import { useLinkHandler } from "../hooks/useLocation";
-import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
-import { formatAge, formatBytes, formatDuration } from "../lib/format";
+import { appName } from "../lib/automation/status";
+import { formatBytes, formatDuration } from "../lib/format";
 
 const MODE_TEXT = {
-  manual: "Manual",
-  rotation: "Rotating",
-  override: "Override",
+  event: "Interrupted",
+  override: "Diagnostics",
+  pin: "Pinned",
+  night: "Night",
+  schedule: "Scheduled",
+  default: "Default",
   idle: "Idle",
   setup: "Setup",
 } as const;
@@ -29,6 +33,7 @@ export function OverviewPage() {
   const clients = useResource<DisplayClient[]>(() => api.displayClients(), "clients", 10000);
   const providers = useResource<ProvidersOverview>(() => api.providers(), "providers", 30000);
   const latest = feed.events[0]?.id;
+  const appsById = new Map((apps.resource.data ?? []).map((a) => [a.id, a]));
 
   useEffect(() => {
     document.title = "Overview · PixelHub";
@@ -52,6 +57,11 @@ export function OverviewPage() {
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           <Panel title="Main display" bodyClassName="p-0" aside={<ModeTag automation={automation.resource.data} />}>
             <MatrixPreview label="Main display" />
+            {automation.resource.data && (
+              <div className="border-t border-hairline p-2 sm:p-3">
+                <WhyStrip status={automation.resource.data.status} name={(id) => appName(appsById, id)} onChanged={reloadAutomation} compact />
+              </div>
+            )}
           </Panel>
           <Panel title="Show now" bodyClassName="p-3">
             <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onSwitched={(a) => { automation.set(a); reloadApps(); }} />
@@ -79,18 +89,10 @@ export function OverviewPage() {
 }
 
 function ModeTag({ automation }: { readonly automation: Automation | null }) {
-  const now = useNow(1000);
   if (!automation) return null;
-  const { status } = automation;
-  const next = status.next_change_at ? Math.max(0, new Date(status.next_change_at).getTime() - now) : null;
-  return (
-    <span className="truncate font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim">
-      <span className={status.mode === "override" ? "text-amber" : status.mode === "rotation" ? "text-green" : "text-ink-dim"}>
-        {MODE_TEXT[status.mode]}
-      </span>
-      {next !== null && <span className="text-ink-faint"> · next in {formatAge(next)}</span>}
-    </span>
-  );
+  const { mode } = automation.status;
+  const colour = mode === "event" ? "text-red" : mode === "override" || mode === "pin" ? "text-amber" : mode === "night" ? "text-violet" : "text-green";
+  return <span className={`truncate font-mono text-[10.5px] uppercase tracking-[0.14em] ${colour}`}>{MODE_TEXT[mode]}</span>;
 }
 
 function QuickSwitch({
@@ -108,7 +110,7 @@ function QuickSwitch({
   const [error, setError] = useState<string | null>(null);
   if (!apps) return <Loading />;
   const choices = apps.filter((a) => a.enabled && a.renderable);
-  const rotating = automation?.rotation.enabled ?? false;
+  const pinned = automation?.status.mode === "pin";
 
   const show = (id: string) => {
     setPending(id);
@@ -116,7 +118,7 @@ function QuickSwitch({
     api
       .selectApp(id)
       .then((status) => {
-        if (automation) onSwitched({ rotation: { ...automation.rotation, enabled: false }, status });
+        if (automation) onSwitched({ ...automation, status });
       })
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : String(e));
@@ -158,9 +160,9 @@ function QuickSwitch({
         </div>
       )}
       <p className="text-xs leading-relaxed text-ink-faint">
-        {rotating ? "Rotation is on; choosing an app turns it off. " : ""}
+        {pinned ? "Pinned until the next schedule change, or until you resume the schedule. " : "Choosing an app pins it until the next schedule change. "}
         <a href="/automation" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
-          Rotation settings →
+          Schedules and triggers →
         </a>
       </p>
       {error && <Notice tone="error">{error}</Notice>}

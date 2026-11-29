@@ -121,7 +121,7 @@ export function TriggersPanel({
                   </Field>
                   {customSource && (
                     <Field label="Integration id" htmlFor={`tr-${index}-custom`} hint="The source sent with POST /api/events.">
-                      <TextInput id={`tr-${index}-custom`} value={trigger.source ?? ""} onChange={(e) => { update({ source: e.target.value.trim().toLowerCase() || null }); }} />
+                      <TextInput id={`tr-${index}-custom`} value={trigger.source} onChange={(e) => { update({ source: e.target.value.trim().toLowerCase() || null }); }} />
                     </Field>
                   )}
                   <Field label="Kind" htmlFor={`tr-${index}-kind`} error={err.kind} hint="Blank matches any, e.g. overhead, race-start.">

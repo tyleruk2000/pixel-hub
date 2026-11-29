@@ -68,6 +68,10 @@ uncompressed payload. Files with `byte_exact: false` are checked by decoding onl
 | `push.keyframe.rgb565.none.02.bin` | 4096 | Keyframe 1, 128x64 RGB565, uncompressed, max_message_bytes 4096: 5 chunks (message 3 of 5) |
 | `push.keyframe.rgb565.none.03.bin` | 4096 | Keyframe 1, 128x64 RGB565, uncompressed, max_message_bytes 4096: 5 chunks (message 4 of 5) |
 | `push.keyframe.rgb565.none.04.bin` | 180 | Keyframe 1, 128x64 RGB565, uncompressed, max_message_bytes 4096: 5 chunks (message 5 of 5) |
+| `push.keyframe.rgb565.deflate.00.bin` | 4096 | Keyframe 7, 128x64 RGB565, one deflate stream split across messages of 4096 (message 1 of 4) |
+| `push.keyframe.rgb565.deflate.01.bin` | 4096 | Keyframe 7, 128x64 RGB565, one deflate stream split across messages of 4096 (message 2 of 4) |
+| `push.keyframe.rgb565.deflate.02.bin` | 4096 | Keyframe 7, 128x64 RGB565, one deflate stream split across messages of 4096 (message 3 of 4) |
+| `push.keyframe.rgb565.deflate.03.bin` | 3421 | Keyframe 7, 128x64 RGB565, one deflate stream split across messages of 4096 (message 4 of 4) |
 | `push.region.rgb565.rle.00.bin` | 48 | Region update frame 2: the box (16,8 32x16) recoloured, RGB565, rle, 1 message (message 1 of 1) |
-| `push.keyframe.mono1.deflate.00.bin` | 195 | Keyframe 3, 128x64 MONO1, deflate, full-refresh hint, max_message_bytes 512 (message 1 of 1) |
+| `push.keyframe.mono1.deflate.00.bin` | 195 | Keyframe 3, 128x64 MONO1, deflate, full-refresh hint, max_message_bytes 1024 (message 1 of 1) |
 | `push.region.mono1.none.00.bin` | 100 | Region update frame 4 restoring the box in MONO1, uncompressed (64 bytes) (message 1 of 1) |

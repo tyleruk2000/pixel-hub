@@ -146,7 +146,7 @@ def openf1_api(
 ) -> Callable[[httpx.Request], httpx.Response]:
     sessions = json.loads(fixture("openf1_sessions_race_2026.json"))
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:  # noqa: PLR0911 - a router
         seen.append(request)
         if request.url == httpx.URL(TOKEN_URL):
             form = parse_qs(request.content.decode())
@@ -160,7 +160,9 @@ def openf1_api(
         query = unquote(request.url.query.decode())
         if endpoint == "sessions":
             if "session_key=latest" in query or f"session_key={LV_SESSION}" in query:
-                return httpx.Response(200, json=[s for s in sessions if s["session_key"] == LV_SESSION])
+                return httpx.Response(
+                    200, json=[s for s in sessions if s["session_key"] == LV_SESSION]
+                )
             if "year=2026" in query and "session_name=Race" in query:
                 return httpx.Response(200, json=sessions)
             return httpx.Response(404, json={"detail": "No results found."})
@@ -337,7 +339,9 @@ def test_bundled_session_is_the_las_vegas_race() -> None:
     assert rec.total_laps == 50
     assert cars is not None
     assert cars.step == 4.0
-    assert (FIXTURES.parent.parent / "src/pixelhub/providers/f1/data/session_sim.json.gz").stat().st_size < 300_000
+    assert (
+        FIXTURES.parent.parent / "src/pixelhub/providers/f1/data/session_sim.json.gz"
+    ).stat().st_size < 300_000
 
 
 def test_track_status_follows_race_control() -> None:

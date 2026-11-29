@@ -168,7 +168,7 @@ describe("why", () => {
     brightness: 80,
   };
   const now = new Date("2026-11-28T09:00:00Z").getTime();
-  const name = (id: string) => id[0]?.toUpperCase() + id.slice(1);
+  const name = (id: string) => `${id.charAt(0).toUpperCase()}${id.slice(1)}`;
 
   it("explains rotation, events and pins", () => {
     expect(describeWhy(base, name, now)).toEqual({ reason: "Schedule: Morning", next: "next: Weather in 12 s", tone: "auto" });

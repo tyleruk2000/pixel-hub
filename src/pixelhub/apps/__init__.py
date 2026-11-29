@@ -3,6 +3,7 @@
 from typing import Any
 
 from pixelhub.apps.clock import ClockApp
+from pixelhub.apps.f1 import F1App
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.testpattern import TestPatternApp
@@ -14,5 +15,6 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     WeatherApp,
     MetarApp,
     HfConditionsApp,
+    F1App,
     TestPatternApp,
 )

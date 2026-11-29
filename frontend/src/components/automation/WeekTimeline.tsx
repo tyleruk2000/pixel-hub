@@ -1,13 +1,6 @@
 import type { NightMode, ScheduleRule } from "../../api/types";
 import { useNow } from "../../hooks/useNow";
-import { DAYS, DAY_SHORT, effectiveBlocks, formatMinutes, percent, ruleSpans, zonedWeekMinute } from "../../lib/automation/timeline";
-
-/** Distinct, panel-friendly hues for rules, in list order. */
-export const RULE_COLOURS = ["#ffb000", "#5fd38a", "#6cb6ff", "#b88cff", "#ff8a5b", "#e8d66b", "#5fd3c6", "#ff7aa8"] as const;
-
-export function ruleColour(index: number): string {
-  return RULE_COLOURS[index % RULE_COLOURS.length] ?? "#ffb000";
-}
+import { DAYS, DAY_SHORT, effectiveBlocks, formatMinutes, percent, ruleColour, ruleSpans, zonedWeekMinute } from "../../lib/automation/timeline";
 
 const HOURS = [0, 3, 6, 9, 12, 15, 18, 21];
 

@@ -88,7 +88,7 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
       return { ...settings, playlists: [...settings.playlists, { id, name: action.name, default_dwell_s: 30, items: [] }] };
     }
     case "playlist.update":
-      return { ...settings, playlists: patchAt(settings.playlists, action.index, action.patch) };
+      return { ...settings, playlists: patchAt<Playlist>(settings.playlists, action.index, action.patch) };
     case "playlist.remove": {
       const playlist = settings.playlists[action.index];
       if (!playlist || playlistUsers(settings, playlist.id).length) return settings;
@@ -102,7 +102,7 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
       return { ...settings, rules: [...settings.rules, { ...action.rule, id }] };
     }
     case "rule.update":
-      return { ...settings, rules: patchAt(settings.rules, action.index, action.patch) };
+      return { ...settings, rules: patchAt<ScheduleRule>(settings.rules, action.index, action.patch) };
     case "rule.move": {
       const rules = move(settings.rules, action.index, action.delta);
       return rules === settings.rules ? settings : { ...settings, rules };
@@ -115,7 +115,7 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
       return { ...settings, triggers: [...settings.triggers, { ...action.trigger, id }] };
     }
     case "trigger.update":
-      return { ...settings, triggers: patchAt(settings.triggers, action.index, action.patch) };
+      return { ...settings, triggers: patchAt<EventTrigger>(settings.triggers, action.index, action.patch) };
     case "trigger.move": {
       const triggers = move(settings.triggers, action.index, action.delta);
       return triggers === settings.triggers ? settings : { ...settings, triggers };
@@ -189,4 +189,10 @@ export function errorIndices(errors: Readonly<Record<string, string>>, section: 
     if (match?.[1] !== undefined) out.add(Number(match[1]));
   }
   return out;
+}
+
+/** "▸ Morning" for a playlist, the app's name for an app. */
+export function targetLabel(target: Target, settings: AutomationSettings, name: (app: string) => string): string {
+  if (target.kind === "app") return name(target.app);
+  return `▸ ${settings.playlists.find((p) => p.id === target.playlist)?.name ?? target.playlist}`;
 }

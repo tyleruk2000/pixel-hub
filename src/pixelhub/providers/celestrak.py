@@ -137,4 +137,3 @@ class CelestrakElements(Provider[ElementSet]):
 
     def simulated(self) -> SimulatedElements:
         return SimulatedElements(self.norad_ids)
-

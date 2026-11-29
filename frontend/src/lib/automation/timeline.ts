@@ -10,6 +10,13 @@ export const DAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat
 export const DAY_SHORT: Readonly<Record<Weekday, string>> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 export const DAY_MINUTES = 1440;
 
+/** Distinct, panel-friendly hues for rules, in list order. */
+export const RULE_COLOURS = ["#ffb000", "#5fd38a", "#6cb6ff", "#b88cff", "#ff8a5b", "#e8d66b", "#5fd3c6", "#ff7aa8"] as const;
+
+export function ruleColour(index: number): string {
+  return RULE_COLOURS[index % RULE_COLOURS.length] ?? "#ffb000";
+}
+
 export interface Span {
   readonly day: number;
   readonly start: number;

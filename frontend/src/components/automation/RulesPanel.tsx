@@ -1,15 +1,10 @@
 import type { Dispatch } from "react";
-import type { AppInfo, AutomationSettings, SchedulerStatus, Target } from "../../api/types";
-import { errorIndices, errorsUnder, MAX_RULES, newRule, type Action } from "../../lib/automation/form";
-import { describeDays, overlapWarnings } from "../../lib/automation/timeline";
+import type { AppInfo, AutomationSettings, SchedulerStatus } from "../../api/types";
+import { errorIndices, errorsUnder, MAX_RULES, newRule, targetLabel, type Action } from "../../lib/automation/form";
+import { describeDays, overlapWarnings, ruleColour } from "../../lib/automation/timeline";
 import { Button, Field, Panel, TextInput, Toggle } from "../ui";
 import { DayPicker, EditorRow, TargetSelect, TimeField } from "./controls";
-import { ruleColour, WeekTimeline } from "./WeekTimeline";
-
-export function targetLabel(target: Target, settings: AutomationSettings, name: (app: string) => string): string {
-  if (target.kind === "app") return name(target.app);
-  return `▸ ${settings.playlists.find((p) => p.id === target.playlist)?.name ?? target.playlist}`;
-}
+import { WeekTimeline } from "./WeekTimeline";
 
 /** The weekly timeline, the rule list in priority order with an inline editor, and the default. */
 export function RulesPanel({

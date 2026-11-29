@@ -23,6 +23,13 @@ def board_pages(cars: int, *, top: bool, compact: bool) -> int:
     return 1 if top else max(1, math.ceil(cars / per))
 
 
+def board_page(n: int, pages: int) -> int:
+    """The ``n``-th leaderboard page shown: the leaders every other time (0, 1, 0, 2 ...)."""
+    if pages <= 1:
+        return 0
+    return 0 if n % 2 == 0 else 1 + (n // 2) % (pages - 1)
+
+
 def _gap_text(car: Car, *, to_leader: bool, started: bool) -> tuple[str, RGB]:
     if not started:
         return "", LABEL

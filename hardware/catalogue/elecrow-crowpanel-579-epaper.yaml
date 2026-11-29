@@ -1,0 +1,112 @@
+# Elecrow CrowPanel ESP32 5.79" E-Paper HMI (272x792). First pull-mode reference board.
+id: elecrow-crowpanel-579-epaper
+manufacturer: Elecrow
+model: CrowPanel ESP32 E-Paper HMI 5.79-inch Display (272x792)
+sku: DIS08792E
+hardware_revision: "V1.0 (the only revision in Elecrow's repo, marked latest)"
+product_url: https://www.elecrow.com/crowpanel-esp32-5-79-e-paper-hmi-display-with-272-792-resolution-black-white-color-driven-by-spi-interface.html
+purchase_listings:
+  - marketplace: amazon
+    id: B0FX4PDW6M
+    brand_on_listing: ELECROW
+    title_claims: "CrowPanel 5.79\" E-Paper HMI, 272x792, black/white, SPI, model number DIS08792E, ESP32-S3-WROOM-1-N8R8"
+    consistency: Matches Elecrow's repo and wiki (module, resolution, colour, SKU in the user manual URL).
+status: experimental
+processor:
+  soc: ESP32-S3
+  module: ESP32-S3-WROOM-1-N8R8
+  cpu: Xtensa LX7 dual core, up to 240 MHz
+flash: 8 MB (Quad SPI)
+psram: 8 MB (Octal SPI)
+display:
+  technology: eink
+  resolution: 792x272
+  size_inch: 5.79
+  controller: "2x SSD1683 (master + slave, cascaded)"
+  colour: mono
+  interface: 4-wire SPI (write only; no MISO to the panel)
+  pixel_format: MONO1
+  notes:
+    - "Each SSD1683 drives a 396x272 half. Elecrow's driver defines a 800x272 buffer (27200 bytes) because there is an 8-column gap at the seam between the two controllers that must be skipped by address offset; the visible area is 792x272 (comment in EPD_Init.h)."
+    - "GxEPD2 has a driver for the matching Good Display panel: class GxEPD2_579_GDEY0579T93 (WIDTH 792, HEIGHT 272, SSD1683, hasPartialUpdate and hasFastPartialUpdate true), used as GxEPD2_BW<GxEPD2_579_GDEY0579T93, GxEPD2_579_GDEY0579T93::HEIGHT>. It handles the master/slave split itself, so a 792-wide buffer (99 bytes per row) is used. That the CrowPanel panel is a GDEY0579T93 is a community finding, not an Elecrow statement."
+    - "GxEPD2 timing constants for this panel: full refresh 2200 ms, partial refresh 450 ms, fast full update enabled (set useFastFullUpdate false for low temperatures)."
+    - "Elecrow's example buffer and GxEPD2 both use bit 1 = white, most significant bit = leftmost pixel."
+touch: null
+buttons:
+  - "MENU (IO2), EXIT/back (IO1): active low"
+  - "Rotary (dial) switch: UP IO6, DOWN IO4, CONF (press) IO5: active low"
+  - "RST (EN) and BOOT (IO0): not usable as inputs"
+gpio_mapping:
+  source: "Elecrow example spi.h / key and TF examples, schematic net names (Eagle .sch), wiki pin table"
+  schematic: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792/tree/master/Eagle_SCH%26PCB
+  pins:
+    epd_sck: 12
+    epd_mosi: 11
+    epd_cs: 45
+    epd_dc: 46
+    epd_rst: 47
+    epd_busy: 48
+    epd_power_enable: 7
+    tf_power_enable: 42
+    power_led: 41
+    tf_mosi: 40
+    tf_miso: 13
+    tf_sck: 39
+    tf_cs: 10
+    button_menu: 2
+    button_exit: 1
+    rotary_up: 6
+    rotary_down: 4
+    rotary_confirm: 5
+    free_gpio: "IO3, IO9, IO15, IO17, IO19, IO21 (wiki); IO8, IO14, IO16, IO18, IO20, IO38 appear as nets on the header"
+usb:
+  interface: "CH340C USB-UART bridge on USB-C (schematic U1)"
+  download_mode: "Automatic: CH340C DTR/RTS drive EN and IO0 through two S9013 transistors (schematic nets DTR, RTS, EN_RESET, BOOT). Manual fallback: hold BOOT, press RST."
+power: "USB-C 5 V; RY3420 buck regulator (schematic U2). The display supply is switched by a P-MOSFET controlled from GPIO7 (net IO7_LCD_3.3_CTL); drive GPIO7 high before talking to the panel."
+battery_support: "SH1.0 2-pin BAT connector, 3.7 V Li-ion; linear charger 4054A (schematic U6). No GPIO is connected to the BAT net in the published schematic, so battery voltage cannot be measured without a hardware change."
+firmware_target:
+  platformio_env: crowpanel-579-epaper
+  state: planned
+  transport: pull
+required_libraries:
+  - name: GxEPD2
+    platformio: zinggjm/GxEPD2
+    version_seen: "1.6.9 (library.properties at master, 2026-04-19)"
+    licence: GPL-3.0
+    purpose: SSD1683 master/slave driver (GxEPD2_579_GDEY0579T93), partial refresh
+  - name: Adafruit GFX Library
+    platformio: adafruit/Adafruit GFX Library
+    version_seen: unknown
+    licence: BSD-2-Clause (per Adafruit's licence.txt; not re-checked here)
+    purpose: GxEPD2 dependency
+flashing:
+  - "Elecrow ships the factory image as bootloader/partitions/boot_app0/app .bin files for Espressif's Flash Download Tool (factory_firmware/)."
+  - "With the CH340C auto-reset circuit esptool and Web Serial flashers can enter download mode without buttons; the host needs a CH340 driver where the OS lacks one."
+known_limitations:
+  - "Black/white only; no grey levels in the vendor driver."
+  - "Partial refresh accumulates ghosting; PixelHub's default is a full refresh every 20 partial updates (config full_refresh_every). Neither Elecrow nor GxEPD2 publishes a minimum full-refresh interval for this panel: the 20 is a starting value to tune on hardware."
+  - "Elecrow's own driver bit-bangs SPI (spi.cpp); GxEPD2 uses hardware SPI, so pass SCK=12, MOSI=11 to SPI.begin() before display.init()."
+  - "The panel draws power through GPIO7's switch; leaving GPIO7 high in deep sleep wastes current. Measured sleep current: unknown."
+  - "Rotation: Elecrow's examples use Rotation 180 for their 800x272 buffer; the native scan direction for GxEPD2 is 792 wide x 272 high. PixelHub sends frames in that native orientation."
+unknowns:
+  - "Deep-sleep current of the whole board."
+  - "Whether the dial switch and buttons can wake from deep sleep on all of IO1/2/4/5/6 (IO1-IO6 are RTC-capable on ESP32-S3; Elecrow's factory firmware uses ext0 wake on GPIO2)."
+  - "Panel part number printed on the FPC (GDEY0579T93 assumed by the community)."
+evidence:
+  - url: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792
+    revision: 453aa9ec9ccb94bc0c91c81c68eaeef851317aee
+    supports: "Module N8R8, 8 MB flash/PSRAM, 2x SSD1683, 272x792, buttons, SPI pins (readme.md); 800x272 buffer and 8-column seam (example/arduino/Examples/5.79_partial_refresh/EPD_Init.h); GPIO7 screen power, GPIO41 LED, GPIO42 TF power (examples); deep sleep with ext0 on GPIO2 (factory_sourecode/5.79_tow/main/main.ino)"
+  - url: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792/tree/master/Eagle_SCH%26PCB/CrowPanel-ESP32-Display-5.79E-Inch
+    revision: 453aa9ec9ccb94bc0c91c81c68eaeef851317aee
+    supports: "CH340C, RY3420, 4054A charger, DTR/RTS auto-reset transistors, net names for every pin above, no ADC on BAT"
+  - url: https://elecrow.com/wiki/CrowPanel_ESP32_E-paper_5.79-inch_HMI_Display.html
+    supports: "Button GPIOs (MENU IO2, EXIT IO1, dial UP IO6 / DOWN IO4 / CONF IO5), free GPIOs, TF pins, SH1.0 battery socket with charging circuit"
+  - url: https://github.com/ZinggJM/GxEPD2/blob/master/src/gdey/GxEPD2_579_GDEY0579T93.h
+    revision: de82887e77a78528ea386e68bba2cb0291d2c319
+    supports: "GxEPD2_579_GDEY0579T93 class: 792x272, SSD1683, partial and fast partial update, refresh times"
+  - url: https://github.com/ZinggJM/GxEPD2/blob/master/src/GxEPD2_BW.h
+    revision: de82887e77a78528ea386e68bba2cb0291d2c319
+    supports: "Buffer layout: index x/8 + y*(w/8), bit (7 - x%8), set bit = white"
+  - url: https://elecrow.com/sharepj/bitcoin-monitor-with-crowpanel-579-and-gxepd2-516.html
+    supports: "Community project driving the CrowPanel 5.79 with GxEPD2_579_GDEY0579T93 after enabling GPIO7; notes the panel is not listed by GxEPD2 as a board"
+last_verified: "2026-11-29"

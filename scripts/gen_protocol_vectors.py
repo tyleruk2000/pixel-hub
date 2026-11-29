@@ -252,10 +252,54 @@ class _BitWriter:
         return bytes(self.out)
 
 
-_LENGTH_BASE = (3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83)
+_LENGTH_BASE: tuple[int, ...] = (
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    13,
+    15,
+    17,
+    19,
+    23,
+    27,
+    31,
+    35,
+    43,
+    51,
+    59,
+    67,
+    83,
+)
 _LENGTH_BASE += (99, 115, 131, 163, 195, 227, 258)
 _LENGTH_EXTRA = (0,) * 8 + (1,) * 4 + (2,) * 4 + (3,) * 4 + (4,) * 4 + (5,) * 4 + (0,)
-_DIST_BASE = (1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769)
+_DIST_BASE: tuple[int, ...] = (
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    9,
+    13,
+    17,
+    25,
+    33,
+    49,
+    65,
+    97,
+    129,
+    193,
+    257,
+    385,
+    513,
+    769,
+)
 _DIST_BASE += (1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
 _DIST_EXTRA = (0, 0, 0, 0, *tuple(i // 2 for i in range(2, 28)))
 
@@ -695,6 +739,23 @@ def _push_vectors() -> list[Vector]:
             {"frame_id": 1, "max_message_bytes": 4096, "of": "128x64.rgb565.bin"},
         )
     )
+    streamed = push_messages(
+        encode(frame1, "RGB565"),
+        msg_type=MSG_KEYFRAME,
+        fmt="RGB565",
+        compression="deflate",
+        frame_id=7,
+        region=(0, 0, 128, 64),
+        max_message_bytes=4096,
+    )
+    sequences.append(
+        (
+            "push.keyframe.rgb565.deflate",
+            "Keyframe 7, 128x64 RGB565, one deflate stream split across messages of 4096",
+            streamed,
+            {"frame_id": 7, "max_message_bytes": 4096, "of": "128x64.rgb565.bin"},
+        )
+    )
     region = push_messages(
         encode(crop(frame2, REGION_BOX), "RGB565"),
         msg_type=MSG_REGION,
@@ -719,15 +780,15 @@ def _push_vectors() -> list[Vector]:
         compression="deflate",
         frame_id=3,
         region=(0, 0, 128, 64),
-        max_message_bytes=512,
+        max_message_bytes=1024,
         extra_flags=FLAG_FULL_REFRESH,
     )
     sequences.append(
         (
             "push.keyframe.mono1.deflate",
-            "Keyframe 3, 128x64 MONO1, deflate, full-refresh hint, max_message_bytes 512",
+            "Keyframe 3, 128x64 MONO1, deflate, full-refresh hint, max_message_bytes 1024",
             mono,
-            {"frame_id": 3, "max_message_bytes": 512},
+            {"frame_id": 3, "max_message_bytes": 1024},
         )
     )
     mono_region = push_messages(
@@ -737,14 +798,14 @@ def _push_vectors() -> list[Vector]:
         compression="none",
         frame_id=4,
         region=REGION_BOX,
-        max_message_bytes=512,
+        max_message_bytes=1024,
     )
     sequences.append(
         (
             "push.region.mono1.none",
             "Region update frame 4 restoring the box in MONO1, uncompressed (64 bytes)",
             mono_region,
-            {"frame_id": 4, "max_message_bytes": 512, "applies_to": "push.keyframe.mono1.deflate"},
+            {"frame_id": 4, "max_message_bytes": 1024, "applies_to": "push.keyframe.mono1.deflate"},
         )
     )
     out = []

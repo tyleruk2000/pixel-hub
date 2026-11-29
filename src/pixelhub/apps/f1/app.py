@@ -17,6 +17,7 @@ from pixelhub.apps.f1.config import F1Config, Screen
 from pixelhub.apps.f1.palette import STATUS_RULE, STATUS_TEXT, team_colour
 from pixelhub.apps.f1.race import CARD_SECONDS, RaceMoment, TrackStatus, crossed, moment
 from pixelhub.apps.f1.race_screens import (
+    board_page,
     board_pages,
     draw_board,
     draw_card,
@@ -64,6 +65,7 @@ from pixelhub.sdk import (
     Freshness,
     HealthStatus,
     Preferences,
+    Rect,
     RenderContext,
     UpdateContext,
     draw_data_notice,
@@ -232,9 +234,9 @@ class F1App(AppPlugin[F1Config]):
         snap = self._live.snapshot if self._live is not None else None
         if snap is None:
             return None
-        s = snap.value.session
-        live = s.date_start - LIVE_BEFORE <= now <= s.date_end + LIVE_AFTER
-        return snap.value if live else None
+        rec = snap.value
+        live = rec.origin - LIVE_BEFORE <= now <= rec.time(rec.end) + LIVE_AFTER
+        return rec if live else None
 
     def _board(self, now: datetime) -> tuple[Recording, float] | None:
         """The recording on screen and where in it, if live timing or a replay is on."""
@@ -331,9 +333,6 @@ class F1App(AppPlugin[F1Config]):
         speed = 1.0 if live is not None or tr is None else tr.speed
         now = moment(rec, t, card_window=CARD_SECONDS * speed)
         outline = outline_for(circuit_key=rec.session.circuit_key)
-        slots = self._race_slots(outline)
-        k = int(ctx.now.timestamp() // self.config.page_seconds)
-        slot = slots[k % len(slots)]
         mode = "LIVE" if live is not None else self._mode_label(tr)
         title = short_name(rec.session.meeting_name)
         if rec.session.session_name != "Race":
@@ -344,7 +343,7 @@ class F1App(AppPlugin[F1Config]):
         footer, footer_color = ticker(now, rec)
         pending = tr is not None and tr.state == "playing" and tr.anchor_wall is None
         if live is None and tr is not None and (wait := tr.starts_in(rec, ctx.now)) > 0:
-            footer, footer_color = f"DATA STARTS IN {wait:.0f}S (SYNC DELAY)", LABEL
+            footer, footer_color = f"SYNC DELAY: DATA IN {wait:.0f}S", LABEL
         elif pending:
             footer, footer_color = "STARTING", LABEL
         body = draw_frame(
@@ -363,22 +362,35 @@ class F1App(AppPlugin[F1Config]):
         if self.config.cards and now.card is not None:
             draw_card(canvas, body, now.card, now, compact=compact)
             return
-        started = t >= rec.start
-        if slot == "map" and outline is not None:
+        self._draw_race_body(canvas, body, rec, now, outline, ctx.now, compact=compact)
+
+    def _draw_race_body(
+        self,
+        canvas: Canvas,
+        body: Rect,
+        rec: Recording,
+        now: RaceMoment,
+        outline: Outline | None,
+        wall: datetime,
+        *,
+        compact: bool,
+    ) -> None:
+        """The leaderboard page or the map, by page slot."""
+        slots = self._race_slots(outline)
+        k = int(wall.timestamp() // self.config.page_seconds)
+        if slots[k % len(slots)] == "map" and outline is not None:
             cars = self._cars.snapshot.value if self._cars and self._cars.snapshot else None
             if cars is not None and cars.session_key != rec.session.session_key:
                 cars = None
-            note = None
-            if cars is None and self._cars is not None:
-                note = "CARS LOADING"
+            note = "CARS LOADING" if cars is None and self._cars is not None else None
             draw_race_map(canvas, body, outline, now, cars, compact=compact, note=note)
             return
-        boards_seen = (k // len(slots)) * slots.count("board") + slots[: k % len(slots)].count(
-            "board"
-        )
+        seen = (k // len(slots)) * slots.count("board") + slots[: k % len(slots)].count("board")
         top = self.config.rows == "top"
-        page = 0 if top else boards_seen % board_pages(len(now.cars), top=top, compact=compact)
+        pages = board_pages(len(now.cars), top=top, compact=compact)
+        page = 0 if top else board_page(seen, pages)
         to_leader = self.config.gap == "leader"
+        started = now.t >= rec.start
         if compact:
             draw_compact_board(canvas, body, now, page, to_leader=to_leader, started=started)
         else:

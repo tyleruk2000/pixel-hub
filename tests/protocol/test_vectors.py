@@ -15,6 +15,7 @@ import re
 import struct
 import sys
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -35,6 +36,8 @@ ENTRIES = {entry["file"]: entry for entry in MANIFEST["vectors"]}
 BPP = {"RGB888": 24, "RGB565": 16, "GRAY8": 8, "GRAY4": 4, "GRAY2": 2, "MONO1": 1}
 FORMAT_BY_ID = {1: "RGB888", 2: "RGB565", 3: "GRAY8", 4: "GRAY4", 5: "GRAY2", 6: "MONO1"}
 COMPRESSION_BY_ID = {0: "none", 1: "rle", 2: "deflate"}
+
+Value = int | tuple[int, ...]
 
 
 def _load_generator() -> ModuleType:
@@ -85,11 +88,11 @@ def decompress(data: bytes, compression: str, fmt: str, window_bits: int = 15) -
     return zlib.decompress(data, window_bits)
 
 
-def decode_pixels(payload: bytes, fmt: str, width: int, height: int) -> list[list[int | tuple]]:
+def decode_pixels(payload: bytes, fmt: str, width: int, height: int) -> list[list[Value]]:
     """Back to one value per pixel: (r, g, b) for colour formats, an integer level otherwise."""
     stride = (width * BPP[fmt] + 7) // 8
     assert len(payload) == stride * height
-    rows: list[list[int | tuple]] = []
+    rows: list[list[Value]] = []
     for y in range(height):
         row = payload[y * stride : (y + 1) * stride]
         if fmt == "RGB888":
@@ -98,12 +101,12 @@ def decode_pixels(payload: bytes, fmt: str, width: int, height: int) -> list[lis
             values = [row[2 * x] << 8 | row[2 * x + 1] for x in range(width)]  # big-endian
             rows.append([(v >> 11, (v >> 5) & 0x3F, v & 0x1F) for v in values])
         elif fmt == "GRAY8":
-            rows.append(list(row))
+            rows.append([*row])
         else:
             bits = BPP[fmt]
             per_byte = 8 // bits
             mask = (1 << bits) - 1
-            levels = []
+            levels: list[Value] = []
             for x in range(width):
                 byte = row[x // per_byte]
                 shift = 8 - bits * (x % per_byte + 1)  # first pixel in the most significant bits
@@ -116,7 +119,7 @@ def decode_pixels(payload: bytes, fmt: str, width: int, height: int) -> list[lis
     return rows
 
 
-def source_rgb(image: str) -> list[list[tuple[int, int, int]]]:
+def source_rgb(image: str) -> list[list[tuple[int, ...]]]:
     entry = ENTRIES[f"{image}.rgb888.bin"]
     data = _read(entry["file"])
     w, h = entry["width"], entry["height"]
@@ -221,10 +224,24 @@ def test_crc32_check_value() -> None:
 # --- Push messages -----------------------------------------------------------
 
 HEADER = struct.Struct("<4sBBBBBBHIHHHHIII")
-HEADER_FIELDS = (
-    "magic version header_len type flags format compression reserved frame_id "
-    "x y w h payload_length chunk_offset crc32"
-).split()  # noqa: SIM905 - mirrors the table in display-protocol.md §6.4
+HEADER_FIELDS = [  # the table in display-protocol.md §6.4
+    "magic",
+    "version",
+    "header_len",
+    "type",
+    "flags",
+    "format",
+    "compression",
+    "reserved",
+    "frame_id",
+    "x",
+    "y",
+    "w",
+    "h",
+    "payload_length",
+    "chunk_offset",
+    "crc32",
+]
 
 
 def _sequences() -> dict[str, list[dict[str, Any]]]:
@@ -444,13 +461,14 @@ def test_example_matches_schema(example: str, schema: str) -> None:
 def test_schemas_reject_bad_documents() -> None:
     caps = json.loads((EXAMPLES / "capabilities.eink.json").read_text())
     schema = json.loads((SCHEMAS / "capabilities.json").read_text())
-    for mutate in (
+    mutations: list[Callable[[dict[str, Any]], object]] = [
         lambda d: d.update(pixel_formats=["RGB565LE"]),
         lambda d: d.update(native_width=0),
         lambda d: d.pop("transport"),
         lambda d: d.update(id="has space"),
         lambda d: d["transport"].update(max_message_bytes=512),
-    ):
+    ]
+    for mutate in mutations:
         bad = json.loads(json.dumps(caps))
         mutate(bad)
         with pytest.raises(SchemaError):
