@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
+from pixelhub.api import emulator
 from pixelhub.api.deps import HubDep, client_id, is_authenticated, same_origin
 from pixelhub.api.schemas import PROTOCOL_VERSION
 from pixelhub.core.clients import ClientKind
@@ -113,6 +114,9 @@ async def _close(websocket: WebSocket, code: int, reason: str) -> None:
 async def display_stream(websocket: WebSocket, hub: HubDep) -> None:
     await websocket.accept()
     params = websocket.query_params
+    if params.get("target") or params.get("profile"):
+        await _device_preview(websocket, hub, params)
+        return
     try:
         request = _Request(params.get("app") or None, _size(params, "w"), _size(params, "h"))
         if request.app is not None:
@@ -145,6 +149,35 @@ async def display_stream(websocket: WebSocket, hub: HubDep) -> None:
             hub.events.emit(
                 "display.disconnected", f"Display client disconnected from {client.address}"
             )
+
+
+async def _device_preview(websocket: WebSocket, hub: Hub, params: QueryParams) -> None:
+    """``?target=`` streams a managed display; ``?profile=`` a display that exists only here."""
+    target_id = params.get("target")
+    client = hub.clients.connect(
+        kind="monitor" if params.get("monitor") == "1" else "preview",
+        app=target_id or params.get("profile"),
+        address=client_id(websocket),
+        user_agent=websocket.headers.get("user-agent", ""),
+        at=hub.clock.now(),
+    )
+    try:
+        if target_id:
+            runtime = hub.targets.get(target_id)
+            if runtime is None:
+                await _close(websocket, CLOSE_POLICY, f"unknown display {target_id!r}")
+                return
+            await emulator.stream_runtime(websocket, hub, runtime)
+            return
+        try:
+            preview = emulator.preview_target(hub, params)
+        except emulator.PreviewError as exc:
+            await _close(websocket, CLOSE_POLICY, str(exc))
+            return
+        async with hub.targets.transient(preview) as runtime:
+            await emulator.stream_runtime(websocket, hub, runtime)
+    finally:
+        hub.clients.disconnect(client)
 
 
 async def _serve(websocket: WebSocket, hub: Hub, request: _Request) -> None:

@@ -23,10 +23,14 @@ from pixelhub.auth import AuthService
 from pixelhub.core.applogs import AppLogs
 from pixelhub.core.backup import AppBackup, Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
+from pixelhub.core.devices import DeviceService
+from pixelhub.core.errors import ConfigInvalidError, SettingsError
 from pixelhub.core.events import EventLog, Level
 from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
+from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
+from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
@@ -52,7 +56,7 @@ from pixelhub.settings import (
     GeneralSettings,
     PanelSettings,
 )
-from pixelhub.store import AppRecord, Store
+from pixelhub.store import AppRecord, Store, TargetRecord
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -72,17 +76,7 @@ WILDCARD_HOSTS = frozenset({"", "0.0.0.0", "::", "[::]"})  # noqa: S104 - compar
 
 M = TypeVar("M", bound=BaseModel)
 
-
-class SettingsError(ValueError):
-    """A change that validates on its own but cannot be applied (message is user-facing)."""
-
-
-class ConfigInvalidError(ValueError):
-    """Field-level validation errors, with ``loc`` relative to the request body."""
-
-    def __init__(self, errors: list[dict[str, Any]]) -> None:
-        super().__init__("invalid configuration")
-        self.errors = errors
+__all__ = ["ConfigInvalidError", "DisplayState", "Hub", "SettingsError", "open_hub"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +232,15 @@ class Hub:
             display=self.display,
             events=self.events,
         )
+        self.main_target = load_setting(stored, "main_target", MainTarget)
+        self.targets = TargetService(self)
+        self.devices = DeviceService(
+            self,
+            self.targets,
+            brightness=lambda: self.scheduler.brightness,
+            zone=self._zone,
+        )
+        self.devices.load()
         self._scheduler_task: asyncio.Task[None] | None = None
 
     # -- lifecycle -----------------------------------------------------------------------
@@ -247,11 +250,15 @@ class Hub:
         self.providers.start()
         self._scheduler_task = spawn(self.scheduler.run(), name="pixelhub-scheduler")
         self.panel.start()
+        self.targets.start()
+        self.devices.start()
         await self._run_event_sources()
 
     async def stop(self) -> None:
         if self._scheduler_task is not None:
             await cancel_and_wait(self._scheduler_task)
+        await self.devices.stop()
+        await self.targets.stop()
         await self.panel.stop()
         await self.engine.shutdown()
         await self.providers.aclose()
@@ -274,6 +281,15 @@ class Hub:
         """The configured zone, else the host's: schedules and night mode follow it."""
         zone = preferences_from(self.general).timezone
         return zone if zone is not None else host_zone(self.clock.now())
+
+    def _zone(self) -> tuple[tzinfo, str | None]:
+        """The zone devices keep local time in, with its IANA name if known."""
+        zone = self.timezone()
+        return zone, self.general.timezone or getattr(zone, "key", None)
+
+    def main_next_change(self) -> datetime | None:
+        """When the main display may next switch app by itself (for devices following it)."""
+        return self.scheduler.status().next_change_at
 
     def _plan(self) -> Plan:
         width, height = self.display_settings.logical_size
@@ -428,10 +444,19 @@ class Hub:
         self.general = settings
         self.engine.set_preferences(preferences_from(settings))
         self._replan()  # schedules follow the zone; sunrise and sunset the location
+        await self.devices.refresh_all()  # devices keep local time in the zone
         if moved:  # apps subscribe for a place in start(): let them subscribe again
             await self.engine.restart_running()
         if changed:
             self.events.emit("settings.changed", "Location, time zone and units updated")
+
+    async def set_main_target(self, name: str, group: str) -> None:
+        """The main display's name and group (its other settings are the display settings)."""
+        target = MainTarget(name=name, group=group)
+        await self._put("main_target", target)
+        if target != self.main_target:
+            self.main_target = target
+            self.events.emit("settings.changed", f"Main display renamed {name}")
 
     async def set_automation(self, settings: AutomationSettings) -> None:
         """Playlists, schedule rules, event triggers, night mode and the brightness schedule."""
@@ -446,6 +471,7 @@ class Hub:
         changed = settings != self.automation
         self.automation = settings
         self._replan()
+        self.targets.poke_all()  # playlists may have changed
         await self._run_event_sources()
         if changed:
             self.events.emit(
@@ -553,6 +579,7 @@ class Hub:
             state = "enabled" if enabled else "disabled"
             self.events.emit("settings.changed", f"{app.manifest.name} {state}", app=app_id)
         self._replan()
+        self.targets.poke_all()
         await self._run_event_sources()
 
     # -- diagnostics ---------------------------------------------------------------------
@@ -593,6 +620,8 @@ class Hub:
             general=self.general,
             data=self.data,
             automation=self.automation,
+            main_target=self.main_target,
+            targets=[runtime.target for runtime in self.targets.all()],
             apps={
                 app_id: AppBackup(
                     enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
@@ -641,6 +670,7 @@ class Hub:
         )
         if reference:
             raise ConfigInvalidError(reference)
+        targets = backup.restorable_targets(set(self.registry.apps), automation)
         settings: dict[str, BaseModel] = {
             "display": backup.display,
             "panel": panel,
@@ -648,12 +678,15 @@ class Hub:
             "data": backup.data,
             "automation": automation,
             "pin": StoredPin(),
+            "main_target": backup.main_target,
         }
         await asyncio.to_thread(
             self.store.replace_configuration,
             {key: value.model_dump(mode="json") for key, value in settings.items()},
             records,
+            [TargetRecord(t.id, t.model_dump(mode="json")) for t in targets],
         )
+        self.main_target = backup.main_target
         self.display_settings, self.general = backup.display, backup.general
         self.automation, self.pin = automation, StoredPin()
         for app_id, record in records.items():
@@ -666,6 +699,7 @@ class Hub:
         self._replan()
         self.engine.set_brightness(self.scheduler.brightness)
         self.panel.update(panel, self._shown_display())
+        await self.devices.restored(targets)
         await self._run_event_sources()
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")

@@ -83,6 +83,20 @@ class Rotation:
             return steps[self.index].app
         return next(s.app for s in steps if s.app in available)
 
+    def skip(
+        self, steps: Sequence[Step], available: Collection[str], now: datetime, delta: int
+    ) -> int | None:
+        """Move ``delta`` available steps forward (negative: back), wrapping, and give the
+        new step its full time. None if the playlist has not started or nothing is available."""
+        positions = [i for i, s in enumerate(steps) if s.app in available]
+        if self.index is None or not positions:
+            return None
+        here = positions.index(self.index) if self.index in positions else 0
+        index = positions[(here + delta) % len(positions)]
+        self.index, self._app = index, steps[index].app
+        self.deadline = now + timedelta(seconds=steps[index].seconds)
+        return index
+
     def resume(self, playlist: str, steps: Sequence[Step], now: datetime) -> None:
         """Give the interrupted step its full time again, if that playlist is still on."""
         if playlist == self.playlist and self.index is not None and self.index < len(steps):

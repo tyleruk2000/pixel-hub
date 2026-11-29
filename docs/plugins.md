@@ -1,8 +1,9 @@
 # Writing plugins
 
 An app is a Python class that draws to a small RGB canvas. PixelHub ships
-built-in apps in `src/pixelhub/apps/` (`clock`, `weather`, `metar`, `aircraft`,
-`hf-conditions`, `satellites`, `testpattern`) and loads more from the `plugins` folder in its
+built-in apps in `src/pixelhub/apps/` (`clock`, `world_clocks`, `countdown`, `timers`,
+`message`, `sun_moon`, `weather`, `metar`, `aircraft`, `hf-conditions`, `satellites`,
+`animations`, `testpattern`) and loads more from the `plugins` folder in its
 [data directory](configuration.md#the-data-directory). The data apps are the
 reference for apps that use external data: read `weather.py` alongside this
 guide.
@@ -318,7 +319,7 @@ class CountdownConfig(BaseModel):
 
 class CountdownApp(AppPlugin[CountdownConfig]):
     manifest = AppManifest(
-        id="countdown",
+        id="days-left",  # the built-in countdown app already uses "countdown"
         name="Countdown",
         description="Days left until a date.",
         version="0.1.0",
@@ -419,16 +420,16 @@ Check that it loaded, and render a frame without starting the server:
 $ uv run pixelhub apps
 clock            1.0.0    enabled   Clock  [builtin]
 testpattern      1.0.0    enabled   Test pattern  [builtin]
-countdown        0.1.0    enabled   Countdown  [/home/you/.local/share/pixelhub/plugins/countdown.py]
+days-left        0.1.0    enabled   Countdown  [/home/you/.local/share/pixelhub/plugins/countdown.py]
 
-$ uv run pixelhub render --app countdown --at 2026-11-28T09:41:00Z --out countdown.png
-wrote countdown.png (128x64, countdown)
+$ uv run pixelhub render --app days-left --at 2026-11-28T09:41:00Z --out countdown.png
+wrote countdown.png (128x64, days-left)
 ```
 
 `render` uses the settings saved in the UI. With the defaults this shows
 `NEW YEAR`, `34` and `DAYS`. Try `--width 64 --height 32` for the compact
 layout. With the service running, choose **Show now** on the app's page, add
-it to the rotation playlist, or open `/display/countdown` to preview it.
+it to the rotation playlist, or open `/display/days-left` to preview it.
 
 ### Discovery rules
 

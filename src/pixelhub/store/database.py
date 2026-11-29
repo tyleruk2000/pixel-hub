@@ -43,6 +43,26 @@ def _automation_from_rotation(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM settings WHERE key IN ('rotation', 'selected')")
 
 
+def _display_targets(conn: sqlite3.Connection) -> None:
+    """3: display targets. The main display keeps its settings (``display``, ``panel``,
+    automation) unchanged: they are the ``main`` target, whose name defaults to "Main
+    display". Other targets and their device tokens get tables."""
+    conn.execute(
+        "CREATE TABLE targets ("
+        " id TEXT PRIMARY KEY, position INTEGER NOT NULL, document TEXT NOT NULL"
+        ") WITHOUT ROWID"
+    )
+    conn.execute(
+        "CREATE TABLE device_tokens ("
+        " target_id TEXT PRIMARY KEY REFERENCES targets (id) ON DELETE CASCADE,"
+        " token_hash TEXT NOT NULL UNIQUE,"
+        " device_key TEXT NOT NULL UNIQUE,"
+        " paired_at TEXT NOT NULL,"
+        " collected_from TEXT NOT NULL"
+        ") WITHOUT ROWID"
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     # 1: initial schema
     """
@@ -72,6 +92,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     ) WITHOUT ROWID;
     """,
     _automation_from_rotation,
+    _display_targets,
 )
 """``MIGRATIONS[n]`` upgrades schema version ``n`` to ``n + 1``. Append only; never edit."""
 

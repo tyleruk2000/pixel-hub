@@ -9,8 +9,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pixelhub.render.canvas import Canvas
     from pixelhub.sdk.context import AppContext, RenderContext, UpdateContext
+    from pixelhub.sdk.input import InputEvent
     from pixelhub.sdk.manifest import AppManifest
 
 
@@ -93,3 +96,21 @@ class AppPlugin(ABC, Generic[ConfigT]):
     def health(self) -> HealthStatus:
         """The app's own view of its health; the engine adds render/update failures."""
         return HealthStatus.ok()
+
+    def on_input(self, event: InputEvent) -> bool:
+        """A named action from a touch screen or button (``next``, ``previous``, ``select``...).
+
+        Return True if the app handled it; its sessions then render again. The app is
+        shared by every display showing it, so input changes what all of them show.
+        """
+        del event
+        return False
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """When the frame drawn for ``ctx`` is next expected to change, if the app knows.
+
+        E-paper devices sleep until then (clamped by their refresh limits); None lets
+        the server use the display's refresh interval.
+        """
+        del ctx
+        return None

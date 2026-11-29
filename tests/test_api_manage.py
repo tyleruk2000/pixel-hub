@@ -45,12 +45,18 @@ def test_list_and_get_apps(client: TestClient) -> None:
     apps = client.get("/api/apps").json()
     assert [a["id"] for a in apps] == [
         "clock",
+        "world_clocks",
+        "countdown",
+        "timers",
+        "message",
+        "sun_moon",
         "weather",
         "metar",
         "aircraft",
         "hf-conditions",
         "satellites",
         "f1",
+        "animations",
         "testpattern",
     ]
     clock = apps[0]
@@ -104,6 +110,12 @@ def test_enable_disable(client: TestClient) -> None:
         "hf-conditions",
         "satellites",
         "f1",
+        "world_clocks",
+        "countdown",
+        "timers",
+        "message",
+        "sun_moon",
+        "animations",
     ):
         client.put(f"/api/apps/{app}/enabled", json={"enabled": False})
     assert client.get("/api/display").json()["active_app"] == "clock"  # idle screen, never blank

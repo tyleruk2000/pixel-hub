@@ -4,6 +4,7 @@ This package must not import ``pixelhub.engine``, ``pixelhub.displays`` or
 ``pixelhub.api`` (enforced by tests). Test helpers live in ``pixelhub.sdk.testing``.
 """
 
+from pixelhub.devices.capabilities import DisplayCapabilities, Technology
 from pixelhub.providers import (
     Provider,
     ProviderKey,
@@ -35,8 +36,10 @@ from pixelhub.sdk.context import (
 )
 from pixelhub.sdk.data import DataState, Freshness, format_age
 from pixelhub.sdk.events import AppEvent
+from pixelhub.sdk.input import InputAction, InputEvent
 from pixelhub.sdk.manifest import AppCategory, AppManifest, DisplayMode
 from pixelhub.sdk.plugin import AppPlugin, HealthState, HealthStatus, NoConfig
+from pixelhub.sdk.profiles import RenderProfile
 from pixelhub.sdk.screen import Rect, draw_data_notice, draw_frame, draw_notice, frame_layout
 from pixelhub.sdk.types import TimeZoneName
 from pixelhub.sdk.widgets import Cell, Column, PixelArt, Row
@@ -58,10 +61,13 @@ __all__ = [
     "Column",
     "DataState",
     "DataSubscription",
+    "DisplayCapabilities",
     "DisplayMode",
     "Freshness",
     "HealthState",
     "HealthStatus",
+    "InputAction",
+    "InputEvent",
     "Location",
     "NoConfig",
     "PixelArt",
@@ -72,9 +78,11 @@ __all__ = [
     "ProviderStatus",
     "Rect",
     "RenderContext",
+    "RenderProfile",
     "Row",
     "SimulatedSource",
     "Snapshot",
+    "Technology",
     "TimeZoneName",
     "UpdateContext",
     "draw_data_notice",

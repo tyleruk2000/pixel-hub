@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from pixelhub import __version__
-from pixelhub.api import ws
+from pixelhub.api import device, device_ws, ws
 from pixelhub.api.frontend import DEFAULT_STATIC_DIR, frontend_router
 from pixelhub.api.limits import BodySizeLimit
 from pixelhub.api.routes import (
@@ -22,10 +22,13 @@ from pixelhub.api.routes import (
     public,
     session,
     settings,
+    targets,
 )
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.clock import Clock, FixedClock, SystemClock
+from pixelhub.core.devices import DeviceNotFoundError
 from pixelhub.core.hub import ConfigInvalidError, SettingsError, open_hub
+from pixelhub.devices.protocol import ProtocolError
 from pixelhub.registry import UnknownAppError
 from pixelhub.store import StoreError
 
@@ -57,6 +60,10 @@ async def _settings_error(_: Request, exc: Exception) -> JSONResponse:
 
 async def _unknown_app(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": str(exc)}, status_code=404)
+
+
+async def _no_target(_: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse({"detail": f"no display {exc}"}, status_code=404)
 
 
 async def _store_error(_: Request, exc: Exception) -> JSONResponse:
@@ -98,6 +105,8 @@ def create_app(
     app.add_exception_handler(SettingsError, _settings_error)
     app.add_exception_handler(StoreError, _store_error)
     app.add_exception_handler(UnknownAppError, _unknown_app)
+    app.add_exception_handler(DeviceNotFoundError, _no_target)
+    app.add_exception_handler(ProtocolError, device.protocol_error)
     for router in (
         public.router,
         session.router,
@@ -107,8 +116,11 @@ def create_app(
         panel.router,
         providers.router,
         settings.router,
+        targets.router,
+        device.router,
     ):
         app.include_router(router)
     app.include_router(ws.router)
+    app.include_router(device_ws.router)
     app.include_router(frontend_router(static_dir))
     return app

@@ -24,6 +24,7 @@ from pixelhub.config import (
     parse_port,
     resolve_boot_config,
 )
+from pixelhub.devices.cli import add_parser as add_virtual_device_parser
 from pixelhub.privileges import PrivilegeError, ServiceUser, acting_as, drop_to, lookup_user
 from pixelhub.registry import PluginError, UnknownAppError
 from pixelhub.settings import MAX_DISPLAY_SIZE, MIN_DISPLAY_SIZE
@@ -121,6 +122,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="forget the admin password and sessions; the next start shows a new setup code",
     )
     reset.set_defaults(handler=_reset_password)
+
+    add_virtual_device_parser(commands)
     return parser
 
 
@@ -184,6 +187,10 @@ def _run(args: argparse.Namespace) -> int:
         host=boot.host,
         port=boot.port,
         ws="wsproto",
+        # Device push streams (docs/display-protocol.md §6.8): ping every 20 s, close
+        # sockets that do not answer within another 20 s.
+        ws_ping_interval=20.0,
+        ws_ping_timeout=20.0,
         log_level=args.log_level,
         lifespan="on",
     )

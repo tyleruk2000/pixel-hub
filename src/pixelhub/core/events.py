@@ -22,6 +22,7 @@ EventKind = Literal[
     "auth",
     "display.panel",
     "automation",
+    "device.pairing",
 ]
 Level = Literal["info", "warning", "error"]
 

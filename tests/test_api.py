@@ -51,12 +51,18 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
             app: {"status": "ok", "message": None}
             for app in (
                 "clock",
+                "world_clocks",
+                "countdown",
+                "timers",
+                "message",
+                "sun_moon",
                 "weather",
                 "metar",
                 "aircraft",
                 "hf-conditions",
                 "satellites",
                 "f1",
+                "animations",
                 "testpattern",
             )
         },

@@ -1,0 +1,131 @@
+{
+  "trainServices": [
+    {
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {"locationName": "Stevenage", "crs": "SVG", "st": "14:24", "et": "On time", "isCancelled": false, "length": 9, "detachFront": false, "affectedByDiversion": false, "rerouteDelay": 0},
+            {"locationName": "Peterborough", "crs": "PBO", "st": "14:48", "et": "On time", "isCancelled": false, "length": 9, "detachFront": false, "affectedByDiversion": false, "rerouteDelay": 0},
+            {"locationName": "Doncaster", "crs": "DON", "st": "15:32", "et": "On time", "isCancelled": false, "length": 9, "detachFront": false, "affectedByDiversion": false, "rerouteDelay": 0},
+            {"locationName": "Leeds", "crs": "LDS", "st": "16:12", "et": "On time", "isCancelled": false, "length": 9, "detachFront": false, "affectedByDiversion": false, "rerouteDelay": 0}
+          ],
+          "serviceType": "train",
+          "serviceChangeRequired": false,
+          "assocIsCancelled": false
+        }
+      ],
+      "futureCancellation": false,
+      "futureDelay": false,
+      "origin": [{"locationName": "London Kings Cross", "crs": "KGX", "assocIsCancelled": false}],
+      "destination": [{"locationName": "Leeds", "crs": "LDS", "assocIsCancelled": false}],
+      "std": "14:03",
+      "etd": "On time",
+      "platform": "4",
+      "operator": "London North Eastern Railway",
+      "operatorCode": "GR",
+      "isCircularRoute": false,
+      "isCancelled": false,
+      "filterLocationCancelled": false,
+      "serviceType": "train",
+      "length": 9,
+      "detachFront": false,
+      "isReverseFormation": false,
+      "serviceID": "1088451KNGX____"
+    },
+    {
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {"locationName": "Finsbury Park", "crs": "FPK", "st": "14:12", "et": "14:19", "isCancelled": false, "length": 0},
+            {"locationName": "Stevenage", "crs": "SVG", "st": "14:31", "et": "14:38", "isCancelled": false, "length": 0},
+            {"locationName": "Royston", "crs": "RYS", "st": "14:49", "et": "14:55", "isCancelled": false, "length": 0},
+            {"locationName": "Cambridge", "crs": "CBG", "st": "15:05", "et": "15:11", "isCancelled": false, "length": 0}
+          ],
+          "serviceType": "train",
+          "serviceChangeRequired": false,
+          "assocIsCancelled": false
+        }
+      ],
+      "origin": [{"locationName": "London Kings Cross", "crs": "KGX"}],
+      "destination": [{"locationName": "Cambridge", "crs": "CBG"}],
+      "std": "14:06",
+      "etd": "14:13",
+      "platform": "9",
+      "operator": "Great Northern",
+      "operatorCode": "GN",
+      "isCancelled": false,
+      "serviceType": "train",
+      "length": 8,
+      "delayReason": "This train has been delayed by a points failure",
+      "serviceID": "1092230KNGX____"
+    },
+    {
+      "origin": [{"locationName": "London Kings Cross", "crs": "KGX"}],
+      "destination": [{"locationName": "Edinburgh", "crs": "EDB", "via": "via York"}],
+      "std": "14:10",
+      "etd": "Cancelled",
+      "platform": null,
+      "operator": "London North Eastern Railway",
+      "operatorCode": "GR",
+      "isCancelled": true,
+      "serviceType": "train",
+      "length": 0,
+      "cancelReason": "This train has been cancelled because of a shortage of train crew",
+      "serviceID": "1088460KNGX____",
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {"locationName": "York", "crs": "YRK", "st": "15:59", "et": "Cancelled", "isCancelled": true},
+            {"locationName": "Newcastle", "crs": "NCL", "st": "16:57", "et": "Cancelled", "isCancelled": true},
+            {"locationName": "Edinburgh", "crs": "EDB", "st": "18:31", "et": "Cancelled", "isCancelled": true}
+          ]
+        }
+      ]
+    },
+    {
+      "origin": [{"locationName": "London Kings Cross", "crs": "KGX"}],
+      "destination": [{"locationName": "Peterborough", "crs": "PBO"}],
+      "std": "14:18",
+      "etd": "Delayed",
+      "platform": "10",
+      "operator": "Thameslink",
+      "operatorCode": "TL",
+      "isCancelled": false,
+      "serviceType": "train",
+      "serviceID": "1093001KNGX____",
+      "subsequentCallingPoints": [
+        {
+          "callingPoint": [
+            {"locationName": "Hitchin", "crs": "HIT", "st": "14:44", "et": "Delayed"},
+            {"locationName": "Peterborough", "crs": "PBO", "st": "15:20", "et": "Delayed"}
+          ]
+        }
+      ]
+    }
+  ],
+  "busServices": [
+    {
+      "origin": [{"locationName": "London Kings Cross", "crs": "KGX"}],
+      "destination": [{"locationName": "Welwyn Garden City", "crs": "WGC"}],
+      "std": "14:15",
+      "etd": "On time",
+      "operator": "Great Northern",
+      "operatorCode": "GN",
+      "serviceType": "bus",
+      "serviceID": "BUS4123KNGX____"
+    }
+  ],
+  "ferryServices": null,
+  "Xmlns": null,
+  "generatedAt": "2026-11-29T14:01:37.1234567+00:00",
+  "locationName": "London Kings Cross",
+  "crs": "KGX",
+  "filterLocationName": null,
+  "filtercrs": null,
+  "filterType": "to",
+  "nrccMessages": [
+    {"Value": "<p>Disruption between <a href=\"https://www.nationalrail.co.uk/\">Hitchin and Peterborough</a> may cause delays of up to 20 minutes &amp; cancellations.</p>"}
+  ],
+  "platformAvailable": true,
+  "areServicesAvailable": true
+}

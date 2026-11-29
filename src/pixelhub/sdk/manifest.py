@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from pixelhub.devices.capabilities import Technology
+from pixelhub.sdk.profiles import RenderProfile
 
 APP_ID_PATTERN = r"^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$"
 SEMVER_PATTERN = r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
@@ -66,6 +69,16 @@ class AppManifest(BaseModel):
     version: str = Field(pattern=SEMVER_PATTERN)
     author: str = Field(default="", max_length=100)
     display_modes: tuple[DisplayMode, ...] = Field(default=(DisplayMode.MATRIX,), min_length=1)
+    profiles: tuple[RenderProfile, ...] = Field(
+        default=(RenderProfile.MATRIX,),
+        description="Render profiles with a native layout; 'matrix' is required. Other "
+        "displays get the matrix layout scaled up (docs/devices.md)",
+    )
+    suits: tuple[Technology, ...] = Field(
+        default=(),
+        description="Display technologies the app is recommended for (a hint in the web UI, "
+        "never a restriction). Empty: those its native profiles cover",
+    )
     min_width: int = Field(default=8, ge=1, le=512)
     min_height: int = Field(default=8, ge=1, le=512)
     required_providers: tuple[str, ...] = Field(
@@ -112,9 +125,15 @@ class AppManifest(BaseModel):
             raise ValueError("required_providers must not repeat")
         return ids
 
-    @field_validator("display_modes")
+    @field_validator("display_modes", "profiles", "suits")
     @classmethod
-    def _unique_modes(cls, modes: tuple[DisplayMode, ...]) -> tuple[DisplayMode, ...]:
-        if len(set(modes)) != len(modes):
-            raise ValueError("display_modes must not repeat")
-        return modes
+    def _unique(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(values)) != len(values):
+            raise ValueError("values must not repeat")
+        return values
+
+    @model_validator(mode="after")
+    def _matrix_layout(self) -> AppManifest:
+        if RenderProfile.MATRIX not in self.profiles:
+            raise ValueError("profiles must include 'matrix': it is the fallback for every display")
+        return self

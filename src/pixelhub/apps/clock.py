@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import zoneinfo
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps.clock_hires import ClockFace, draw_colour, draw_eink
 from pixelhub.render.color import AMBER, scale
 from pixelhub.sdk import (
     RGB,
@@ -20,6 +21,7 @@ from pixelhub.sdk import (
     ColorValue,
     Preferences,
     RenderContext,
+    RenderProfile,
     TimeZoneName,
     UpdateContext,
     load_font,
@@ -92,6 +94,8 @@ class ClockApp(AppPlugin[ClockConfig]):
         author="PixelHub",
         min_width=32,
         min_height=16,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd", "oled", "amoled"),
         refresh_interval=1.0,
         frame_interval=1.0,
     )
@@ -140,8 +144,31 @@ class ClockApp(AppPlugin[ClockConfig]):
         hours, minutes, seconds, meridiem = self._parts(local, self._hour_format(ctx.preferences))
         suffix = seconds if self.config.show_seconds else meridiem
         date = self._date_text(local) if self.config.show_date else None
+        if ctx.profile is RenderProfile.EINK:
+            # No seconds and no blinking: e-paper redraws at most once a minute.
+            draw_eink(canvas, ClockFace(hours, minutes, meridiem, date, local.second))
+            return
+        if ctx.profile is RenderProfile.COLOUR:
+            colon = not self.config.blink_colon or local.second % 2 == 0
+            face = ClockFace(hours, minutes, suffix, date, local.second, colon)
+            draw_colour(
+                canvas,
+                face,
+                self.config.color,
+                self.config.date_color,
+                ticker=self.config.seconds_ticker,
+            )
+            return
         layout = _fit(canvas, f"{hours}:{minutes}", suffix, date, self.config)
         layout.draw(canvas, self.config, local.second)
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """The next second, or the next minute where nothing shows seconds (e-paper)."""
+        seconds_shown = self.config.show_seconds or self.config.seconds_ticker
+        seconds_shown = seconds_shown or self.config.blink_colon
+        step = 1 if seconds_shown and ctx.profile is not RenderProfile.EINK else 60
+        now = ctx.now.replace(microsecond=0)
+        return now + timedelta(seconds=step - now.second % step)
 
 
 def _fit(

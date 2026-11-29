@@ -8,8 +8,10 @@ from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from pixelhub.sdk.events import AppEvent, PriorityName
+from pixelhub.sdk.profiles import RenderProfile
 
 if TYPE_CHECKING:
+    from pixelhub.devices.capabilities import DisplayCapabilities
     from pixelhub.providers import Provider, ProviderKey, ProviderStatus, Snapshot
 
 T = TypeVar("T")
@@ -77,6 +79,13 @@ class RenderContext:
     """Display brightness 0-100. Informational: adapters apply it, apps need not."""
     _request_render: Callable[[], None] = field(repr=False)
     preferences: Preferences = DEFAULT_PREFERENCES
+    profile: RenderProfile = RenderProfile.MATRIX
+    """How to draw: one of the profiles in ``manifest.profiles`` (always ``matrix`` for apps
+    that list no others; the server scales that layout for other displays)."""
+    capabilities: DisplayCapabilities | None = None
+    """The display this session was started for, if it is not the main display. Sessions
+    are shared by every display of the same size and profile: draw for the profile and
+    size, and use capabilities only as hints (``colour``, ``touch``)."""
 
     def __post_init__(self) -> None:
         _require_aware(self.now)

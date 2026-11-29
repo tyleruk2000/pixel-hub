@@ -153,13 +153,19 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
         assert result.json() == {
             "restored_apps": [
                 "aircraft",
+                "animations",
                 "clock",
+                "countdown",
                 "f1",
                 "hf-conditions",
+                "message",
                 "metar",
                 "satellites",
+                "sun_moon",
                 "testpattern",
+                "timers",
                 "weather",
+                "world_clocks",
             ],
             "skipped_apps": ["someplugin"],
         }
@@ -190,7 +196,7 @@ def test_restore_validates_everything_first(client: TestClient) -> None:
 
     mutations: list[tuple[tuple[str, ...], dict[str, Any]]] = [
         ((), {"format": "something-else"}),
-        ((), {"version": 3}),
+        ((), {"version": 4}),
         (("automation",), {"rules": [{"id": "x"}]}),
         ((), {"extra": True}),
         (("display",), {"width": 9999}),
@@ -230,7 +236,7 @@ def test_restore_upgrades_a_version_1_backup(client: TestClient) -> None:
         }
     ]
     assert settings["default"] == {"kind": "playlist", "playlist": "default"}
-    assert client.get("/api/settings/backup").json()["version"] == 2
+    assert client.get("/api/settings/backup").json()["version"] == 3
 
 
 def test_restore_reports_automation_references_per_field(client: TestClient) -> None:

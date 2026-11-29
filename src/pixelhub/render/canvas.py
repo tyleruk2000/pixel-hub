@@ -1,4 +1,7 @@
-"""The drawing surface handed to apps: integer coordinates, no anti-aliasing."""
+"""The drawing surface handed to apps: integer coordinates, no anti-aliasing.
+
+The one exception is ``scaled_text``, for high-resolution render profiles only.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,9 @@ from PIL import Image, ImageDraw
 from pixelhub.render.bitmap import Bitmap
 from pixelhub.render.color import BLACK, RGB
 from pixelhub.render.font import BitmapFont
+from pixelhub.render.typeface import Weight, scalable_font
+
+_ANCHORS = {"left": "ls", "center": "ms", "right": "rs"}
 
 
 class Align(StrEnum):
@@ -110,3 +116,36 @@ class Canvas:
                 self.blit(glyph.bitmap, pen + glyph.x_offset * scale, top, color, scale)
             pen += glyph.advance * scale + spacing
         return width
+
+    def scaled_text(
+        self,
+        x: int,
+        y: int,
+        text: str,
+        size: int,
+        color: RGB,
+        *,
+        weight: Weight = "regular",
+        align: Align = Align.LEFT,
+        crisp: bool = False,
+    ) -> int:
+        """Draw ``text`` in the bundled scalable face and return its advance width.
+
+        For the ``eink`` and ``colour`` render profiles only: matrix layouts use
+        bitmap fonts. ``y`` is the baseline; ``size`` the em size in pixels.
+        Glyphs are anti-aliased unless ``crisp`` (1-bit, as e-paper needs).
+        """
+        draw = self._draw
+        previous, draw.fontmode = draw.fontmode, "1" if crisp else "L"
+        try:
+            draw.text(
+                (x, y), text, fill=color, font=scalable_font(size, weight), anchor=_ANCHORS[align]
+            )
+        finally:
+            draw.fontmode = previous
+        return self.scaled_text_width(text, size, weight=weight)
+
+    @staticmethod
+    def scaled_text_width(text: str, size: int, *, weight: Weight = "regular") -> int:
+        """Advance width of ``text`` drawn with ``scaled_text``."""
+        return round(scalable_font(size, weight).getlength(text))

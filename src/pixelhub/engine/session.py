@@ -8,12 +8,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from PIL import ImageOps
+
 from pixelhub.engine.error_card import render_error_card
 from pixelhub.engine.frame import Frame, FrameSink
 from pixelhub.engine.runtime import AppStartError, next_boundary
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.render import Canvas
-from pixelhub.sdk import RenderContext
+from pixelhub.sdk import RenderContext, RenderProfile
 from pixelhub.sdk.manifest import MIN_FRAME_INTERVAL
 
 if TYPE_CHECKING:
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
 
     from pixelhub.clock import Clock
     from pixelhub.engine.runtime import AppRuntime, RenderEnvironment
+    from pixelhub.sdk import DisplayCapabilities
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +35,7 @@ class SessionKey:
     app_id: str
     width: int
     height: int
+    profile: RenderProfile = RenderProfile.MATRIX
 
 
 class RenderSession:
@@ -45,9 +49,15 @@ class RenderSession:
     """
 
     def __init__(
-        self, key: SessionKey, runtime: AppRuntime, clock: Clock, env: RenderEnvironment
+        self,
+        key: SessionKey,
+        runtime: AppRuntime,
+        clock: Clock,
+        env: RenderEnvironment,
+        capabilities: DisplayCapabilities | None = None,
     ) -> None:
         self.key = key
+        self._capabilities = capabilities
         self._runtime = runtime
         self._clock = clock
         self._env = env
@@ -80,7 +90,8 @@ class RenderSession:
 
     def start(self) -> None:
         k = self.key
-        self._task = spawn(self._run(), name=f"pixelhub-session-{k.app_id}-{k.width}x{k.height}")
+        name = f"pixelhub-session-{k.app_id}-{k.width}x{k.height}-{k.profile}"
+        self._task = spawn(self._run(), name=name)
 
     async def stop(self) -> None:
         """Stop rendering, release the app, and close any sinks still attached."""
@@ -125,8 +136,7 @@ class RenderSession:
         if self._runtime.failed:
             self._publish(self._error_frame(now))
             return now
-        env = self._env
-        ctx = RenderContext(now, k.width, k.height, env.brightness, self.wake, env.preferences)
+        ctx = self.context(now)
         canvas = Canvas(k.width, k.height)
         try:
             self._runtime.app.plugin.render(canvas, ctx)
@@ -145,10 +155,25 @@ class RenderSession:
         self._publish(Frame(k.app_id, k.width, k.height, canvas.to_bytes(), now))
         return now
 
+    def context(self, now: datetime) -> RenderContext:
+        k, env = self.key, self._env
+        return RenderContext(
+            now,
+            k.width,
+            k.height,
+            env.brightness,
+            self.wake,
+            env.preferences,
+            profile=k.profile,
+            capabilities=self._capabilities,
+        )
+
     def _error_frame(self, now: datetime) -> Frame:
         k = self.key
-        card = render_error_card(k.width, k.height, k.app_id)
-        return Frame(k.app_id, k.width, k.height, card.to_bytes(), now, error=True)
+        image = render_error_card(k.width, k.height, k.app_id).image
+        if k.profile is RenderProfile.EINK:
+            image = ImageOps.invert(image)  # ink on paper, like every e-paper layout
+        return Frame(k.app_id, k.width, k.height, image.tobytes(), now, error=True)
 
     def _publish(self, frame: Frame) -> None:
         if self.latest is not None and self.latest.data == frame.data:

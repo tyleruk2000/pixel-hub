@@ -18,14 +18,17 @@ from pixelhub.engine.runtime import (
 )
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
-from pixelhub.sdk import DisplayMode, HealthStatus, Preferences
+from pixelhub.engine.views import ConvertingSink, DisplayView, plan_view
+from pixelhub.sdk import DisplayMode, HealthStatus, InputEvent, Preferences, RenderProfile
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Collection
+    from datetime import datetime
 
     from pixelhub.clock import Clock
     from pixelhub.providers import ProviderKey
     from pixelhub.registry import AppRegistry, InstalledApp
+    from pixelhub.sdk import DisplayCapabilities
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +42,14 @@ class EngineClosedError(RuntimeError):
 
 class UnsupportedGeometryError(ValueError):
     """The app cannot render at the requested size."""
+
+
+async def _first_frame(sink: _SlotSink) -> Frame:
+    async with asyncio.timeout(SNAPSHOT_TIMEOUT):
+        frame = await sink.slot.get()
+    if frame is None:
+        raise EngineClosedError("engine shut down while rendering")
+    return frame
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,13 +172,30 @@ class Engine:
         return app
 
     def attach(self, app_id: str, width: int, height: int, sink: FrameSink) -> Attachment:
+        """Attach ``sink`` to the app's matrix layout at ``width x height``."""
+        self.check(app_id, width, height)
+        return self._attach(SessionKey(app_id, width, height), sink, None)
+
+    def attach_view(self, app_id: str, view: DisplayView, sink: FrameSink) -> Attachment:
+        """Attach ``sink`` to frames for ``view``: the app's native layout for the view's
+        profile, else its matrix layout scaled and toned to the view (``engine.views``)."""
+        manifest = self.registry.resolve(app_id).manifest
+        plan = plan_view(view, manifest.profiles, (manifest.min_width, manifest.min_height))
+        self.check(app_id, plan.width, plan.height)
+        if plan.convert:
+            sink = ConvertingSink(sink, view, plan.scale)
+        key = SessionKey(app_id, plan.width, plan.height, plan.profile)
+        return self._attach(key, sink, view.capabilities)
+
+    def _attach(
+        self, key: SessionKey, sink: FrameSink, capabilities: DisplayCapabilities | None
+    ) -> Attachment:
         if self._closed:
             raise EngineClosedError("engine is shut down")
-        self.check(app_id, width, height)
-        key = SessionKey(app_id, width, height)
         session = self._sessions.get(key)
         if session is None:
-            session = RenderSession(key, self._runtimes[app_id], self.clock, self._env)
+            runtime = self._runtimes[key.app_id]
+            session = RenderSession(key, runtime, self.clock, self._env, capabilities)
             self._sessions[key] = session
             session.start()
             log.debug("session %s started", key)
@@ -202,14 +230,47 @@ class Engine:
         """The current frame for ``(app, size)``, rendering one if no session is running."""
         sink = _SlotSink()
         async with self.attached(app_id, width, height, sink):
-            async with asyncio.timeout(SNAPSHOT_TIMEOUT):
-                frame = await sink.slot.get()
-        if frame is None:
-            raise EngineClosedError("engine shut down while rendering")
-        return frame
+            return await _first_frame(sink)
 
-    def session(self, app_id: str, width: int, height: int) -> RenderSession | None:
-        return self._sessions.get(SessionKey(app_id, width, height))
+    async def snapshot_view(self, app_id: str, view: DisplayView) -> Frame:
+        """The current frame for ``app`` on ``view`` (see ``attach_view``)."""
+        sink = _SlotSink()
+        attachment = self.attach_view(app_id, view, sink)
+        try:
+            return await _first_frame(sink)
+        finally:
+            await self.detach(attachment)
+
+    def next_change(self, attachment: Attachment) -> datetime | None:
+        """When the app expects the attachment's frames to change next (``next_change``)."""
+        session = self._sessions.get(attachment.key)
+        if session is None:
+            return None
+        plugin = self._runtimes[attachment.key.app_id].app.plugin
+        try:
+            return plugin.next_change(session.context(self.clock.now()))
+        except Exception:
+            log.exception("app %s raised in next_change()", attachment.key.app_id)
+            return None
+
+    def deliver_input(self, app_id: str, event: InputEvent) -> bool:
+        """Give a named input action to the app; its sessions re-render if it handled it."""
+        runtime = self._runtimes[self.registry.resolve(app_id).manifest.id]
+        if not runtime.running:
+            return False
+        try:
+            handled = runtime.app.plugin.on_input(event)
+        except Exception:
+            log.exception("app %s raised in on_input()", app_id, extra={"app_id": app_id})
+            return False
+        if handled:
+            runtime.request_render()
+        return handled
+
+    def session(
+        self, app_id: str, width: int, height: int, profile: RenderProfile = RenderProfile.MATRIX
+    ) -> RenderSession | None:
+        return self._sessions.get(SessionKey(app_id, width, height, profile))
 
     def sessions(self) -> list[RenderSession]:
         return list(self._sessions.values())

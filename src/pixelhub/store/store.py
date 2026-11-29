@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from pixelhub.store.database import StoreError, connect, prepare_data_dir
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -32,6 +32,24 @@ class AppRecord:
 class SecretInfo:
     name: str
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class TargetRecord:
+    id: str
+    document: dict[str, Any]
+    """The ``StoredTarget`` as JSON (validated by the caller)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceToken:
+    """A paired device's credential: only the SHA-256 of its token is ever stored."""
+
+    target_id: str
+    token_hash: str
+    device_key: str
+    paired_at: datetime
+    collected_from: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,14 +115,89 @@ class Store:
     # -- configuration as a whole (restore) ----------------------------------------------
 
     def replace_configuration(
-        self, settings: Mapping[str, object], apps: Mapping[str, AppRecord]
+        self,
+        settings: Mapping[str, object],
+        apps: Mapping[str, AppRecord],
+        targets: Sequence[TargetRecord] | None = None,
     ) -> None:
-        """Write the given settings and app records in one transaction."""
+        """Write the given settings and app records in one transaction; with ``targets``,
+        those replace every stored target (tokens of targets that remain are kept)."""
         with self._locked() as conn:
             for key, value in settings.items():
                 _upsert_setting(conn, key, value)
             for app_id, record in apps.items():
                 _upsert_app(conn, app_id, record)
+            if targets is not None:
+                keep = [t.id for t in targets]
+                marks = ",".join("?" * len(keep))
+                conn.execute(f"DELETE FROM targets WHERE id NOT IN ({marks})", keep)  # noqa: S608 - placeholders only
+                for position, target in enumerate(targets):
+                    _upsert_target(conn, target, position)
+
+    # -- display targets -----------------------------------------------------------------
+
+    def targets(self) -> list[TargetRecord]:
+        rows = self._query("SELECT id, document FROM targets ORDER BY position, id")
+        return [TargetRecord(r["id"], json.loads(r["document"])) for r in rows]
+
+    def put_target(self, target: TargetRecord) -> bool:
+        """Insert (at the end) or update a target; False if nothing changed."""
+        with self._locked() as conn:
+            row = conn.execute("SELECT position FROM targets WHERE id = ?", (target.id,)).fetchone()
+            if row is None:
+                last = conn.execute("SELECT MAX(position) FROM targets").fetchone()[0]
+                position = 0 if last is None else int(last) + 1
+            else:
+                position = int(row[0])
+            return _upsert_target(conn, target, position)
+
+    def delete_target(self, target_id: str) -> bool:
+        """Delete a target and its device token."""
+        with self._locked() as conn:
+            return conn.execute("DELETE FROM targets WHERE id = ?", (target_id,)).rowcount > 0
+
+    def device_tokens(self) -> list[DeviceToken]:
+        return [
+            DeviceToken(
+                r["target_id"],
+                r["token_hash"],
+                r["device_key"],
+                datetime.fromisoformat(r["paired_at"]),
+                r["collected_from"],
+            )
+            for r in self._query("SELECT * FROM device_tokens")
+        ]
+
+    def pair_device(self, target: TargetRecord, token: DeviceToken) -> None:
+        """Store a newly paired device's target and token hash together."""
+        with self._locked() as conn:
+            last = conn.execute("SELECT MAX(position) FROM targets").fetchone()[0]
+            row = conn.execute("SELECT position FROM targets WHERE id = ?", (target.id,)).fetchone()
+            position = int(row[0]) if row else (0 if last is None else int(last) + 1)
+            _upsert_target(conn, target, position)
+            conn.execute("DELETE FROM device_tokens WHERE target_id = ?", (token.target_id,))
+            conn.execute(
+                "INSERT INTO device_tokens VALUES (?, ?, ?, ?, ?)",
+                (
+                    token.target_id,
+                    token.token_hash,
+                    token.device_key,
+                    token.paired_at.isoformat(),
+                    token.collected_from,
+                ),
+            )
+
+    def set_token_collector(self, target_id: str, address: str) -> None:
+        with self._locked() as conn:
+            conn.execute(
+                "UPDATE device_tokens SET collected_from = ? WHERE target_id = ?",
+                (address, target_id),
+            )
+
+    def delete_token(self, target_id: str) -> bool:
+        with self._locked() as conn:
+            cursor = conn.execute("DELETE FROM device_tokens WHERE target_id = ?", (target_id,))
+            return cursor.rowcount > 0
 
     # -- secrets -------------------------------------------------------------------------
 
@@ -181,6 +274,17 @@ def _upsert_setting(conn: sqlite3.Connection, key: str, value: object) -> bool:
         "ON CONFLICT (key) DO UPDATE SET value = excluded.value "
         "WHERE value IS NOT excluded.value",
         (key, _dumps(value)),
+    )
+    return cursor.rowcount > 0
+
+
+def _upsert_target(conn: sqlite3.Connection, target: TargetRecord, position: int) -> bool:
+    cursor = conn.execute(
+        "INSERT INTO targets (id, position, document) VALUES (?, ?, ?) "
+        "ON CONFLICT (id) DO UPDATE SET position = excluded.position, "
+        "document = excluded.document "
+        "WHERE position IS NOT excluded.position OR document IS NOT excluded.document",
+        (target.id, position, _dumps(target.document)),
     )
     return cursor.rowcount > 0
 

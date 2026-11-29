@@ -37,3 +37,23 @@ Created by Robey Pointer, based on a font by Brian J. Swetland, published at
 licensed. The author's page adds (2015): "Brian has authorized his font to be
 released under the CC0 or CC-BY 3.0 license. Therefore, this font may also be
 used under either CC0 or CC-BY 3.0 license." PixelHub uses it under CC0.
+
+# Bundled scalable font (non-matrix profiles only)
+
+LED matrix screens use only the bitmap fonts above. Layouts for the `eink` and
+`colour` render profiles (high-resolution displays) use one TrueType family,
+drawn by `Canvas.scaled_text`:
+
+| File | Licence | SHA-256 |
+|---|---|---|
+| `IBMPlexSans-Regular.ttf` | SIL Open Font License 1.1 | `b47ebd72b5ce53b60f909033ff84d6fc12358cc147e2981f8c321ad3f36246b6` |
+| `IBMPlexSans-SemiBold.ttf` | SIL Open Font License 1.1 | `c51119b25f4a296da2b66edf3201b9aa1735091ed7efc1fca0313346f3851a4d` |
+
+IBM Plex Sans, Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
+Downloaded unmodified on 2026-11-29 from the `master` branch of
+<https://github.com/IBM/plex> (raw URLs
+`https://raw.githubusercontent.com/IBM/plex/master/packages/plex-sans/fonts/complete/ttf/<name>.ttf`);
+the licence text, from the same repository's `LICENSE.txt`, is in
+`IBMPlexSans-OFL.txt`. The OFL allows bundling and redistribution with
+software; the fonts may not be sold on their own, and a modified version must
+not use the name "Plex".

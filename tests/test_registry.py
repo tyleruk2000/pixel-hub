@@ -51,12 +51,18 @@ def test_builtins() -> None:
     registry = build_registry(BUILTIN_APPS)
     assert [app.manifest.id for app in registry] == [
         "clock",
+        "world_clocks",
+        "countdown",
+        "timers",
+        "message",
+        "sun_moon",
         "weather",
         "metar",
         "aircraft",
         "hf-conditions",
         "satellites",
         "f1",
+        "animations",
         "testpattern",
     ]
     assert all(app.source == BUILTIN_SOURCE for app in registry)
@@ -91,12 +97,18 @@ def test_reconfigure_and_system_apps() -> None:
     registry = build_registry(BUILTIN_APPS, system=[setup])
     assert [a.manifest.id for a in registry] == [
         "clock",
+        "world_clocks",
+        "countdown",
+        "timers",
+        "message",
+        "sun_moon",
         "weather",
         "metar",
         "aircraft",
         "hf-conditions",
         "satellites",
         "f1",
+        "animations",
         "testpattern",
     ]
     assert registry.resolve("setup").plugin is setup

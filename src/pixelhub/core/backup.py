@@ -7,6 +7,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from pixelhub.devices.targets import (
+    MAX_TARGETS,
+    FollowMain,
+    MainTarget,
+    ShowApp,
+    ShowPlaylist,
+    StoredTarget,
+)
 from pixelhub.scheduler.model import AutomationSettings
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 from pixelhub.settings import (
@@ -35,8 +43,9 @@ class Backup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     format: Literal["pixelhub-backup"] = "pixelhub-backup"
-    version: Literal[1, 2] = 2
-    """1: before Phase 5 (``rotation`` and ``selected`` instead of ``automation``)."""
+    version: Literal[1, 2, 3] = 3
+    """1: before Phase 5 (``rotation`` and ``selected`` instead of ``automation``);
+    2: before display targets."""
     created_at: AwareDatetime
     pixelhub_version: str = Field(max_length=40)
     display: DisplaySettings
@@ -52,6 +61,10 @@ class Backup(BaseModel):
     selected: dict[str, Any] | None = Field(default=None, exclude=True)
     """Version 1 only."""
     apps: dict[AppId, AppBackup] = Field(max_length=MAX_APPS)
+    main_target: MainTarget = Field(default_factory=MainTarget)
+    targets: list[StoredTarget] = Field(default_factory=list, max_length=MAX_TARGETS)
+    """Displays besides the main one (version 3). Never device tokens: restored devices
+    must pair again (choose "replace" to keep their settings)."""
 
     @model_validator(mode="before")
     @classmethod
@@ -69,6 +82,21 @@ class Backup(BaseModel):
             for p in self.automation.playlists
         )
         return self.automation.model_copy(update={"playlists": playlists})
+
+    def restorable_targets(
+        self, installed: set[str], automation: AutomationSettings
+    ) -> list[StoredTarget]:
+        """Targets whose app or playlist is missing here follow the main display instead."""
+        playlists = {p.id for p in automation.playlists}
+        restored = []
+        for target in self.targets:
+            assignment = target.assignment
+            if (isinstance(assignment, ShowApp) and assignment.app not in installed) or (
+                isinstance(assignment, ShowPlaylist) and assignment.playlist not in playlists
+            ):
+                target = target.model_copy(update={"assignment": FollowMain()})
+            restored.append(target)
+        return restored
 
 
 class RestoreResult(BaseModel):

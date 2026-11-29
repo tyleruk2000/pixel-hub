@@ -12,10 +12,12 @@ from pixelhub.engine.engine import (
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
 from pixelhub.engine.runtime import AppServices, next_boundary
 from pixelhub.engine.session import RenderSession, SessionKey
+from pixelhub.engine.views import DisplayView, Tone, convert_matrix_image, fallback_canvas
 
 __all__ = [
     "AppServices",
     "Attachment",
+    "DisplayView",
     "Engine",
     "EngineClosedError",
     "Frame",
@@ -23,6 +25,9 @@ __all__ = [
     "LatestFrameSlot",
     "RenderSession",
     "SessionKey",
+    "Tone",
     "UnsupportedGeometryError",
+    "convert_matrix_image",
+    "fallback_canvas",
     "next_boundary",
 ]
