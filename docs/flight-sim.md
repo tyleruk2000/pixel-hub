@@ -1,11 +1,13 @@
 # Flight simulators
 
-Status: data path ready, **no display app yet** · Checked 2026-11-29
+Status: display implementation in review, app registration pending · Checked 2026-11-29
 
 What exists today: the [PixelHub Sim Bridge](sim-bridge.md) reads Microsoft
 Flight Simulator 2020/2024 through SimConnect and streams it to PixelHub, which
-validates it and keeps the latest values (`sim: "msfs"`). A flight-sim app to
-draw it is the next piece of work.
+validates it and keeps the latest values (`sim: "msfs"`). The Flight Simulator
+app reads those values for instruments, flight progress, a Natural Earth route
+map, systems, radios and a touchdown card. Its matrix and colour layouts have
+all five pages. E-paper shows the route and refreshes on minute boundaries.
 
 ## Setting up MSFS
 
@@ -19,8 +21,9 @@ draw it is the next piece of work.
 3. Start a flight. Settings → Sim bridge shows *Microsoft Flight Simulator:
    running*.
 
-The bridge runs alongside Volanta, Navigraph and other SimConnect add-ons
-(SimConnect serves several clients; not tested here).
+The bridge is expected to run alongside Volanta, Navigraph and other
+SimConnect add-ons. SimConnect supports multiple clients. This combination
+has yet to be tested here.
 
 ## What the bridge sends
 
@@ -38,16 +41,37 @@ The bridge runs alongside Volanta, Navigraph and other SimConnect add-ons
   else the vertical speed sampled just before contact on a definition read
   every second simulation frame) and peak g; bounces within 5 s are ignored.
 
-## Other sources (researched, not implemented)
+## Display data
 
-Findings with URLs are in [sim-bridge.md](sim-bridge.md#research-notes-checked-2026-11-29):
+The implementation prefers the latest fresh simulator telemetry. The GPS
+destination ETE is used when available. The fallback uses remaining distance
+and current groundspeed and is labelled `EST`. Remaining distance to the
+airport is also an estimate. It follows an imported navlog when the next GPS
+fix identifies one leg unambiguously, otherwise it uses direct distance.
+Distance flown requires continuous samples from an observed takeoff. Unknown
+readings show `--`. The GPS approach airport supplies the destination when
+available.
 
-- **Volanta** has no public or local API, so there is no Volanta source; the
-  bridge reads the same simulator data.
-- **VATSIM** (`data.vatsim.net/v3/vatsim-data.json`, every 15 s, public) and
-  **IVAO** (`api.ivao.aero/v2/tracker/whazzup`, public) can follow an online
-  flight by CID/VID or callsign without any bridge.
-- **SimBrief** (`xml.fetcher.php?username=…&json=v2`) gives the planned
-  route, times and fuel of your latest OFP.
-- **X-Plane 12**'s local web API (`localhost:8086`) would make an X-Plane
-  adapter straightforward.
+The bundled synthetic MSFS flight can be played through Settings → Data sources
+→ Sim Bridge. Replay frames carry the `SIM` marker. The recording ends with
+a `LANDING -142 FPM` result. Automation receives `flightsim.flight_started`,
+`flightsim.takeoff`, and `flightsim.landed`. The landing event carries the
+touchdown rate in its detail. Telemetry gives no reliable top-of-descent
+marker.
+
+## Optional sources
+
+- **VATSIM.** The Flight Simulator settings accept a VATSIM CID or callsign.
+  A configured CID takes precedence. A matched pilot can supply the network
+  position and filed endpoints when the bridge is unavailable. Simulator-only
+  readings stay unknown in this mode.
+- **SimBrief.** Enter your Navigraph alias in Flight Simulator settings and
+  use **Import SimBrief plan** in the web app controls. Displays with their
+  own app settings can invoke the same action using the `refresh` input.
+  Import is an explicit request for your latest generated operational flight
+  plan. The imported plan stays in app-instance memory. The app uses the
+  endpoint, route, time and fuel fields it can read.
+- **Volanta**, **IVAO**, and **X-Plane** are covered in the
+  [Sim Bridge research notes](sim-bridge.md#research-notes-checked-2026-11-29).
+
+See [data sources](data-sources.md) for verification, limits and attribution.

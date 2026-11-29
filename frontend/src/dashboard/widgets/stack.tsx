@@ -84,4 +84,3 @@ export function Stack({ widget, renderChild, childName }: WidgetProps) {
     </div>
   );
 }
-

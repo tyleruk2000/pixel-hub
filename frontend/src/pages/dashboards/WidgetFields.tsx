@@ -210,4 +210,3 @@ function OptionField({ widget, field, state, onSet }: { readonly widget: WidgetC
       );
   }
 }
-
