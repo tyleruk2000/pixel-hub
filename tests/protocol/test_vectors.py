@@ -221,6 +221,10 @@ def test_crc32_check_value() -> None:
 # --- Push messages -----------------------------------------------------------
 
 HEADER = struct.Struct("<4sBBBBBBHIHHHHIII")
+HEADER_FIELDS = (
+    "magic version header_len type flags format compression reserved frame_id "
+    "x y w h payload_length chunk_offset crc32"
+).split()  # noqa: SIM905 - mirrors the table in display-protocol.md §6.4
 
 
 def _sequences() -> dict[str, list[dict[str, Any]]]:
@@ -242,8 +246,7 @@ def _reassemble(stem: str) -> tuple[dict[str, Any], bytes]:
         message = _read(entry["file"])
         assert len(message) <= entry["max_message_bytes"]
         fields = HEADER.unpack_from(message)
-        names = ["magic", "version", "header_len", "type", "flags", "format", "compression", "reserved", "frame_id", "x", "y", "w", "h", "payload_length", "chunk_offset", "crc32"]
-        header = dict(zip(names, fields, strict=True))
+        header = dict(zip(HEADER_FIELDS, fields, strict=True))
         assert header["magic"] == b"PXHF"
         assert header["version"] == 1
         assert header["header_len"] == HEADER.size == 36

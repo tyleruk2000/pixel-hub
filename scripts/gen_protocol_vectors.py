@@ -622,15 +622,15 @@ def _payload_vectors() -> list[Vector]:
             )
             if name == "8x4":
                 continue
-            for compression in ("rle", "deflate"):
-                out.append(
-                    Vector(
-                        f"{name}.{fmt.lower()}.{compression}",
-                        f"{name} image as {fmt}, {compression}",
-                        compress(compression, payload, fmt),
-                        {**meta, "compression": compression, "of": f"{name}.{fmt.lower()}.bin"},
-                    )
+            out.extend(
+                Vector(
+                    f"{name}.{fmt.lower()}.{compression}",
+                    f"{name} image as {fmt}, {compression}",
+                    compress(compression, payload, fmt),
+                    {**meta, "compression": compression, "of": f"{name}.{fmt.lower()}.bin"},
                 )
+                for compression in ("rle", "deflate")
+            )
     rgb565 = encode(images["128x64"], "RGB565")
     out.append(
         Vector(
