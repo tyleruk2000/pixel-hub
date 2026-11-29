@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -76,7 +77,7 @@ class EventTester(AppTester):
 
 async def render(
     config: AircraftConfig,
-    data: dict[str, object],
+    data: Mapping[str, object],
     size: tuple[int, int],
     *,
     prefs: Preferences = JFK,
@@ -332,6 +333,12 @@ def test_simulated_traffic_is_deterministic_and_moves() -> None:
     assert moved.longitude == pytest.approx(later.aircraft[0].longitude, abs=1e-4)
 
 
+def old_snapshot() -> Any:
+    """The fixture fetched an hour ago, with adsb.lol's 12-minute staleness."""
+    at = (jfk().observed_at or AT) - timedelta(hours=1)
+    return snapshot(jfk(), at, stale_after=timedelta(minutes=12))
+
+
 # -- screens -------------------------------------------------------------------------------
 
 PAGES = (("card", 0), ("card2", 1), ("table", 5))
@@ -383,9 +390,9 @@ async def test_emergency_card(tmp_path: Path) -> None:
     [
         ("waiting", None),
         ("error", httpx.ConnectError("connection refused")),
-        ("stale", snapshot(jfk(), (jfk().observed_at or AT) - timedelta(hours=1), stale_after=timedelta(minutes=12))),
+        ("stale", old_snapshot()),
     ],
-)  # fmt: skip
+)
 async def test_data_states(tmp_path: Path, name: str, data: object) -> None:
     canvas = await render(AircraftConfig(radius=15), {"adsb-lol": data}, (128, 64))
     assert_golden(canvas, f"aircraft_{name}_128x64", tmp_path)
@@ -436,7 +443,7 @@ async def test_sources_subscribe_to_their_provider() -> None:
         ("receiver", "adsb-receiver"),
         ("opensky", "opensky"),
     ):
-        config = AircraftConfig(source=source, receiver_url=url)  # type: ignore[arg-type]
+        config = AircraftConfig(source=source, receiver_url=url)
         tester = AppTester(AircraftApp(config), now=AT, preferences=LHR)
         await tester.start()
         assert set(tester.subscriptions) == {provider_id}

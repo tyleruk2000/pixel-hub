@@ -141,9 +141,9 @@ def test_sun_position() -> None:
     lat, lon = subsolar_point(julian_date(datetime(2026, 3, 20, 12, 7, tzinfo=UTC)))
     assert abs(lat) < 0.3
     assert abs(lon) < 2.5
-    # London, 29 November 2026: noon sun about 15.6 degrees high, night at midnight.
+    # London, 29 November 2026 11:52 UTC: Skyfield/DE421 gives 16.965 degrees.
     noon = julian_date(datetime(2026, 11, 29, 11, 52, tzinfo=UTC))
-    assert sun_elevation(OBSERVER, noon) == pytest.approx(15.6, abs=0.2)
+    assert sun_elevation(OBSERVER, noon) == pytest.approx(16.965, abs=0.1)
     assert sun_elevation(OBSERVER, julian_date(datetime(2026, 11, 29, 0, tzinfo=UTC))) < -50
 
 
@@ -193,7 +193,7 @@ def test_pass_in_progress_starts_at_its_rise_and_min_elevation_filters() -> None
     assert first.rise < during < first.set
     where = first.where(during)
     assert where is not None
-    assert where.elevation > 60
+    assert where.elevation == pytest.approx(47.7, abs=1.0)  # exact SGP4: 47.74
     high = find_passes(orbit, OBSERVER, NOW, NOW + timedelta(hours=6), min_elevation=30)
     assert all(p.max_elevation >= 30 for p in high)
 
@@ -223,8 +223,8 @@ def test_formats() -> None:
     assert countdown(247) == "4:07"
     assert countdown(5025) == "1:23:45"
     assert countdown(93600) == "1D 02H"
-    assert clock(datetime(2026, 1, 1, 21, 4), 12) == "9:04P"
-    assert clock(datetime(2026, 1, 1, 0, 4), 24) == "00:04"
+    assert clock(datetime(2026, 1, 1, 21, 4, tzinfo=UTC), 12) == "9:04P"
+    assert clock(datetime(2026, 1, 1, 0, 4, tzinfo=UTC), 24) == "00:04"
     assert tle_age(30) == "30H"
     assert tle_age(80) == "3D"
     assert CATALOG["iss"].radio == "DN 437.800 UP 145.990 FM"
@@ -246,6 +246,11 @@ class EventTester(AppTester):
 CONFIG = SatelliteConfig(satellites=["iss", "so-50"])
 
 
+def fresh(value: ElementSet, fetched_at: datetime) -> Any:
+    """A live snapshot with the provider's own staleness (two days)."""
+    return snapshot(value, fetched_at, stale_after=CelestrakElements.stale_after)
+
+
 async def started(
     config: SatelliteConfig = CONFIG,
     data: object = None,
@@ -253,7 +258,7 @@ async def started(
     at: datetime = NOW,
     prefs: Preferences = LONDON,
 ) -> EventTester:
-    value = data if data is not None else snapshot(live_and_sim(at), at - timedelta(hours=2))
+    value = data if data is not None else fresh(live_and_sim(at), at - timedelta(hours=2))
     tester = EventTester(
         SatellitesApp(config), now=at, preferences=prefs, data={"celestrak": value}
     )
@@ -266,9 +271,9 @@ def at_page(
 ) -> datetime:
     app = tester.app
     assert isinstance(app, SatellitesApp)
-    forecast = app._forecast  # noqa: SLF001 - the test picks the time a page shows
+    forecast = app._forecast
     assert forecast is not None
-    pages = app._pages(forecast, start)  # noqa: SLF001
+    pages = app._pages(forecast, start)
     seconds = app.config.page_seconds
     base = start - timedelta(seconds=start.timestamp() % (seconds * len(pages)))
     for i, page in enumerate(pages):
@@ -318,7 +323,7 @@ async def test_simulated(tmp_path: Path, size: tuple[int, int]) -> None:
 async def test_old_elements_are_flagged(tmp_path: Path) -> None:
     later = NOW + timedelta(days=5)
     tester = await started(
-        SatelliteConfig(), snapshot(iss_set(), later - timedelta(hours=3)), at=later
+        SatelliteConfig(), fresh(iss_set(), later - timedelta(hours=3)), at=later
     )
     at = at_page(tester, "next", later, "ISS")
     assert_golden(tester.render(128, 64, now=at).image, "satellites_oldtle_128x64", tmp_path)

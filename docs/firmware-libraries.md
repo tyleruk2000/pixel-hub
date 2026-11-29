@@ -1,0 +1,155 @@
+# Firmware libraries and flashing
+
+Status: research notes for D1–D4 · checked 2026-11-29 · nothing here has been
+run on hardware by this project
+
+What the ESP32 firmware (`firmware/`, PlatformIO, C++) can build on, with
+licences, and what each choice means for the
+[display protocol](display-protocol.md). Board facts are in the
+[hardware catalogue](../hardware/catalogue/README.md). "Version seen" is the
+newest tag or `library.properties`/`library.json` on the default branch on the
+check date; registry versions were not checked separately.
+
+## Licences and distribution
+
+PixelHub is MIT. Firmware binaries the project publishes link these libraries,
+so their licences apply to the binaries:
+
+- **GPL-3.0 (GxEPD2)** — a binary that includes GxEPD2 must be distributed
+  under GPL-3.0 terms, with its complete corresponding source. Keep the e-paper
+  firmware's source public and say so on the release; or write a small
+  MIT-licensed SSD1683 driver instead (the CrowPanel 5.79" needs only init,
+  write RAM for two controllers, refresh and sleep; Elecrow's own example
+  driver shows the command sequence).
+- **LGPL-2.1 (arduinoWebSockets)** — static linking into firmware requires
+  letting users relink with a modified library (ship object files or full
+  source). Simpler: use ESP-IDF's `esp_websocket_client` (Apache-2.0), or
+  publish the full firmware source. (A summary of obligations, not legal advice.)
+- Everything else below is MIT, BSD or Apache-2.0.
+
+## Display libraries
+
+| Library | Use | ESP32-S3 | Licence | PlatformIO | Version seen | Notes |
+|---|---|---|---|---|---|---|
+| [GxEPD2](https://github.com/ZinggJM/GxEPD2) | E-paper (SSD1683 on the CrowPanel 5.79") | Yes (Arduino, hardware SPI) | GPL-3.0 | `zinggjm/GxEPD2` | 1.6.9 | Class `GxEPD2_579_GDEY0579T93` (792×272, two SSD1683, partial and fast partial update). Buffer: 1 = white, MSB first: same as protocol MONO1. Needs Adafruit GFX |
+| [LovyanGFX](https://github.com/lovyan03/LovyanGFX) | RGB-parallel and SPI LCD, touch (GT911) | Yes (`Bus_RGB`, `Panel_RGB` for LCD_CAM) | MIT AND BSD-2-Clause | `lovyan03/LovyanGFX` | 1.3.0 | Used by Elecrow's CrowPanel 5.0" examples. RGB framebuffer in PSRAM stored as `swap565_t`: protocol RGB565 (big-endian) copies straight in. No bounce-buffer option in `Bus_RGB` |
+| ESP-IDF [`esp_lcd`](https://github.com/espressif/esp-idf/tree/master/components/esp_lcd) | RGB/SPI/i80 panels without Arduino | Yes | Apache-2.0 | part of ESP-IDF | IDF v6.1.1 | RGB panel driver supports bounce buffers in internal RAM (`bounce_buffer_size_px`), which help when PSRAM is busy with Wi-Fi. Its framebuffer is native little-endian RGB565: swap bytes per pixel |
+| [ESP32-HUB75-MatrixPanel-DMA](https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA) | HUB75 | Yes (LCD_CAM + GDMA); DMA buffers in PSRAM only with octal PSRAM (`-DSPIRAM_DMA_BUFFER`) | MIT | `mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display` | 3.1.3 | Default colour depth 8 bits. 128×64 (2 × 64×64): 32 row pairs × 128 px × 8 planes × 2 B = 65,536 B per buffer, 131,072 B double-buffered. 64×64 panels need the E pin. README warns of Wi-Fi problems on the Adafruit MatrixPortal S3 |
+| [LVGL](https://github.com/lvgl/lvgl) | Device-side UI | Yes | MIT | `lvgl/lvgl` | 9.6.0 | **Not used in v1** (universal-displays.md: thin firmware). Elecrow's examples pin 8.3.3 / 9.1.0. Revisit only if local interaction is too slow |
+
+## Wi-Fi provisioning
+
+The firmware needs: join an access point from a phone, enter the PixelHub URL
+manually when mDNS fails, store both in NVS, and re-enter provisioning on a
+long button press.
+
+| Option | Licence | Version seen | Fits? |
+|---|---|---|---|
+| [WiFiManager](https://github.com/tzapu/WiFiManager) (tzapu) | MIT | 2.0.17 | Access point + captive portal, custom parameters (a "PixelHub URL" field). Arduino only. Simplest path |
+| [IotWebConf](https://github.com/prampec/IotWebConf) | MIT | 3.2.2 tag (3.2.1 in `library.properties`) | Portal plus a config page that stays available; last commit 2025-03. More than needed |
+| ESP-IDF `wifi_provisioning` (BLE or SoftAP, phone app or `esp_prov`) | Apache-2.0 | in ESP-IDF up to v5.5; removed from ESP-IDF master/v6.0, continued as `network_provisioning` in [idf-extra-components](https://github.com/espressif/idf-extra-components/tree/master/network_provisioning) | Needs Espressif's phone app or a custom one; no free-form URL field without custom endpoints. Better for a product than for a hobby build |
+
+Recommendation: WiFiManager for v1 (captive portal with an extra URL field and
+the mDNS results as hints). Its blocking portal must time out (e.g. 5 min) on
+battery devices and sleep, or an e-paper device without Wi-Fi will drain its
+battery.
+
+## WebSocket and HTTP clients
+
+| Client | Licence | Custom headers on the upgrade | Max message | Notes |
+|---|---|---|---|---|
+| ESP-IDF [`esp_websocket_client`](https://github.com/espressif/esp-protocols/tree/master/components/esp_websocket_client) | Apache-2.0 | Yes: `headers` config field (CRLF-terminated lines), `esp_websocket_client_append_header()`, `esp_websocket_client_set_headers()` | Large payloads are delivered in `buffer_size` pieces with `payload_offset`/`payload_len` | Component 1.8.0 (needs IDF ≥ 5.0). Subprotocol via `subprotocol`. Pings every `ping_interval_sec` (default 10 s); `pingpong_timeout_sec` disconnect |
+| [arduinoWebSockets](https://github.com/links2004/arduinoWebSockets) (links2004) | LGPL-2.1 | Yes: `setAuthorization(const char*)` writes `Authorization: <string>` verbatim; `setExtraHeaders()` | Whole frame buffered; frames above `WEBSOCKETS_MAX_DATA_SIZE` (default 15 × 1024) close with 1009 | 2.7.2 tag / 2.7.3 on master. Sends `Origin: file://` by default. `enableHeartbeat(ping, timeout, count)` |
+| [ArduinoWebsockets](https://github.com/gilmaimon/ArduinoWebsockets) (gilmaimon) | GPL-3.0 | not checked | not checked | 0.5.4, last commit 2024-06. Not recommended (licence, activity) |
+| ESP-IDF `esp_http_client` | Apache-2.0 | Yes (`esp_http_client_set_header`) | Streams the body (`esp_http_client_read`) | For pull mode: `If-None-Match`, `Range`, custom response headers |
+
+These findings set protocol §6: the token goes in the upgrade's
+`Authorization` header (no first-message auth), and frames are split into
+self-describing messages of at most `max_message_bytes` (default 15360 fits
+arduinoWebSockets' default) instead of relying on WebSocket fragmentation.
+
+For deflate, ESP32 and ESP32-S3 ROMs include miniz's `tinfl_decompress`
+(`esp_rom/include/miniz.h`), and CRC-32 can use the ROM's `crc32_le`
+(check against the vectors' CRC-32: the ROM function's initial-value
+convention was not verified here).
+
+## Flashing from a browser
+
+The owner wants flashing "via the web". It is feasible with limits.
+
+**Tools.** [ESP Web Tools](https://github.com/esphome/esp-web-tools)
+(Apache-2.0, 10.5.x; `<esp-web-install-button manifest="…">`) is built on Espressif's
+[esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0, 0.7.1).
+Both use the Web Serial API.
+
+**Manifest.**
+
+```json
+{
+  "name": "PixelHub CrowPanel 5.79",
+  "version": "0.1.0",
+  "new_install_prompt_erase": true,
+  "builds": [
+    { "chipFamily": "ESP32-S3", "parts": [{ "path": "crowpanel-579-epaper.merged.bin", "offset": 0 }] }
+  ]
+}
+```
+
+`chipFamily` values include `ESP32`, `ESP32-S2`, `ESP32-S3`, `ESP32-C3` and
+others; a build may set `"serialType": "uart"` or `"cdc"` to ship different
+images for USB-UART bridges and native USB.
+
+**Merged binaries for ESP32-S3.** The ESP32-S3 second-stage bootloader lives
+at **0x0** (esptool's `esp32s3` target: `BOOTLOADER_FLASH_OFFSET = 0x0`; the
+original ESP32 and ESP32-S2 use 0x1000). Build one merged image per board with
+`esptool merge_bin -o <board>.merged.bin --chip esp32s3 0x0 bootloader.bin
+0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin` (offsets as
+PlatformIO's Arduino build lays them out; confirm from the build log) and
+flash it at offset 0. Note that the ESP Web Tools README's own example lists
+the S3 bootloader at 4096; with a merged image at 0 that question does not
+arise. The ESP Web Tools site also advises flash mode `dio` for merged images
+(override `qio`/`qout`).
+
+**Browser constraints.**
+
+- Web Serial exists only in secure contexts: `https://` pages, or
+  `http://localhost`. ESP Web Tools states it needs HTTPS. A PixelHub server
+  reached as `http://pixelhub.local:8080` is **not** a secure context, so the
+  management UI cannot flash from that origin. Options: a static flasher page
+  on HTTPS (for example GitHub Pages with the release binaries), PixelHub
+  behind an HTTPS reverse proxy, or the UI opened on the server machine as
+  `http://localhost:8080`.
+- Browser support: ESP Web Tools' page lists Google Chrome, Microsoft Edge,
+  Mozilla Firefox and Chrome on Android, and not iOS. None has been tried by
+  this project yet.
+- USB-UART bridges (CH340C on the Elecrow boards) use the host's serial
+  driver, which some systems need installed; native USB (USB-Serial/JTAG) uses
+  the standard CDC class.
+
+**Reference boards.**
+
+| Board | USB | Download mode |
+|---|---|---|
+| CrowPanel 5.79" e-paper | CH340C | Automatic (DTR/RTS → EN/IO0 transistors); fallback BOOT + RST |
+| CrowPanel 5.0" HMI (DIS07050H) | CH340C | V2.0/V3.0 automatic; V1.0 needs BOOT + RESET each time |
+| CrowPanel Advance 5.0" | USB-UART (chip not identified) | unknown |
+| Waveshare ESP32-S3-RGB-Matrix | Native USB | BOOT + RST |
+| Adafruit MatrixPortal S3 | Native USB | BOOT + RESET |
+| ESP32-S3-DevKitC-1 | Both ports | BOOT + RESET |
+| ESP32 Trinity | CH340C | unknown |
+
+Native USB boards: if the running firmware has reconfigured the USB port,
+automatic entry into the ROM bootloader may not work (expected, not tested);
+the BOOT + RESET buttons do not depend on firmware.
+
+## Sources
+
+- GxEPD2 `src/gdey/GxEPD2_579_GDEY0579T93.h`, `src/GxEPD2_BW.h`, `LICENSE`, `library.properties` at `de82887`.
+- LovyanGFX `src/lgfx/v1/platforms/esp32s3/Bus_RGB.inl`, `Panel_RGB.inl`, `src/lgfx/v1/misc/colortype.hpp`, `library.json` at `dd228d1`.
+- ESP32-HUB75-MatrixPanel-DMA README, `src/ESP32-HUB75-MatrixPanel-I2S-DMA.h/.cpp`, `library.json`, `LICENSE.txt` at `4f0cb20`.
+- LVGL `library.json` (9.6.0, MIT); Elecrow repos for the versions they pin.
+- arduinoWebSockets `src/WebSockets.h`, `src/WebSockets.cpp`, `src/WebSocketsClient.cpp`, `LICENSE` at `1c77130`.
+- esp-protocols `components/esp_websocket_client/include/esp_websocket_client.h`, `idf_component.yml` at `84c2909`.
+- ESP-IDF `components/esp_rom/include/miniz.h`, `components/esp_rom/esp32s3/ld/esp32s3.rom.ld`, `components/esp_rom/esp32/ld/esp32.rom.ld`, `components/esp_lcd/rgb/include/esp_lcd_panel_rgb.h` (master); `components/wifi_provisioning` present on `release/v5.5`, absent on `master` and `release/v6.0`.
+- WiFiManager, IotWebConf, ArduinoWebsockets: `LICENSE`, `library.properties`, tags.
+- ESP Web Tools README and site (<https://esphome.github.io/esp-web-tools/>), `package.json` (10.5.3); esptool-js `package.json` (0.7.1); esptool `esptool/targets/esp32s3.py`.
