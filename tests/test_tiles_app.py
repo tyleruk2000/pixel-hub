@@ -3,6 +3,7 @@ at 128x64 and 64x32 (goldens)."""
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -168,8 +169,6 @@ async def test_unknown_custom_source_is_reported_not_fatal() -> None:
         raise LookupError("no custom source 'gone'")
 
     context = tester.context()
-    import dataclasses
-
     await tiles.start(dataclasses.replace(context, _resolve_source=missing))
     canvas = tester.render(128, 64)
     assert canvas.image.getbbox() is not None

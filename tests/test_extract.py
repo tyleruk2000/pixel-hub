@@ -9,6 +9,7 @@ from datetime import UTC
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import JsonValue
 
 from pixelhub.sdk.extract import (
     FILTERS,
@@ -24,7 +25,7 @@ from pixelhub.sdk.extract import (
     numeric,
 )
 
-DOC = {
+DOC: JsonValue = {
     "data": {"temp": "21.456", "list": [1, 2, 3], "on": True, "none": None},
     "odd key": {"v": 5},
     "ts": "2026-11-29T12:00:00Z",
@@ -127,7 +128,7 @@ def test_limits() -> None:
         compile_expression(f"a | unit('{'x' * 65}')")
     with pytest.raises(ExtractError, match="index out of range"):
         compile_expression("a[10000000]")
-    long = {"s": "x" * 5000}
+    long: JsonValue = {"s": "x" * 5000}
     result = extract(long, "s")
     assert isinstance(result, str)
     assert len(result) == MAX_OUTPUT
@@ -153,7 +154,7 @@ def test_every_filter_is_documented_with_its_arity() -> None:
 
 
 def test_fuzz_never_raises_anything_but_extract_error() -> None:
-    rng = random.Random(1234)
+    rng = random.Random(1234)  # noqa: S311 - reproducible fuzzing
     alphabet = string.ascii_letters + string.digits + " .[]|()'\",$-_%\\"
     pieces = [*FILTERS, "data", "temp", "[0]", "['k']", "|", "(", ")", "'x'", "1", ","]
     for _ in range(3000):

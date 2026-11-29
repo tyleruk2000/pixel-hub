@@ -37,6 +37,15 @@ FORBIDDEN = {
         "pixelhub.core",
         "pixelhub.displays",
     ),
+    "integrations": (
+        "pixelhub.engine",
+        "pixelhub.api",
+        "pixelhub.displays",
+        "pixelhub.core",
+        "pixelhub.registry",
+        "fastapi",
+        "starlette",
+    ),
     "providers": (
         "pixelhub.engine",
         "pixelhub.api",

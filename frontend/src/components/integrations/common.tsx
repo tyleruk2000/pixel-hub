@@ -4,10 +4,6 @@ import type { ReactNode } from "react";
 import type { TestResult } from "../../api/integrations";
 import { Notice, StatusTag, Toggle } from "../ui";
 
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** A labelled switch row with an explanation underneath. */
 export function SwitchRow({
   label,

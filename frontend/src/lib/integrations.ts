@@ -130,8 +130,14 @@ export function addPage(config: TilesConfig, page: TilePage): TilesConfig {
   return { ...config, pages: [...config.pages, page] };
 }
 
+/** The end of a long topic, which is the part that tells tiles apart. */
+export function shortTopic(topic: string, levels = 3): string {
+  const parts = topic.split("/");
+  return parts.length > levels && topic.length > 24 ? `…/${parts.slice(-levels).join("/")}` : topic;
+}
+
 export function sourceLabel(ref: SourceRef): string {
-  if (ref.kind === "mqtt") return ref.topic || "MQTT topic";
+  if (ref.kind === "mqtt") return shortTopic(ref.topic) || "MQTT topic";
   if (ref.kind === "homeassistant") return ref.entity_id || "Home Assistant entity";
   return ref.source || "Custom source";
 }
@@ -224,4 +230,8 @@ export function ago(iso: string | null, now: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
   return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }

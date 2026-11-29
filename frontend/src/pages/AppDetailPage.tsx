@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import type { AppInfo, LogLine } from "../api/types";
 import { Attribution, ProviderList, SimBadge } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
+import { TilesEditor } from "../components/integrations/TilesEditor";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { SchemaForm } from "../components/SchemaForm";
 import { Button, Loading, Notice, Panel, StatusTag, Toggle } from "../components/ui";
@@ -153,6 +154,11 @@ function AppDetail({
       )}
 
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+        {app.id === "tiles" ? (
+          <div className="min-w-0 lg:col-span-7">
+            <TilesEditor app={app} onSaved={onChange} message={message} setMessage={setMessage} />
+          </div>
+        ) : (
         <Panel title="Configuration" className="lg:col-span-7" id="config">
           {specs.length === 0 ? (
             <p className="text-sm text-ink-faint">This app has no settings.</p>
@@ -182,6 +188,7 @@ function AppDetail({
             </form>
           )}
         </Panel>
+        )}
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <Panel title="Preview · saved settings" bodyClassName="p-0">
             {app.renderable ? <MatrixPreview app={app.id} label={`Preview of ${app.manifest.name}`} /> : <p className="p-4 text-sm text-ink-faint">No preview at this display size.</p>}

@@ -61,7 +61,7 @@ class Display:
 
 async def setup(
     **settings: Any,
-) -> tuple[Any, MqttClient, MqttClient, StateBridge, Display, list[Message]]:  # noqa: ANN401
+) -> tuple[Any, MqttClient, MqttClient, StateBridge, Display, list[Message]]:
     port = free_port()
     broker = await start_broker(port)
     client = MqttClient(now=now)
@@ -79,7 +79,7 @@ async def setup(
     return broker, client, observer, bridge, display, seen
 
 
-async def teardown(broker: Any, *clients: MqttClient) -> None:  # noqa: ANN401
+async def teardown(broker: Any, *clients: MqttClient) -> None:
     for client in clients:
         await client.stop()
     await broker.stop()

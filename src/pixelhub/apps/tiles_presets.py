@@ -82,8 +82,10 @@ def presets(portal_id: str = "") -> list[Preset]:
         (
             "energy-victron",
             "Energy: solar / battery / grid / load (Victron Venus OS)",
-            "GX device summary topics over MQTT. Set the portal id in Settings → MQTT so "
-            "PixelHub sends the keepalive.",
+            (
+                "GX device summary topics over MQTT. Set the portal id in Settings → MQTT so "
+                "PixelHub sends the keepalive."
+            ),
             {
                 "title": "Energy",
                 "tiles": [

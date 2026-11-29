@@ -123,6 +123,11 @@ class FakeHA:
             await self._send(ws, writer, {"id": message["id"], "type": "result", "success": True})
 
 
+def state_of(value: object) -> object:
+    assert isinstance(value, dict)
+    return value["state"]
+
+
 def settings(port: int) -> HomeAssistantSettings:
     return HomeAssistantSettings(enabled=True, url=f"http://ha.test:{port}", allow_private=True)
 
@@ -136,7 +141,7 @@ async def fast_sleep(_seconds: float) -> None:
 
 
 @pytest.fixture
-async def fake() -> Any:  # noqa: ANN401
+async def fake() -> Any:
     server = FakeHA()
     await server.start()
     yield server
@@ -188,7 +193,7 @@ async def test_bad_token_is_an_error_without_fallback(fake: FakeHA) -> None:
 async def test_reconnect_after_the_server_goes_away(fake: FakeHA) -> None:
     ha = HomeAssistant(now=now, resolver=loopback, sleep=fast_sleep, rng=lambda: 1.0)
     seen: list[Any] = []
-    ha.watch("switch.pump", lambda state, _at: seen.append(state["state"]))
+    ha.watch("switch.pump", lambda state, _at: seen.append(state_of(state)))
     await ha.configure((settings(fake.port), TOKEN))
     try:
         await eventually(lambda: seen == ["off"])
@@ -237,7 +242,7 @@ async def test_entity_provider_freshness_follows_the_link(fake: FakeHA) -> None:
 
 
 def rest(handler_log: list[httpx.Request], *, status: int = 200) -> httpx.MockTransport:
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:  # noqa: PLR0911
         handler_log.append(request)
         if request.headers.get("authorization") != f"Bearer {TOKEN}":
             return httpx.Response(401)
@@ -308,7 +313,7 @@ async def test_rest_polling_when_the_websocket_is_unavailable(
     log: list[httpx.Request] = []
     ha = HomeAssistant(now=now, resolver=loopback, transport=rest(log), sleep=fast_sleep)
     seen: list[Any] = []
-    ha.watch("sensor.solar_power", lambda state, _at: seen.append(state["state"]))
+    ha.watch("sensor.solar_power", lambda state, _at: seen.append(state_of(state)))
     await ha.configure((settings(1), TOKEN))  # nothing listens on port 1: no WebSocket
     try:
         await eventually(lambda: bool(seen), timeout=8)

@@ -12,6 +12,12 @@ const NAMES: Readonly<Record<string, string>> = {
   "open-meteo": "Open-Meteo weather",
   aviationweather: "AviationWeather.gov METAR/TAF",
   "noaa-swpc": "NOAA space weather",
+  mqtt: "MQTT topics",
+  homeassistant: "Home Assistant entities",
+  "custom-http": "Custom HTTP JSON sources",
+  "custom-rss": "Custom RSS / Atom feeds",
+  "custom-file": "Custom local files",
+  webhook: "Webhooks",
 };
 
 export function DataSourcesPanel() {

@@ -4,6 +4,9 @@ import { BACKUP_URL } from "../api/endpoints";
 import type { GeneralSettings, Health, Secret, SystemInfo } from "../api/types";
 import { DataSourcesPanel } from "../components/DataSourcesPanel";
 import { GeneralForm } from "../components/GeneralForm";
+import { CustomSourcesPanel } from "../components/integrations/CustomSourcesPanel";
+import { HomeAssistantPanel } from "../components/integrations/HomeAssistantPanel";
+import { MqttPanel } from "../components/integrations/MqttPanel";
 import { Button, Field, Loading, Notice, PageHeader, Panel, StatusTag, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useResource } from "../hooks/useResource";
@@ -36,6 +39,9 @@ export function SettingsPage() {
             )}
           </Panel>
           <DataSourcesPanel />
+          <MqttPanel />
+          <HomeAssistantPanel />
+          <CustomSourcesPanel />
           <SecretsPanel />
           <BackupPanel onRestored={general.reload} />
         </div>

@@ -135,6 +135,12 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
             "raildata-ldb",
             "tfl-status",
             "tfl-arrivals",
+            "mqtt",
+            "homeassistant",
+            "custom-http",
+            "custom-rss",
+            "custom-file",
+            "webhook",
         }
         assert by_id["aviationweather"] == {
             "id": "aviationweather",
