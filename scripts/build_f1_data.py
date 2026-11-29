@@ -184,9 +184,9 @@ def thin(cars: CarPositions, every: int) -> CarPositions:
     return replace(cars, step=cars.step * every, points=tuple(points))
 
 
-async def build(cache: Path | None, sim_session: int) -> None:
+async def build(cache: Path | None, sim_session: int, pause: float) -> None:
     now = datetime.now(UTC)
-    pacer = Pacer(2.2)
+    pacer = Pacer(pause)
     async with httpx.AsyncClient(
         transport=CachingTransport(cache), headers={"User-Agent": USER_AGENT}, timeout=60
     ) as client:
@@ -217,9 +217,13 @@ async def build(cache: Path | None, sim_session: int) -> None:
             if not done:
                 log.warning("%s: no completed race at this circuit", race["Circuit"]["circuitId"])
                 continue
-            found = await outline(
-                client, done[0], race["Circuit"]["circuitId"], this.circuit_short_name, pacer
-            )
+            found = None
+            for candidate in done:  # some sessions have no location data
+                found = await outline(
+                    client, candidate, race["Circuit"]["circuitId"], this.circuit_short_name, pacer
+                )
+                if found is not None:
+                    break
             if found is not None:
                 circuits.append(found)
                 log.info("%s: %d points", found["circuit_id"], len(found["points"]))
@@ -259,11 +263,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cache", type=Path, help="directory to keep responses in")
     parser.add_argument("--sim-session", type=int, default=11420, help="OpenF1 session_key")
+    parser.add_argument(
+        "--pause", type=float, default=2.2, help="seconds between requests (lower with a warm cache)"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.cache is not None:
         args.cache.mkdir(parents=True, exist_ok=True)
-    asyncio.run(build(args.cache, args.sim_session))
+    asyncio.run(build(args.cache, args.sim_session, args.pause))
 
 
 if __name__ == "__main__":

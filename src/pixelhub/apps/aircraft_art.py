@@ -1,21 +1,27 @@
-"""PixelHub's own aircraft silhouettes (15x15, nose up) and a 7x7 direction arrow.
+"""PixelHub's own aircraft silhouettes and direction arrows.
 
-Each is drawn pointing north; ``rotated`` turns it to one of eight octants. Right
-angles are exact (transposes); diagonals are a nearest-neighbour 45-degree turn of
-an 8x enlargement, sampled back down, which keeps the shapes solid.
+Silhouettes are small polygon drawings (nose up, units of pixels about the centre)
+rasterised once per octant at 15x15 with an 8x supersample and a coverage threshold,
+so diagonal headings get clean staircases rather than a rotated bitmap's holes.
+Arrows are 7x7 pixel art for north and north-east, turned by quarter turns.
 """
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 from functools import cache
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from pixelhub.render import Bitmap
 
 SIZE = 15
 _SUPERSAMPLE = 8
+_COVERAGE = 120
+"""Of 255: how much of a pixel a shape must cover to light it."""
+
+Polygon = tuple[tuple[float, float], ...]
 
 
 class Silhouette(StrEnum):
@@ -25,127 +31,95 @@ class Silhouette(StrEnum):
     MILITARY = "military"
 
 
-_ART: dict[Silhouette, tuple[str, ...]] = {
+def _mirrored(polygons: tuple[Polygon, ...]) -> tuple[Polygon, ...]:
+    return polygons + tuple(tuple((-x, y) for x, y in p) for p in polygons)
+
+
+def _turned(polygon: Polygon, degrees: float, dy: float = 0.0) -> Polygon:
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return tuple((x * c - y * s, x * s + y * c + dy) for x, y in polygon)
+
+
+_BLADE: Polygon = ((-7.6, -0.45), (7.6, -0.45), (7.6, 0.45), (-7.6, 0.45))
+
+_SHAPES: dict[Silhouette, tuple[Polygon, ...]] = {
     Silhouette.AIRLINER: (
-        ".......#.......",
-        "......###......",
-        "......###......",
-        "......###......",
-        "......###......",
-        ".....#####.....",
-        "...#########...",
-        ".#############.",
-        "###...###...###",
-        "......###......",
-        "......###......",
-        "......###......",
-        ".......#.......",
-        ".....#####.....",
-        "....##...##....",
+        ((-1.4, -6.5), (0, -7.5), (1.4, -6.5), (1.4, 5.5), (0, 7), (-1.4, 5.5)),
+        *_mirrored(
+            (
+                ((-1.2, -1.5), (-7.4, 2.2), (-7.4, 3.4), (-1.2, 1.6)),  # wing
+                ((-1.0, 4.4), (-3.6, 6.4), (-3.6, 7.4), (-1.0, 6.4)),  # tailplane
+            )
+        ),
     ),
     Silhouette.LIGHT: (
-        "...............",
-        "...............",
-        "......###......",
-        ".......#.......",
-        "......###......",
-        "###############",
-        "###############",
-        "......###......",
-        ".......#.......",
-        ".......#.......",
-        ".......#.......",
-        ".......#.......",
-        ".....#####.....",
-        ".....#####.....",
-        "...............",
+        ((-1.3, -5.5), (1.3, -5.5), (1.0, 2.0), (0.6, 6.0), (-0.6, 6.0), (-1.0, 2.0)),
+        ((-7.4, -3.2), (7.4, -3.2), (7.4, -1.0), (-7.4, -1.0)),  # straight high wing
+        ((-3.2, 4.4), (3.2, 4.4), (3.2, 6.0), (-3.2, 6.0)),
+        ((-0.6, -7.0), (0.6, -7.0), (0.6, -5.0), (-0.6, -5.0)),  # spinner
     ),
     Silhouette.HELICOPTER: (
-        "##...........##",
-        ".##.........##.",
-        "..##.......##..",
-        "...##.###.##...",
-        "....#######....",
-        ".....#####.....",
-        "....#######....",
-        "...##.###.##...",
-        "..##...#...##..",
-        ".##....#....##.",
-        "##.....#.....##",
-        ".......#.......",
-        ".......#.......",
-        "......###......",
-        ".......#.......",
+        ((-2.0, -5.0), (2.0, -5.0), (2.6, -2), (1.4, 1.0), (-1.4, 1.0), (-2.6, -2)),
+        ((-0.6, 1.0), (0.6, 1.0), (0.6, 6.5), (-0.6, 6.5)),  # tail boom
+        ((-2.0, 5.6), (2.0, 5.6), (2.0, 6.6), (-2.0, 6.6)),
+        _turned(_BLADE, 45, -1.6),
+        _turned(_BLADE, 135, -1.6),
     ),
     Silhouette.MILITARY: (
-        ".......#.......",
-        ".......#.......",
-        "......###......",
-        "......###......",
-        ".....#####.....",
-        ".....#####.....",
-        "....#######....",
-        "...#########...",
-        "..###########..",
-        ".#############.",
-        "######.#.######",
-        "......###......",
-        ".....#####.....",
-        "....###.###....",
-        "...............",
+        ((-1.1, -5.5), (0, -7.6), (1.1, -5.5), (1.1, 6.0), (-1.1, 6.0)),
+        *_mirrored(
+            (
+                ((-1.0, -2.6), (-6.6, 3.2), (-6.6, 4.4), (-1.0, 3.0)),  # swept wing
+                ((-1.0, 4.6), (-3.4, 6.6), (-3.4, 7.4), (-1.0, 6.6)),
+            )
+        ),
     ),
 }
 
-ARROW: tuple[str, ...] = (
+_ARROW_N = (
     "...#...",
     "..###..",
-    ".#####.",
-    "#######",
-    "..###..",
-    "..###..",
-    "..###..",
+    ".#.#.#.",
+    "...#...",
+    "...#...",
+    "...#...",
+    "...#...",
+)
+_ARROW_NE = (
+    "...####",
+    ".....##",
+    "....#.#",
+    "...#..#",
+    "..#....",
+    ".#.....",
+    "#......",
 )
 
 
-def _rotate90(rows: tuple[str, ...]) -> tuple[str, ...]:
-    """A quarter turn clockwise."""
-    n = len(rows)
-    return tuple("".join(rows[n - 1 - j][i] for j in range(n)) for i in range(len(rows[0])))
-
-
-def _rotate45(rows: tuple[str, ...]) -> tuple[str, ...]:
-    size = len(rows)
-    mask = Image.new("L", (size, size), 0)
-    mask.putdata([255 if c == "#" else 0 for row in rows for c in row])
-    big = mask.resize((size * _SUPERSAMPLE,) * 2, Image.Resampling.NEAREST)
-    turned = big.rotate(-45, resample=Image.Resampling.NEAREST)
-    small = turned.resize((size, size), Image.Resampling.BOX)
-    return tuple(
-        "".join("#" if small.getpixel((x, y)) >= 110 else "." for x in range(size))  # noqa: PLR2004
-        for y in range(size)
-    )
-
-
-def rotated(rows: tuple[str, ...], octant: int) -> tuple[str, ...]:
-    """``rows`` (pointing north) turned to octant 0 (N) ... 7 (NW)."""
-    octant %= 8
-    out = _rotate45(rows) if octant % 2 else rows
-    for _ in range(octant // 2):
-        out = _rotate90(out)
-    return out
-
-
-def _bitmap(rows: tuple[str, ...]) -> Bitmap:
-    mask = Image.new("1", (len(rows[0]), len(rows)), 0)
-    mask.putdata([1 if c == "#" else 0 for row in rows for c in row])
-    return Bitmap(mask)
+def _bitmap_of(mask: Image.Image) -> Bitmap:
+    return Bitmap(mask.convert("1"))
 
 
 @cache
 def silhouette(kind: Silhouette, octant: int) -> Bitmap:
-    return _bitmap(rotated(_ART[kind], octant))
+    """``kind`` pointing to octant 0 (north) ... 7 (north-west), 15x15."""
+    big = Image.new("L", (SIZE * _SUPERSAMPLE,) * 2, 0)
+    draw = ImageDraw.Draw(big)
+    for polygon in _SHAPES[kind]:
+        turned = _turned(polygon, (octant % 8) * 45.0)
+        draw.polygon(
+            [((x + SIZE / 2) * _SUPERSAMPLE, (y + SIZE / 2) * _SUPERSAMPLE) for x, y in turned],
+            fill=255,
+        )
+    small = big.resize((SIZE, SIZE), Image.Resampling.BOX)
+    return _bitmap_of(small.point(lambda v: 255 if v >= _COVERAGE else 0))
 
 
 @cache
 def arrow(octant: int) -> Bitmap:
-    return _bitmap(rotated(ARROW, octant))
+    """A thin 7x7 arrow pointing to octant 0 (north) ... 7 (north-west)."""
+    octant %= 8
+    rows = _ARROW_NE if octant % 2 else _ARROW_N
+    mask = Image.new("L", (7, 7), 0)
+    mask.putdata([255 if c == "#" else 0 for row in rows for c in row])
+    return _bitmap_of(mask.rotate(-90 * (octant // 2)))
