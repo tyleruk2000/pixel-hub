@@ -421,7 +421,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if self._fields:
             self._announce_movements(ctx.now)
 
-    def _emit_once(self, key: str, kind: str, title: str, detail: str, now: datetime) -> None:
+    def _emit_once(self, key: str, now: datetime, *, kind: str, title: str, detail: str) -> None:
         if key not in self._notified and self._ctx is not None:
             self._ctx.emit_event(kind, title[:48], detail=detail[:96], dedupe_key=key[:80])
         self._notified[key] = now
@@ -440,7 +440,9 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             ]
             key = f"aircraft:{s.aircraft.hex}"
             text = " ".join(p for p in detail if p)
-            self._emit_once(key, "aircraft.overhead", f"{s.label} OVERHEAD", text, now)
+            self._emit_once(
+                key, now, kind="aircraft.overhead", title=f"{s.label} OVERHEAD", detail=text
+            )
         self._expire(now)
 
     def _announce_movements(self, now: datetime) -> None:
@@ -448,7 +450,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if found is None:
             return
         for event in movements(found[0], self._fields, self._units):
-            self._emit_once(event.key, event.kind, event.title, event.detail, now)
+            self._emit_once(event.key, now, kind=event.kind, title=event.title, detail=event.detail)
         self._expire(now)
 
     def _expire(self, now: datetime) -> None:
@@ -521,13 +523,14 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if page is None:
             self._draw_table(canvas, ctx, view, data)
             return
-        self._draw_card(canvas, ctx, view, shown, page, data)
+        self._draw_card(canvas, ctx, view, shown=shown, page=page, data=data)
 
     def _draw_card(
         self,
         canvas: Canvas,
         ctx: RenderContext,
         view: Sky,
+        *,
         shown: tuple[Sighting, ...],
         page: int,
         data: Freshness,
