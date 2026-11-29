@@ -7,6 +7,7 @@ import type {
   AutomationSettings,
   DataSettings,
   DeviceCommand,
+  Discovery,
   DisplayProfile,
   DisplayClient,
   DisplaySettings,
@@ -107,6 +108,8 @@ export function endpoints(client: ApiClient) {
     pendingDevices: () => client.get<PendingDevice[]>("/api/devices/pending"),
     approveDevice: (code: string, name: string, group: string, replace: string | null) =>
       client.request<DisplayTarget>("POST", "/api/devices/approve", { code, name, group, replace }),
+    discovery: () => client.get<Discovery>("/api/settings/discovery"),
+    putDiscovery: (mdns: boolean) => client.request<Discovery>("PUT", "/api/settings/discovery", { mdns }),
     rejectDevice: (pairingId: string) => client.request<undefined>("DELETE", `/api/devices/pending/${enc(pairingId)}`),
   };
 }

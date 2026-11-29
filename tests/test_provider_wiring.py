@@ -140,7 +140,7 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
             "id": "aviationweather",
             "mode": "live",
             "simulated": False,
-            "apps": ["metar"],
+            "apps": ["metar", "aircraft"],
             "entries": [],
         }
         weather = by_id["open-meteo"]

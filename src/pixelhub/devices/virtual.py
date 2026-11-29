@@ -357,6 +357,8 @@ class VirtualDevice:
             ack = session.next_frame()
             session.ack(ack)
             if ack.result == "shown":
+                if shown == 0:
+                    self.send_ws_status(transport)  # status follows the first frame (§6.3)
                 shown += 1
                 if on_frame is not None:
                     on_frame(ack.frame_id)

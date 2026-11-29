@@ -195,6 +195,33 @@ bool is_semver(const char* s) {
   return true;
 }
 
+bool normalise_base_url(const char* in, char* out, size_t cap) {
+  if (in == nullptr || out == nullptr || cap == 0) return false;
+  out[0] = '\0';
+  if (!is_printable_ascii(in, 8, 128) || std::strncmp(in, "http://", 7) != 0) return false;
+  const char* host = in + 7;
+  size_t n = std::strlen(host);
+  while (n > 0 && host[n - 1] == '/') --n;  // trailing slashes
+  if (n == 0) return false;
+  size_t colons = 0;
+  for (size_t i = 0; i < n; ++i) {
+    const char c = host[i];
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                    c == '.' || c == '-' || c == ':';
+    if (!ok) return false;  // '/', '@', '?', '#', '[' (IPv6 literals unsupported), spaces
+    if (c == ':') {
+      if (++colons > 1 || i == 0) return false;
+      uint32_t port;
+      if (!parse_u32(host + i + 1, n - i - 1, port) || port < 1 || port > 65535) return false;
+      break;
+    }
+  }
+  if (7 + n >= cap) return false;
+  std::memcpy(out, in, 7 + n);
+  out[7 + n] = '\0';
+  return true;
+}
+
 static int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
   y -= m <= 2;
   const int64_t era = (y >= 0 ? y : y - 399) / 400;

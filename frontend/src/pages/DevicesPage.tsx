@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
-import type { AppInfo, Automation, DisplayProfile, PendingDevice, DisplayTarget } from "../api/types";
+import type { AppInfo, Automation, Discovery, DisplayProfile, PendingDevice, DisplayTarget } from "../api/types";
 import { DeviceLamp, SignalBars } from "../components/devices";
-import { Button, Field, Loading, Notice, PageHeader, Panel, Select, TextInput } from "../components/ui";
+import { Button, Field, Loading, Notice, PageHeader, Panel, Select, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
 import { useNow } from "../hooks/useNow";
@@ -43,7 +43,7 @@ export function DevicesPage() {
             <Loading />
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5">
+        <div className={`flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5 ${(pending.resource.data?.length ?? 0) > 0 ? "order-first lg:order-none" : ""}`}>
           <PairPanel
             pending={pending.resource.data ?? []}
             targets={targets.resource.data ?? []}
@@ -60,6 +60,7 @@ export function DevicesPage() {
               navigate(`/devices/${target.id}`);
             }}
           />
+          <DiscoveryPanel />
           <p className="px-1 text-xs leading-relaxed text-ink-faint">
             Network displays pair over plain HTTP on your LAN: anyone on the same network can read what they show
             and could impersonate a paired display. Keep sensitive content off shared networks, or put PixelHub behind
@@ -257,12 +258,13 @@ function PairPanel({
             {pending.map((p) => (
               <li key={p.pairing_id} className="flex items-center justify-between gap-2 border border-hairline bg-panel-950 px-3 py-2">
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-[12px] text-ink">
-                    {p.model} <span className="text-ink-faint">(reported by device)</span>
+                  <p className="truncate font-mono text-[12px] text-ink" title="Reported by the device, not verified">
+                    {p.model}
                   </p>
-                  <p className="truncate font-mono text-[10.5px] text-ink-faint">
-                    {technologyLabel(p.technology)} · {p.native_width}×{p.native_height} · {p.address} · expires in{" "}
-                    {formatAge(new Date(p.expires_at).getTime() - now)}
+                  <p className="font-mono text-[10.5px] leading-relaxed text-ink-faint">
+                    {technologyLabel(p.technology)} · {p.native_width}×{p.native_height} · from {p.address}
+                    <br />
+                    Reported by the device · expires in {formatAge(new Date(p.expires_at).getTime() - now)}
                   </p>
                 </div>
                 <Button
@@ -328,6 +330,49 @@ function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget
           </Button>
         </div>
       </form>
+    </Panel>
+  );
+}
+
+const DISCOVERY_TEXT: Readonly<Record<Discovery["status"]["state"], string>> = {
+  off: "Off: devices need the server's address typed into their setup portal.",
+  not_installed: "The optional zeroconf package is not installed.",
+  advertising: "Advertising",
+  error: "Not advertising",
+};
+
+function DiscoveryPanel() {
+  const { api } = useApi();
+  const discovery = useResource<Discovery>(() => api.discovery(), "discovery");
+  const [error, setError] = useState<string | null>(null);
+  const data = discovery.resource.data;
+  return (
+    <Panel
+      title="Discovery (mDNS)"
+      aside={
+        data && (
+          <Toggle
+            checked={data.mdns}
+            label="Advertise PixelHub on the network"
+            onChange={(next) => {
+              api.putDiscovery(next).then(discovery.set, (e: unknown) => {
+                setError(e instanceof Error ? e.message : String(e));
+              });
+            }}
+          />
+        )
+      }
+    >
+      {data ? (
+        <p className="text-sm leading-relaxed text-ink-dim">
+          {DISCOVERY_TEXT[data.status.state]}
+          {data.status.service && <span className="block font-mono text-[11px] text-ink-faint">{data.status.service}</span>}
+          {data.status.message && <span className="block text-xs text-ink-faint">{data.status.message}</span>}
+        </p>
+      ) : (
+        <Loading />
+      )}
+      {error && <Notice tone="error" className="mt-2">{error}</Notice>}
     </Panel>
   );
 }

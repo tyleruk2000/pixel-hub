@@ -21,6 +21,11 @@ dependencies = [
 [project.scripts]
 pixelhub = "pixelhub.cli:main"
 
+[project.optional-dependencies]
+mdns = [
+    "zeroconf>=0.136",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

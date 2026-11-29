@@ -77,7 +77,7 @@ test("log in, configure an app, switch the display, log out", async ({ page }) =
   await page.getByRole("button", { name: "Show now" }).click();
   await expect.poll(async () => ((await (await page.request.get("/api/display")).json()) as { active_app: string }).active_app).toBe("testpattern");
   await page.getByRole("link", { name: "Overview" }).first().click();
-  await page.getByRole("button", { name: "Clock" }).click();
+  await page.getByRole("button", { name: "Clock", exact: true }).click();
   await expect.poll(async () => ((await (await page.request.get("/api/display")).json()) as { active_app: string }).active_app).toBe("clock");
   await page.request.put("/api/apps/testpattern/config", { data: { config: {} } });
 

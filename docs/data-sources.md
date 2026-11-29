@@ -318,9 +318,56 @@ miles with imperial units); altitude in metres or feet; ground speed is always
 knots (aviation convention). Distance and bearing are great-circle values from
 the configured location (haversine, mean Earth radius 6 371.0088 km).
 
-**Event.** With *notify* on, each aircraft entering the notify radius raises
+**Events.** With *notify* on, each aircraft entering the notify radius raises
 one `aircraft.overhead` event (dedupe key `aircraft:<hex>`), re-armed after it
-has been out of the radius for 10 minutes.
+has been out of the radius for 10 minutes. With *notify movements* on, the
+airport board's classifier (`apps/airport_traffic.py`) runs over the three
+nearest airports with runways: an arrival on FINAL (within 10 nm, below 3 500
+ft above the field, lined up) raises `aircraft.landing` (with the runway and
+an `EST` time from distance over ground speed), and a departure still climbing
+within 8 nm and below 3 000 ft above the field raises `aircraft.takeoff`. Both
+are geometric inferences from ADS-B, not airport data.
+
+**Card layouts** (setting *layout*). *friendly* (default): the airline's name,
+the route big (`LHR→JFK`, only with route lookup on and a route that fits;
+otherwise type and registration take that line), a friendly type name, and one
+status line built only from reported values: the phase from the vertical rate
+(`CLIMBING THROUGH 4,100 FT`, `CRUISING AT 36,000 FT`), the route phrase
+(`TO <city>`, `OUT OF <city>` early in a climb, `ARRIVING <city> ~25 MIN EST`
+when descending past half way and within 400 km: distance over ground speed,
+always labelled `EST`), `NEAR <airport>` and distance with direction; the line
+keeps the most informative parts that fit. *technical*: labelled compact numbers
+(`ALT 9.9KFT`, `SPD 330KT`, `TRK 305° SW`, `VR +1.2KFPM`, type, squawk), in the
+unit setting. *classic*: the original card. A `+3` in the header means more
+aircraft are in range than take turns; a 1-px line along the bottom edge shows
+route progress when it is known.
+
+**Bundled tables, all hand-curated by PixelHub from public facts:** airline
+names (about 160 ICAO designators), friendly aircraft type names (about 125 ICAO
+type designators, Doc 8643), and a colour swatch per airline for about 35
+airlines (the dominant colour of the livery, brightened for LEDs; a plain colour,
+no logos or artwork). Unknown airlines get the civil blue; unknown types show
+their code.
+
+**"Flying over".** GeoNames' `cities15000` (CC BY 4.0, about 25 000 places, a
+3.4 MB download) would need about 250-300 kB compressed even as a name and
+position subset, over the 200 kB budget, so it is not bundled. Instead, an
+aircraft below 10 000 ft within 12 km of an airport in the bundled OurAirports
+table (public domain) is described as `NEAR <airport>` (its name, or its code
+when the name is long). Nothing is said about places otherwise.
+
+**Stale and lingering aircraft.** Aircraft whose position the source had not
+heard for *max seen seconds* (default 60 s; readsb `seen_pos`, OpenSky
+`time_position`) are dropped, and on-ground traffic is hidden by default, so
+landed aircraft do not linger. When the whole feed is stale the card is replaced
+by `NO FRESH DATA` with the age and error; positions are never frozen on screen.
+
+**Idle screen** (setting *idle*): *summary* (a small radar of aircraft farther
+out and when one was last seen), *clock*, or *nearest_airport_metar*: the
+airport weather app's AviationWeather.gov provider, asked for the three nearest
+airports within 80 km in one request every 5 minutes (shared with the airport
+weather app when they match), showing the first that has a report. Subscribed
+only when this option is chosen.
 
 ## Satellite passes
 

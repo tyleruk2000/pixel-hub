@@ -451,6 +451,19 @@ static void test_string_validators() {
   TEST_ASSERT_EQUAL_STRING("23:00", hhmm);
 }
 
+static void test_base_url() {
+  char u[129];
+  TEST_ASSERT_TRUE(normalise_base_url("http://192.168.1.20:8080/", u, sizeof u));
+  TEST_ASSERT_EQUAL_STRING("http://192.168.1.20:8080", u);
+  TEST_ASSERT_TRUE(normalise_base_url("http://pixelhub.local", u, sizeof u));
+  TEST_ASSERT_EQUAL_STRING("http://pixelhub.local", u);
+  const char* bad[] = {"https://x:1", "ftp://x", "http://", "http://x:0", "http://x:70000",
+                       "http://x:80/api", "http://user@x", "http://x?y", "http://a b",
+                       "http://x:", "http://:80", "pixelhub.local:8080"};
+  for (const char* b : bad) TEST_ASSERT_FALSE_MESSAGE(normalise_base_url(b, u, sizeof u), b);
+  TEST_ASSERT_FALSE(normalise_base_url("http://pixelhub.local:8080", u, 10));
+}
+
 static void test_json_fuzz() {
   // Random mutations of every example must never crash a parser.
   const char* files[] = {"config.eink.json", "register-response.json", "pairing-status.approved.json",
@@ -495,6 +508,7 @@ int main(int, char**) {
   RUN_TEST(test_input_matches_example);
   RUN_TEST(test_ws_messages);
   RUN_TEST(test_string_validators);
+  RUN_TEST(test_base_url);
   RUN_TEST(test_json_fuzz);
   return UNITY_END();
 }

@@ -101,12 +101,11 @@ def friendly(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
 
 
 def friendly_compact(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
-    del units  # the status line in the header carries the numbers
-    a = s.aircraft
-    canvas.blit(arrow(heading_octant(s)), body.x, body.y + 2, accent(s))
-    route = route_text(s)
-    main = route or " ".join(t for t in (a.type_code, a.registration) if t) or s.label
-    font = largest_font(main, body.width - 9, ("7x13B", "6x10", "5x8", "4x6"))
+    """The route (or callsign) big beside a heading arrow; the app adds a status line."""
+    del units
+    canvas.blit(arrow(heading_octant(s)), body.x, body.y + 3, accent(s))
+    main = route_text(s) or s.label
+    font = largest_font(main, body.width - 9, ("7x13B", "6x10", "5x8"))
     canvas.text(body.x + 9, body.y, fit_text(main, font, body.width - 9), font, TEXT)
 
 
@@ -163,12 +162,16 @@ def technical_compact(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> 
     canvas.blit(arrow(heading_octant(s)), body.x, body.y, accent(s))
     canvas.text(body.x + 9, body.y, fit_text(s.label, small, body.width - 9), small, TEXT)
     values = dict(metrics(s, units))
+    track = None if s.aircraft.track_deg is None else f"{round(s.aircraft.track_deg) % 360:03d}"
     rows = (
-        f"ALT {values['ALT'] or MISSING}",
-        f"{values['SPD'] or MISSING} VR {values['VR'] or MISSING}",
+        [values["ALT"], values["SPD"]],
+        [f"VR {values['VR'] or MISSING}", track],
     )
-    for i, row in enumerate(rows):
-        canvas.text(body.x, body.y + 9 + i * 7, fit_text(row, tiny, body.width), tiny, TEXT)
+    for i, parts in enumerate(rows):
+        shown = [p or MISSING for p in parts]
+        while len(shown) > 1 and tiny.text_width(" ".join(shown)) > body.width:
+            shown.pop()  # drop a whole value rather than cut one short
+        canvas.text(body.x, body.y + 9 + i * 7, " ".join(shown), tiny, TEXT)
 
 
 # -- classic -------------------------------------------------------------------------------

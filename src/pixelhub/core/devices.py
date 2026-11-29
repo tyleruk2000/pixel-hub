@@ -16,7 +16,7 @@ import math
 import secrets
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -311,6 +311,8 @@ class DeviceService:
             raise ProtocolError(exc.status, exc.code, exc.detail, exc.retry_after) from exc
         assert entry.target_id is not None  # noqa: S101 - set on approval
         await asyncio.to_thread(self._host.store.set_token_collector, entry.target_id, address)
+        if (record := self._keys.get(entry.target_id)) is not None:
+            self._keys[entry.target_id] = replace(record, collected_from=address)
         runtime = self._targets.get(entry.target_id)
         if runtime is not None and runtime.link is not None:
             runtime.link.note(self._host.clock.now(), f"token collected from {address}")

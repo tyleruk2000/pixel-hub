@@ -549,7 +549,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             footer = f"SQUAWK {s.aircraft.squawk or MISSING} {emergency.upper()}"
         elif layout_name == "friendly" and layout.footer is not None:
             room = layout.footer.width - (SIM_TAG_WIDTH if data.simulated else 0)
-            footer = words.line(load_font("4x6"), room)
+            footer = words.line(load_font("4x6"), room, route_shown=s.route is not None)
         elif layout_name == "technical" and s.route is not None:
             footer = (
                 f"{s.route.origin.code}-{s.route.destination.code}  {s.aircraft.registration or ''}"
@@ -557,12 +557,16 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         else:
             footer = f"{SOURCE_LABELS[self.config.source]}  {len(view.in_range)} IN {radius}"
         classic = layout_name == "classic"
+        title, context = "AIRCRAFT", context or radius
+        if layout.compact and layout_name == "friendly":
+            title = cards.identity(s)  # who it is; only the overflow count fits beside it
+            context = f"+{extra}" if extra else ""
         body = draw_frame(
             canvas,
             ctx,
-            title="EMERGENCY" if emergency else "AIRCRAFT",
-            context=context or radius,
-            rule=ALERT if emergency else accent(s, by_airline=not classic),
+            title="EMERGENCY" if emergency else title,
+            context=context,
+            rule=accent(s, by_airline=False),
             footer=footer,
             footer_color=ALERT if emergency else (TEXT if layout_name == "friendly" else LABEL),
             data=data,
@@ -573,7 +577,8 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             compact(canvas, body, s, units)
             if layout_name == "friendly":
                 tiny = load_font("4x6")
-                canvas.text(body.x, body.bottom - 7, words.line(tiny, body.width), tiny, LABEL)
+                line = words.line(tiny, body.width, route_shown=s.route is not None)
+                canvas.text(body.x, body.bottom - 8, line, tiny, LABEL)
         else:
             full(canvas, body, s, units)
         if not classic:
@@ -629,7 +634,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         )
         if metar is not None:
             title, context = f"{metar.station} METAR", f"{metar.observed:%H%M}Z"
-            footer = f"NO AIRCRAFT IN {radius}  {clear.last}"
+            footer = f"NO AIRCRAFT IN {radius}"
         body = draw_frame(
             canvas, ctx, title=title, context=context, rule=FAINT, footer=footer, data=data
         )

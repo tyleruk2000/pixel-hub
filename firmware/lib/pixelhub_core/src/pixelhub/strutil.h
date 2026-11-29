@@ -37,6 +37,11 @@ bool is_pairing_code(const char* s);  // XXX-XXX from ABCDEFGHJKLMNPQRSTUVWXYZ23
 bool is_frame_etag(const char* s);    // quoted, printable, ≤ 64 chars incl. quotes
 bool is_semver(const char* s);
 
+// Base URL typed by the user or built from mDNS: "http://host[:port]" with
+// an optional trailing "/" removed. Rejects other schemes, paths, userinfo,
+// query, spaces and over-long input. Writes the normalised URL to `out`.
+bool normalise_base_url(const char* in, char* out, size_t cap);
+
 // RFC 3339 date-time ("2026-11-29T12:00:00Z", fraction and offset allowed)
 // to Unix seconds. False on anything malformed or out of range.
 bool parse_rfc3339(const char* s, int64_t& epoch_s);

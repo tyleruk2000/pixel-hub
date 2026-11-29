@@ -1,0 +1,11 @@
+{
+  "name": "pixelhub_platform",
+  "version": "0.1.0",
+  "description": "ESP32 (Arduino) glue for PixelHub firmware: Wi-Fi provisioning, NVS, mDNS, HTTP transport, sleep, watchdog. Implements the interfaces in pixelhub_core.",
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": {
+    "tzapu/WiFiManager": "2.0.17"
+  }
+}

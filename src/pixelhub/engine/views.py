@@ -32,7 +32,7 @@ Tone = Literal["colour", "gray", "mono"]
 """How the display shows light: full colour, grey levels, or on/off."""
 
 COMFORTABLE = (128, 64)
-"""The matrix canvas apps are designed for (landscape; swapped for portrait displays)."""
+"""The matrix canvas apps are designed for."""
 LIT = 24
 """Grey level (0-255) above which a matrix pixel counts as lit: dim LED art survives."""
 INK_GAIN = 2
@@ -72,11 +72,11 @@ def fallback_canvas(
 ) -> tuple[int, int, int]:
     """``(w, h, k)``: render at ``w x h`` = ``size // k`` and scale up by ``k``.
 
-    ``k`` is the largest factor that keeps the canvas at least 128x64 (64x128 on a
-    portrait display) and at least the app's minimum; 1 if the display is smaller.
+    ``k`` is the largest factor that keeps the canvas at least 128x64 (the size
+    matrix layouts are designed for, also on portrait displays: narrower canvases
+    crowd them) and at least the app's minimum; 1 if the display is smaller.
     """
-    comfortable = COMFORTABLE if width >= height else COMFORTABLE[::-1]
-    floor_w, floor_h = max(comfortable[0], min_width), max(comfortable[1], min_height)
+    floor_w, floor_h = max(COMFORTABLE[0], min_width), max(COMFORTABLE[1], min_height)
     k = max(1, min(width // floor_w, height // floor_h))
     return width // k, height // k, k
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import zoneinfo
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -25,12 +26,22 @@ import pytest
 
 from pixelhub.apps.aircraft import AircraftApp, AircraftConfig
 from pixelhub.apps.aircraft_art import Silhouette, arrow, silhouette
+from pixelhub.apps.aircraft_events import fields_near, movements
 from pixelhub.apps.aircraft_sky import (
     Filters,
     distance_text,
     route_progress,
     silhouette_for,
     sky,
+)
+from pixelhub.apps.aircraft_status import (
+    ACCENTS,
+    CIVIL,
+    accent,
+    altitude_words,
+    compact_altitude,
+    compact_rate,
+    status,
 )
 from pixelhub.providers import ProviderManager
 from pixelhub.providers.adsb import (
@@ -43,11 +54,13 @@ from pixelhub.providers.adsb import (
     query_radius_nm,
 )
 from pixelhub.providers.adsb_routes import RouteLookup, parse_adsbdb_json
+from pixelhub.providers.aircraft_types import type_name
 from pixelhub.providers.airlines import airline_for
+from pixelhub.providers.aviationweather import StationReports, parse_metar_json
 from pixelhub.providers.geo import bearing_deg, compass_point, destination, distance_km
 from pixelhub.providers.netguard import BlockedURLError
 from pixelhub.providers.opensky import OpenSkyTraffic, bounding_box, parse_opensky_json
-from pixelhub.sdk import AppEvent, Location, Preferences, UpdateContext
+from pixelhub.sdk import AppEvent, Location, Preferences, UpdateContext, load_font
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
 from tests.providers.fakes import FakeClock, settle
@@ -133,7 +146,7 @@ def test_parser_drops_old_positions_and_flags_emergencies() -> None:
     payload = {
         "now": 1795913749.0,
         "aircraft": [
-            {"hex": "AA0001", "lat": 1.0, "lon": 2.0, "seen_pos": 61.0},
+            {"hex": "AA0001", "lat": 1.0, "lon": 2.0, "seen_pos": 301.0},
             {"hex": "AA0002", "lat": 1.0, "lon": 2.0, "squawk": "7700", "alt_baro": 900},
             {"hex": "AA0003", "flight": "  ", "lat": 1.0, "lon": 2.0, "dbFlags": 1},
             {"hex": "AA0004"},
@@ -364,6 +377,26 @@ async def test_live_pages(tmp_path: Path, name: str, page: int, size: tuple[int,
     assert_golden(canvas, f"aircraft_{name}_{size[0]}x{size[1]}", tmp_path)
 
 
+@pytest.mark.parametrize("layout", ["classic", "technical"])
+@pytest.mark.parametrize("size", SIZES)
+async def test_other_layouts(tmp_path: Path, layout: str, size: tuple[int, int]) -> None:
+    data = {"adsb-lol": snapshot(jfk(), jfk().observed_at or AT)}
+    config = AircraftConfig(radius=15, layout=layout)
+    canvas = await render(config, data, size, at=page_time(2, 6))
+    assert_golden(canvas, f"aircraft_{layout}_{size[0]}x{size[1]}", tmp_path)
+
+
+@pytest.mark.parametrize("layout", ["friendly", "classic", "technical"])
+@pytest.mark.parametrize("size", SIZES)
+async def test_layouts_with_route(tmp_path: Path, layout: str, size: tuple[int, int]) -> None:
+    at = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    sim = SimulatedTraffic(51.47, -0.45).sample(at)
+    data = {"adsb-lol": snapshot(sim, at, simulated=True)}
+    config = AircraftConfig(show_routes=True, show_table=False, layout=layout)
+    canvas = await render(config, data, size, prefs=LHR, at=at)
+    assert_golden(canvas, f"aircraft_route_{layout}_{size[0]}x{size[1]}", tmp_path)
+
+
 @pytest.mark.parametrize("size", SIZES)
 async def test_sim_with_route(tmp_path: Path, size: tuple[int, int]) -> None:
     at = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
@@ -372,6 +405,42 @@ async def test_sim_with_route(tmp_path: Path, size: tuple[int, int]) -> None:
     config = AircraftConfig(show_routes=True, show_table=False)
     canvas = await render(config, data, size, prefs=LHR, at=at)
     assert_golden(canvas, f"aircraft_sim_{size[0]}x{size[1]}", tmp_path)
+
+
+def clear_sky() -> Traffic:
+    night = parse_readsb_json(text("adsblol_point_lhr_night.json"))
+    airborne = SimulatedTraffic(51.47, -0.45).sample(AT).aircraft[0]
+    far = airborne.model_copy(update={"latitude": 51.9, "longitude": -0.2})
+    return night.model_copy(update={"aircraft": (*night.aircraft, far)})
+
+
+@pytest.mark.parametrize("size", SIZES)
+async def test_idle_clock(tmp_path: Path, size: tuple[int, int]) -> None:
+    data = {"adsb-lol": snapshot(clear_sky(), AT)}
+    london = dataclasses.replace(LHR, timezone=zoneinfo.ZoneInfo("Europe/London"))
+    canvas = await render(AircraftConfig(idle="clock"), data, size, prefs=london, at=AT)
+    assert_golden(canvas, f"aircraft_idle_clock_{size[0]}x{size[1]}", tmp_path)
+
+
+@pytest.mark.parametrize("size", SIZES)
+async def test_idle_nearest_airport_metar(tmp_path: Path, size: tuple[int, int]) -> None:
+    reports = StationReports(metars=parse_metar_json(text("awc_metar.json")))
+    data = {"adsb-lol": snapshot(clear_sky(), AT), "aviationweather": snapshot(reports, AT)}
+    app = AircraftApp(AircraftConfig(idle="nearest_airport_metar"))
+    tester = AppTester(app, now=AT, preferences=LHR, data=data)
+    await tester.start()
+    stations = str(tester.subscriptions["aviationweather"].key.params[0]).split(",")
+    assert stations[0] == "EGLL"
+    assert len(stations) <= 3
+    canvas = tester.render(*size)
+    assert_golden(canvas.image, f"aircraft_idle_metar_{size[0]}x{size[1]}", tmp_path)
+    assert app.state()["metar_station"] == "EGLL"
+
+
+async def test_metar_idle_is_only_subscribed_when_chosen() -> None:
+    tester = AppTester(AircraftApp(AircraftConfig()), now=AT, preferences=LHR)
+    await tester.start()
+    assert set(tester.subscriptions) == {"adsb-lol"}
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -494,3 +563,153 @@ async def test_state_and_overhead_events() -> None:
 
 def _update_context(tester: AppTester, at: datetime) -> UpdateContext:
     return UpdateContext(at, lambda: None, tester.preferences)
+
+
+# -- v2: words, numbers, colours, ageing, movements ----------------------------------------
+
+
+def sighting_for(callsign: str, **changes: Any) -> Any:
+    """A sighting from the recorded JFK traffic, with fields changed."""
+    view = sky(jfk(), 40.64, -73.78, Filters(radius_km=50))
+    s = next(x for x in view.in_range if x.label == callsign)
+    return dataclasses.replace(s, aircraft=s.aircraft.model_copy(update=changes))
+
+
+def test_type_names() -> None:
+    assert type_name("B789") == "787-9"
+    assert type_name("a21n") == "A321neo"
+    assert type_name("ZZZZ") == "ZZZZ"  # unknown: the code itself
+    assert type_name(None) is None
+
+
+def test_number_formats() -> None:
+    assert compact_altitude(9876, "imperial") == "9.9KFT"
+    assert compact_altitude(850, "imperial") == "850FT"
+    assert compact_altitude(9876, "metric") == "3010M"
+    assert compact_rate(1180, "imperial") == "+1.2KFPM"
+    assert compact_rate(-400, "imperial") == "-400FPM"
+    assert compact_rate(50, "imperial") == "0"
+    assert compact_rate(1200, "metric") == "+6.1M/S"
+    assert altitude_words(4120, "imperial") == "4,100 FT"
+    assert altitude_words(36000, "metric") == "10,970 M"
+
+
+def test_status_sentences_come_only_from_data() -> None:
+    climbing = status(sighting_for("DAL684"), "imperial")
+    assert climbing.phase == "CLIMBING THROUGH 2,100 FT"
+    assert climbing.phase_short == "CLIMBING"
+    assert climbing.route is None  # no route data: nothing about destinations
+    assert climbing.near == "NEAR JFK"
+    level = status(sighting_for("DAL684", vertical_rate_fpm=0, altitude_ft=36000), "imperial")
+    assert level.phase == "CRUISING AT 36,000 FT"
+    ground = status(sighting_for("DAL684", on_ground=True, altitude_ft=None), "imperial")
+    assert ground.phase == "ON THE GROUND"
+    unknown = status(sighting_for("DAL684", altitude_ft=None, vertical_rate_fpm=None), "imperial")
+    assert unknown.phase is None
+    assert unknown.candidates()[0].endswith("NM W")
+
+
+def test_status_line_fits_and_prefers_what_matters() -> None:
+    font = load_font("4x6")
+    words = status(sighting_for("DAL684"), "imperial")
+    assert words.line(font, 200) == "CLIMBING THROUGH 2,100 FT · NEAR JFK · 2.4NM W"
+    assert words.line(font, 124) == "CLIMBING THROUGH 2,100 FT"
+    assert words.line(font, 62) == "CLIMBING"
+    assert all(font.text_width(words.line(font, w)) <= w for w in (40, 62, 100, 124))
+
+
+def test_arrival_estimate_is_labelled_and_needs_a_route() -> None:
+    route = parse_adsbdb_json(text("adsbdb_callsign_edv5204.json"))
+    assert route is not None
+    s = sighting_for("DAL684", latitude=40.5, longitude=-74.2, vertical_rate_fpm=-900)
+    near_lga = dataclasses.replace(s, route=route, progress=0.95)
+    words = status(near_lga, "imperial")
+    assert words.route is not None
+    assert words.route.startswith("ARRIVING NEW YORK ~")
+    assert words.route.endswith("MIN EST")
+    departing = dataclasses.replace(near_lga, progress=0.05)
+    climbing = dataclasses.replace(
+        departing, aircraft=departing.aircraft.model_copy(update={"vertical_rate_fpm": 1500})
+    )
+    assert status(climbing, "imperial").route == "OUT OF CHARLOTTE"
+    cruising = dataclasses.replace(
+        near_lga, aircraft=near_lga.aircraft.model_copy(update={"vertical_rate_fpm": 0})
+    )
+    plain = status(cruising, "imperial")
+    assert plain.route == "TO NEW YORK"
+    assert all("NEW YORK" not in c for c in plain.candidates(route_shown=True))
+
+
+def test_accent_colours() -> None:
+    assert accent(sighting_for("DAL684")) == ACCENTS["DAL"]
+    assert accent(sighting_for("DAL684"), by_airline=False) == CIVIL
+    assert accent(sighting_for("DAL684", emergency="emergency")) == (235, 45, 45)
+    assert accent(sighting_for("N200PK")) == CIVIL
+
+
+def test_aircraft_not_heard_recently_are_dropped() -> None:
+    traffic = jfk()
+    old = traffic.aircraft[0].model_copy(update={"seen_s": 90.0})
+    traffic = traffic.model_copy(update={"aircraft": (old, *traffic.aircraft[1:])})
+    kept = sky(traffic, 40.64, -73.78, Filters(radius_km=50, max_seen_s=60))
+    assert old.hex not in {s.aircraft.hex for s in (*kept.in_range, *kept.beyond)}
+    lenient = sky(traffic, 40.64, -73.78, Filters(radius_km=50, max_seen_s=120))
+    assert old.hex in {s.aircraft.hex for s in lenient.in_range}
+
+
+def test_landing_and_takeoff_movements_near_heathrow() -> None:
+    fields = fields_near(51.47, -0.45, 25)
+    assert fields[0].icao == "EGLL"
+    base = SimulatedTraffic(51.47, -0.45).sample(AT).aircraft[0]
+    on_final = base.model_copy(
+        update={
+            "hex": "400001",
+            "callsign": "BAW117",
+            "latitude": 51.4775,
+            "longitude": -0.30,  # about 6 nm east of the field, lined up with 27R
+            "altitude_ft": 1500,
+            "vertical_rate_fpm": -700,
+            "track_deg": 270.0,
+            "ground_speed_kt": 140,
+        }
+    )
+    departed = base.model_copy(
+        update={
+            "hex": "400002",
+            "callsign": "EZY48KT",
+            "latitude": 51.4775,
+            "longitude": -0.56,  # 5 km west, climbing out on 27
+            "altitude_ft": 1800,
+            "vertical_rate_fpm": 2500,
+            "track_deg": 270.0,
+            "ground_speed_kt": 170,
+        }
+    )
+    cruising = base.model_copy(update={"hex": "400003", "altitude_ft": 36000})
+    traffic = Traffic(aircraft=(on_final, departed, cruising), observed_at=AT)
+    events = {e.kind: e for e in movements(traffic, fields, "imperial")}
+    assert set(events) == {"aircraft.landing", "aircraft.takeoff"}
+    assert events["aircraft.landing"].title == "BAW117 LANDING LHR"
+    assert "RWY 27" in events["aircraft.landing"].detail
+    assert "EST" in events["aircraft.landing"].detail
+    assert events["aircraft.takeoff"].title == "EZY48KT DEPARTED LHR"
+
+
+async def test_movement_events_are_emitted_once() -> None:
+    config = AircraftConfig(notify_movements=True)
+    base = SimulatedTraffic(51.47, -0.45).sample(AT).aircraft[0]
+    on_final = base.model_copy(
+        update={
+            "latitude": 51.4775,
+            "longitude": -0.30,
+            "altitude_ft": 1500,
+            "vertical_rate_fpm": -700,
+            "track_deg": 270.0,
+            "ground_speed_kt": 140,
+        }
+    )
+    data = {"adsb-lol": snapshot(Traffic(aircraft=(on_final,), observed_at=AT), AT)}
+    tester = EventTester(AircraftApp(config), now=AT, preferences=LHR, data=data)
+    await tester.start()
+    await tester.app.update(_update_context(tester, AT + timedelta(seconds=5)))
+    assert [e.kind for e in tester.events] == ["aircraft.landing"]

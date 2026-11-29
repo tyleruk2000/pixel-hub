@@ -1,5 +1,4 @@
-bblanchon/ArduinoJson@7.4.3
-adafruit/Adafruit GFX Library@1.13.0
 tzapu/WiFiManager@2.0.17
-adafruit/Adafruit BusIO@1.17.4
+bblanchon/ArduinoJson@7.4.3
 zinggjm/GxEPD2@1.6.9
+throwtheswitch/Unity@^2.6.1

@@ -86,6 +86,10 @@ struct WakeState {
   ErrorLog errors;
   // Pairing attempts that expired unapproved in a row.
   uint8_t pairing_expiries = 0;
+  // Wi-Fi joins that failed in a row (§3.2: 5 -> provisioning portal).
+  uint8_t wifi_failures = 0;
+  // "Searching for PixelHub" already on screen (shown once, not per wake).
+  bool searching_shown = false;
 
   static constexpr uint32_t kMagic = 0x50485732;  // "PHW2"; change when the layout changes
   // Defaults (keeps boot_count if the old copy was valid).

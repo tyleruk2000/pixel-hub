@@ -95,7 +95,7 @@ def clock(
     cx = body.x + body.width // 2
     y = body.y + (0 if compact else 3)
     canvas.text(cx, y, time, big, TEXT, align=Align.CENTER)
-    lines = [f"SKY IS CLEAR · {clear.radius}"] + ([] if compact else [clear.last])
+    lines = ["SKY IS CLEAR"] if compact else [f"SKY IS CLEAR · {clear.radius}", clear.last]
     y = body.bottom - len(lines) * 7 + 1
     for line in lines:
         canvas.text(cx, y, fit_text(line, tiny, body.width), tiny, LABEL, align=Align.CENTER)
@@ -112,7 +112,7 @@ def metar(canvas: Canvas, body: Rect, report: Metar, units: Units, *, compact: b
             Row("V", f"{visibility_text(report.visibility, units)} {clouds_text(report, 1)}"),
         ]
         draw_rows(canvas, body, rows, label_font=tiny, value_font=tiny, row_height=7, gap=2)
-        canvas.text(body.x, body.bottom - 6, "SKY IS CLEAR", tiny, LABEL)
+        canvas.text(body.x, body.bottom - 7, "NO AIRCRAFT", tiny, LABEL)
         return
     badge: RGB = category_color(cat)
     canvas.rect(body.x, body.y + 1, 26, 9, badge, filled=True)
@@ -136,5 +136,3 @@ def metar(canvas: Canvas, body: Rect, report: Metar, units: Units, *, compact: b
         label_width=tiny.text_width("T/DP"),
         gap=4,
     )
-    canvas.text(body.x, body.y + 14, "SKY", tiny, LABEL)
-    canvas.text(body.x, body.y + 21, "CLEAR", tiny, LABEL)

@@ -30,6 +30,7 @@ from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
+from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryStatus
 from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
@@ -241,6 +242,13 @@ class Hub:
             zone=self._zone,
         )
         self.devices.load()
+        self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
+        host = boot.host
+        self.discovery = Advertiser(
+            boot.port,
+            self.devices.server_id,
+            primary_address() if host in WILDCARD_HOSTS else host.strip("[]"),
+        )
         self._scheduler_task: asyncio.Task[None] | None = None
 
     # -- lifecycle -----------------------------------------------------------------------
@@ -252,11 +260,13 @@ class Hub:
         self.panel.start()
         self.targets.start()
         self.devices.start()
+        await self.discovery.apply(self.discovery_settings)
         await self._run_event_sources()
 
     async def stop(self) -> None:
         if self._scheduler_task is not None:
             await cancel_and_wait(self._scheduler_task)
+        await self.discovery.stop()
         await self.devices.stop()
         await self.targets.stop()
         await self.panel.stop()
@@ -449,6 +459,18 @@ class Hub:
             await self.engine.restart_running()
         if changed:
             self.events.emit("settings.changed", "Location, time zone and units updated")
+
+    async def set_discovery(self, settings: DiscoverySettings) -> DiscoveryStatus:
+        """Advertise the device API by mDNS, or stop; applied live."""
+        await self._put("discovery", settings)
+        changed = settings != self.discovery_settings
+        self.discovery_settings = settings
+        status = await self.discovery.apply(settings)
+        if changed:
+            self.events.emit(
+                "settings.changed", f"Device discovery {status.state.replace('_', ' ')}"
+            )
+        return status
 
     async def set_main_target(self, name: str, group: str) -> None:
         """The main display's name and group (its other settings are the display settings)."""

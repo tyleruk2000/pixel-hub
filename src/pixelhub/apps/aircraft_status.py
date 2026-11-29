@@ -23,6 +23,8 @@ CLIMB_FPM = 300
 CRUISE_FT = 18000
 NEAR_AIRPORT_KM = 12.0
 NEAR_AIRPORT_BELOW_FT = 10000
+NEAR_NAME_CHARS = 10
+"""Longer airport names give way to the airport's code (``NEAR JFK``)."""
 DEPARTED_FRACTION = 0.2
 ARRIVING_FRACTION = 0.5
 ARRIVING_WITHIN_KM = 400.0
@@ -40,7 +42,7 @@ ACCENTS: dict[str, RGB] = {
     "ANA": (40, 110, 230),
     "ASA": (40, 160, 160),
     "AUA": (235, 40, 40),
-    "BAW": (70, 110, 230),
+    "BAW": (95, 135, 255),
     "CPA": (40, 170, 150),
     "DAL": (230, 40, 70),
     "DLH": (255, 190, 30),
@@ -135,26 +137,32 @@ class Status:
     """``4.1KM NE``."""
     near: str | None = None
     """``NEAR HEATHROW``."""
+    route_plain: bool = False
+    """``route`` only names the destination (nothing a big route line does not show)."""
 
-    def candidates(self) -> list[str]:
-        """Every combination, most informative first (phase, then route, then place)."""
-        phases = [(self.phase, 6), (self.phase_short, 4), (None, 0)]
-        routes = [(self.route, 5), (None, 0)]
-        wheres: list[tuple[str | None, int]] = [(self.where, 2), (None, 0)]
-        if self.near:
-            wheres.insert(0, (f"{self.near}{SEPARATOR}{self.where}", 3))
+    def candidates(self, *, route_shown: bool = False) -> list[str]:
+        """Every combination, most informative first: what it is doing (the full phase
+        carries the altitude, which the friendly card shows nowhere else), where it is
+        going, the airport it is near, then distance and direction. With
+        ``route_shown`` a plain ``TO <CITY>`` is left out (the card shows the route)."""
+        phases = [(self.phase, 7), (self.phase_short, 3), (None, 0)]
+        route = None if route_shown and self.route_plain else self.route
+        routes = [(route, 5), (None, 0)]
+        nears = [(self.near, 2), (None, 0)]
+        wheres = [(self.where, 1), (None, 0)]
         scored: dict[str, int] = {}
         for phase, p in phases:
             for route, r in routes:
-                for where, w in wheres:
-                    text = SEPARATOR.join(x for x in (phase, route, where) if x)
-                    if text:
-                        scored[text] = max(scored.get(text, 0), p + r + w)
+                for near, n in nears:
+                    for where, w in wheres:
+                        text = SEPARATOR.join(x for x in (phase, route, near, where) if x)
+                        if text:
+                            scored[text] = max(scored.get(text, 0), p + r + n + w)
         return sorted(scored, key=lambda t: (-scored[t], len(t)))
 
-    def line(self, font: BitmapFont, width: int) -> str:
+    def line(self, font: BitmapFont, width: int, *, route_shown: bool = False) -> str:
         """The most informative combination that fits ``width`` pixels."""
-        options = self.candidates()
+        options = self.candidates(route_shown=route_shown)
         return next((t for t in options if font.text_width(t) <= width), options[-1])
 
 
@@ -170,8 +178,9 @@ def near_airport(s: Sighting) -> str | None:
     nearby = airports_near(a.latitude, a.longitude, NEAR_AIRPORT_KM)
     if not nearby:
         return None
-    name = _AIRPORT_WORDS.sub("", nearby[0].name.upper())
-    return "NEAR " + " ".join(name.replace("-", " ").split())
+    field = nearby[0]
+    name = " ".join(_AIRPORT_WORDS.sub("", field.name.upper()).replace("-", " ").split())
+    return f"NEAR {name if len(name) <= NEAR_NAME_CHARS else field.code}"
 
 
 def status(s: Sighting, units: Units) -> Status:
@@ -191,6 +200,7 @@ def status(s: Sighting, units: Units) -> Status:
         else:
             phase, short = f"LEVEL AT {height}", height
     route_text = None
+    plain = False
     if s.route is not None and s.progress is not None:
         dest, origin = s.route.destination, s.route.origin
         to_go = distance_km(a.latitude, a.longitude, dest.latitude, dest.longitude)
@@ -205,6 +215,6 @@ def status(s: Sighting, units: Units) -> Status:
         elif rate >= CLIMB_FPM and s.progress <= DEPARTED_FRACTION:
             route_text = f"OUT OF {_place(origin.city, origin.code)}"
         else:
-            route_text = f"TO {_place(dest.city, dest.code)}"
+            route_text, plain = f"TO {_place(dest.city, dest.code)}", True
     where = f"{distance_text(s.distance_km, units)} {compass_point(s.bearing)}"
-    return Status(phase, short, route_text, where, near_airport(s))
+    return Status(phase, short, route_text, where, near_airport(s), plain)

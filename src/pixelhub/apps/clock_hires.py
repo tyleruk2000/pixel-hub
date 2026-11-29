@@ -92,7 +92,12 @@ def _draw(
     suffix_room = 1 + SUFFIX_RATIO * 1.6 if face.suffix and len(lines) == 1 else 1
     budget = TIME_HEIGHT * h / (len(lines) * 1.25)
     size = _fit(widest, TIME_WIDTH * w / suffix_room, budget)
-    date_size = max(MIN_SIZE, round(size * DATE_RATIO)) if face.date else 0
+    date_size = 0
+    if face.date:
+        wanted = round(size * DATE_RATIO)
+        at_100 = Canvas.scaled_text_width(face.date, 100)
+        fits = int(TIME_WIDTH * w * 100 / max(1, at_100))  # never wider than the time block
+        date_size = max(MIN_SIZE, min(wanted, fits))
     line_gap = round(_cap(size) * 0.3)
     rule_gap = round(_cap(size) * 0.22)
     rule = max(1, round(size / 60))

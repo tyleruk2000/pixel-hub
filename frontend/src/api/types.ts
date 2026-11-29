@@ -543,3 +543,12 @@ export interface OperatorEvent {
   readonly direction?: "left" | "right" | "up" | "down";
   readonly name?: "next" | "previous" | "select" | "back" | "home" | "refresh";
 }
+
+export interface Discovery {
+  readonly mdns: boolean;
+  readonly status: {
+    readonly state: "off" | "not_installed" | "advertising" | "error";
+    readonly message: string | null;
+    readonly service: string | null;
+  };
+}

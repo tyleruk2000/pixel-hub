@@ -297,7 +297,7 @@ the server controls ([schema](../protocol/v1/schemas/config.json),
 | `compression` | `none` / `rle` / `deflate` | The best scheme the server will use; any single frame may still be `none` (§8) |
 | `deflate_window_bits` | 9–15 | ≤ `capabilities.transport.deflate_window_bits` |
 | `poll_interval_s` | 1–86400 | Pull: the longest sleep between wakes. Default 300 for e-paper |
-| `status_interval_s` | 10–86400 | Push: how often to send status. Pull devices send it every wake |
+| `status_interval_s` | 10–86400 | Push: how often to send status (PixelHub: 60). Pull devices send it every wake |
 | `max_frame_rate` | number | Server's cap, ≤ the capability. Default `min(capability, 10)` |
 | `max_bandwidth_bps` | integer | Server's send cap in bits/s; 0 = none (default) |
 | `full_refresh_every` | integer or null | E-paper: partial refreshes between two full ones. Default 20; null for non-e-paper |
@@ -371,7 +371,8 @@ than half the pixels changed, and on a `refresh` input action.
 next expected to change (for a clock, the next minute boundary; for weather,
 the next provider refresh), clamped to
 `[max(1, capabilities.min_refresh_interval_s), poll_interval_s]`, using the
-quiet-hours interval at night. The device clamps again to
+quiet-hours interval at night. A server MAY add a small margin (PixelHub adds
+1 s) so the device wakes just after the new frame was rendered, not just before. The device clamps again to
 `[max(1, min_refresh_interval_s), 86400]` and uses `poll_interval_s` if the
 header is missing or invalid.
 
@@ -414,8 +415,8 @@ interval)` (default):
 
 | Status | Push device | Pull device |
 |---|---|---|
-| `online` | WebSocket open | Contact in the last 60 s |
-| `sleeping` | — | `now ≤ expected_next + grace` |
+| `online` | WebSocket open (or closed less than 60 s ago) | Contact in the last 60 s |
+| `sleeping` | — | Otherwise, until it counts as offline (a late wake is still `sleeping`) |
 | `offline` | No WebSocket for > 60 s | Missed 3 check-ins: `now > expected_next + 2 × interval + grace` |
 
 `offline` raises a `display.disconnected` event once; recovery raises
@@ -581,7 +582,10 @@ Credit-based, per device:
   bounding box of all regions changed since the last frame it sent and, when a
   credit opens, sends one region update covering that box from the newest
   render, or a keyframe if the box exceeds 50 % of the screen (default) or the
-  format or compression changed.
+  format or compression changed. (Equivalently, and tighter, a server MAY take
+  the bounding box of the difference between the newest render and the last
+  frame it sent: that is exactly what the device's framebuffer lacks. PixelHub
+  does this.)
 - Frame-rate cap: frames start at most every `1 / min(capabilities.max_frame_rate,
   config.max_frame_rate)` seconds. Bandwidth cap: if `max_bandwidth_bps > 0` the
   server paces bytes with a token bucket of one second's worth.
@@ -605,7 +609,9 @@ Credit-based, per device:
 
 ### 6.8 Heartbeat
 
-- The server sends a WebSocket ping every `heartbeat_s` (default 20 s). The
+- The server sends a WebSocket ping every `heartbeat_s` (default 20 s; a server
+  whose WebSocket layer pings at one fixed interval for every connection
+  reports that interval as `heartbeat_s`, as PixelHub does). The
   device MUST answer with pong (both libraries do this automatically). The
   server closes the socket if no pong or other message arrives within
   `heartbeat_s` after a ping.
@@ -788,8 +794,13 @@ devices `POST input` with `{"events":[…]}` (`204`). Schema:
 
 All coordinates are native framebuffer pixels (§7.1), `0 ≤ x < native_width`.
 The server converts them to upright coordinates and to app actions. Default
-button mapping: `up` → `previous`, `down` → `next`, `confirm` → `select`,
-`back` → `back`, `menu` → `home`.
+mapping: `tap` → `select` (with its position), `long_press` → `back`, a swipe
+whose upright travel is mostly horizontal → `next` (towards the left) or
+`previous` (towards the right); vertical swipes have no action in v1. Buttons
+(on `press`): `up` and `left` → `previous`, `down` and `right` → `next`,
+`confirm` → `select`, `back` → `back`, `menu` → `home`. A display that steps
+through a playlist moves along on `next`/`previous` itself; other actions go
+to the app.
 
 ### 9.3 Rate limits
 

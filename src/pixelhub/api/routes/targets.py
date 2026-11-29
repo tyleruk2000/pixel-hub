@@ -14,6 +14,7 @@ from pixelhub.core.devices import DeviceNotFoundError, PairingCodeError
 from pixelhub.core.errors import SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
 from pixelhub.devices.capabilities import DisplayCapabilities, Technology
+from pixelhub.devices.discovery import DiscoverySettings, DiscoveryStatus
 from pixelhub.devices.encode import quantise
 from pixelhub.devices.profiles import (
     BUILTIN_PROFILES,
@@ -454,6 +455,23 @@ def diagnostics(target_id: str, hub: HubDep) -> DiagnosticsOut:
         log=list(reversed(link.log)),
         pending_commands=[c.document() for c in link.pending_commands(now)],
     )
+
+
+class DiscoveryOut(BaseModel):
+    mdns: bool
+    status: DiscoveryStatus
+
+
+@router.get("/settings/discovery", tags=["settings"])
+def get_discovery(hub: HubDep) -> DiscoveryOut:
+    return DiscoveryOut(mdns=hub.discovery_settings.mdns, status=hub.discovery.status)
+
+
+@router.put("/settings/discovery", tags=["settings"])
+async def put_discovery(body: DiscoverySettings, hub: HubDep) -> DiscoveryOut:
+    """Advertise ``_pixelhub._tcp`` by mDNS (needs the optional ``mdns`` extra)."""
+    status = await hub.set_discovery(body)
+    return DiscoveryOut(mdns=body.mdns, status=status)
 
 
 # -- pairing -----------------------------------------------------------------------------
