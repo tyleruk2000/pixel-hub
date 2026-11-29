@@ -4,6 +4,7 @@ every page and data state, 1-bit paper output, and paper pages that do not churn
 from __future__ import annotations
 
 import dataclasses
+import math
 import zoneinfo
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -16,11 +17,13 @@ from pixelhub.apps.aircraft_hires import sentence
 from pixelhub.apps.aircraft_profiles import (
     BASE,
     Family,
+    extent,
     family_for,
     fit_length,
     profile_for,
     render,
 )
+from pixelhub.apps.aircraft_profiles import geometry as profile_geometry
 from pixelhub.apps.aircraft_radar import ring_steps
 from pixelhub.apps.weather import WeatherApp, WeatherConfig
 from pixelhub.apps.weather_hires import label_step, paper_next_change
@@ -185,6 +188,29 @@ async def test_aircraft_live_fixture(tmp_path: Path, view: str, name: str) -> No
     data = {"adsb-lol": snapshot(jfk(), at)}
     image = await hires(aircraft(view, radius=15), data, JFK, at, name)
     assert_golden(image, f"hires_aircraft_{view}_jfk_{name}", tmp_path)
+
+
+def test_t_tail_render_is_independent_of_libm_roundoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A one-ulp difference in tan(30°) must not move the CRJ's tail-tip pixels."""
+    p = profile_for(Aircraft(hex="abc123", latitude=0, longitude=0, type_code="CRJ9"))
+    original_tan = math.tan
+    frames = []
+    try:
+        for tan30 in (0.5773502691896256, 0.5773502691896257):
+
+            def platform_tan(angle: float, value: float = tan30) -> float:
+                return value if angle == math.radians(30.0) else original_tan(angle)
+
+            monkeypatch.setattr(math, "tan", platform_tan)
+            profile_geometry.tailplane.cache_clear()
+            extent.cache_clear()
+            render.cache_clear()
+            frames.append(render(p, 135, None, paper=False).tobytes())
+        assert frames[0] == frames[1]
+    finally:
+        profile_geometry.tailplane.cache_clear()
+        extent.cache_clear()
+        render.cache_clear()
 
 
 @pytest.mark.parametrize("name", TWO)

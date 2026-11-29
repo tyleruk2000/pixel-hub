@@ -417,7 +417,8 @@ def tailplane(p: Profile) -> Surface:
     if s.t_tail:
         chord = v.tip_chord * 1.02
         xr = v.tip_le[0] + chord * 0.04
-        back = half * math.tan(math.radians(30.0))
+        # Algebraic tan(30°) avoids libm rounding differences moving tail-tip pixels.
+        back = half * (math.sqrt(3.0) / 3.0)
         yr = v.tip_le[1] + chord * 0.02
         return Surface((xr, yr), (xr - back, yr + half * 0.02), chord, chord * 0.5, chord * 0.17)
     chord = s.fin_root * 0.68
