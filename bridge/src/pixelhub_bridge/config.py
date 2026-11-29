@@ -2,9 +2,10 @@
 
 Windows: ``%APPDATA%\\PixelHub\\Sim Bridge\\config.json`` (logs alongside);
 elsewhere ``~/.config/pixelhub-sim-bridge/config.json``. The token is stored in
-plain text in the owner's profile (file permissions are its only protection,
-as for every desktop app token); it can only send telemetry, and it can be
-revoked in PixelHub's Settings → Sim bridge.
+plain text in the owner's profile. POSIX saves use mode 0600; Windows files
+inherit the containing directory's ACLs, which the bridge does not inspect or
+change. The token can only send telemetry and can be revoked in PixelHub's
+Settings → Sim bridge.
 """
 
 from __future__ import annotations

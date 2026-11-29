@@ -166,8 +166,17 @@ A bridge token authorises one thing: sending telemetry to `/api/bridge/v1`. It
 is stored as its SHA-256 (setting `sim_bridge`), is not part of backups, and
 management endpoints ignore it (they need the session cookie). Failed
 authentications are limited to 5 a minute per address (`429`). The token sits
-in plain text in the bridge's config file in the owner's Windows profile. On
-the LAN traffic is plain HTTP like every PixelHub display; HTTPS works when
+in plain text in the bridge's config file. POSIX saves use mode `0600`.
+On Windows, the default location is `%APPDATA%\PixelHub\Sim Bridge\config.json`;
+new files inherit the containing directory's ACLs. The bridge does not inspect
+or set Windows ACLs, so keep this directory private to your Windows account,
+especially if you choose a custom config path. Windows `stat` mode bits and
+`chmod(0600)` do not prove that other accounts are denied access: Python's
+Windows `chmod` only changes the read-only attribute. See
+[Python's chmod documentation](https://docs.python.org/3/library/os.html#os.chmod)
+and [Microsoft's file security documentation](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights).
+
+On the LAN traffic is plain HTTP like every PixelHub display; HTTPS works when
 the server has it on (`https://` server URL, `wss://` stream).
 
 ## Licensing
