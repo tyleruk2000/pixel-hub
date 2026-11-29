@@ -116,8 +116,9 @@ def metar(canvas: Canvas, body: Rect, report: Metar, units: Units, *, compact: b
         return
     badge: RGB = category_color(cat)
     canvas.rect(body.x, body.y + 1, 26, 9, badge, filled=True)
-    canvas.text(body.x + 13, body.y + 1, cat.value if cat else "--", small, (0, 0, 0),
-                align=Align.CENTER)  # fmt: skip
+    canvas.text(
+        body.x + 13, body.y + 1, cat.value if cat else "--", small, (0, 0, 0), align=Align.CENTER
+    )
     rows = [
         Row("WIND", wind),
         Row("VIS", visibility_text(report.visibility, units)),
@@ -125,7 +126,15 @@ def metar(canvas: Canvas, body: Rect, report: Metar, units: Units, *, compact: b
         Row("T/DP", f"{temps_text(report)} {qnh_text(report, units).split()[0]}"),
     ]
     area = Rect(body.x + 31, body.y + 1, body.width - 31, body.height - 1)
-    draw_rows(canvas, area, rows, label_font=tiny, value_font=small, row_height=9,
-              label_width=tiny.text_width("T/DP"), gap=4)  # fmt: skip
+    draw_rows(
+        canvas,
+        area,
+        rows,
+        label_font=tiny,
+        value_font=small,
+        row_height=9,
+        label_width=tiny.text_width("T/DP"),
+        gap=4,
+    )
     canvas.text(body.x, body.y + 14, "SKY", tiny, LABEL)
     canvas.text(body.x, body.y + 21, "CLEAR", tiny, LABEL)

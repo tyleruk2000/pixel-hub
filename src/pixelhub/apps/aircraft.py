@@ -4,19 +4,23 @@
 Works out of the box with no hardware: the default source is adsb.lol over the
 internet. A local readsb/dump1090/tar1090 receiver works offline; OpenSky (free
 account) and ADS-B Exchange (paid) are optional. Routes, if switched on, come from
-adsbdb.com and are shown only when they fit the aircraft's position.
+adsbdb.com and are shown only when they fit the aircraft's position. Cards come in
+three densities (``layout``); see ``aircraft_cards``.
 """
 
 from __future__ import annotations
 
-import math
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from pixelhub.apps.aircraft_art import arrow, silhouette
+from pixelhub.apps import aircraft_cards as cards
+from pixelhub.apps import aircraft_idle as idle
+from pixelhub.apps.aircraft_art import arrow
+from pixelhub.apps.aircraft_events import fields_near, movements
 from pixelhub.apps.aircraft_sky import (
     Filters,
     Sighting,
@@ -30,6 +34,7 @@ from pixelhub.apps.aircraft_sky import (
     to_feet,
     to_km,
 )
+from pixelhub.apps.aircraft_status import SEPARATOR, accent, status
 from pixelhub.providers.adsb import (
     ADSB_LOL_ATTRIBUTION,
     ADSB_LOL_ATTRIBUTION_URL,
@@ -40,10 +45,19 @@ from pixelhub.providers.adsb import (
     TrafficProvider,
 )
 from pixelhub.providers.adsb_routes import ADSBDB_ATTRIBUTION
+from pixelhub.providers.aircraft_types import type_name
+from pixelhub.providers.airports import AirportInfo, airports_near
+from pixelhub.providers.aviationweather import (
+    ATTRIBUTION as AWC_ATTRIBUTION,
+)
+from pixelhub.providers.aviationweather import (
+    AviationWeatherReports,
+    Metar,
+    StationReports,
+)
 from pixelhub.providers.geo import KM_PER_NM, compass_point, octant
 from pixelhub.providers.opensky import OPENSKY_ATTRIBUTION, OpenSkyTraffic
 from pixelhub.sdk import (
-    RGB,
     Align,
     AppCategory,
     AppContext,
@@ -51,6 +65,7 @@ from pixelhub.sdk import (
     AppPlugin,
     Canvas,
     Column,
+    DataState,
     DataSubscription,
     Freshness,
     HealthStatus,
@@ -65,10 +80,12 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
-from pixelhub.sdk.screen import ALERT, CAUTION, FAINT, GOOD, LABEL, TEXT, fit_text
-from pixelhub.sdk.widgets import MISSING, draw_progress, draw_table, page_index
+from pixelhub.sdk.screen import ALERT, CAUTION, FAINT, LABEL, TEXT
+from pixelhub.sdk.widgets import MISSING, draw_table, page_index
 
 Source = Literal["online", "receiver", "opensky", "adsbexchange-paid"]
+Layout = Literal["friendly", "technical", "classic"]
+Idle = Literal["summary", "clock", "nearest_airport_metar"]
 
 # Names of credentials the owner stores under Settings -> API credentials:
 SECRET_ADSB_LOL = "adsb_lol_api_key"  # noqa: S105
@@ -87,11 +104,19 @@ ATTRIBUTIONS: dict[Source, str] = {
     "opensky": OPENSKY_ATTRIBUTION,
     "adsbexchange-paid": "Aircraft data from ADS-B Exchange (paid subscription)",
 }
-ICON: RGB = (110, 185, 255)
-"""Civil aircraft. Military is amber, emergencies red, ground traffic grey."""
 REARM = timedelta(minutes=10)
 """An aircraft must stay out of the notify radius this long to be announced again."""
 TABLE_ROWS = 5
+METAR_WITHIN_KM = 80.0
+METAR_STATIONS = 3
+SIM_TAG_WIDTH = 18
+
+CardDrawer = Callable[[Canvas, Rect, Sighting, Units], None]
+CARDS: dict[Layout, tuple[CardDrawer, CardDrawer]] = {
+    "friendly": (cards.friendly, cards.friendly_compact),
+    "technical": (cards.technical, cards.technical_compact),
+    "classic": (cards.classic, cards.classic_compact),
+}
 
 
 class AircraftConfig(BaseModel):
@@ -111,6 +136,12 @@ class AircraftConfig(BaseModel):
         description="Local receiver only: its aircraft.json address, e.g. "
         "http://192.168.1.20/tar1090/data/aircraft.json",
     )
+    layout: Layout = Field(
+        default="friendly",
+        description="friendly: airline, route and a plain-language status line. technical: "
+        "labelled numbers (altitude, speed, track, vertical rate, squawk). classic: the "
+        "original card with every field.",
+    )
     radius: float = Field(
         default=25, ge=1, le=150, description="Kilometres, or nautical miles with imperial units."
     )
@@ -121,11 +152,24 @@ class AircraftConfig(BaseModel):
         default=None, ge=0, le=60000, description="Metres, or feet with imperial units."
     )
     hide_ground: bool = Field(default=True, description="Hide taxiing and parked aircraft.")
+    max_seen_seconds: int = Field(
+        default=60,
+        ge=5,
+        le=300,
+        description="Drop aircraft whose last position is older than this (landed or lost "
+        "aircraft a receiver still lists).",
+    )
     max_aircraft: int = Field(
         default=5, ge=1, le=10, description="How many of the nearest aircraft take turns."
     )
     dwell_seconds: int = Field(default=8, ge=3, le=120, description="Seconds per page.")
     show_table: bool = Field(default=True, description="A 'nearest' list after the cards.")
+    idle: Idle = Field(
+        default="summary",
+        description="When no aircraft is in range. summary: a small radar and when one was "
+        "last seen. clock: the time. nearest_airport_metar: the nearest airport's weather "
+        "(AviationWeather.gov, one shared request every 5 minutes).",
+    )
     show_routes: bool = Field(
         default=False,
         description="Look up departure and destination at adsbdb.com (free; schedules, "
@@ -146,6 +190,11 @@ class AircraftConfig(BaseModel):
     notify_radius: float = Field(
         default=3, ge=0.5, le=50, description="Kilometres, or nautical miles with imperial units."
     )
+    notify_movements: bool = Field(
+        default=False,
+        description="Raise aircraft.landing and aircraft.takeoff events for aircraft on final "
+        "approach to, or just departed from, a nearby airport.",
+    )
     units: Units | None = Field(default=None, description="Empty follows Settings.")
 
     @field_validator("receiver_url")
@@ -159,32 +208,20 @@ class AircraftConfig(BaseModel):
         return value
 
 
-def _icon_color(s: Sighting) -> RGB:
-    a = s.aircraft
-    if a.emergency:
-        return ALERT
-    if a.on_ground:
-        return LABEL
-    return CAUTION if a.military else ICON
-
-
-def _climb(rate: int | None) -> tuple[str, RGB] | None:
-    if rate is None or abs(rate) < 200:  # noqa: PLR2004 - level flight
-        return None
-    return ("↑", GOOD) if rate > 0 else ("↓", CAUTION)
-
-
 def _sighting_json(s: Sighting, units: Units) -> dict[str, Any]:
     a = s.aircraft
     route = s.route
+    words = status(s, units)
     return {
         "hex": a.hex,
         "callsign": a.callsign,
         "registration": a.registration,
         "type": a.type_code,
+        "type_name": type_name(a.type_code),
         "airline": s.airline,
         "category": a.category,
         "silhouette": silhouette_for(a).value,
+        "accent": "#{:02x}{:02x}{:02x}".format(*accent(s)),
         "military": a.military,
         "emergency": a.emergency,
         "squawk": a.squawk,
@@ -196,9 +233,11 @@ def _sighting_json(s: Sighting, units: Units) -> dict[str, Any]:
         "ground_speed_kt": a.ground_speed_kt,
         "track_deg": a.track_deg,
         "vertical_rate_fpm": a.vertical_rate_fpm,
+        "position_age_s": a.seen_s,
         "distance_km": round(s.distance_km, 2),
         "distance": distance_text(s.distance_km, units),
         "bearing_deg": round(s.bearing, 1),
+        "status": SEPARATOR.join(t for t in (words.phase, words.route, words.where) if t),
         "route": None
         if route is None
         else {
@@ -215,8 +254,8 @@ class AircraftApp(AppPlugin[AircraftConfig]):
     manifest = AppManifest(
         id="aircraft",
         name="Aircraft overhead",
-        description="The aircraft flying near you: callsign, airline, type, altitude, speed "
-        "and direction. Online by default (no hardware needed) or from your own receiver.",
+        description="The aircraft flying near you: airline, route, type and what it is doing. "
+        "Online by default (no hardware needed) or from your own receiver.",
         icon="plane",
         icon_art=(
             "...#...",
@@ -228,7 +267,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             ".......",
         ),
         category=AppCategory.AVIATION,
-        version="1.0.0",
+        version="2.0.0",
         author="PixelHub",
         min_width=64,
         min_height=32,
@@ -239,6 +278,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             ReceiverTraffic.id,
             OpenSkyTraffic.id,
             AdsbExchangeTraffic.id,
+            AviationWeatherReports.id,
         ),
         attribution="Aircraft: adsb.lol (ODbL) by default; routes, if on: adsbdb.com",
         attribution_url=ADSB_LOL_ATTRIBUTION_URL,
@@ -249,8 +289,10 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         super().__init__(config)
         self._ctx: AppContext | None = None
         self._sub: DataSubscription[Traffic] | None = None
+        self._weather: DataSubscription[StationReports] | None = None
         self._problem: tuple[str, list[str]] | None = None
         self._latlon: tuple[float, float] | None = None
+        self._fields: tuple[AirportInfo, ...] = ()
         self._units: Units = config.units or "metric"
         self._now: datetime | None = None
         self._last_seen: tuple[str, datetime] | None = None
@@ -301,15 +343,24 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if location is None:
             self._problem = ("SET LOCATION", ["IN THE WEB UI", "UNDER SETTINGS"])
             return
-        self._latlon = (location.latitude, location.longitude)
-        provider = self._provider(ctx, location.latitude, location.longitude)
+        lat, lon = location.latitude, location.longitude
+        self._latlon = (lat, lon)
+        provider = self._provider(ctx, lat, lon)
         if provider is not None:
             self._sub = ctx.subscribe(provider)
+        if self.config.notify_movements:
+            self._fields = fields_near(lat, lon, to_km(self.config.radius, self._units))
+        if self.config.idle == "nearest_airport_metar":
+            near = airports_near(lat, lon, METAR_WITHIN_KM)[:METAR_STATIONS]
+            if near:
+                stations = [a.icao for a in near]
+                self._weather = ctx.subscribe(AviationWeatherReports(stations, with_taf=False))
 
     async def stop(self) -> None:
-        if self._sub is not None:
-            self._sub.close()
-            self._sub = None
+        for sub in (self._sub, self._weather):
+            if sub is not None:
+                sub.close()
+        self._sub = self._weather = None
         self._ctx = None
 
     def health(self) -> HealthStatus:
@@ -326,16 +377,33 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             min_altitude_ft=to_feet(c.min_altitude, units),
             max_altitude_ft=to_feet(c.max_altitude, units),
             hide_ground=c.hide_ground,
+            max_seen_s=c.max_seen_seconds,
         )
 
-    def _sky(self, now: datetime) -> tuple[Sky, Snapshot[Traffic]] | None:
+    def _traffic(self, now: datetime) -> tuple[Traffic, Snapshot[Traffic]] | None:
         snapshot = self._sub.snapshot if self._sub is not None else None
-        if snapshot is None or self._latlon is None:
+        if snapshot is None:
             return None
         traffic = snapshot.value
         if snapshot.simulated:  # simulated aircraft fly straight lines: keep them moving
             traffic = traffic.advanced((now - snapshot.fetched_at).total_seconds())
-        return sky(traffic, *self._latlon, self._filters()), snapshot
+        return traffic, snapshot
+
+    def _sky(self, now: datetime) -> tuple[Sky, Snapshot[Traffic]] | None:
+        found = self._traffic(now)
+        if found is None or self._latlon is None:
+            return None
+        return sky(found[0], *self._latlon, self._filters()), found[1]
+
+    def _metar(self) -> Metar | None:
+        snapshot = self._weather.snapshot if self._weather is not None else None
+        if snapshot is None:
+            return None
+        stations = self._weather.key.params[0] if self._weather else ""
+        for station in str(stations).split(","):
+            if (report := snapshot.value.metar(station)) is not None:
+                return report
+        return None
 
     async def update(self, ctx: UpdateContext) -> None:
         self._now = ctx.now
@@ -343,11 +411,20 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         seen = self._sky(ctx.now)
         if seen is None:
             return
-        view, _ = seen
+        view, snapshot = seen
+        if snapshot.is_stale(ctx.now):
+            return  # old positions: nothing to announce or remember
         if view.in_range:
             self._last_seen = (view.in_range[0].label, ctx.now)
         if self.config.notify:
             self._announce(view, ctx.now)
+        if self._fields:
+            self._announce_movements(ctx.now)
+
+    def _emit_once(self, key: str, kind: str, title: str, detail: str, now: datetime) -> None:
+        if key not in self._notified and self._ctx is not None:
+            self._ctx.emit_event(kind, title[:48], detail=detail[:96], dedupe_key=key[:80])
+        self._notified[key] = now
 
     def _announce(self, view: Sky, now: datetime) -> None:
         """Raise ``aircraft.overhead`` once per aircraft entering the notify radius."""
@@ -355,28 +432,29 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         for s in view.in_range:
             if s.distance_km > notify_km:
                 break
-            hex_id = s.aircraft.hex
-            if hex_id not in self._notified and self._ctx is not None:
-                self._ctx.emit_event(
-                    "aircraft.overhead",
-                    f"{s.label} OVERHEAD"[:48],
-                    detail=self._detail(s)[:96],
-                    dedupe_key=f"aircraft:{hex_id}",
-                )
-            self._notified[hex_id] = now
-        for hex_id, last in list(self._notified.items()):
-            if now - last > REARM:
-                del self._notified[hex_id]
+            detail = [
+                s.airline,
+                s.aircraft.type_code,
+                altitude_text(s.aircraft.altitude_ft, self._units),
+                f"{distance_text(s.distance_km, self._units)} {compass_point(s.bearing)}",
+            ]
+            key = f"aircraft:{s.aircraft.hex}"
+            text = " ".join(p for p in detail if p)
+            self._emit_once(key, "aircraft.overhead", f"{s.label} OVERHEAD", text, now)
+        self._expire(now)
 
-    def _detail(self, s: Sighting) -> str:
-        a = s.aircraft
-        parts = [
-            s.airline,
-            a.type_code,
-            altitude_text(a.altitude_ft, self._units),
-            f"{distance_text(s.distance_km, self._units)} {compass_point(s.bearing)}",
-        ]
-        return " ".join(p for p in parts if p)
+    def _announce_movements(self, now: datetime) -> None:
+        found = self._traffic(now)
+        if found is None:
+            return
+        for event in movements(found[0], self._fields, self._units):
+            self._emit_once(event.key, event.kind, event.title, event.detail, now)
+        self._expire(now)
+
+    def _expire(self, now: datetime) -> None:
+        for key, last in list(self._notified.items()):
+            if now - last > REARM:
+                del self._notified[key]
 
     def state(self) -> dict[str, Any]:
         seen = self._sky(self._now) if self._now is not None else None
@@ -385,15 +463,24 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         attribution = [ATTRIBUTIONS[self.config.source]]
         if self.config.show_routes:
             attribution.append(ADSBDB_ATTRIBUTION)
+        metar = self._metar()
+        if metar is not None:
+            attribution.append(AWC_ATTRIBUTION)
         last = self._last_seen
+        shown = min(self.config.max_aircraft, len(seen[0].in_range)) if seen else 0
         return {
             "source": self.config.source,
+            "layout": self.config.layout,
+            "idle": self.config.idle,
             "units": units,
             "radius": radius_text(self.config.radius, units),
             "problem": None if self._problem is None else self._problem[0],
             "aircraft": [_sighting_json(s, units) for s in seen[0].in_range] if seen else [],
+            "shown_count": shown,
+            "overflow_count": len(seen[0].in_range) - shown if seen else 0,
             "beyond_count": len(seen[0].beyond) if seen else 0,
             "last_seen": None if last is None else {"label": last[0], "at": last[1].isoformat()},
+            "metar_station": metar.station if metar else None,
             "observed_at": snapshot.value.observed_at.isoformat()
             if snapshot and snapshot.value.observed_at
             else None,
@@ -413,9 +500,14 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         data = Freshness.of(self._sub, ctx.now)
         seen = self._sky(ctx.now)
         radius = radius_text(self.config.radius, self._units)
-        if seen is None:
+        if seen is None or data.state is DataState.STALE:
+            # Never a frozen card: old positions are worse than none.
             body = draw_frame(canvas, ctx, title="AIRCRAFT", context=radius, data=data)
-            draw_data_notice(canvas, body, data)
+            if not draw_data_notice(canvas, body, data) and data.age is not None:
+                detail = [f"LAST UPDATE {format_age(data.age)} AGO"]
+                if data.error:
+                    detail.append(data.error.upper())
+                draw_notice(canvas, body, "NO FRESH DATA", detail, color=CAUTION)
             return
         view, _ = seen
         shown = view.in_range[: self.config.max_aircraft]
@@ -429,112 +521,60 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if page is None:
             self._draw_table(canvas, ctx, view, data)
             return
+        self._draw_card(canvas, ctx, view, shown, page, data)
+
+    def _draw_card(
+        self,
+        canvas: Canvas,
+        ctx: RenderContext,
+        view: Sky,
+        shown: tuple[Sighting, ...],
+        page: int,
+        data: Freshness,
+    ) -> None:
         s = shown[page]
+        units = self._units
+        layout = frame_layout(canvas.width, canvas.height)
+        layout_name = self.config.layout
         emergency = s.aircraft.emergency
-        footer = f"{SOURCE_LABELS[self.config.source]}  {len(view.in_range)} IN {radius}"
+        extra = len(view.in_range) - len(shown)
+        context = f"{page + 1}/{len(shown)}" if len(shown) > 1 else ""
+        context = f"{context} +{extra}".strip() if extra else context
+        radius = radius_text(self.config.radius, units)
+        words = status(s, units)
         if emergency:
             footer = f"SQUAWK {s.aircraft.squawk or MISSING} {emergency.upper()}"
+        elif layout_name == "friendly" and layout.footer is not None:
+            room = layout.footer.width - (SIM_TAG_WIDTH if data.simulated else 0)
+            footer = words.line(load_font("4x6"), room)
+        elif layout_name == "technical" and s.route is not None:
+            footer = (
+                f"{s.route.origin.code}-{s.route.destination.code}  {s.aircraft.registration or ''}"
+            )
+        else:
+            footer = f"{SOURCE_LABELS[self.config.source]}  {len(view.in_range)} IN {radius}"
+        classic = layout_name == "classic"
         body = draw_frame(
             canvas,
             ctx,
-            title="AIRCRAFT" if not emergency else "EMERGENCY",
-            context=f"{page + 1}/{len(shown)}" if len(shown) > 1 else radius,
-            rule=ALERT if emergency else CAUTION if s.aircraft.military else ICON,
+            title="EMERGENCY" if emergency else "AIRCRAFT",
+            context=context or radius,
+            rule=ALERT if emergency else accent(s, by_airline=not classic),
             footer=footer,
-            footer_color=ALERT if emergency else LABEL,
+            footer_color=ALERT if emergency else (TEXT if layout_name == "friendly" else LABEL),
             data=data,
             title_color=ALERT if emergency else TEXT,
         )
-        if frame_layout(canvas.width, canvas.height).compact:
-            self._card_compact(canvas, body, s)
+        full, compact = CARDS[layout_name]
+        if layout.compact:
+            compact(canvas, body, s, units)
+            if layout_name == "friendly":
+                tiny = load_font("4x6")
+                canvas.text(body.x, body.bottom - 7, words.line(tiny, body.width), tiny, LABEL)
         else:
-            self._card(canvas, body, s)
-
-    def _card(self, canvas: Canvas, body: Rect, s: Sighting) -> None:
-        a = s.aircraft
-        units = self._units
-        big, small, tiny = load_font("7x13B"), load_font("5x8"), load_font("4x6")
-        heading = octant(a.track_deg) if a.track_deg is not None else 0
-        canvas.blit(silhouette(silhouette_for(a), heading), body.x + 2, body.y + 2, _icon_color(s))
-        x = body.x + 21
-        # Distance and bearing, top right.
-        canvas.text(
-            body.right,
-            body.y + 1,
-            distance_text(s.distance_km, units),
-            small,
-            TEXT,
-            align=Align.RIGHT,
-        )
-        point = compass_point(s.bearing)
-        canvas.text(body.right, body.y + 11, point, tiny, LABEL, align=Align.RIGHT)
-        canvas.blit(
-            arrow(octant(s.bearing)), body.right - tiny.text_width(point) - 9, body.y + 10, LABEL
-        )
-        room = body.right - x - small.text_width("00.0KM") - 3
-        canvas.text(x, body.y, fit_text(s.label, big, room), big, TEXT)
-        airline = s.airline.upper() if s.airline else MISSING
-        canvas.text(
-            x,
-            body.y + 13,
-            fit_text(airline, tiny, body.right - x - 22),
-            tiny,
-            LABEL if s.airline else FAINT,
-        )
-        # Type and registration, route on the right.
-        y = body.y + 21
-        cx = body.x + 1
-        cx += canvas.text(cx, y, a.type_code or MISSING, small, TEXT if a.type_code else FAINT) + 5
-        if a.registration and a.registration != s.label:
-            canvas.text(cx, y, a.registration, small, LABEL)
-        if s.route is not None:
-            route = f"{s.route.origin.code}-{s.route.destination.code}"
-            canvas.text(body.right, y, route, small, TEXT, align=Align.RIGHT)
-            draw_progress(canvas, Rect(body.x + 1, y + 10, body.width - 1, 1), s.progress, ICON)
-        # Altitude (with climb/descent), ground speed, track.
-        y = body.bottom - 8
-        alt = "GND" if a.on_ground else altitude_text(a.altitude_ft, units)
-        ax = body.x + 1 + canvas.text(body.x + 1, y, alt or MISSING, small, TEXT if alt else FAINT)
-        if (climb := _climb(a.vertical_rate_fpm)) is not None:
-            canvas.text(ax, y, climb[0], small, climb[1])
-        speed = MISSING if a.ground_speed_kt is None else f"{round(a.ground_speed_kt)}KT"
-        canvas.text(
-            body.x + 72,
-            y,
-            speed,
-            small,
-            TEXT if a.ground_speed_kt is not None else FAINT,
-            align=Align.CENTER,
-        )
-        track = MISSING if a.track_deg is None else f"{round(a.track_deg) % 360:03d}°"
-        canvas.text(
-            body.right,
-            y,
-            track,
-            small,
-            TEXT if a.track_deg is not None else FAINT,
-            align=Align.RIGHT,
-        )
-
-    def _card_compact(self, canvas: Canvas, body: Rect, s: Sighting) -> None:
-        a = s.aircraft
-        units = self._units
-        small, tiny = load_font("5x8"), load_font("4x6")
-        heading = octant(a.track_deg) if a.track_deg is not None else 0
-        canvas.blit(arrow(heading), body.x, body.y, _icon_color(s))
-        canvas.text(body.x + 9, body.y, fit_text(s.label, small, body.width - 9), small, TEXT)
-        dist = distance_text(s.distance_km, units)
-        canvas.text(body.right, body.y + 9, dist, tiny, TEXT, align=Align.RIGHT)
-        second = s.airline.upper() if s.airline else (a.type_code or MISSING)
-        room = body.width - tiny.text_width(dist) - 3
-        canvas.text(body.x, body.y + 9, fit_text(second, tiny, room), tiny, LABEL)
-        y = body.y + 17
-        alt = "GND" if a.on_ground else altitude_text(a.altitude_ft, units)
-        ax = body.x + canvas.text(body.x, y, alt or MISSING, tiny, TEXT if alt else FAINT)
-        if (climb := _climb(a.vertical_rate_fpm)) is not None:
-            canvas.text(ax, y, climb[0], tiny, climb[1])
-        speed = MISSING if a.ground_speed_kt is None else f"{round(a.ground_speed_kt)}KT"
-        canvas.text(body.right, y, speed, tiny, TEXT, align=Align.RIGHT)
+            full(canvas, body, s, units)
+        if not classic:
+            cards.progress_edge(canvas, s)
 
     def _draw_table(self, canvas: Canvas, ctx: RenderContext, view: Sky, data: Freshness) -> None:
         units = self._units
@@ -577,50 +617,26 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         self, canvas: Canvas, ctx: RenderContext, view: Sky, data: Freshness, radius: str
     ) -> None:
         compact = frame_layout(canvas.width, canvas.height).compact
-        last = self._last_seen
-        last_text = (
-            f"LAST {last[0]} {format_age(ctx.now - last[1])} AGO" if last else "NONE SEEN YET"
+        clear = idle.Clear(radius, to_km(self.config.radius, self._units), self._last_seen, ctx.now)
+        metar = self._metar() if self.config.idle == "nearest_airport_metar" else None
+        title, context, footer = (
+            "AIRCRAFT",
+            radius,
+            f"{SOURCE_LABELS[self.config.source]}  WATCHING {radius}",
         )
+        if metar is not None:
+            title, context = f"{metar.station} METAR", f"{metar.observed:%H%M}Z"
+            footer = f"NO AIRCRAFT IN {radius}  {clear.last}"
         body = draw_frame(
-            canvas,
-            ctx,
-            title="AIRCRAFT",
-            context=radius,
-            rule=FAINT,
-            footer=f"{SOURCE_LABELS[self.config.source]}  WATCHING {radius}",
-            data=data,
+            canvas, ctx, title=title, context=context, rule=FAINT, footer=footer, data=data
         )
-        beyond = f"{len(view.beyond)} FARTHER OUT" if view.beyond else "NONE FARTHER OUT"
-        if compact:
-            draw_notice(canvas, body, "SKY IS CLEAR", [f"NONE IN {radius}", last_text])
-            return
-        self._draw_scope(canvas, body, view)
-        text = Rect(body.x + 48, body.y, body.width - 48, body.height)
-        draw_notice(canvas, text, "SKY IS CLEAR", [f"NONE IN {radius}", beyond, last_text])
-
-    def _draw_scope(self, canvas: Canvas, body: Rect, view: Sky) -> None:
-        """A small radar: the watched radius ring, and dots for aircraft farther out."""
-        cx, cy, outer = body.x + 22, body.y + body.height // 2, 21
-        radius_km = to_km(self.config.radius, self._units)
-        reach_km = max([radius_km * 3, *(s.distance_km for s in view.beyond)])
-        inner = max(3, round(outer * radius_km / reach_km))
-        _ring(canvas, (cx, cy), outer, FAINT, 10)
-        _ring(canvas, (cx, cy), inner, ICON, 30 if inner < 8 else 15)  # noqa: PLR2004
-        canvas.pixel(cx, cy, TEXT)
-        for s in view.beyond:
-            r = outer * min(1.0, s.distance_km / reach_km)
-            x, y = _polar(cx, cy, r, s.bearing)
-            canvas.pixel(x, y, CAUTION if s.aircraft.military else LABEL)
-
-
-def _polar(cx: int, cy: int, r: float, bearing: float) -> tuple[int, int]:
-    rad = math.radians(bearing)
-    return cx + round(r * math.sin(rad)), cy - round(r * math.cos(rad))
-
-
-def _ring(canvas: Canvas, centre: tuple[int, int], r: int, color: RGB, step: int) -> None:
-    for degrees in range(0, 360, step):
-        canvas.pixel(*_polar(*centre, r, degrees), color)
+        if metar is not None:
+            idle.metar(canvas, body, metar, self._units, compact=compact)
+        elif self.config.idle == "clock":
+            local = ctx.preferences.localize(ctx.now)
+            idle.clock(canvas, body, clear, local, ctx.preferences.hour_format, compact=compact)
+        else:
+            idle.summary(canvas, body, view, clear, compact=compact)
 
 
 PLUGIN = AircraftApp

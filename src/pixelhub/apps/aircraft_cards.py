@@ -141,8 +141,9 @@ def metrics(s: Sighting, units: Units) -> list[tuple[str, str | None]]:
 
 def technical(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
     big, small, tiny = load_font("7x13B"), load_font("5x8"), load_font("4x6")
-    canvas.blit(silhouette(silhouette_for(s.aircraft), heading_octant(s)), body.x, body.y + 1,
-                accent(s))  # fmt: skip
+    canvas.blit(
+        silhouette(silhouette_for(s.aircraft), heading_octant(s)), body.x, body.y + 1, accent(s)
+    )
     x = body.x + 19
     dist = distance_text(s.distance_km, units)
     canvas.text(body.right, body.y + 1, dist, small, TEXT, align=Align.RIGHT)
@@ -176,20 +177,30 @@ def technical_compact(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> 
 def classic(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
     a = s.aircraft
     big, small, tiny = load_font("7x13B"), load_font("5x8"), load_font("4x6")
-    canvas.blit(silhouette(silhouette_for(a), heading_octant(s)), body.x + 2, body.y + 2,
-                accent(s, by_airline=False))  # fmt: skip
+    canvas.blit(
+        silhouette(silhouette_for(a), heading_octant(s)),
+        body.x + 2,
+        body.y + 2,
+        accent(s, by_airline=False),
+    )
     x = body.x + 21
     dist = distance_text(s.distance_km, units)
     canvas.text(body.right, body.y + 1, dist, small, TEXT, align=Align.RIGHT)
     point = compass_point(s.bearing)
     canvas.text(body.right, body.y + 11, point, tiny, LABEL, align=Align.RIGHT)
-    canvas.blit(arrow(octant(s.bearing)), body.right - tiny.text_width(point) - 9, body.y + 10,
-                LABEL)  # fmt: skip
+    canvas.blit(
+        arrow(octant(s.bearing)), body.right - tiny.text_width(point) - 9, body.y + 10, LABEL
+    )
     room = body.right - x - small.text_width("00.0KM") - 3
     canvas.text(x, body.y, fit_text(s.label, big, room), big, TEXT)
     airline = s.airline.upper() if s.airline else MISSING
-    canvas.text(x, body.y + 13, fit_text(airline, tiny, body.right - x - 22), tiny,
-                LABEL if s.airline else FAINT)  # fmt: skip
+    canvas.text(
+        x,
+        body.y + 13,
+        fit_text(airline, tiny, body.right - x - 22),
+        tiny,
+        LABEL if s.airline else FAINT,
+    )
     y = body.y + 21
     cx = body.x + 1
     cx += canvas.text(cx, y, a.type_code or MISSING, small, TEXT if a.type_code else FAINT) + 5
@@ -198,18 +209,30 @@ def classic(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
     if s.route is not None:
         route = f"{s.route.origin.code}-{s.route.destination.code}"
         canvas.text(body.right, y, route, small, TEXT, align=Align.RIGHT)
-        draw_progress(canvas, Rect(body.x + 1, y + 10, body.width - 1, 1), s.progress, accent(s, by_airline=False))
+        draw_progress(
+            canvas,
+            Rect(body.x + 1, y + 10, body.width - 1, 1),
+            s.progress,
+            accent(s, by_airline=False),
+        )
     y = body.bottom - 8
     alt = "GND" if a.on_ground else altitude_text(a.altitude_ft, units)
     ax = body.x + 1 + canvas.text(body.x + 1, y, alt or MISSING, small, TEXT if alt else FAINT)
     if (rate := climb(a.vertical_rate_fpm)) is not None:
         canvas.text(ax, y, rate[0], small, rate[1])
     speed = MISSING if a.ground_speed_kt is None else f"{round(a.ground_speed_kt)}KT"
-    canvas.text(body.x + 72, y, speed, small, TEXT if a.ground_speed_kt is not None else FAINT,
-                align=Align.CENTER)  # fmt: skip
+    canvas.text(
+        body.x + 72,
+        y,
+        speed,
+        small,
+        TEXT if a.ground_speed_kt is not None else FAINT,
+        align=Align.CENTER,
+    )
     track = MISSING if a.track_deg is None else f"{round(a.track_deg) % 360:03d}°"
-    canvas.text(body.right, y, track, small, TEXT if a.track_deg is not None else FAINT,
-                align=Align.RIGHT)  # fmt: skip
+    canvas.text(
+        body.right, y, track, small, TEXT if a.track_deg is not None else FAINT, align=Align.RIGHT
+    )
 
 
 def classic_compact(canvas: Canvas, body: Rect, s: Sighting, units: Units) -> None:
