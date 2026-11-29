@@ -43,7 +43,9 @@ EXIT_OK = 0
 EXIT_RENDER_FAILED = 1
 EXIT_USAGE = 2
 EXIT_RESTART = 75
-"""Asked to restart from the web UI; the systemd unit restarts on it (RestartForceExitStatus)."""
+"""Asked to restart from the web UI; the systemd unit restarts on it (RestartForceExitStatus),
+a container's restart policy on any exit."""
+PRIVILEGED_PORTS = 1024
 
 
 def _port_arg(value: str) -> int:
@@ -177,32 +179,58 @@ def _run(args: argparse.Namespace) -> int:
     import uvicorn  # noqa: PLC0415 - keep the other commands' start-up light
 
     from pixelhub.api import create_app  # noqa: PLC0415
+    from pixelhub.net import accesslog  # noqa: PLC0415
+    from pixelhub.net.listener import TlsListener  # noqa: PLC0415
 
     boot = resolve_boot_config(host=args.host, port=args.port, data_dir=args.data_dir)
     user = _service_user(args)
     with acting_as(user) if user else nullcontext():
         app = create_app(boot)
-    config = uvicorn.Config(
-        app,
-        host=boot.host,
-        port=boot.port,
-        ws="wsproto",
+    options = {
+        "ws": "wsproto",
         # Device push streams (docs/display-protocol.md §6.8): ping every 20 s, close
         # sockets that do not answer within another 20 s.
-        ws_ping_interval=20.0,
-        ws_ping_timeout=20.0,
-        log_level=args.log_level,
-        lifespan="on",
-    )
+        "ws_ping_interval": 20.0,
+        "ws_ping_timeout": 20.0,
+        "log_level": args.log_level,
+    }
+    config = uvicorn.Config(app, host=boot.host, port=boot.port, lifespan="on", **options)
     sock = config.bind_socket()
-    _start_panel(app.state.hub, user, allow_root=args.allow_root)
+    hub: Hub = app.state.hub
+    listener = TlsListener(app, boot.host, options)
+    https = hub.https.settings
+    if https.enabled and https.port < PRIVILEGED_PORTS and os.geteuid() == 0:
+        listener.prebind(https.port)  # before privileges are dropped
+    hub.https.listener = listener
+    _start_panel(hub, user, allow_root=args.allow_root)
+    accesslog.install()
     server = uvicorn.Server(config)
     restart = _RestartRequest(server)
-    if os.environ.get("INVOCATION_ID"):  # set by systemd: it starts us again after EXIT_RESTART
+    supervisor = restart_supervisor()
+    if supervisor is not None:
         app.state.restart = restart
-    # uvicorn handles SIGINT/SIGTERM: stops accepting, closes connections, runs lifespan shutdown.
-    server.run(sockets=[sock])
+        app.state.restart_supervisor = supervisor
+    # uvicorn handles SIGINT/SIGTERM: stops accepting, closes connections, runs lifespan
+    # shutdown (which stops the HTTPS listener too).
+    try:
+        server.run(sockets=[sock])
+    finally:
+        listener.close_prebound()
     return EXIT_RESTART if restart.requested else EXIT_OK
+
+
+def restart_supervisor() -> str | None:
+    """What starts PixelHub again after ``EXIT_RESTART``: ``systemd`` (it sets
+    ``INVOCATION_ID``), or ``container`` when PixelHub is PID 1 of a container (its
+    restart policy, e.g. compose's ``restart: unless-stopped``, cannot be read from
+    inside, so the UI says it relies on one). None: restart it yourself."""
+    from pixelhub.net.address import in_container  # noqa: PLC0415
+
+    if os.environ.get("INVOCATION_ID"):
+        return "systemd"
+    if os.getpid() == 1 and in_container():
+        return "container"
+    return None
 
 
 class _RestartRequest:

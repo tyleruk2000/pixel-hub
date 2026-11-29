@@ -3,7 +3,8 @@ of upcoming passes, from CelesTrak elements propagated locally with SGP4.
 
 Works offline from the last elements it has (positions stay good for days; the
 footer shows their age), also after a restart: the last live elements are kept in the
-app's storage and shown as stale, with their age, until CelesTrak answers again. Passes need the location from Settings; the map does not.
+app's storage and shown as stale, with their age, until CelesTrak answers again.
+Passes need the location from Settings; the map does not.
 """
 
 from __future__ import annotations

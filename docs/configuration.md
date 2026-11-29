@@ -67,6 +67,7 @@ Contents:
 | `cache/<app id>/` | Apps' cache files (`ctx.cache`, at most 32 MiB per app; safe to delete while PixelHub is stopped) |
 | `plugins/` | Trusted local plugins, loaded at start-up (see [plugins.md](plugins.md)). Create it yourself |
 | `setup-code` | Only while first-run setup is pending: the one-time setup code. Deleted when setup completes |
+| `tls/` | Only once HTTPS is used: the local CA, the server certificate and keys, an imported certificate (all `0600`; [https.md](https.md)) |
 
 On Linux and macOS the directory is created with mode `0700` and the files
 with `0600` (owner only). On Windows the directory inherits the ACLs of its
@@ -129,8 +130,8 @@ credentials with fixed names (`mqtt.password`, `mqtt.broker.password`,
 uses. Webhook tokens are stored only as SHA-256 hashes. The MQTT, Home
 Assistant and custom source settings themselves are the `mqtt`,
 `homeassistant` and `custom_sources` settings in the database (edited under
-Settings; see [mqtt.md](mqtt.md) and [custom-sources.md](custom-sources.md)).
-They are not yet part of backups.
+Settings; see [mqtt.md](mqtt.md) and [custom-sources.md](custom-sources.md)),
+and are part of backups without the secrets.
 
 ## Displays and devices
 
@@ -141,17 +142,50 @@ signal, battery) is kept in memory only, so check-ins never write to the SD
 card. mDNS discovery is off by default and needs the optional `mdns` extra.
 See [devices.md](devices.md).
 
+## Network and security
+
+Under Settings → **Network**: the **public address** (for example
+`http://pixelhub.local:8080`), used by the display's setup screen, help texts
+and the mDNS advertisement. Empty, PixelHub uses the address it listens on, or
+the LAN address of its default route. Inside a Docker container it cannot see
+the host's address (its own, often `172.17.x.x`, is unreachable from your
+network), so the setup screen says *this device's IP:8080* instead: set the
+public address once to show the real one. The same panel holds the optional
+**firmware flasher link** shown under Devices.
+
+Under Settings → **Security · HTTPS**: optional HTTPS next to HTTP, with a
+generated or imported certificate ([https.md](https.md)).
+
+Successful `/api/health` checks and device polls are not written to the access
+log (errors still are), so a display polling every few seconds does not bury
+everything else.
+
 ## Backup and restore
 
-Settings → Backup downloads a JSON file with the display, location and time,
-automation (playlists, schedule rules, triggers, night mode, brightness schedule),
-every app's enabled state and settings, and every display target (name, group,
-capabilities, settings, assignment). Device tokens are never included: restored
-devices pair again ([devices.md](devices.md)). Backups from before automation
-(version 1) restore with their playlist as "Default". Credentials, the password
-and sessions are never included. Restoring validates the whole file (each
-app's settings against that app's schema) before changing anything; apps in
-the backup that are not installed are skipped and listed.
+Settings → Backup shows what a backup holds and what it never holds, then
+downloads one JSON file (version 4) with: the display, LED panel, location and
+time; automation (playlists, schedule rules, triggers, night mode, brightness
+schedule); every app's enabled state and settings; every display target (name,
+group, capabilities, settings, assignment); data source modes; MQTT, Home
+Assistant and custom source settings; device discovery; the public address and
+flasher link; and the HTTPS settings.
+
+Never included: the admin password and sessions; API credentials (including
+the MQTT and broker passwords and the Home Assistant token); webhook tokens
+(only their hashes are stored, and those are left out too: restored webhooks
+need **New token** unless the same webhook exists on this install); device
+tokens (restored devices pair again, see [devices.md](devices.md)); HTTPS
+certificates and keys; and apps' saved state and cache (`ctx.storage`: running
+timers, replay positions, saved satellite elements). App state is state, not
+configuration: a backup restored elsewhere starts the apps afresh.
+
+Restoring validates the whole file (each app's settings against that app's
+schema, every integration section) before changing anything; apps that are not
+installed are skipped and listed. Older backups restore too: version 1
+playlists become "Default", and sections a version 1–3 backup does not have
+(MQTT, Home Assistant, custom sources, discovery, network, HTTPS) are left as
+they are and listed. The result also lists what to do next, such as
+credentials that the restored settings refer to but that are not stored here.
 
 To move everything, credentials included, stop PixelHub and copy the data
 directory instead.

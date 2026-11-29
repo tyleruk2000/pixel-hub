@@ -279,30 +279,23 @@ def _stations(
         if i % 2 == 1:
             canvas.rect(body.x, y, right - body.x, row_h, BAND, filled=True)
         ty = y + (row_h - 5) // 2
-        draw_glyph(canvas, row.glyph, body.x + 1, ty)
         age = age_text(row.station.last_heard, ctx.now)
         dist = distance_text(row.fix.km if row.fix else None, view.units)
         if compact:
-            canvas.text(right - 1, ty, age, tiny, LABEL, align=Align.RIGHT)
-            canvas.text(body.x + 47, ty, dist, tiny, TEXT, align=Align.RIGHT)
-            call = fit_text(row.callsign, tiny, 30)
-            canvas.text(body.x + 7, ty, call, tiny, TEXT)
+            # No room for the glyph: the callsign carries its class colour instead.
+            canvas.text(right, ty, age, tiny, LABEL, align=Align.RIGHT)
+            canvas.text(body.x + 45, ty, dist, tiny, TEXT, align=Align.RIGHT)
+            call = fit_text(row.callsign, tiny, 29)
+            canvas.text(body.x, ty, call, tiny, GLYPH_COLORS[row.glyph])
             continue
+        draw_glyph(canvas, row.glyph, body.x + 1, ty)
         canvas.text(body.x + 8, ty, fit_text(row.callsign, tiny, 40), tiny, TEXT)
         canvas.text(body.x + 70, ty, dist, tiny, TEXT, align=Align.RIGHT)
         compass = row.fix.compass if row.fix else MISSING
         canvas.text(body.x + 74, ty, compass, tiny, LABEL)
-        canvas.text(body.x + 85, ty, _heading(row), tiny, FAINT)
         canvas.text(right - 1, ty, age, tiny, LABEL, align=Align.RIGHT)
     if pages > 1:
         draw_page_dots(canvas, body.right - 1, body.y + 1, pages, page)
-
-
-def _heading(row: StationRow) -> str:
-    position = row.station.position
-    if position is None or position.speed_kmh is None or position.speed_kmh < 1:
-        return ""
-    return f"{position.speed_kmh:.0f}"
 
 
 def _messages(
@@ -338,7 +331,7 @@ def _messages(
             highlight=base_call(m.addressee) == view.owner,
         )
         draw_message(canvas, rect, card, ctx.now, accent=CAUTION, lines=2)
-        if i == 0 and per_page > 1:
+        if i == 0 and per_page > 1 and len(messages) > page * per_page + 1:
             canvas.hline(body.x, rect.bottom, body.width - 3, FAINT)
     if pages > 1:
         draw_page_dots(canvas, body.right - 1, body.y + 1, pages, page)
@@ -453,7 +446,7 @@ def _tracker(
     page = page_index(ctx.now, seconds, len(rows))
     row = rows[page]
     s = row.station
-    footer = fit_text(s.comment or s.status or row.via, load_font("4x6"), 400)
+    footer = (s.comment or s.status or row.via).upper()
     body = draw_frame(
         canvas, ctx, title=title, context=f"{page + 1}/{len(rows)}", footer=footer, data=data
     )
@@ -465,7 +458,8 @@ def _tracker(
         body.x + 8, body.y, fit_text(s.callsign, name_font, body.width - 8), name_font, color
     )
     y = body.y + name_font.line_height + 1
-    heard = f"HEARD {age_text(s.last_heard, ctx.now)} AGO"
+    age = age_text(s.last_heard, ctx.now)
+    heard = age if compact else f"HEARD {age} AGO"
     canvas.text(
         body.x, y, heard, tiny, GOOD if ctx.now - s.last_heard < timedelta(minutes=30) else LABEL
     )

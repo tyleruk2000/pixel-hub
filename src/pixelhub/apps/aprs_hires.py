@@ -47,7 +47,7 @@ def page(view: AprsView, ctx: RenderContext) -> RadioPage:
                 distance_text(row.fix.km if row.fix else None, view.units),
                 row.fix.compass if row.fix else None,
                 age_text(row.station.last_heard, ctx.now).lower(),
-                HCell(row.via.title() if row.via else None, "muted"),
+                HCell(path_words(row.via), "muted"),
             )
         )
     points = tuple(
@@ -69,8 +69,8 @@ def page(view: AprsView, ctx: RenderContext) -> RadioPage:
         columns=(
             HCol(1.3, title="Station"),
             HCol(0.6, Align.RIGHT, unit),
-            HCol(0.45, Align.CENTER, "Brg"),
-            HCol(0.55, Align.RIGHT, "Heard"),
+            HCol(0.5, Align.CENTER, "Brg"),
+            HCol(0.6, Align.RIGHT, "Heard"),
             HCol(1.4, title="Path"),
         ),
         rows=tuple(rows),
@@ -87,3 +87,17 @@ def page(view: AprsView, ctx: RenderContext) -> RadioPage:
         messages=messages,
         empty_messages="No messages",
     )
+
+
+def path_words(via: str) -> str:
+    """``VIA M0DIG-1 IG M0IGT-10`` as ``via M0DIG-1 · iGate M0IGT-10``."""
+    words = via.split()
+    out: list[str] = []
+    for key, value in zip(words[::2], [*words[1::2], ""], strict=False):
+        if key == "VIA":
+            out.append(f"via {value}")
+        elif key == "IG":
+            out.append(f"iGate {value}")
+        else:
+            out.append({"NET": "internet", "DIRECT": "direct"}.get(key, key.lower()))
+    return " · ".join(out)

@@ -150,30 +150,12 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
         backup["automation"]["playlists"][0]["items"].append({"app": "someplugin"})
         result = fresh.post("/api/settings/restore", json=backup)
         assert result.status_code == 200, result.text
-        assert result.json() == {
-            "restored_apps": [
-                "aircraft",
-                "airport_board",
-                "animations",
-                "clock",
-                "countdown",
-                "f1",
-                "feed",
-                "hf-conditions",
-                "message",
-                "metar",
-                "satellites",
-                "sun_moon",
-                "testpattern",
-                "tfl",
-                "tiles",
-                "timers",
-                "uk_rail",
-                "weather",
-                "world_clocks",
-            ],
-            "skipped_apps": ["someplugin"],
-        }
+        body = result.json()
+        assert body["unchanged_sections"] == []
+        assert body["notes"] == []
+        installed = sorted(a["id"] for a in fresh.get("/api/apps").json())
+        assert body["restored_apps"] == installed
+        assert body["skipped_apps"] == ["someplugin"]
         assert fresh.get("/api/display/settings").json()["rotation"] == 180
         assert fresh.get("/api/settings/general").json()["units"] == "imperial"
         assert fresh.get("/api/apps/testpattern").json()["enabled"] is False
@@ -201,7 +183,7 @@ def test_restore_validates_everything_first(client: TestClient) -> None:
 
     mutations: list[tuple[tuple[str, ...], dict[str, Any]]] = [
         ((), {"format": "something-else"}),
-        ((), {"version": 4}),
+        ((), {"version": 5}),
         (("automation",), {"rules": [{"id": "x"}]}),
         ((), {"extra": True}),
         (("display",), {"width": 9999}),
@@ -241,7 +223,7 @@ def test_restore_upgrades_a_version_1_backup(client: TestClient) -> None:
         }
     ]
     assert settings["default"] == {"kind": "playlist", "playlist": "default"}
-    assert client.get("/api/settings/backup").json()["version"] == 3
+    assert client.get("/api/settings/backup").json()["version"] == 4
 
 
 def test_restore_reports_automation_references_per_field(client: TestClient) -> None:

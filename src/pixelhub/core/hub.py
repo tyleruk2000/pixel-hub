@@ -13,6 +13,7 @@ import logging
 import zoneinfo
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
@@ -22,13 +23,14 @@ from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.auth import AuthService
 from pixelhub.core.appdata import AppData
 from pixelhub.core.applogs import AppLogs
-from pixelhub.core.backup import AppBackup, Backup, RestoreResult
+from pixelhub.core.backup import OPTIONAL_SECTIONS, AppBackup, Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
 from pixelhub.core.devices import DeviceService
 from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
-from pixelhub.core.panel import PanelService
+from pixelhub.core.https import HttpsService
 from pixelhub.core.network import NetworkService, public_address
+from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
@@ -38,9 +40,11 @@ from pixelhub.engine import ActionUnavailableError, AppServices, Engine, Unsuppo
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
 from pixelhub.integrations.ratelimit import TokenBucket
-from pixelhub.net.address import WILDCARD_HOSTS, PublicAddress, in_container
-from pixelhub.net.settings import NetworkSettings
 from pixelhub.integrations.service import Integrations
+from pixelhub.integrations.simbridge import service as sim_bridge
+from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
+from pixelhub.net.address import WILDCARD_HOSTS, PublicAddress, in_container
+from pixelhub.net.settings import NetworkSettings, TlsSettings
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
 from pixelhub.scheduler import (
@@ -263,6 +267,8 @@ class Hub:
             zone=self._zone,
         )
         self.devices.load()
+        self.sim_bridge = sim_bridge.SimBridgeService(store, clock.now)
+        sim_bridge.bind(self.sim_bridge)
         self.integrations = Integrations(
             store=store,
             now=clock.now,
@@ -283,6 +289,13 @@ class Hub:
         )
         self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
         self.network = NetworkService(store, boot, network or NetworkSettings())
+        self.https = HttpsService(
+            store,
+            boot.data_dir,
+            clock.now,
+            load_setting(stored, "tls", TlsSettings),
+            public_host=self._public_host,
+        )
         host = boot.host
         self.discovery = Advertiser(
             boot.port,
@@ -306,10 +319,12 @@ class Hub:
         self.devices.start()
         await self.discovery.apply(self.discovery_settings)
         await self._run_event_sources()
+        await self.https.start()
 
     async def stop(self) -> None:
         if self._scheduler_task is not None:
             await cancel_and_wait(self._scheduler_task)
+        await self.https.stop()
         await self.discovery.stop()
         await self.devices.stop()
         await self.targets.stop()
@@ -317,6 +332,8 @@ class Hub:
         await self.engine.shutdown()
         await self.app_data.close()
         await self.integrations.stop()
+        if sim_bridge.current() is self.sim_bridge:
+            sim_bridge.bind(None)
         await self.providers.aclose()
         logging.getLogger().removeHandler(self.app_logs)
         self.store.close()
@@ -382,6 +399,11 @@ class Hub:
         self.events.emit("app.switched", f"Showing {name} ({reason})", app=app_id)
         self.display.set(self._display_state())
         self.integrations.bridge.display_changed()
+
+    def _public_host(self) -> str | None:
+        """The public address's host, for HTTPS certificates."""
+        url = self.network.address().url
+        return urlsplit(url).hostname if url else None
 
     def _display_info(self) -> DisplayInfo:
         """For the MQTT state bridge and Home Assistant discovery."""
@@ -554,6 +576,13 @@ class Hub:
         if await self.network.save(settings):
             await self.discovery.readvertise(self.network.address().url)
             self.events.emit("settings.changed", "Network settings saved")
+
+    async def set_https(self, settings: TlsSettings) -> None:
+        changed = settings != self.https.settings
+        await self.https.set(settings)
+        if changed:
+            state = f"on, port {settings.port}" if settings.enabled else "off"
+            self.events.emit("settings.changed", f"HTTPS {state}")
 
     async def set_main_target(self, name: str, group: str) -> None:
         """The main display's name and group (its other settings are the display settings)."""
@@ -739,6 +768,7 @@ class Hub:
     # -- backup and restore --------------------------------------------------------------
 
     def backup(self) -> Backup:
+        mqtt, homeassistant, custom = self.integrations.for_backup()
         return Backup(
             created_at=self.clock.now(),
             pixelhub_version=__version__,
@@ -749,6 +779,12 @@ class Hub:
             automation=self.automation,
             main_target=self.main_target,
             targets=[runtime.target for runtime in self.targets.all()],
+            mqtt=mqtt,
+            homeassistant=homeassistant,
+            custom_sources=custom,
+            discovery=self.discovery_settings,
+            network=self.network.settings,
+            tls=self.https.settings,
             apps={
                 app_id: AppBackup(
                     enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
@@ -759,27 +795,7 @@ class Hub:
 
     async def restore(self, backup: Backup) -> RestoreResult:
         """Validate everything first; then write in one transaction and apply."""
-        errors: list[dict[str, Any]] = []
-        updated: dict[str, InstalledApp] = {}
-        records: dict[str, AppRecord] = {}
-        for app_id, entry in backup.apps.items():
-            if app_id not in self.registry.apps:
-                continue
-            app = self.registry.apps[app_id]
-            try:
-                config = app.validate_config(entry.config)
-                updated[app_id] = app.with_config(config)
-            except ValidationError as exc:
-                errors.extend(_config_errors(exc, ("body", "apps", app_id, "config")))
-                continue
-            except Exception as exc:  # noqa: BLE001 - plugin code; reported as a field error
-                errors.append(
-                    {"loc": ["body", "apps", app_id, "config"], "msg": str(exc), "type": "plugin"}
-                )
-                continue
-            records[app_id] = AppRecord(entry.enabled, _stored_config(config))
-        if errors:
-            raise ConfigInvalidError(errors)
+        updated, records = self._restorable_apps(backup)
         width, height = backup.display.logical_size
         if not self.can_render(IDLE_APP, width, height):
             raise SettingsError(f"the backup's display size {width}x{height} is too small")
@@ -798,6 +814,7 @@ class Hub:
         if reference:
             raise ConfigInvalidError(reference)
         targets = backup.restorable_targets(set(self.registry.apps), automation)
+        sections, notes = self._restorable_sections(backup)
         settings: dict[str, BaseModel] = {
             "display": backup.display,
             "panel": panel,
@@ -806,6 +823,7 @@ class Hub:
             "automation": automation,
             "pin": StoredPin(),
             "main_target": backup.main_target,
+            **sections,
         }
         await asyncio.to_thread(
             self.store.replace_configuration,
@@ -828,6 +846,77 @@ class Hub:
         self.panel.update(panel, self._shown_display())
         await self.devices.restored(targets)
         await self._run_event_sources()
+        await self._apply_restored_sections(sections)
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")
-        return RestoreResult(restored_apps=sorted(records), skipped_apps=skipped)
+        return RestoreResult(
+            restored_apps=sorted(records),
+            skipped_apps=skipped,
+            restored_sections=sorted(sections),
+            unchanged_sections=sorted(set(OPTIONAL_SECTIONS) - set(sections)),
+            notes=notes,
+        )
+
+    def _restorable_apps(
+        self, backup: Backup
+    ) -> tuple[dict[str, InstalledApp], dict[str, AppRecord]]:
+        """Each installed app's restored instance and record; every config error at once."""
+        errors: list[dict[str, Any]] = []
+        updated: dict[str, InstalledApp] = {}
+        records: dict[str, AppRecord] = {}
+        for app_id, entry in backup.apps.items():
+            if app_id not in self.registry.apps:
+                continue
+            app = self.registry.apps[app_id]
+            try:
+                config = app.validate_config(entry.config)
+                updated[app_id] = app.with_config(config)
+            except ValidationError as exc:
+                errors.extend(_config_errors(exc, ("body", "apps", app_id, "config")))
+                continue
+            except Exception as exc:  # noqa: BLE001 - plugin code; reported as a field error
+                errors.append(
+                    {"loc": ["body", "apps", app_id, "config"], "msg": str(exc), "type": "plugin"}
+                )
+                continue
+            records[app_id] = AppRecord(entry.enabled, _stored_config(config))
+        if errors:
+            raise ConfigInvalidError(errors)
+        return updated, records
+
+    def _restorable_sections(self, backup: Backup) -> tuple[dict[str, BaseModel], list[str]]:
+        """The version 4 sections to write, and what the owner must do afterwards."""
+        sections = backup.present()
+        notes: list[str] = []
+        if backup.custom_sources is not None:
+            custom, hook_notes = self.integrations.restorable(backup.custom_sources)
+            sections["custom_sources"] = custom
+            notes += hook_notes
+        notes += self.integrations.missing_credentials(
+            backup.mqtt, backup.homeassistant, backup.custom_sources
+        )
+        if backup.tls is not None and backup.tls.enabled and backup.tls.mode == "imported":
+            notes.append("HTTPS uses an imported certificate: upload it again here")
+        return sections, notes
+
+    async def _apply_restored_sections(self, sections: dict[str, BaseModel]) -> None:
+        """Apply the version 4 sections a restore has written."""
+
+        def get(name: str, model: type[M]) -> M | None:
+            value = sections.get(name)
+            return value if isinstance(value, model) else None
+
+        await self.integrations.apply_restored(
+            get("mqtt", MqttSettings),
+            get("homeassistant", HomeAssistantSettings),
+            get("custom_sources", CustomSources),
+        )
+        if (discovery := get("discovery", DiscoverySettings)) is not None:
+            self.discovery_settings = discovery
+            await self.discovery.apply(discovery)
+        if (network := get("network", NetworkSettings)) is not None:
+            self.network.settings = network
+            await self.discovery.readvertise(self.network.address().url)
+        if (tls_settings := get("tls", TlsSettings)) is not None:
+            self.https.settings = tls_settings
+            await self.https.apply()

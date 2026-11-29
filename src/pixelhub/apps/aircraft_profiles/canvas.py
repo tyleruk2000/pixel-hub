@@ -139,7 +139,9 @@ class Canvas:
             return
         x0, y0, x1, y1 = region
         tiles = pattern_mask(pattern, x1 - x0, y1 - y0, (x0, y0))
-        self.image.paste((*INK, 255), (x0, y0), ImageChops.multiply(self._mask(xy, region, 255), tiles))
+        self.image.paste(
+            (*INK, 255), (x0, y0), ImageChops.multiply(self._mask(xy, region, 255), tiles)
+        )
 
     def stroke(
         self, pts: Sequence[Pt], colour: RGB, width: float = 1.0, *, closed: bool = False
@@ -153,7 +155,7 @@ class Canvas:
         w = self._w(width)
         self.draw.line(xy, fill=(*colour, 255), width=w, joint="curve" if w > 1 else None)
 
-    def ellipse(  # noqa: PLR0913 - a drawing primitive
+    def ellipse(
         self,
         cx: float,
         cy: float,
@@ -164,7 +166,7 @@ class Canvas:
         alpha: int = 255,
         outline: float | None = None,
     ) -> None:
-        """A filled ellipse (translucent with ``alpha``), or an outline ``outline`` hairlines wide."""
+        """A filled ellipse (translucent with ``alpha``), or an outline that many hairlines wide."""
         (x0, y0), (x1, y1) = self.xy([(cx - rx, cy - ry), (cx + rx, cy + ry)])
         if self.dry:
             return

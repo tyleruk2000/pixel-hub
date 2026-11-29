@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from pixelhub.sdk.hires import Style
     from pixelhub.sdk.vector import Pen
 
-View = Literal["card", "radar", "route", "split_flap", "sky"]
+View = Literal["card", "radar", "route", "split_flap", "sky", "track"]
 
 
 @dataclass(frozen=True, slots=True)

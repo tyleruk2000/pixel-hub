@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
-import { BACKUP_URL } from "../api/endpoints";
 import type { GeneralSettings, Health, Secret, SystemInfo } from "../api/types";
 import { DataSourcesPanel } from "../components/DataSourcesPanel";
 import { GeneralForm } from "../components/GeneralForm";
 import { CustomSourcesPanel } from "../components/integrations/CustomSourcesPanel";
 import { HomeAssistantPanel } from "../components/integrations/HomeAssistantPanel";
 import { MqttPanel } from "../components/integrations/MqttPanel";
+import { BackupPanel } from "../components/settings/BackupPanel";
+import { HttpsPanel } from "../components/settings/HttpsPanel";
+import { NetworkPanel } from "../components/settings/NetworkPanel";
 import { Button, Field, Loading, Notice, PageHeader, Panel, StatusTag, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useResource } from "../hooks/useResource";
@@ -48,6 +50,7 @@ export function SettingsPage() {
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <AboutPanel system={system.resource.data} health={health.resource.data} />
           <NetworkPanel system={system.resource.data} />
+          <HttpsPanel />
           <PasswordPanel />
         </div>
       </div>
@@ -142,81 +145,6 @@ function SecretsPanel() {
   );
 }
 
-function BackupPanel({ onRestored }: { readonly onRestored: () => void }) {
-  const { api } = useApi();
-  const file = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const restore = (selected: File | undefined) => {
-    if (!selected) return;
-    setMessage(null);
-    if (selected.size > 1_000_000) {
-      setMessage({ tone: "error", text: "That file is too large to be a PixelHub backup." });
-      return;
-    }
-    selected
-      .text()
-      .then((text) => {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          throw new ApiError(400, "That file is not JSON.");
-        }
-        if (!window.confirm("Replace all current settings with this backup? Credentials and the password are kept.")) return null;
-        setBusy(true);
-        return api.restore(parsed);
-      })
-      .then((result) => {
-        if (!result) return;
-        const skipped = result.skipped_apps.length ? ` Skipped (not installed): ${result.skipped_apps.join(", ")}.` : "";
-        setMessage({ tone: "ok", text: `Restored settings for ${result.restored_apps.length} app(s).${skipped}` });
-        onRestored();
-      })
-      .catch((e: unknown) => {
-        const detail = e instanceof ApiError && Object.keys(e.fieldErrors).length ? ` ${Object.entries(e.fieldErrors).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "";
-        setMessage({ tone: "error", text: `Not restored. ${e instanceof Error ? e.message : String(e)}${detail}` });
-      })
-      .finally(() => {
-        setBusy(false);
-        if (file.current) file.current.value = "";
-      });
-  };
-
-  return (
-    <Panel title="Backup & restore">
-      <p className="mb-4 text-sm leading-relaxed text-ink-dim">
-        A JSON file with display, location, rotation and every app&apos;s settings. Credentials and the password are
-        never included.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <a
-          href={BACKUP_URL}
-          download
-          className="inline-flex h-10 items-center rounded-xs border border-amber-dim bg-panel-800 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-amber hover:border-amber hover:bg-panel-700"
-        >
-          Download backup
-        </a>
-        <input
-          ref={file}
-          id="restore-file"
-          type="file"
-          accept="application/json,.json"
-          className="sr-only"
-          onChange={(e) => {
-            restore(e.target.files?.[0]);
-          }}
-        />
-        <Button busy={busy} onClick={() => file.current?.click()}>
-          Restore from file…
-        </Button>
-      </div>
-      {message && <Notice tone={message.tone} className="mt-3">{message.text}</Notice>}
-    </Panel>
-  );
-}
-
 function AboutPanel({ system, health }: { readonly system: SystemInfo | null; readonly health: Health | null }) {
   const problems = health?.problems ?? [];
   const unhealthy = Object.entries(health?.apps ?? {}).filter(([, h]) => h.status !== "ok");
@@ -268,30 +196,6 @@ function AboutPanel({ system, health }: { readonly system: SystemInfo | null; re
           ))}
         </ul>
       )}
-    </Panel>
-  );
-}
-
-function NetworkPanel({ system }: { readonly system: SystemInfo | null }) {
-  return (
-    <Panel title="Network">
-      {!system ? (
-        <Loading />
-      ) : system.network.length === 0 ? (
-        <p className="text-sm text-ink-faint">No network interfaces besides loopback.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {system.network.map((iface) => (
-            <li key={iface.name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <StatusTag status={iface.up ? "ok" : "off"}>{iface.name}</StatusTag>
-              <span className="min-w-0 break-all font-mono text-xs text-ink-dim">{iface.addresses.join("  ")}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 text-xs text-ink-faint">
-        Displays and phones reach PixelHub at <span className="font-mono text-ink-dim">{window.location.host}</span>.
-      </p>
     </Panel>
   );
 }

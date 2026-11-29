@@ -6,6 +6,7 @@ import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
+import { FlasherPanel } from "../components/FlasherPanel";
 import { assignmentLabel, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
 import { formatAge } from "../lib/format";
 
@@ -61,10 +62,11 @@ export function DevicesPage() {
             }}
           />
           <DiscoveryPanel />
+          <FlasherPanel />
           <p className="px-1 text-xs leading-relaxed text-ink-faint">
-            Network displays pair over plain HTTP on your LAN: anyone on the same network can read what they show
-            and could impersonate a paired display. Keep sensitive content off shared networks, or put PixelHub behind
-            TLS. See docs/devices.md.
+            Network displays pair and stream over plain HTTP on your LAN, even when PixelHub also serves HTTPS:
+            anyone on the same network can read what they show and could impersonate a paired display. Keep sensitive
+            content off shared networks. See docs/devices.md.
           </p>
         </div>
       </div>

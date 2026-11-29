@@ -274,6 +274,7 @@ TITLES: dict[View, str] = {
     "route": "Route",
     "split_flap": "Overhead",
     "sky": "Overhead",
+    "track": "Overhead",
 }
 
 
@@ -293,6 +294,8 @@ def context_text(scene: Scene, view: View) -> str:
 def draw(canvas: Canvas, scene: Scene, view: View, board: FlapBoard) -> bool:
     """Draw ``view`` (or the idle page); returns True while a flap row is still moving."""
     s = scene.subject
+    if view == "track":  # no tracked flight to show: the card
+        view = "card"
     if view == "sky" and s is not None:
         aircraft_scene.draw_sky(canvas, scene)
         return False

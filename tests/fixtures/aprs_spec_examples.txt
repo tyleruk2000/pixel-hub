@@ -1,0 +1,29 @@
+# APRS packets for parser tests. NOT a live capture: APRS-IS (TCP 14580) was not
+# reachable from the build environment on 2026-11-29. Lines marked [spec] are the
+# examples printed in the APRS Protocol Reference 1.0.1 (chapters 8-16); [built]
+# lines were composed by hand in the documented formats (positions round-trip).
+# Format: one TNC2 line per row; comment lines start with "#".
+# [spec] ch.10 Mic-E worked example and the matching plain position report
+K1ATV-9>S32UVT,W7MOT-1,KD7DR-3*,WIDE:`(_fl"Oj/'7200007100
+K1ATV-9>APRS,TCPIP,KB7WFO*:@091929z3325.63N/11207.73Wj251/000/Mic-E/M3/Returning
+# [spec] ch.12 weather reports
+N0CALL>APRS:!4903.50N/07201.75W_220/004g005t077r000p000P000h50b09900wRSW
+N0CALL>APRS:@092345z4903.50N/07201.75W_220/004g005t077r000p000P000h50b09900wRSW
+N0CALL>APRS:_10090556c220s004g005t077r000p000P000h50b09900wRSW
+# [spec] ch.11 object and item
+N0CALL>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036
+N0CALL>APRS:)AID #2!4903.50N/07201.75WA
+# [spec] ch.14 messages, acknowledgement, bulletins and announcements
+N0CALL>APRS::WU2Z     :Testing{003
+N0CALL>APRS::WU2Z     :ack003
+N0CALL>APRS::BLN3     :Snow expected in Tampa RSN
+N0CALL>APRS::BLNQ     :Mt St Helen digi will be QRT this weekend
+# [spec] ch.16 status, ch.13 telemetry
+N0CALL>APRS:>092345zNet Control Center without a position
+N0CALL>APRS:T#005,199,000,255,073,123,01101001
+# [built] digipeated and gated position with course/speed and altitude
+M0XYZ-9>APRS,M0DIG-1*,WIDE2-1,qAR,M0IGT-10:!5130.00N/00007.50W>090/020/A=000150 On the move
+# [built] compressed position, encoded with the 1.0.1 constants (380926, 190463)
+M0XYZ-7>APRS,TCPIP*,qAC,T2TEST:=/5L!!<*e7>{?!Hello
+# [built] third-party packet gated from another network
+M0IGT-10>APRS,TCPIP*,qAC,T2TEST:}M0ABC-5>APRS,TCPIP,M0IGT-10*:!5131.00N/00008.00W-Home QTH

@@ -43,12 +43,14 @@ def panel_status(hub: HubDep) -> PanelStatus:
 
 @router.post("/system/restart", tags=["system"], status_code=status.HTTP_202_ACCEPTED)
 def restart(request: Request, tasks: BackgroundTasks) -> RestartOut:
-    """Exit so the service manager starts PixelHub again (only under systemd)."""
+    """Exit so the service manager starts PixelHub again: under systemd, or as a
+    container's main process (its restart policy brings it back)."""
     handler = getattr(request.app.state, "restart", None)
     if handler is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "PixelHub is not running under its systemd service; restart it yourself",
+            "PixelHub is not running under systemd or as a container's main process; "
+            "restart it yourself",
         )
     tasks.add_task(handler)
     return RestartOut()

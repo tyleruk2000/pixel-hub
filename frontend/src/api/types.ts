@@ -398,6 +398,61 @@ export interface Secret {
 export interface RestoreResult {
   readonly restored_apps: readonly string[];
   readonly skipped_apps: readonly string[];
+  /** Version 4 sections restored (`mqtt`, `network`…). */
+  readonly restored_sections?: readonly string[];
+  /** Sections an older backup does not have: left as they were. */
+  readonly unchanged_sections?: readonly string[];
+  /** What to do next (credentials to set again, webhooks needing a token…). */
+  readonly notes?: readonly string[];
+}
+
+export interface BackupContents {
+  readonly version: number;
+  readonly included: readonly string[];
+  readonly excluded: readonly string[];
+}
+
+export interface NetworkSettings {
+  readonly public_url: string;
+  readonly flasher_url: string;
+}
+
+export type AddressSource = "setting" | "bind" | "detected" | "local" | "container";
+
+export interface NetworkInfo {
+  readonly settings: NetworkSettings;
+  readonly address: { readonly url: string | null; readonly source: AddressSource; readonly container: boolean };
+  /** What restarts PixelHub after a restart request; null: restart it yourself. */
+  readonly restart: "systemd" | "container" | null;
+}
+
+export interface TlsSettings {
+  readonly enabled: boolean;
+  readonly port: number;
+  readonly mode: "generated" | "imported";
+}
+
+export interface CertInfo {
+  readonly subject: string;
+  readonly issuer: string;
+  readonly dns_names: readonly string[];
+  readonly ip_addresses: readonly string[];
+  readonly not_before: string;
+  readonly not_after: string;
+  readonly fingerprint_sha256: string;
+}
+
+export type HttpsState = "off" | "not_installed" | "no_certificate" | "serving" | "not_running" | "error";
+
+export interface HttpsStatus {
+  readonly settings: TlsSettings;
+  readonly installed: boolean;
+  readonly state: HttpsState;
+  readonly message: string | null;
+  readonly certificate: CertInfo | null;
+  readonly ca: CertInfo | null;
+  readonly imported: CertInfo | null;
+  readonly warnings: readonly string[];
 }
 
 export interface PublicDisplay {

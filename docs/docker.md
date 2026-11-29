@@ -63,12 +63,13 @@ code and choose the admin password, then your location and time zone. The
 code changes on every restart until setup is done, and `setup-code` is
 deleted when it is.
 
-The setup screen and the log line show an address such as
-`http://172.18.0.2:8080/`. That is the container's address on Docker's
-internal network, which other machines cannot reach. Use the host's address
-or name instead (see below). With `network_mode: host` (see
-[Host networking](#host-networking)) PixelHub sees and shows the host's own
-address.
+PixelHub notices that it runs in a container, whose own address (such as
+`172.18.0.2`) other machines cannot reach, so the setup screen says
+**THIS DEVICE'S IP:8080**: open the Docker host's address or name instead (see
+below). Once set up, enter that address under Settings → Network → **Public
+address** (for example `http://pixelhub.local:8080`); the setup screen, help
+texts and mDNS then show it. With `network_mode: host` (see
+[Host networking](#host-networking)) PixelHub sees the host's own address.
 
 Finish setup straight away: until then anyone on your network who opens the
 display page can read the code and claim the device. Do not expose PixelHub
@@ -92,6 +93,27 @@ The display page options (`?controls=0&glow=1` and others) are listed in the
 If the page does not load from another machine but
 `curl http://127.0.0.1:8080/api/health` works on the host, a firewall on the
 host is blocking port 8080 (with ufw: `sudo ufw allow 8080/tcp`).
+
+## Restarting from the web UI
+
+Some settings (LED panel driver options, an HTTPS port below 1024) apply on the
+next start. In the container PixelHub is the main process (PID 1), so the
+**Restart** button makes it exit with status 75 and Docker starts it again
+because of `restart: unless-stopped` in `compose.yaml`. PixelHub cannot read
+the restart policy from inside the container: with `docker run` and no
+`--restart` policy, the container simply stops, and you start it again with
+`docker start pixelhub`.
+
+## HTTPS
+
+Optional, and off until you turn it on under Settings → Security
+([https.md](https.md)). The image includes what it needs and `compose.yaml`
+publishes port `8443`. The generated certificate names the container's host
+name and addresses plus the **public address**, so set that first (above).
+HTTP on 8080 stays on.
+
+The access log leaves out successful `/api/health` checks (Docker's own health
+check calls it every 30 s) and device polls; errors are still logged.
 
 ## Everyday commands
 
@@ -133,11 +155,13 @@ at `/data` in the container (`PIXELHUB_DATA_DIR=/data`):
 | `pixelhub.db` (+ `-wal`, `-shm`) | Settings, app configs, playlist, credentials, password hash, sessions |
 | `plugins/` | Trusted local plugins, if you add any ([plugins.md](plugins.md)) |
 | `setup-code` | Only while first-run setup is pending |
+| `cache/`, `tls/` | Apps' cache files; HTTPS certificates and keys (only once HTTPS is used) |
 
 There are two kinds of backup:
 
 - **Settings only:** Settings → Backup in the web UI downloads a JSON file.
-  It leaves out credentials, the password and sessions. See
+  It leaves out credentials, the password, sessions, certificates and apps'
+  saved state. See
   [configuration.md](configuration.md#backup-and-restore).
 - **Everything:** a copy of the volume, credentials included. Stop PixelHub
   first so the database is not changing while it is copied:

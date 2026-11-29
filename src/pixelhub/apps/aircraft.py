@@ -11,7 +11,7 @@ three densities (``layout``); see ``aircraft_cards``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -22,7 +22,9 @@ from pixelhub.apps import aircraft_idle as idle
 from pixelhub.apps import aircraft_radar, aircraft_route, aircraft_views
 from pixelhub.apps.aircraft_art import arrow
 from pixelhub.apps.aircraft_events import fields_near, movements
+from pixelhub.apps import aircraft_track_view as track_view
 from pixelhub.apps.aircraft_hires import Scene, View, plain
+from pixelhub.apps.aircraft_track import TrackedFlight, TrackSet
 from pixelhub.apps.aircraft_sky import (
     Filters,
     Sighting,
@@ -47,6 +49,7 @@ from pixelhub.providers.adsb import (
     TrafficProvider,
 )
 from pixelhub.providers.adsb_routes import ADSBDB_ATTRIBUTION
+from pixelhub.providers.adsb_track import DAILY_QUOTA, daily_requests
 from pixelhub.providers.aircraft_types import type_name
 from pixelhub.providers.airports import AirportInfo, airports_near
 from pixelhub.providers.aviationweather import (
@@ -92,13 +95,14 @@ from pixelhub.sdk.page import (
     draw_page_data_notice,
     draw_page_notice,
 )
+from pixelhub.sdk.page import next_boundary as paper_boundary
 from pixelhub.sdk.page import next_minute as paper_minute
 from pixelhub.sdk.screen import ALERT, CAUTION, FAINT, LABEL, TEXT
 from pixelhub.sdk.widgets import MISSING, draw_table, page_index
 
 Source = Literal["online", "receiver", "opensky", "adsbexchange-paid"]
 Layout = Literal["friendly", "technical", "classic"]
-Idle = Literal["summary", "clock", "nearest_airport_metar"]
+Idle = Literal["summary", "clock", "nearest_airport_metar", "tracked"]
 
 # Names of credentials the owner stores under Settings -> API credentials:
 SECRET_ADSB_LOL = "adsb_lol_api_key"  # noqa: S105
@@ -160,7 +164,8 @@ class AircraftConfig(BaseModel):
         description="E-paper and colour screens: card (the aircraft, its route and readings), "
         "radar (a scope of everything in range), route (the flight's arc from origin to "
         "destination; needs show_routes), split_flap (a departures-board look) or sky (an "
-        "illustrated sky with the aircraft). On the LED matrix, radar and route have small "
+        "illustrated sky with the aircraft) or track (your tracked flights on a map, wherever "
+        "they are; see tracked). On the LED matrix, radar, route and track have small "
         "versions; the other views use the cards.",
     )
     radius: float = Field(
@@ -189,7 +194,32 @@ class AircraftConfig(BaseModel):
         default="summary",
         description="When no aircraft is in range. summary: a small radar and when one was "
         "last seen. clock: the time. nearest_airport_metar: the nearest airport's weather "
-        "(AviationWeather.gov, one shared request every 5 minutes).",
+        "(AviationWeather.gov, one shared request every 5 minutes). tracked: your tracked "
+        "flights (see tracked).",
+    )
+    tracked: list[TrackedFlight] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Flights to follow anywhere, shown by view 'track' (or when the sky is "
+        'clear, with idle "tracked"). Each: {"flight": "BA118", "label": "Papa"} plus, '
+        'optionally, "verb" (lands/arrives), "origin" and "destination" codes and scheduled '
+        '"departs"/"arrives" times (HH:MM, your time zone) for early/late. Flight numbers '
+        "become ICAO callsigns (BA118 -> BAW118) from PixelHub's airline table; some airlines "
+        "fly under different callsigns: then give the callsign or the registration.",
+    )
+    track_poll_minutes: int = Field(
+        default=6,
+        ge=5,
+        le=60,
+        description="Minutes between lookups per tracked flight (adsb.lol, shared quota of "
+        "500 requests a day without a key: 2 flights every 6 minutes plus the area every 4 "
+        "minutes is about 840, so add an adsb_lol_api_key or poll less).",
+    )
+    landing_soon_minutes: int = Field(
+        default=20, ge=5, le=120, description="Raise aircraft.tracked_landing_soon this long before the estimate."
+    )
+    keep_landed_minutes: int = Field(
+        default=45, ge=5, le=720, description="Keep a landed flight's summary this long."
     )
     show_routes: bool = Field(
         default=False,
@@ -321,7 +351,13 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         self._last_seen: tuple[str, datetime] | None = None
         self._notified: dict[str, datetime] = {}
         self._flaps = FlapBoard()
+        self._tracks = TrackSet(
+            list(config.tracked),
+            keep_landed=timedelta(minutes=config.keep_landed_minutes),
+            landing_soon=timedelta(minutes=config.landing_soon_minutes),
+        )
         self._step = 0
+        self._keyless = True
         """Pages stepped by touch or buttons (``on_input``), added to the timed page."""
 
     # -- lifecycle ---------------------------------------------------------------------
@@ -365,6 +401,14 @@ class AircraftApp(AppPlugin[AircraftConfig]):
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx
         self._units = self.config.units or ctx.preferences.units
+        self._keyless = ctx.secret(SECRET_ADSB_LOL) is None
+        if self.config.tracked:
+            self._tracks.start(
+                ctx,
+                api_key=ctx.secret(SECRET_ADSB_LOL),
+                poll=timedelta(minutes=self.config.track_poll_minutes),
+                routes=self.config.show_routes,
+            )
         location = ctx.preferences.location
         if location is None:
             self._problem = ("SET LOCATION", ["IN THE WEB UI", "UNDER SETTINGS"])
@@ -387,11 +431,23 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             if sub is not None:
                 sub.close()
         self._sub = self._weather = None
+        self._tracks.stop()
         self._ctx = None
 
     def health(self) -> HealthStatus:
         if self._problem is not None:
             return HealthStatus.degraded(" ".join([self._problem[0], *self._problem[1]]).lower())
+        if self._tracks.tracks and self._keyless and self.config.source == "online":
+            per_day = daily_requests(
+                len(self._tracks.tracks),
+                timedelta(minutes=self.config.track_poll_minutes),
+                timedelta(seconds=self.config.online_poll_seconds),
+            )
+            if per_day > DAILY_QUOTA:
+                return HealthStatus.degraded(
+                    f"about {per_day} adsb.lol requests a day, over the {DAILY_QUOTA} free "
+                    "quota: add an adsb_lol_api_key or poll less often"
+                )
         return HealthStatus.ok()
 
     # -- data --------------------------------------------------------------------------
@@ -434,6 +490,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
     async def update(self, ctx: UpdateContext) -> None:
         self._now = ctx.now
         self._units = self.config.units or ctx.preferences.units
+        self._tracks.update(ctx.now, ctx.preferences, self._emit_tracked)
         seen = self._sky(ctx.now)
         if seen is None:
             return
@@ -446,6 +503,9 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             self._announce(view, ctx.now)
         if self._fields:
             self._announce_movements(ctx.now)
+
+    def _emit_tracked(self, kind: str, key: str, title: str, detail: str) -> None:
+        self._emit_once(key, self._now or datetime.now(UTC), kind=kind, title=title, detail=detail)
 
     def _emit_once(self, key: str, now: datetime, *, kind: str, title: str, detail: str) -> None:
         if key not in self._notified and self._ctx is not None:
@@ -521,6 +581,9 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         self._units = self.config.units or ctx.preferences.units
+        if self._show_tracked(ctx):
+            self._render_tracked(canvas, ctx)
+            return
         if ctx.profile is not RenderProfile.MATRIX:
             self._render_hires(canvas, ctx)
             apply_burn_in_shift(canvas, ctx)
@@ -664,8 +727,41 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     def next_change(self, ctx: RenderContext) -> datetime | None:
         """Paper: the next minute (positions are taken per minute and numbers rounded, so
-        unchanged content gives the same frame)."""
-        return paper_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
+        unchanged content gives the same frame); the track page every five minutes."""
+        if ctx.profile is not RenderProfile.EINK:
+            return None
+        if self.config.view == "track" and self._tracks.tracks:
+            return paper_boundary(ctx.now, 5)
+        return paper_minute(ctx.now)
+
+    # -- tracked flights -----------------------------------------------------------------
+
+    def _show_tracked(self, ctx: RenderContext) -> bool:
+        """The track page: as the view, or instead of the idle page when the sky is clear."""
+        if not self._tracks.tracks:
+            return False
+        if self.config.view == "track":
+            return True
+        if self.config.idle != "tracked" or self._problem is not None:
+            return False
+        seen = self._sky(ctx.now)
+        return seen is not None and not seen[0].in_range
+
+    def _render_tracked(self, canvas: Canvas, ctx: RenderContext) -> None:
+        shown = self._tracks.statuses(ctx.now, ctx.preferences)
+        paper = ctx.profile is RenderProfile.EINK
+        index = 0 if paper else (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step) % len(shown)
+        track, st = shown[index]
+        data = Freshness.of(track.sub, ctx.now)
+        snap = track.sub.snapshot
+        if ctx.profile is RenderProfile.MATRIX:
+            context = f"{index + 1}/{len(shown)}" if len(shown) > 1 else ""
+            body = draw_frame(canvas, ctx, title="TRACKING", context=context, data=data)
+            track_view.draw_matrix(canvas, body, st, ctx.now)
+            return
+        style = style_for(ctx)
+        track_view.draw(canvas, style, ctx, st, data, units=self._units, fetched_at=snap.fetched_at if snap else None)
+        apply_burn_in_shift(canvas, ctx)
 
     def on_input(self, event: InputEvent) -> bool:
         """Next and previous step through the aircraft in range on touch screens."""

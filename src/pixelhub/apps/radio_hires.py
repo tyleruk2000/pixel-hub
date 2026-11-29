@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from pixelhub.sdk.panels import Cell
 
 MAX_LABELS = 8
+NARROW_TABLE_EM = 27
+MIN_COLUMNS = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,10 +66,11 @@ def draw(canvas: Canvas, style: Style, body: Rect, page: RadioPage) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     if m.tall:
         top, plot, msgs = stack(body, [0.42, 0.36, 0.22], gap=m.gap * 2)
+    elif m.wide:
+        top, plot, msgs = stack(body, [0.44, 0.24, 0.32], gap=m.gap * 3, vertical=False)
     else:
-        left, right = stack(body, [0.56, 0.44], gap=m.gap * 3, vertical=False)
-        top = left
-        plot, msgs = stack(right, [0.62, 0.38], gap=m.gap * 2)
+        upper, msgs = stack(body, [0.7, 0.3], gap=m.gap * 2)
+        top, plot = stack(upper, [0.6, 0.4], gap=m.gap * 3, vertical=False)
     _table(canvas, style, _box(canvas, style, top, page.table_title), page)
     _map(canvas, style, _box(canvas, style, plot, page.map_title), page)
     _messages(canvas, style, _box(canvas, style, msgs, page.messages_title), page)
@@ -86,12 +89,15 @@ def _table(canvas: Canvas, style: Style, rect: Rect, page: RadioPage) -> None:
         draw_page_notice(canvas, style, rect, page.empty_table)
         return
     size = m.label_for(style) if style.eink else m.small + 1
+    columns, rows = list(page.columns), [list(r) for r in page.rows]
+    if rect.width < size * NARROW_TABLE_EM and len(columns) > MIN_COLUMNS:
+        columns, rows = columns[:-1], [r[:-1] for r in rows]  # drop the path/detail column
     table(
         canvas,
         style,
         rect,
-        list(page.columns),
-        list(page.rows),
+        columns,
+        rows,
         size=size,
         row_height=round(size * 1.7),
     )
@@ -154,11 +160,16 @@ def _messages(canvas: Canvas, style: Style, rect: Rect, page: RadioPage) -> None
             color=style.muted,
         )
         return
+    line = round(size * 1.5)
+    rows = max(1, (rect.height + line - cap(size)) // line)
+    two_line = rows >= 2 * min(len(page.messages), 2)
     y = rect.y + cap(size) + m.gap // 2
-    line = round(size * 1.45)
     for message in page.messages:
-        if y + line > rect.bottom + cap(size):
+        if y > rect.bottom - 2 or (two_line and y + line > rect.bottom - 2):
             break
+        text = message.text if message.text is not None else "Text hidden (privacy)"
+        ink = style.text if message.strong or style.eink else style.muted
+        head_w = width_of(message.head, size, "semibold") + m.gap * 2
         draw_fitted(
             canvas,
             style,
@@ -168,23 +179,25 @@ def _messages(canvas: Canvas, style: Style, rect: Rect, page: RadioPage) -> None
             width=rect.width,
             size=size,
             weight="semibold",
-            color=style.text if message.strong or style.eink else style.muted,
+            color=ink,
         )
-        y += line
-        if y > rect.bottom + cap(size) // 2:
-            break
-        text = message.text if message.text is not None else "Text hidden (privacy)"
-        draw_fitted(
-            canvas,
-            style,
-            rect.x,
-            y,
-            text,
-            width=rect.width,
-            size=size,
-            color=style.text if message.text is not None else style.muted,
-        )
-        y += line + m.gap // 2
+        if two_line:
+            y += line
+            x, width = rect.x, rect.width
+        else:
+            x, width = rect.x + head_w, rect.width - head_w
+        if width > size * 3:
+            draw_fitted(
+                canvas,
+                style,
+                x,
+                y,
+                text,
+                width=width,
+                size=size,
+                color=style.text if message.text is not None else style.muted,
+            )
+        y += line + (m.gap // 2 if two_line else 0)
 
 
 __all__ = ["Align", "HCol", "MapPoint", "PageMessage", "RadioPage", "draw"]

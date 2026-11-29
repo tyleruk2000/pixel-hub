@@ -35,7 +35,7 @@ from pixelhub.settings import (
 from pixelhub.store.legacy import automation_from_rotation
 
 MAX_APPS = 200
-BACKUP_VERSION = 4
+BACKUP_VERSION: Literal[4] = 4
 
 INCLUDED = (
     "Display, LED panel, location, time zone and units",

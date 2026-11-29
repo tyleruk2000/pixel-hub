@@ -10,97 +10,27 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
-from PIL import ImageChops, ImageFilter
 
 from pixelhub.apps.aircraft_hires import Scene, altitude, altitude_unit, plane_glyph, tint
 from pixelhub.apps.aircraft_status import accent
-from pixelhub.apps.world_map import world_map
 from pixelhub.providers.geo import KM_PER_NM, distance_km
 from pixelhub.render import Align
 from pixelhub.sdk import load_font
 from pixelhub.sdk.hires import Metrics, cap, draw_fitted, draw_label, draw_text, width_of
 from pixelhub.sdk.labels import LabelRequest, place_labels
-from pixelhub.sdk.mapping import land_region
+from pixelhub.sdk.maplayer import draw_basemap
+from pixelhub.sdk.mapping import EquirectView, fit_equirect, great_circle, wrap
 from pixelhub.sdk.panels import panel, stack
 from pixelhub.sdk.screen import FAINT, LABEL, TEXT, Rect
-from pixelhub.sdk.vector import Pattern, Pen, pattern_mask
+from pixelhub.sdk.vector import Pen
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
 
     from pixelhub.apps.aircraft_sky import Sighting, Units
     from pixelhub.render import Canvas
-    from pixelhub.sdk.hires import Style
-    from pixelhub.sdk.vector import Point
 
 ARC_POINTS = 64
-MAP = world_map(124, 46)
-
-
-def great_circle(
-    a: tuple[float, float], b: tuple[float, float], n: int = ARC_POINTS
-) -> list[tuple[float, float]]:
-    """``n`` + 1 points (lat, lon) along the great circle from ``a`` to ``b``."""
-    la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
-    v1 = (math.cos(la1) * math.cos(lo1), math.cos(la1) * math.sin(lo1), math.sin(la1))
-    v2 = (math.cos(la2) * math.cos(lo2), math.cos(la2) * math.sin(lo2), math.sin(la2))
-    dot = max(-1.0, min(1.0, sum(p * q for p, q in zip(v1, v2, strict=True))))
-    omega = math.acos(dot)
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        if omega < 1e-9:  # noqa: PLR2004
-            w1, w2 = 1 - t, t
-        else:
-            w1 = math.sin((1 - t) * omega) / math.sin(omega)
-            w2 = math.sin(t * omega) / math.sin(omega)
-        x, y, z = (w1 * p + w2 * q for p, q in zip(v1, v2, strict=True))
-        out.append((math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))))
-    return out
-
-
-@dataclass(frozen=True, slots=True)
-class Projection:
-    """Local equirectangular projection fitted to a rectangle (keeps the aspect)."""
-
-    lat0: float
-    lon0: float
-    scale: float
-    cx: float
-    cy: float
-    mx: float
-    my: float
-
-    @classmethod
-    def fit(cls, points: Sequence[tuple[float, float]], rect: Rect, pad: float) -> Projection:
-        lat0 = sum(p[0] for p in points) / len(points)
-        lon0 = points[0][1]
-        k = math.cos(math.radians(lat0))
-        xs = [_wrap(p[1] - lon0) * k for p in points]
-        ys = [-p[0] for p in points]
-        w = max(1e-6, max(xs) - min(xs))
-        h = max(1e-6, max(ys) - min(ys))
-        scale = min((rect.width - 2 * pad) / w, (rect.height - 2 * pad) / h)
-        return cls(
-            lat0,
-            lon0,
-            scale,
-            rect.x + rect.width / 2,
-            rect.y + rect.height / 2,
-            (max(xs) + min(xs)) / 2,
-            (max(ys) + min(ys)) / 2,
-        )
-
-    def xy(self, lat: float, lon: float) -> Point:
-        x = _wrap(lon - self.lon0) * math.cos(math.radians(self.lat0))
-        return self.cx + (x - self.mx) * self.scale, self.cy + (-lat - self.my) * self.scale
-
-
-def _wrap(delta: float) -> float:
-    return (delta + 180.0) % 360.0 - 180.0
 
 
 def flown_and_left(s: Sighting) -> tuple[float, float] | None:
@@ -143,14 +73,15 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
     arc = great_circle(origin, dest)
     label = m.label_for(style) if style.eink else m.small
     pad = max(m.em * 1.8, width_of("WWW", round(m.em * 1.2), "semibold") * 0.6)
-    proj = Projection.fit([*arc, scene.home, (a.latitude, a.longitude)], rect, pad)
+    proj = fit_equirect([*arc, scene.home, (a.latitude, a.longitude)], rect, pad=pad, min_span=6.0)
     pts = [proj.xy(*p) for p in arc]
     f = max(0.0, min(1.0, s.progress or 0.0))
     split = max(1, min(len(pts) - 1, round(f * (len(pts) - 1))))
     plane = proj.xy(a.latitude, a.longitude)
     home = proj.xy(*scene.home)
     ink = tint(scene, s)
-    _basemap(canvas, style, rect, proj)
+    span = rect.height / proj.scale
+    draw_basemap(canvas, style, rect, proj, scale="50m" if span < DETAIL_SPAN else "110m")
     with Pen(canvas, style, rect) as pen:
         _graticule(pen, proj, rect, arc, style.faint if not style.eink else style.text)
         rest = pts[split:]
@@ -227,37 +158,13 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
             )
 
 
-LAND: tuple[int, int, int] = (30, 40, 37)
-MIN_BASEMAP_DEGREES = 40.0
-"""Below this longitude span the bundled land map is too coarse to show."""
-
-
-def _basemap(canvas: Canvas, style: Style, rect: Rect, proj: Projection) -> None:
-    """Muted land under the arc (from the bundled coarse map), when the view is wide enough."""
-    k = math.cos(math.radians(proj.lat0))
-    west = proj.lon0 + ((rect.x - proj.cx) / proj.scale + proj.mx) / k
-    east = proj.lon0 + ((rect.right - proj.cx) / proj.scale + proj.mx) / k
-    north = -((rect.y - proj.cy) / proj.scale + proj.my)
-    south = -((rect.bottom - proj.cy) / proj.scale + proj.my)
-    if east - west < MIN_BASEMAP_DEGREES or west < -180 or east > 180:  # noqa: PLR2004
-        return
-    top = MAP.top_latitude
-    world = (top, top - MAP.height * MAP.degrees_per_pixel)
-    mask = land_region(MAP.land, world, (west, east, north, south), (rect.width, rect.height))
-    if style.eink:
-        dots = ImageChops.multiply(
-            mask, pattern_mask(Pattern.DOTS, rect.width, rect.height, (rect.x, rect.y))
-        )
-        canvas.image.paste(style.text, (rect.x, rect.y), dots)
-        coast = mask.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v else 0)
-        canvas.image.paste(style.text, (rect.x, rect.y), coast)
-    else:
-        canvas.image.paste(LAND, (rect.x, rect.y), mask)
+DETAIL_SPAN = 28.0
+"""Views spanning fewer degrees than this use the 1:50m basemap."""
 
 
 def _graticule(
     pen: Pen,
-    proj: Projection,
+    proj: EquirectView,
     rect: Rect,
     arc: list[tuple[float, float]],
     ink: tuple[int, int, int],
@@ -265,7 +172,7 @@ def _graticule(
     """Small crosses where round parallels and meridians meet: a quiet sense of scale."""
     lats = [p[0] for p in arc]
     lons = [p[1] for p in arc]
-    span = max(max(lats) - min(lats), abs(_wrap(max(lons) - min(lons))), 1.0)
+    span = max(max(lats) - min(lats), abs(wrap(max(lons) - min(lons))), 1.0)
     step = next((n for n in (1, 2, 5, 10, 15, 20, 30) if span / n <= 4), 30)  # noqa: PLR2004
     arm = 4
     lat = math.floor((min(lats) - 2 * span) / step) * step

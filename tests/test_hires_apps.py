@@ -22,7 +22,6 @@ from pixelhub.apps.aircraft_profiles import (
     render,
 )
 from pixelhub.apps.aircraft_radar import ring_steps
-from pixelhub.apps.aircraft_route import Projection, great_circle
 from pixelhub.apps.weather import WeatherApp, WeatherConfig
 from pixelhub.apps.weather_hires import label_step, paper_next_change
 from pixelhub.devices.encode import decode_pixels, encode_pixels
@@ -30,6 +29,7 @@ from pixelhub.providers.adsb import Aircraft, SimulatedTraffic
 from pixelhub.providers.geo import distance_km
 from pixelhub.providers.openmeteo import SimulatedForecast
 from pixelhub.sdk import InputEvent, Preferences, RenderProfile
+from pixelhub.sdk.mapping import fit_equirect, great_circle
 from pixelhub.sdk.screen import Rect
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
@@ -271,7 +271,7 @@ def test_aircraft_view_maths() -> None:
     assert max(p[0] for p in arc) > 52  # the great circle bows north of both ends
     half = distance_km(*arc[0], *arc[16])
     assert half == pytest.approx(distance_km(*arc[16], *arc[-1]), rel=1e-3)
-    proj = Projection.fit(arc, Rect(0, 0, 400, 200), 10)
+    proj = fit_equirect(arc, Rect(0, 0, 400, 200), pad=10)
     xs, ys = zip(*(proj.xy(*p) for p in arc), strict=True)
     assert min(xs) >= 9.9
     assert max(xs) <= 390.1

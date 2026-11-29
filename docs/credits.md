@@ -15,7 +15,7 @@ What PixelHub draws with, where it came from, and under which licence.
 These are drawn in this repository from Pillow primitives and are covered by
 the project's licence:
 
-- **Aircraft side elevations** (`apps/aircraft_profiles.py`): generic profiles by
+- **Aircraft side elevations** (`apps/aircraft_profiles/`): generic profiles by
   type family, built from smooth curves with proportions from published
   dimensions (overall lengths, fuselage fineness, fin height, engine placement).
   Dimensions are plain facts; no drawing, three-view or livery was traced or

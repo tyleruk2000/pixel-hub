@@ -1,0 +1,9 @@
+{"ac":[
+{"hex":"3c7a4a","type":"adsb_icao","flight":"CFG017  ","r":"D-ANRJ","t":"A339","alt_baro":38000,"alt_geom":37750,"gs":498.5,"ias":258,"tas":466,"mach":0.812,"wd":229,"ws":80,"oat":-56,"tat":-28,"track":109.82,"track_rate":0.00,"roll":0.18,"mag_heading":117.60,"true_heading":118.49,"baro_rate":64,"geom_rate":32,"squawk":"2020","emergency":"none","category":"A5","nav_qnh":1012.8,"nav_altitude_mcp":38016,"lat":51.850208,"lon":-0.996399,"nic":8,"rc":186,"seen_pos":0.270,"version":2,"nic_baro":1,"nac_p":11,"nac_v":2,"sil":3,"sil_type":"perhour","gva":2,"sda":3,"alert":0,"spi":0,"mlat":[],"tisb":[],"messages":76450,"seen":0.0,"rssi":-10.8}
+]
+,"msg": "No error"
+,"now": 1795924415503
+,"total": 1
+,"ctime": 1795924415503
+,"ptime": 0
+}

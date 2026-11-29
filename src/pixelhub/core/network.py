@@ -14,7 +14,9 @@ if TYPE_CHECKING:
     from pixelhub.store import Store
 
 
-def public_address(settings: NetworkSettings, boot: BootConfig, *, container: bool) -> PublicAddress:
+def public_address(
+    settings: NetworkSettings, boot: BootConfig, *, container: bool
+) -> PublicAddress:
     return resolve(
         settings.public_url,
         boot.host,
@@ -36,6 +38,8 @@ class NetworkService:
 
     async def save(self, settings: NetworkSettings) -> bool:
         """Store the settings; True if they changed."""
-        await asyncio.to_thread(self._store.put_setting, "network", settings.model_dump(mode="json"))
+        await asyncio.to_thread(
+            self._store.put_setting, "network", settings.model_dump(mode="json")
+        )
         changed, self.settings = settings != self.settings, settings
         return changed

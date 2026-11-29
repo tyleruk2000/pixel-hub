@@ -315,7 +315,9 @@ def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect) -> None:
     w = width_of(text, size, "semibold")
     box = placed.box
     above = box.y - m.gap * 2 - cap(size) > art.y + m.margin * 2
-    anchor = (box.x + box.width * 0.62, box.y + box.height * (0.3 if above else 0.75))
+    if not above and box.bottom + m.gap * 2 + cap(size) > art.bottom - m.gap:
+        above = box.y - m.gap * 2 - cap(size) > art.y  # no room below: a tall drawing
+    anchor = (box.x + box.width * 0.62, box.y + box.height * (0.5 if above else 0.75))
     tx = int(min(art.right - m.margin - w, max(art.x + m.margin, anchor[0] + m.gap)))
     ty = int(box.y - m.gap * 2) if above else int(box.bottom + m.gap * 2 + cap(size))
     ink = style.text if style.eink else CAPTION

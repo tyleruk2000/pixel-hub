@@ -5,12 +5,15 @@ from typing import Any
 from pixelhub.apps.aircraft import AircraftApp
 from pixelhub.apps.airport_board import AirportBoardApp
 from pixelhub.apps.animations import AnimationsApp
+from pixelhub.apps.aprs import AprsApp
 from pixelhub.apps.clock import ClockApp
 from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.message import MessageApp
+from pixelhub.apps.meshcore import MeshCoreApp
+from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.sun_moon import SunMoonApp
@@ -38,6 +41,9 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     AirportBoardApp,
     HfConditionsApp,
     SatellitesApp,
+    AprsApp,
+    MeshtasticApp,
+    MeshCoreApp,
     UkRailApp,
     TflApp,
     F1App,

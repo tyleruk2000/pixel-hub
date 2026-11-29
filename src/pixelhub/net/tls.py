@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import ipaddress
+import itertools
 import socket
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -55,7 +56,7 @@ def available() -> bool:
 def _modules() -> Any:  # noqa: ANN401 - the lazily imported package
     if not available():
         raise TlsUnavailableError(INSTALL_HINT)
-    import cryptography.x509 as x509  # noqa: PLC0415
+    from cryptography import x509  # noqa: PLC0415
     from cryptography.hazmat.primitives import hashes, serialization  # noqa: PLC0415
     from cryptography.hazmat.primitives.asymmetric import ec  # noqa: PLC0415
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID  # noqa: PLC0415
@@ -81,12 +82,14 @@ class CertInfo:
         except ValueError:
             pass
         host = host.lower().rstrip(".")
-        for name in self.dns_names:
-            name = name.lower()
+        for listed in self.dns_names:
+            name = listed.lower()
             if name == host:
                 return True
-            if name.startswith("*.") and host.count(".") == name.count(".") and host.endswith(
-                name[1:]
+            if (
+                name.startswith("*.")
+                and host.count(".") == name.count(".")
+                and host.endswith(name[1:])
             ):
                 return True
         return False
@@ -144,7 +147,9 @@ def _dns_or_none(host: str) -> str | None:
     return None
 
 
-def generate_ca(now: datetime, hostname: str, extra_hosts: Iterable[str] = ()) -> tuple[bytes, bytes]:
+def generate_ca(
+    now: datetime, hostname: str, extra_hosts: Iterable[str] = ()
+) -> tuple[bytes, bytes]:
     """A new local CA: ``(certificate PEM, private key PEM)``."""
     x509, hashes, _, _, _, oid = _modules()
     key = _new_key()
@@ -273,7 +278,9 @@ def validate_import(
     try:
         key = serialization.load_pem_private_key(key_pem, password=None)
     except TypeError as exc:
-        raise CertificateError("the private key is encrypted; upload it without a passphrase") from exc
+        raise CertificateError(
+            "the private key is encrypted; upload it without a passphrase"
+        ) from exc
     except ValueError as exc:
         raise CertificateError("the private key is not PEM (-----BEGIN PRIVATE KEY-----)") from exc
     leaf = chain[0]
@@ -293,7 +300,7 @@ def validate_import(
         for host in hosts
         if not info.covers(host)
     ]
-    for child, parent in zip(chain, chain[1:], strict=False):
+    for child, parent in itertools.pairwise(chain):
         if child.issuer != parent.subject:
             warnings.append("The chain is not in order (server certificate first, then its CA)")
             break

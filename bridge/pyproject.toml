@@ -1,0 +1,78 @@
+[project]
+name = "pixelhub-sim-bridge"
+version = "0.1.0"
+description = "PixelHub Sim Bridge: streams iRacing and Microsoft Flight Simulator telemetry to a PixelHub server"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "websockets>=13",
+]
+
+[project.optional-dependencies]
+iracing = [
+    # MIT; reads iRacing's shared memory (Windows only). PyYAML (MIT) comes with it.
+    "pyirsdk>=1.3.7",
+]
+mdns = [
+    # LGPL-2.1: optional, never bundled into the one-file build.
+    "zeroconf>=0.136",
+]
+
+[project.scripts]
+pixelhub-sim-bridge = "pixelhub_bridge.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "jsonschema>=4.23",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+build = [
+    "pyinstaller>=6.11",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pixelhub_bridge"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "DTZ", "E", "W", "F", "I", "N", "PERF",
+          "PIE", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "TRY", "UP"]
+ignore = ["PLR0913", "TRY003", "PLR2004"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN401", "S105", "S106", "FBT"]
+"src/pixelhub_bridge/cli.py" = ["T201"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["irsdk", "zeroconf", "zeroconf.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+addopts = "-ra --strict-markers"

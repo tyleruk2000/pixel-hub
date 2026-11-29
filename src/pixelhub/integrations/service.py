@@ -210,7 +210,10 @@ class Integrations:
         return CustomSources(sources=tuple(kept)), notes
 
     def missing_credentials(
-        self, mqtt: MqttSettings | None, ha: HomeAssistantSettings | None, custom: CustomSources | None
+        self,
+        mqtt: MqttSettings | None,
+        ha: HomeAssistantSettings | None,
+        custom: CustomSources | None,
     ) -> list[str]:
         """Credentials restored settings rely on that are not stored here."""
         needed: dict[str, str] = {}

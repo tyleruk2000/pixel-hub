@@ -11,16 +11,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pixelhub.apps.passes import Pass, position_at
-from pixelhub.apps.world_map import world_map
 from pixelhub.providers.geo import compass_point
 from pixelhub.render import Align
 from pixelhub.sdk.charts import Polar, polar_grid
 from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, draw_label, draw_text
-from pixelhub.sdk.mapping import Equirect, draw_land, land_outline
+from pixelhub.sdk.maplayer import draw_basemap
+from pixelhub.sdk.mapping import EquirectView
 from pixelhub.sdk.page import clock_text, section_label
 from pixelhub.sdk.panels import HCell, HCol, panel, stack, table
 from pixelhub.sdk.screen import Rect
-from pixelhub.sdk.vector import Pattern, Pen, mix
+from pixelhub.sdk.vector import Pen, mix
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -30,13 +30,12 @@ if TYPE_CHECKING:
     from pixelhub.sdk.context import RenderContext
     from pixelhub.sdk.panels import Cell
 
-LAND: RGB = (44, 60, 52)
 OCEAN: RGB = (12, 20, 30)
 TRACK: RGB = (95, 211, 138)
 SAT: RGB = (255, 176, 0)
 VISIBLE: RGB = (255, 214, 120)
-MAP = world_map(124, 46)
-MAP_ASPECT = MAP.width / MAP.height
+MAP_ASPECT = 2.7
+"""360 degrees of longitude across, about 72 N to 61 S down."""
 LIST_ROWS = 6
 
 
@@ -97,17 +96,10 @@ def _map(canvas: Canvas, style: Style, box: Rect, view: SatView) -> None:
     area = Rect(
         rect.x + (rect.width - width) // 2, rect.y + (rect.height - height) // 2, width, height
     )
-    dpp = MAP.degrees_per_pixel
-    proj = Equirect(area, MAP.top_latitude, MAP.top_latitude - MAP.height * dpp)
+    proj = EquirectView(0.0, 0.0, 5.0, area.width / 360.0, area.x + area.width / 2, area.y + area.height / 2)
+    draw_basemap(canvas, style, area, proj)
     if style.eink:
-        draw_land(canvas, area, MAP.land, style.text, pattern=Pattern.DOTS)
-        canvas.image.paste(
-            style.text, (area.x, area.y), land_outline(MAP.land, area.width, area.height)
-        )
         canvas.rect(area.x, area.y, area.width, area.height, style.text)
-    else:
-        canvas.rect(area.x, area.y, area.width, area.height, OCEAN, filled=True)
-        draw_land(canvas, area, MAP.land, LAND)
     now = view.ctx.now
     track = view.forecast.track
     with Pen(canvas, style, area) as pen:

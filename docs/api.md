@@ -99,7 +99,7 @@ with `state` one of `idle`, `pending`, `ok`, `stale`, `error`, and `source`
 | `GET /api/display/panel` | | The LED panel settings (below) |
 | `PUT /api/display/panel` | same | Saves them. While `enabled`, the display's `width`/`height` are set to the panel layout (`cols × chain_length` by `rows × parallel`). Brightness, rotation, `colour` and `enabled` (once the driver is running) apply live; the other options take effect after a restart. `422` for invalid values |
 | `GET /api/display/panel/status` | | `{state, message, library_version, running_as, restart_required, restart_reasons, active, frames_shown, frames_dropped}`. `state`: `not_installed`, `disabled`, `running` or `error`; `restart_reasons` lists the settings that differ from those the driver started with; `active` is those settings (or `null`) |
-| `POST /api/system/restart` | `{}` | `202 {restarting: true}`: PixelHub exits with status 75 and systemd starts it again. `409` when not running under the systemd service |
+| `POST /api/system/restart` | `{}` | `202 {restarting: true}`: PixelHub exits with status 75 and systemd, or a container's restart policy when PixelHub is the container's main process, starts it again. `409` otherwise ("restart it yourself") |
 
 Panel settings, named after the driver's `RGBMatrixOptions`:
 
@@ -255,8 +255,22 @@ shown once.
 | `GET /api/settings/secrets` | | `[{name, is_set: true, updated_at}]`. Values are never returned |
 | `PUT /api/settings/secrets/{name}` | `{value}` | `204`. Names: letters, digits, `.`, `_`, `-`, up to 64; values up to 4096 characters |
 | `DELETE /api/settings/secrets/{name}` | | `204`, or `404` |
-| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password, sessions and device tokens (version 3: adds `main_target` and `targets`; version 2 included `automation`; version 1 backups restore with their playlist as "Default") |
-| `POST /api/settings/restore` | a backup | Validates everything first, then replaces settings in one transaction and applies them. `{restored_apps, skipped_apps}` |
+| `GET /api/settings/backup` | | A JSON download of all settings except secrets (version 4: adds `mqtt`, `homeassistant`, `custom_sources` with empty webhook token hashes, `discovery`, `network` and `tls`; version 3 added `main_target` and `targets`; version 2 `automation`; version 1 backups restore with their playlist as "Default") |
+| `GET /api/settings/backup/contents` | | `{version, included, excluded}`: what a backup holds and leaves out, in words, for the UI to show before downloading |
+| `POST /api/settings/restore` | a backup (version 1–4) | Validates everything first, then replaces settings in one transaction and applies them. `{restored_apps, skipped_apps, restored_sections, unchanged_sections, notes}`: sections an older backup lacks are left as they are and listed in `unchanged_sections`; `notes` says what to do next (credentials to set again, webhooks that need a new token, an imported certificate to upload) |
+
+## Network and HTTPS
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/settings/network` | | `{settings: {public_url, flasher_url}, address: {url, source, container}, restart}`. `address` is the public address in use: `source` `setting`, `bind`, `detected`, `local` or `container` (then `url` is `null`: inside a container PixelHub cannot know its LAN address). `restart` is `systemd`, `container` or `null` (what `POST /api/system/restart` relies on) |
+| `PUT /api/settings/network` | `{public_url, flasher_url}` | `public_url`: `http(s)://host[:port]` or empty; `flasher_url`: an http(s) URL or empty. Applied live (setup screen, help texts, mDNS TXT `url`) |
+| `GET /api/settings/https` | | `{settings: {enabled, port, mode}, installed, state, message, certificate, ca, imported, warnings}`; `state` `off`, `not_installed`, `no_certificate`, `serving`, `not_running` (restart required) or `error`; certificates as `{subject, issuer, dns_names, ip_addresses, not_before, not_after, fingerprint_sha256}`. Never a key |
+| `PUT /api/settings/https` | `{enabled, port (1–65535, default 8443), mode: "generated" \| "imported"}` | Saved and applied: the HTTPS listener starts, moves or stops in place. In backups |
+| `POST /api/settings/https/import` | `{certificate, private_key}` (PEM, ≤ 64 KiB each) | Validated (parses, key matches, in date) and stored; `{status, warnings}` (names it lacks, chain order). `422` with the reason. The key is write-only |
+| `DELETE /api/settings/https/import` | | `204`, or `404` |
+| `POST /api/settings/https/regenerate` | `{new_ca}` | A new server certificate now; with `new_ca` a new local CA too (every device must trust it again) |
+| `GET /api/settings/https/ca.crt` | | The local CA certificate as `application/x-x509-ca-cert` (PEM) to install as trusted; `404` before one exists. See [https.md](https.md) |
 
 ## `/ws/display`
 

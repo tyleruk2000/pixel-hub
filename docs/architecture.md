@@ -232,7 +232,8 @@ source (checked per integration in Phase 4).
   types into the UI. Device endpoints ignore cookies and CSRF; management
   endpoints ignore bearer tokens, so a device token reaches nothing else.
   Plain HTTP on the LAN is the default and its limits are documented
-  ([devices.md](devices.md)); TLS works unchanged behind a proxy.
+  ([devices.md](devices.md)); TLS works unchanged behind a proxy. Devices keep
+  HTTP when PixelHub's own HTTPS (ADR-18) is on.
 - **ADR-16 Push data through the provider manager; MQTT with paho in a thread.**
   MQTT topics, Home Assistant entities and webhooks are `PushProvider`s: the
   `ProviderManager` runs their `listen()` while a key is subscribed instead of
@@ -252,6 +253,40 @@ source (checked per integration in Phase 4).
   WebSocket client on `wsproto` (already a dependency) through the SSRF guard.
   Owner-written mappings use a small parsed extraction language, never `eval`
   ([custom-sources.md](custom-sources.md)).
+
+- **ADR-17 App actions and per-app storage.** Controls an app offers (Start,
+  Pause, Play, speed) are manifest `actions` with an optional `when` state key
+  and an optional display `input`, run by `async on_action(action_id, ctx)`. The
+  engine routes them to the running instance, holding the app running for the
+  action if no display shows it, one at a time per app; the hub rate-limits
+  them (burst 10, 2/s per app) and logs `app.action`. Unhandled display input
+  falls back to the first available action bound to it, so input and actions
+  are one mechanism, not two. Settings stay settings: the earlier
+  "command field" workaround is gone, and removed fields are dropped on load
+  (`drop_fields`). What actions change lives in `ctx.storage`: one
+  `AppStorage` per app for the process lifetime (it survives instance
+  replacement on a settings save), JSON values with caps (16 KiB per value,
+  256 KiB and 200 keys per app), written to table `app_data` (migration 4) in
+  one transaction a minute after the first change, on app stop and at
+  shutdown, so frequent writes cost the SD card one write a minute. `ctx.cache`
+  is a capped (32 MiB, oldest first) per-app directory under
+  `<data_dir>/cache`. App state is not configuration and is not in backups.
+- **ADR-18 Optional HTTPS in the same process; HTTP always on.** A second
+  uvicorn server serves the same ASGI app over TLS in the same event loop with
+  `lifespan="off"` and no signal capture, so it starts, moves port, reloads a
+  renewed certificate (`SSLContext.load_cert_chain` on the live context) and
+  stops without touching HTTP or the hub (hot-applied; only a port below 1024
+  after privileges were dropped needs a restart, and the socket for one is
+  opened before the drop). Certificates use the `cryptography` package as the
+  optional `tls` extra (wheels for x86-64, arm64 and armv7; in the Docker
+  image), imported lazily, rather than shelling out to `openssl` (version and
+  platform differences, absent on Windows, and import validation needs a
+  library anyway). Generated mode is a local CA with name constraints (local
+  names, private and loopback addresses only) issuing a 397-day server
+  certificate, renewed 30 days before expiry and re-issued when names change.
+  No HSTS: HTTP stays available for displays and untrusting devices; devices
+  keep HTTP (their firmware cannot verify certificates). Keys are `0600`,
+  write-only through the API and never in backups.
 
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 

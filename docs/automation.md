@@ -115,6 +115,22 @@ installed, disabled, too large), the alert screen is used instead. Apps that
 an enabled trigger names as its source keep running in the background, so an
 aircraft app can notice an aircraft while the clock is on screen.
 
+### Events from integrations
+
+Besides apps, these raise events that triggers can match (by source and kind):
+
+| Source | Kind | Raised when | Details |
+|---|---|---|---|
+| `tiles` | `threshold` | A tile's reading enters its alert band, with *raise an event* on in that tile's thresholds | Title: the tile label and value; detail: the page title; priority high; one interruption per tile (`dedupe_key` `tiles:<page>:<tile>`) |
+| `webhook` | `hook.<source id>` | Each delivery to a webhook custom source with *raise event* on | Title: the source's *event title* expression applied to the payload, else its name; repeats extend one interruption |
+| `mqtt` | `notify` | A message on `<base>/<instance>/notify` (commands on) | Title: the payload text (48 characters) |
+| `mqtt` | as sent | A JSON message on `<base>/<instance>/set/event` (commands on) | Validated like `POST /api/events`; the source is always `mqtt` |
+| `api` (or as sent) | as sent | `POST /api/events` | See [api.md](api.md#events-integrations-and-webhooks) |
+| `timers` | `timer.finished`, `pomodoro.phase` | The kitchen timer reaches zero; a Pomodoro phase ends | Raised only while the app runs: a trigger with `timers` as its source keeps it running |
+
+Each event received also appears in the event log as `automation` with its
+outcome; app actions run (Start, Pause…) are logged as `app.action`.
+
 ### The interruption policy
 
 - **Relevance.** An event is relevant for its hold time from when it arrives.

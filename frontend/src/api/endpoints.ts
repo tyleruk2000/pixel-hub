@@ -5,6 +5,11 @@ import { integrationEndpoints } from "./integrations";
 import type {
   ActionResult,
   AppInfo,
+  BackupContents,
+  HttpsStatus,
+  NetworkInfo,
+  NetworkSettings,
+  TlsSettings,
   Automation,
   AutomationSettings,
   DataSettings,
@@ -92,6 +97,15 @@ export function endpoints(client: ApiClient) {
     putSecret: (name: string, value: string) =>
       client.request<undefined>("PUT", `/api/settings/secrets/${enc(name)}`, { value }),
     deleteSecret: (name: string) => client.request<undefined>("DELETE", `/api/settings/secrets/${enc(name)}`),
+    backupContents: () => client.get<BackupContents>("/api/settings/backup/contents"),
+    network: () => client.get<NetworkInfo>("/api/settings/network"),
+    putNetwork: (settings: NetworkSettings) => client.request<NetworkInfo>("PUT", "/api/settings/network", settings),
+    https: () => client.get<HttpsStatus>("/api/settings/https"),
+    putHttps: (settings: TlsSettings) => client.request<HttpsStatus>("PUT", "/api/settings/https", settings),
+    importCertificate: (certificate: string, privateKey: string) =>
+      client.request<{ status: HttpsStatus; warnings: string[] }>("POST", "/api/settings/https/import", { certificate, private_key: privateKey }),
+    deleteImportedCertificate: () => client.request<undefined>("DELETE", "/api/settings/https/import"),
+    regenerateCertificate: (newCa: boolean) => client.request<HttpsStatus>("POST", "/api/settings/https/regenerate", { new_ca: newCa }),
     restore: (backup: unknown) => client.request<RestoreResult>("POST", "/api/settings/restore", backup),
 
     targets: () => client.get<DisplayTarget[]>("/api/targets"),
@@ -123,3 +137,5 @@ export type Api = ReturnType<typeof endpoints>;
 
 /** The backup is a download: the browser fetches it with the session cookie. */
 export const BACKUP_URL = "/api/settings/backup";
+/** The local CA certificate to trust (a download, with the session cookie). */
+export const CA_CERT_URL = "/api/settings/https/ca.crt";

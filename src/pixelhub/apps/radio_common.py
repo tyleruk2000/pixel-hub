@@ -227,7 +227,7 @@ def draw_message(
     room = rect.right - age_w - (x + 7)
     if message.target and room >= tiny.text_width("XX"):
         canvas.text(x + 2, rect.y, ">", tiny, FAINT)
-        canvas.text(x + 7, rect.y, fit_text(message.target, tiny, room), tiny, LABEL)
+        canvas.text(x + 7, rect.y, fit_text(message.target.upper(), tiny, room), tiny, LABEL)
     body = message.text
     y = rect.y + tiny.line_height + 1
     if body is None:

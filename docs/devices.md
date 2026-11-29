@@ -136,10 +136,18 @@ The device protocol runs over plain HTTP on your LAN by default. That means:
 - a device token can do nothing else: no management API, no other display, no
   settings, no app data, no credentials. Device endpoints ignore cookies.
 
-Keep sensitive content (calendars, presence) off displays on shared networks,
-or put PixelHub behind a TLS reverse proxy (`https`/`wss` work unchanged). Do
-not expose the device API to the internet. Tokens are stored as SHA-256
+Keep sensitive content (calendars, presence) off displays on shared networks.
+Displays keep using HTTP even when PixelHub's own HTTPS is on
+([https.md](https.md)): the firmware does not verify certificates, so TLS would
+not stop an impersonator. Do not expose the device API to the internet. Tokens are stored as SHA-256
 hashes and never appear in logs or backups.
+
+## Flashing firmware from the browser
+
+Devices has a **Flash a display** card. It links to a hosted web flasher whose
+address you enter under Settings → Network (empty by default: no flasher is
+bundled yet). Browsers allow USB access (Web Serial, Chrome and Edge) only from
+`https://` pages or `localhost`.
 
 ## Backups
 

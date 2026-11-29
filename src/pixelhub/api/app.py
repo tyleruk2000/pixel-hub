@@ -10,15 +10,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from pixelhub import __version__
-from pixelhub.api import device, device_ws, ws
+from pixelhub.api import bridge, device, device_ws, ws
 from pixelhub.api.frontend import DEFAULT_STATIC_DIR, frontend_router
 from pixelhub.api.limits import BodySizeLimit
 from pixelhub.api.routes import (
     apps,
     automation,
     hooks,
+    simbridge,
     integrations,
     manage,
+    network,
     panel,
     providers,
     public,
@@ -118,8 +120,11 @@ def create_app(
         panel.router,
         providers.router,
         settings.router,
+        network.router,
         integrations.router,
         hooks.router,
+        simbridge.router,
+        bridge.router,
         targets.router,
         device.router,
     ):

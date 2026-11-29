@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.schemas import SECRET_NAME_PATTERN, SecretIn, SecretOut
-from pixelhub.core.backup import Backup, RestoreResult, backup_filename
+from pixelhub.core.backup import Backup, BackupContents, RestoreResult, backup_filename
 from pixelhub.settings import DataSettings, GeneralSettings
 
 router = APIRouter(
@@ -61,6 +61,12 @@ async def delete_secret(name: SecretName, hub: HubDep) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"no credential named {name!r}")
 
 
+@router.get("/backup/contents")
+def backup_contents() -> BackupContents:
+    """What a backup includes and leaves out (shown before downloading)."""
+    return BackupContents()
+
+
 @router.get("/backup", response_model=Backup)
 def backup(hub: HubDep) -> Response:
     """Every setting except credentials and the password, as a JSON download."""
@@ -77,5 +83,6 @@ def backup(hub: HubDep) -> Response:
 
 @router.post("/restore")
 async def restore(body: Backup, hub: HubDep) -> RestoreResult:
-    """Validates the whole backup (every app config too) before changing anything."""
+    """Validates the whole backup (every app config too) before changing anything.
+    Sections an older backup lacks are left as they are and listed."""
     return await hub.restore(body)

@@ -27,6 +27,10 @@ relying on them commercially. PixelHub sends a generic `User-Agent`
 | Your MQTT broker (or the bundled one) | Dashboard tiles (`mqtt`) | Broker username and password (`mqtt.password`) | Your hardware | Push; the client reconnects with 1–60 s backoff | Your own data | 2026-11-29 (against the bundled amqtt broker; no third-party broker) | See [mqtt.md](mqtt.md). Victron Venus OS topics and keepalive follow the dbus-flashmq README; **no Victron hardware was available** |
 | [Home Assistant](https://developers.home-assistant.io/) WebSocket and REST API on your LAN | Dashboard tiles (`homeassistant`) | Long-lived access token (`homeassistant.token`) | Your hardware | Push (`subscribe_entities`), ping every 30 s; REST polling every 30 s as a fallback | Your own data | 2026-11-29 (protocol from the developer docs; **tested against a fake server only**) | Through the SSRF guard with the explicit LAN opt-in. See [mqtt.md](mqtt.md) |
 | Custom HTTP JSON, RSS/Atom, webhooks, local files | Dashboard tiles, Feed ticker (`custom-http`, `custom-rss`, `webhook`, `custom-file`) | Optional header credentials; per-webhook token | Whatever the source charges | Minimum intervals: HTTP 30 s, RSS 5 min, files 5 s; webhooks burst 10 then 1 per 2 s | Owner's responsibility: check each feed's terms and attribution | 2026-11-29 | See [custom-sources.md](custom-sources.md) |
+| [APRS-IS](https://www.aprs-is.net/) Tier 2 servers `rotate.aprs2.net:14580` (TCP, user-defined filter port) | APRS (`aprs-is`) | Your callsign as login with passcode **-1** (documented receive-only login; the connection is "unverified" and can never send) | Free, volunteer-run | No published rate; aprs2.net asks clients to use filtered port 14580 and **not** near-full-feed filters. PixelHub: range filter capped at 300 km, reconnect backoff 30 s doubling to 10 min | APRS® is a registered trademark of TAPR; packets are public amateur radio transmissions. Credit APRS-IS | 2026-11-29 (docs only: **TCP to APRS-IS was blocked from the verification environment**; tested against the spec's example packets and fake sockets) | **Receive-only**: one login line, nothing else is ever written. See [radio.md](radio.md#aprs) |
+| Your TNC: Direwolf (or any KISS-over-TCP TNC) on your LAN | APRS (`aprs-kiss`) | None | Your hardware | Push | Your own reception | 2026-11-29 (KISS and AX.25 from their specifications; tested with constructed frames, no TNC available) | Through the SSRF guard with the LAN opt-in; never written to |
+| Your MQTT broker: a Meshtastic gateway's JSON uplink `msh/<region>/2/json/<channel>/<gateway>` | Meshtastic (`meshtastic-mqtt`) | Your broker's credentials (Settings → MQTT) | Your hardware | Push | Your mesh's own traffic; Meshtastic® is a trademark of Meshtastic LLC | 2026-11-29 (topic layout and JSON fields from the firmware source and meshtastic.org; documented-shape fixture, no gateway available) | JSON output must be enabled on the gateway; not on nRF52 builds. Never publishes (no downlink). See [radio.md](radio.md#meshtastic) |
+| Your MQTT broker: `meshcoretomqtt` packet logs `meshcore/<IATA>/<key>/packets` | MeshCore, experimental (`meshcore-mqtt`) | Your broker's credentials | Your hardware | Push | Your mesh's own traffic | 2026-11-29 (bridge README and parser source, MeshCore packet docs; packets built from the documented format, no repeater available) | Needs a repeater built with packet logging. Adverts decoded; messages counted, never decrypted. See [radio.md](radio.md#meshcore) |
 
 ## Open-Meteo
 
@@ -655,6 +659,29 @@ minutes*) service on the board raises one `rail.cancelled` / `rail.delayed` even
   `940GZZLU…` (Underground), `940GZZDL…` (DLR) or `910G…` (rail)
   ids, e.g. `940GZZLUOXC` for Oxford Circus. A search helper in the web UI is out of
   scope: the generic settings form cannot host one.
+
+## Radio: APRS, Meshtastic, MeshCore
+
+All three apps are **receive-only**: PixelHub never transmits, never publishes
+to a mesh and sends nothing to APRS-IS except its login line. Protocol details,
+what was verified and what was deliberately left out are in
+[radio.md](radio.md); the table rows above summarise sources and terms.
+
+- **APRS-IS** (aprs-is.net "Connecting to APRS-IS", "Server-side filter
+  commands", "APRS-IS Servers"; aprsc `doc/CONFIGURATION.md`, all read
+  2026-11-29): login `user CALL-SS pass -1 vers PixelHub <version> filter …`,
+  `-1` being the documented receive-only passcode; the owner's own callsign is
+  required (aprs-is.net: the login must be a unique callsign-SSID; PixelHub
+  appends a separate SSID, default `PH`). Lines starting with `#` are server
+  comments; aprsc sends one every 20 s, so PixelHub treats 90 s of silence as a
+  dead link. Lines are at most 512 bytes. Filters used: `r/lat/lon/km` (range),
+  `g/CALL*` (messages to you), `b/…` (watch list) plus an optional advanced
+  term.
+- **PSK Reporter, WSPR, Reverse Beacon Network, DX cluster**: not
+  implemented (see [radio.md](radio.md#radio-activity-not-implemented)).
+  PSK Reporter's developer page (read 2026-11-29) asks clients to query
+  `retrieve.pskreporter.info` no more than once every five minutes and
+  reserves the right to block heavy users; it mentions no MQTT feed.
 
 ## Simulation
 

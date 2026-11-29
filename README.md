@@ -9,7 +9,8 @@ weather, airport METAR/TAF,
 aircraft overhead (online, no receiver needed, or from your own ADS-B
 receiver), an airport arrivals and departures board, UK rail departures
 (Rail Data Marketplace key), TfL line status and arrivals, satellite passes,
-amateur-radio HF conditions and Formula 1
+amateur-radio HF conditions, APRS, Meshtastic and (experimental) MeshCore,
+all receive-only, and Formula 1
 (unofficial) with historical race replays) to a HUB75 LED matrix
 driven by a Raspberry Pi, mirrors the same frames pixel for pixel in any
 browser on your network, and drives e-paper, LCD and LED screens on the network
@@ -196,6 +197,7 @@ code and are **not** sandboxed.
 - [Architecture and decisions](docs/architecture.md)
 - [Configuration and data directory](docs/configuration.md)
 - [HTTP API](docs/api.md)
+- [Optional HTTPS and trusting its certificate](docs/https.md)
 - [Devices: network and virtual displays](docs/devices.md), the [display protocol](docs/display-protocol.md) and the [universal display plan](docs/universal-displays.md)
 - [Docker](docs/docker.md)
 - [Matrix design language](docs/design-language.md)
