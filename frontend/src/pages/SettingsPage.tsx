@@ -22,6 +22,7 @@ export function SettingsPage() {
   const general = useResource<GeneralSettings>(() => api.general(), "general");
   const system = useResource<SystemInfo>(() => api.system(), "system", 30000);
   const health = useResource<Health>(() => api.health(), "health", 30000);
+  const credentialsFirst = window.location.hash === "#credentials";
 
   useEffect(() => {
     document.title = "Settings · PixelHub";
@@ -32,6 +33,7 @@ export function SettingsPage() {
       <PageHeader kicker="System" title="Settings" />
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
+          {credentialsFirst && <SecretsPanel />}
           <Panel title="Location, time & units">
             {general.resource.data ? (
               <GeneralForm initial={general.resource.data} onSaved={general.set} />
@@ -45,7 +47,7 @@ export function SettingsPage() {
           <MqttPanel />
           <HomeAssistantPanel />
           <CustomSourcesPanel />
-          <SecretsPanel />
+          {!credentialsFirst && <SecretsPanel />}
           <BackupPanel onRestored={general.reload} />
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
@@ -63,11 +65,18 @@ export function SettingsPage() {
 function SecretsPanel() {
   const { api } = useApi();
   const { resource, reload } = useResource<Secret[]>(() => api.secrets(), "secrets");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(new URLSearchParams(window.location.search).get("credential") === "rdm_ldb_api_key" ? "rdm_ldb_api_key" : "");
   const [value, setValue] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (window.location.hash === "#credentials") {
+      document.getElementById("credentials")?.scrollIntoView({ block: "start" });
+      document.getElementById("secret-value")?.focus({ preventScroll: true });
+    }
+  }, []);
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -100,7 +109,7 @@ function SecretsPanel() {
   };
 
   return (
-    <Panel title="API credentials">
+    <Panel title="API credentials" id="credentials" className="scroll-mt-20">
       <p className="mb-3 text-sm leading-relaxed text-ink-dim">
         Keys for data services. Values are write-only: they are never shown again or included in backups. They are
         protected by the data directory&apos;s file permissions (owner only), not encrypted.
@@ -129,11 +138,15 @@ function SecretsPanel() {
           ))}
         </ul>
       ) : (
-        <p className="mb-4 text-sm text-ink-faint">No credentials stored. The built-in apps need none.</p>
+        <p className="mb-4 text-sm text-ink-faint">No credentials stored. Some apps work without a key; subscription services such as UK rail need one.</p>
       )}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Button size="sm" onClick={() => { setName("rdm_ldb_api_key"); setValue(""); document.getElementById("secret-value")?.focus(); }}>Rail departures key</Button>
+        <p className="text-xs text-ink-faint">Use the consumer key from your Rail Data Marketplace Live Departure Board subscription.</p>
+      </div>
       <form onSubmit={save} noValidate className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start">
         <Field label="Name" htmlFor="secret-name" error={errors.name}>
-          <TextInput id="secret-name" placeholder="openweather.api_key" value={name} spellCheck={false} autoCapitalize="off" invalid={Boolean(errors.name)} onChange={(e) => { setName(e.target.value); }} />
+          <TextInput id="secret-name" placeholder="Credential name" value={name} spellCheck={false} autoCapitalize="off" invalid={Boolean(errors.name)} onChange={(e) => { setName(e.target.value); }} />
         </Field>
         <Field label="Value" htmlFor="secret-value" error={errors.value}>
           <TextInput id="secret-value" type="password" autoComplete="off" value={value} invalid={Boolean(errors.value)} onChange={(e) => { setValue(e.target.value); }} />

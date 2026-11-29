@@ -143,6 +143,18 @@ function AppDetail({
         </div>
       </div>
 
+      <Notice className="mb-4">
+        Shared app settings: changes here affect the main display and screens using these defaults.
+        <a href="/devices" className="ml-1 text-amber hover:underline">Manage an individual display</a>.
+        “Show now” switches the main display and screens following it.
+      </Notice>
+      {app.id === "uk_rail" && (
+        <Notice className="mb-4">
+          <a href="/settings?credential=rdm_ldb_api_key#credentials" className="text-amber hover:underline">Set up rail API key</a>
+          {" · "}Enter station codes below, for example WNT for Wandsworth Town. Choose Live for Rail Data Marketplace in
+          {" "}<a href="/settings#data" className="text-amber hover:underline">Data sources</a> to show real departures.
+        </Notice>
+      )}
       {app.health.status !== "ok" && app.health.message && (
         <Notice tone={app.health.status === "failed" ? "error" : "warn"} className="mb-4">
           {app.health.message}

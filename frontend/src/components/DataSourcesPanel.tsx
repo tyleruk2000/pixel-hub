@@ -9,6 +9,7 @@ import { Loading, Notice, Panel, Select, Toggle } from "./ui";
 
 /** Human names for the built-in providers; plugin providers show their id. */
 const NAMES: Readonly<Record<string, string>> = {
+  "raildata-ldb": "Rail Data Marketplace departures",
   "open-meteo": "Open-Meteo weather",
   aviationweather: "AviationWeather.gov METAR/TAF",
   "noaa-swpc": "NOAA space weather",

@@ -11,8 +11,8 @@ is a ``StationBoardWithDetails``: ``generatedAt``, ``locationName``, ``crs``,
 ``trainServices``/``busServices`` with ``std``/``etd`` (or ``sta``/``eta``),
 ``platform``, ``operator``, ``isCancelled``, ``cancelReason``, ``delayReason``,
 ``length``, ``origin``/``destination`` and ``subsequentCallingPoints[{callingPoint:
-[...]}]``. Field names are from the product's published Swagger document; no key
-was available, so this was tested with documented-shape payloads only. The base URL
+[...]}]``. Field names are from the product's published Swagger document. Live departures
+were verified against Wandsworth Town on 2026-11-29; edge cases use fixtures. The base URL
 is user-supplied, so requests go through the SSRF guard (public addresses only).
 See docs/data-sources.md.
 """
