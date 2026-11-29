@@ -90,8 +90,8 @@ export function WhyStrip({
       </div>
       <div className="flex items-center gap-3">
         <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-faint tabular-nums" title="Brightness the display runs at now">
-          {status.night && <span className="mr-2 text-violet">Night</span>}
-          {status.brightness}%
+          {status.night && <span className="mr-2 text-violet">● Night</span>}
+          Brightness <span className="text-ink-dim">{status.brightness}%</span>
         </span>
         {action}
       </div>

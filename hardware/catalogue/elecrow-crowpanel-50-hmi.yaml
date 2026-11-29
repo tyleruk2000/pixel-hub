@@ -1,0 +1,124 @@
+# Elecrow CrowPanel ESP32 HMI 5.0-inch Display (800x480, RGB parallel, capacitive touch).
+# The non-"Advance" model; retail listings call it "Basic". First push-mode + touch reference board.
+id: elecrow-crowpanel-50-hmi
+manufacturer: Elecrow
+model: CrowPanel ESP32 HMI 5.0-inch Display (800x480)
+sku: DIS07050H
+hardware_revision: "V1.0, V2.0 (old), V3.0 (latest, schematic dated 2024-03-14). This entry targets V3.0; V1.0/V2.0 differ as noted."
+product_url: https://www.elecrow.com/wiki/esp32-display-502727-intelligent-touch-screen-wi-fi26ble-800480-hmi-display.html
+purchase_listings:
+  - marketplace: amazon
+    id: B0GTVHFQ4R
+    brand_on_listing: GrowCube
+    title_claims: "ESP32 Display 800x480, 5 Inch HMI Basic ESP32 RGB TFT LCD Touch Screen with Acrylic Case; model name field: Elecrow 5.0 inch HMI Display; title says 32-bit LX6 dual-core"
+    consistency: "Inconsistent: Elecrow documents this board with an ESP32-S3-WROOM-1-N4R8 (Xtensa LX7). An LX6 (original ESP32) has no RGB LCD peripheral and could not drive this 16-bit RGB panel the same way. Check the module marking and hardware revision silkscreen on arrival before flashing."
+status: experimental
+processor:
+  soc: ESP32-S3
+  module: ESP32-S3-WROOM-1-N4R8
+  cpu: Xtensa LX7 dual core, up to 240 MHz
+flash: 4 MB (Quad SPI)
+psram: 8 MB (Octal SPI)
+display:
+  technology: lcd
+  resolution: 800x480
+  size_inch: 5.0
+  controller: "ILI6122 + ILI5960 (per Elecrow); panel datasheet LI050M331Y in the repo"
+  colour: rgb
+  interface: "16-bit RGB565 parallel (DE/HSYNC/VSYNC/PCLK) on the ESP32-S3 LCD_CAM RGB peripheral; framebuffer in PSRAM"
+  pixel_format: RGB565
+  notes:
+    - "TN panel (Elecrow product information)."
+    - "Elecrow's V3.0 PlatformIO example (LovyanGFX Bus_RGB + Panel_RGB, LVGL 9.1.0) uses pclk 12 MHz; the wiki snippet uses 15 MHz. hsync front/pulse/back 8/4/43, vsync 8/4/12, polarity 0, pclk_active_neg 1."
+    - "LovyanGFX's Panel_RGB keeps its framebuffer as byte-swapped RGB565 (swap565_t) and reorders the data signals in Bus_RGB to match, so protocol RGB565 (big-endian) can be copied straight into it."
+touch:
+  controller: GT911 (I2C address 0x5D or 0x14)
+  type: capacitive
+  bus: "I2C SDA IO19, SCL IO20, shared with the external I2C connector. On V3.0 the touch reset and interrupt lines go through a PCA9557 I/O expander at 0x18 (expander IO0 = TP-RESET, IO1 = INT)."
+buttons:
+  - "BOOT (IO0) and RESET only. IO0 is also the LCD pixel clock, so BOOT is not usable as an input at run time."
+gpio_mapping:
+  source: "Elecrow wiki LovyanGFX config and V3.0 PlatformIO example (example/V3.0/PlatformIO50/src/main.cpp); V3.0 schematic net names"
+  schematic: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480/tree/master/Eagle_SCH%26PCB/V3.0
+  pins:
+    lcd_d0_b0: 8
+    lcd_d1_b1: 3
+    lcd_d2_b2: 46
+    lcd_d3_b3: 9
+    lcd_d4_b4: 1
+    lcd_d5_g0: 5
+    lcd_d6_g1: 6
+    lcd_d7_g2: 7
+    lcd_d8_g3: 15
+    lcd_d9_g4: 16
+    lcd_d10_g5: 4
+    lcd_d11_r0: 45
+    lcd_d12_r1: 48
+    lcd_d13_r2: 47
+    lcd_d14_r3: 21
+    lcd_d15_r4: 14
+    lcd_de: 40
+    lcd_vsync: 41
+    lcd_hsync: 39
+    lcd_pclk: 0
+    backlight_enable: 2
+    i2c_sda: 19
+    i2c_scl: 20
+    uart0_rx: 44
+    uart0_tx: 43
+    i2s_lrclk: 18
+    i2s_bclk: 42
+    i2s_sdin: 17
+    tf_mosi: 11
+    tf_miso: 13
+    tf_sck: 12
+    tf_cs: 10
+    gpio_d: 38
+usb:
+  interface: "CH340C USB-UART bridge (V3.0 schematic U6)"
+  download_mode: "V2.0 and V3.0: automatic (CH340C DTR/RTS drive EN and IO0 through transistors, schematic Q9/Q10). V1.0: hold BOOT and press RESET before every upload (Elecrow readme)."
+power: "DC 5 V 2 A via USB-C or UART header; HM3416B regulator (schematic U1). Backlight: GPIO2 drives the EN pin of an MT9201 LED driver (schematic U4)."
+battery_support: "BAT connector, 3.7-4.2 V (wiki); 4054A charger (schematic U26). No battery-voltage ADC net found in the V3.0 schematic."
+firmware_target:
+  platformio_env: crowpanel-50-hmi
+  state: planned
+  transport: push+pull
+required_libraries:
+  - name: LovyanGFX
+    platformio: lovyan03/LovyanGFX
+    version_seen: "1.3.0 (library.json at master, 2026-11-05); Elecrow's Advance example pins 1.2.26"
+    licence: MIT AND BSD-2-Clause (library.json)
+    purpose: RGB parallel bus, PSRAM framebuffer, GT911 driver (lgfx::Touch_GT911)
+flashing:
+  - "Elecrow ships factory images and Arduino, ESP-IDF, PlatformIO, ESPHome and MicroPython examples per hardware revision (example/V1.0_and_V2.0, example/V3.0)."
+  - "Elecrow's V3.0 PlatformIO example uses the pioarduino platform release 55.03.38 and a huge_app partition table."
+known_limitations:
+  - "Retail listing ASIN B0GTVHFQ4R claims an LX6 CPU, which contradicts Elecrow's ESP32-S3 documentation (see purchase_listings)."
+  - "V3.0 needs the PCA9557 reset sequence (expander IO0 low, IO1 low, 20 ms, IO0 high, 100 ms, IO1 to input) before the GT911 answers; V1.0/V2.0 code does not do this and V3.0 touch can fail without it (Elecrow readme)."
+  - "Only 4 MB flash: one firmware image plus OTA slots is tight; v1 has no OTA (display-protocol.md §10)."
+  - "A full 800x480 RGB565 frame is 768,000 bytes. Over Wi-Fi the full-frame rate is bounded by throughput: 6.1 Mbit per frame, so 1 frame/s needs about 6.1 Mbit/s of sustained TCP goodput before compression. No measurement on this board was found; region updates and deflate (about 19 kB for a typical dashboard frame, display-protocol.md §8.4) are the expected way to get interactive rates."
+  - "The RGB peripheral reads the PSRAM framebuffer continuously; heavy PSRAM traffic (Wi-Fi buffers, decoding) can cause visible drift or tearing. ESP-IDF's RGB driver offers bounce buffers in internal RAM for this; LovyanGFX's Bus_RGB does not expose them. Treat as a risk to test on hardware."
+  - "The V3.0 schematic also has resistive-touch nets (TP_X+/TP_X-/TP_Y+/TP_Y-), probably from a shared PCB design; Elecrow lists this model as capacitive. Confirm which touch layer the delivered unit has."
+unknowns:
+  - "Whether MT9201 EN accepts PWM for dimming (brightness_control is assumed on/off only until tested)."
+  - "Exact differences between V2.0 and V3.0 beyond the touch timing control."
+  - "Real Wi-Fi throughput while the RGB panel is scanning out of PSRAM."
+evidence:
+  - url: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480
+    revision: fd959ac9ac900bb536ad72eebb9d2c14c7ffc7b7
+    supports: "Versions V1.0/V2.0/V3.0 and their differences, module N4R8, ILI6122 & ILI5960, TN panel, PCA9557 sequence (readme.md); LovyanGFX pin and timing config, backlight IO2 (example/V3.0/PlatformIO50/src/main.cpp); PCA9557 0x18 and GT911 0x5D/0x14 (example/V3.0/PlatformIO50/src/touch.cpp)"
+  - url: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480/tree/master/Eagle_SCH%26PCB/V3.0
+    revision: fd959ac9ac900bb536ad72eebb9d2c14c7ffc7b7
+    supports: "CH340C, auto-reset transistors, IO0 = BOOT and pixel clock, IO2 -> MT9201 EN, PCA9557 IO0/IO1 to touch connector, 4054A charger, TP_X/TP_Y nets"
+  - url: https://www.elecrow.com/wiki/esp32-display-502727-intelligent-touch-screen-wi-fi26ble-800480-hmi-display.html
+    supports: "Model DIS07050H, N4R8, GT911 on SDA 19 / SCL 20, pin table, 15 MHz pclk snippet, UART/I2S/TF pins, battery 3.7-4.2 V"
+  - url: https://github.com/Elecrow-RD/CrowPanel-5.0-HMI-ESP32-Display-800x480/blob/master/Datasheet/esp32-s3-wroom-1_datasheet.pdf
+    supports: "N4R8 = 4 MB Quad SPI flash, 8 MB Octal SPI PSRAM"
+  - url: https://github.com/lovyan03/LovyanGFX/blob/master/src/lgfx/v1/platforms/esp32s3/Bus_RGB.inl
+    revision: dd228d15a03900ce658fd62e120dc7cc489915dd
+    supports: "rgb565sig_tbl maps pin_data[0..7] to LCD data signals 8..15 (byte-swapped framebuffer)"
+  - url: https://github.com/espressif/esp-idf/blob/master/components/esp_lcd/rgb/include/esp_lcd_panel_rgb.h
+    supports: "esp_lcd RGB panel config has bounce_buffer_size_px (two DRAM bounce buffers); LovyanGFX's esp32s3 Bus_RGB has no bounce-buffer option (searched at dd228d1)"
+  - url: https://devices.esphome.io/devices/elecrow-5inch-esp32-display/
+    supports: "Community ESPHome configuration exists (GT911, RGB bus); not used for pin facts"
+last_verified: "2026-11-29"

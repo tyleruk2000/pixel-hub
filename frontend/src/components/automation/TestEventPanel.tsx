@@ -57,7 +57,7 @@ export function TestEventPanel({ apps, dirty, onSent }: { readonly apps: readonl
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Source" htmlFor="te-source" error={errors.source}>
           <Select id="te-source" value={source} onChange={(e) => { setSource(e.target.value); }}>
-            <option value="api">api (an integration)</option>
+            <option value="api">api</option>
             {apps.map((a) => <option key={a.id} value={a.id}>{a.manifest.name}</option>)}
           </Select>
         </Field>

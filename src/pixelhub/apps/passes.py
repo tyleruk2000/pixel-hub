@@ -224,14 +224,34 @@ def _describe(orbit: Orbit, observer: Observer, rise: datetime, set_: datetime) 
     )
 
 
-def ground_track(
-    orbit: Orbit, start: datetime, end: datetime, step: timedelta
-) -> list[tuple[datetime, float, float]]:
-    """(time, latitude, longitude) under the satellite every ``step``."""
+@dataclass(frozen=True, slots=True)
+class TrackPoint:
+    at: datetime
+    latitude: float
+    longitude: float
+    altitude_km: float
+
+
+def ground_track(orbit: Orbit, start: datetime, end: datetime, step: timedelta) -> list[TrackPoint]:
+    """The point under the satellite every ``step`` from ``start`` to ``end``."""
     points = []
     at = start
     while at <= end:
-        lat, lon, _alt = orbit.subpoint(at)
-        points.append((at, lat, lon))
+        points.append(TrackPoint(at, *orbit.subpoint(at)))
         at += step
     return points
+
+
+def position_at(track: tuple[TrackPoint, ...], at: datetime) -> TrackPoint | None:
+    """Linear interpolation along a ground track (longitude across the date line)."""
+    for a, b in itertools.pairwise(track):
+        if a.at <= at <= b.at:
+            f = (at - a.at).total_seconds() / ((b.at - a.at).total_seconds() or 1.0)
+            dlon = (b.longitude - a.longitude + 540.0) % 360.0 - 180.0
+            return TrackPoint(
+                at,
+                a.latitude + f * (b.latitude - a.latitude),
+                (a.longitude + f * dlon + 540.0) % 360.0 - 180.0,
+                a.altitude_km + f * (b.altitude_km - a.altitude_km),
+            )
+    return None

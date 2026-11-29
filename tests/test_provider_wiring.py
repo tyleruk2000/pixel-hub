@@ -118,7 +118,15 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
         listing = client.get("/api/providers").json()
         assert listing["simulate"] is True
         by_id: dict[str, Any] = {p["id"]: p for p in listing["providers"]}
-        assert set(by_id) == {"open-meteo", "aviationweather", "noaa-swpc"}
+        assert set(by_id) == {
+            "open-meteo",
+            "aviationweather",
+            "noaa-swpc",
+            "jolpica",
+            "openf1",
+            "openf1-cars",
+            "openf1-live",
+        }
         assert by_id["aviationweather"] == {
             "id": "aviationweather",
             "mode": "live",

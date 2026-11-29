@@ -8,10 +8,12 @@ import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TypeVar
 from urllib.parse import parse_qs, unquote
 
 import httpx
 import pytest
+from pydantic import BaseModel
 
 from pixelhub.apps.f1.race import TrackStatus, crossed, format_gap, moment, track_status
 from pixelhub.apps.f1.track import Transform, outline_for, outlines, rdp
@@ -48,6 +50,7 @@ from pixelhub.providers.f1.recording import (
     to_compact,
 )
 
+ModelT = TypeVar("ModelT", bound=BaseModel)
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 NOW = datetime(2026, 11, 29, 1, 0, tzinfo=UTC)
 LV_SESSION = 11420
@@ -288,7 +291,7 @@ async def test_live_without_live_access_is_an_auth_error() -> None:
 
 
 def lv_payload() -> SessionPayload:
-    def load(name: str, model: type) -> list:  # type: ignore[type-arg]
+    def load(name: str, model: type[ModelT]) -> list[ModelT]:
         return [model.model_validate(r) for r in json.loads(fixture(name))]
 
     [session] = [

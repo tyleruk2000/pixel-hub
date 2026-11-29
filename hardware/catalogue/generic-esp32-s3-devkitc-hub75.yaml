@@ -1,0 +1,73 @@
+# A bare ESP32-S3 dev board wired to a HUB75 panel with the library's default ESP32-S3 pins.
+id: generic-esp32-s3-devkitc-hub75
+manufacturer: Espressif (dev board) + generic HUB75 wiring
+model: ESP32-S3-DevKitC-1 (N8R8 or N16R8) with hand-wired HUB75
+sku: unknown
+hardware_revision: unknown
+product_url: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html
+status: experimental
+processor:
+  soc: ESP32-S3
+  module: "ESP32-S3-WROOM-1-N8R8 or -N16R8 recommended (octal PSRAM); others work with internal-RAM DMA buffers"
+  cpu: Xtensa LX7 dual core, up to 240 MHz
+flash: "depends on module (8 or 16 MB for the recommended ones)"
+psram: "8 MB octal for N8R8/N16R8"
+display:
+  technology: led_matrix
+  resolution: "unknown"
+  controller: "HUB75 panel; PixelHub reference is two chained 64x64 1/32-scan panels"
+  colour: rgb
+  interface: HUB75 via LCD_CAM + GDMA
+  pixel_format: RGB565
+  notes:
+    - "Same pin map as the Waveshare board, so both share the esp32s3-hub75 firmware environment; set E to a free pin for 64x64 panels (the library default is -1, i.e. unused)."
+touch: null
+gpio_mapping:
+  source: "ESP32-HUB75-MatrixPanel-DMA src/platforms/esp32s3/esp32s3-default-pins.hpp (chosen to avoid the QSPI/OPI pins)"
+  schematic: unknown
+  pins:
+    r1: 4
+    g1: 5
+    b1: 6
+    r2: 7
+    g2: 15
+    b2: 16
+    a: 18
+    b: 8
+    c: 3
+    d: 42
+    e: "-1 by default; any free pin for 1/32-scan panels (PixelHub default: 9, matching Waveshare)"
+    lat: 40
+    oe: 2
+    clk: 41
+usb:
+  interface: "DevKitC-1 has both a USB-UART bridge port and a native USB port"
+  download_mode: "Automatic via the UART port; BOOT + RESET buttons otherwise"
+power: "Panels need their own 5 V supply (about 4 A per 64x64 panel at full white is a common rule of thumb; measure)."
+battery_support: none
+firmware_target:
+  platformio_env: esp32s3-hub75
+  state: planned
+  transport: push
+required_libraries:
+  - name: ESP32 HUB75 LED MATRIX PANEL DMA Display
+    platformio: "mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display"
+    version_seen: "3.1.3"
+    licence: MIT
+    purpose: HUB75 refresh by DMA
+flashing:
+  - "Any esptool or Web Serial flasher; merged image at offset 0x0 (display-protocol.md does not cover flashing; see docs/firmware-libraries.md)."
+known_limitations:
+  - "HUB75 inputs are nominally 5 V logic; many panels accept 3.3 V, but level shifting (e.g. 74HCT245) is unverified by this project for any panel."
+  - "Do not use the octal PSRAM pins (GPIO35-37 on OPI modules); the library's defaults already avoid them."
+  - "Long ribbon cables and Wi-Fi together can corrupt the image; keep the HUB75 lines short."
+unknowns:
+  - "Whether the reference Waveshare P2.5 64x64 panels work at 3.3 V logic from an ESP32-S3."
+evidence:
+  - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA/blob/master/src/platforms/esp32s3/esp32s3-default-pins.hpp
+    revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
+    supports: "Default ESP32-S3 HUB75 pins and the E=-1 note"
+  - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA
+    revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
+    supports: "README: S3 support, octal-only PSRAM DMA buffers, E pin required for 64x64, resolutions above 128x64 may exhaust internal SRAM, high-frequency DMA can interfere with Wi-Fi on some designs"
+last_verified: "2026-11-29"

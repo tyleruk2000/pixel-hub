@@ -54,6 +54,7 @@ def test_builtins() -> None:
         "weather",
         "metar",
         "hf-conditions",
+        "f1",
         "testpattern",
     ]
     assert all(app.source == BUILTIN_SOURCE for app in registry)
@@ -91,6 +92,7 @@ def test_reconfigure_and_system_apps() -> None:
         "weather",
         "metar",
         "hf-conditions",
+        "f1",
         "testpattern",
     ]
     assert registry.resolve("setup").plugin is setup

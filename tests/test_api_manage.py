@@ -43,7 +43,14 @@ def frame(client: TestClient, app: str = "clock") -> bytes:
 
 def test_list_and_get_apps(client: TestClient) -> None:
     apps = client.get("/api/apps").json()
-    assert [a["id"] for a in apps] == ["clock", "weather", "metar", "hf-conditions", "testpattern"]
+    assert [a["id"] for a in apps] == [
+        "clock",
+        "weather",
+        "metar",
+        "hf-conditions",
+        "f1",
+        "testpattern",
+    ]
     clock = apps[0]
     assert clock["enabled"] is True
     assert clock["active"] is True
@@ -87,7 +94,7 @@ def test_enable_disable(client: TestClient) -> None:
     refused = client.post("/api/display/active", json={"app": "testpattern"})
     assert refused.status_code == 422
     assert "disabled" in refused.json()["detail"]
-    for app in ("clock", "weather", "metar", "hf-conditions"):
+    for app in ("clock", "weather", "metar", "hf-conditions", "f1"):
         client.put(f"/api/apps/{app}/enabled", json={"enabled": False})
     assert client.get("/api/display").json()["active_app"] == "clock"  # idle screen, never blank
     assert client.get("/api/automation").json()["status"]["mode"] == "idle"

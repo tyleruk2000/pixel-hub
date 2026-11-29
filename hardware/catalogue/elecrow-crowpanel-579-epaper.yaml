@@ -77,7 +77,7 @@ required_libraries:
   - name: Adafruit GFX Library
     platformio: adafruit/Adafruit GFX Library
     version_seen: unknown
-    licence: BSD-2-Clause (per Adafruit's licence.txt; not re-checked here)
+    licence: unknown (not checked in this pass)
     purpose: GxEPD2 dependency
 flashing:
   - "Elecrow ships the factory image as bootloader/partitions/boot_app0/app .bin files for Espressif's Flash Download Tool (factory_firmware/)."

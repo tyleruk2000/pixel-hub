@@ -362,7 +362,7 @@ class F1App(AppPlugin[F1Config]):
         if self.config.cards and now.card is not None:
             draw_card(canvas, body, now.card, now, compact=compact)
             return
-        self._draw_race_body(canvas, body, rec, now, outline, ctx.now, compact=compact)
+        self._draw_race_body(canvas, body, rec, now, outline=outline, wall=ctx.now, compact=compact)
 
     def _draw_race_body(
         self,
@@ -370,9 +370,9 @@ class F1App(AppPlugin[F1Config]):
         body: Rect,
         rec: Recording,
         now: RaceMoment,
+        *,
         outline: Outline | None,
         wall: datetime,
-        *,
         compact: bool,
     ) -> None:
         """The leaderboard page or the map, by page slot."""

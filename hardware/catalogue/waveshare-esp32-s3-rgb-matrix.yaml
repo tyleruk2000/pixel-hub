@@ -1,0 +1,84 @@
+# Waveshare ESP32-S3-RGB-Matrix: HUB75 driver board with fixed wiring. Push-mode HUB75 reference.
+id: waveshare-esp32-s3-rgb-matrix
+manufacturer: Waveshare
+model: ESP32-S3-RGB-Matrix
+sku: unknown
+hardware_revision: unknown
+product_url: https://www.waveshare.com/esp32-s3-rgb-matrix.htm
+status: experimental
+processor:
+  soc: ESP32-S3
+  module: ESP32-S3-WROOM-2-N32R16V (schematic U1)
+  cpu: Xtensa LX7 dual core, up to 240 MHz
+flash: 32 MB
+psram: "16 MB (WROOM-2 modules use octal PSRAM; the Waveshare page does not state the type)"
+display:
+  technology: led_matrix
+  resolution: "unknown"
+  controller: "HUB75 panel (any supported by ESP32-HUB75-MatrixPanel-DMA); Waveshare example selects the FM6126A driver and clkphase false"
+  colour: rgb
+  interface: "HUB75 via ESP32-S3 LCD_CAM + GDMA (ESP32-HUB75-MatrixPanel-DMA)"
+  pixel_format: RGB565
+  notes:
+    - "Waveshare states support for up to six 64x64 panels and 64x64, 64x32, 80x40 and 96x48 panels."
+    - "PixelHub's reference is 128x64 = two chained 64x64 panels (1/32 scan, needs address line E)."
+touch: null
+buttons:
+  - "RST and BOOT (BOOT usable as a user button per Waveshare)"
+gpio_mapping:
+  source: "Waveshare example platforms/esp32s3/esp32s3-default-pins.hpp (01_SimpleTestShapes) and schematic; identical to the library's ESP32-S3 defaults except E = 9"
+  schematic: https://github.com/waveshareteam/ESP32-S3-RGB-Matrix/blob/main/hardware/schematics/ESP32-S3-RGB-Matrix-Schematics.pdf
+  pins:
+    r1: 4
+    g1: 5
+    b1: 6
+    r2: 7
+    g2: 15
+    b2: 16
+    a: 18
+    b: 8
+    c: 3
+    d: 42
+    e: 9
+    lat: 40
+    oe: 2
+    clk: 41
+    i2c_sda: 47
+usb:
+  interface: "Native ESP32-S3 USB on USB-C (schematic routes ESP_U_P/ESP_U_N to the connector)"
+  download_mode: "Hold BOOT and press RST for the ROM bootloader; native USB-Serial/JTAG normally also allows esptool to reset into download mode."
+power: "5 V; dual power input plus USB-C (Waveshare page). Panel current is supplied separately; size the 5 V supply for the panels."
+battery_support: "RTC backup battery connector (SH1.0) for the PCF85063 only; no main battery."
+firmware_target:
+  platformio_env: esp32s3-hub75
+  state: planned
+  transport: push
+required_libraries:
+  - name: ESP32 HUB75 LED MATRIX PANEL DMA Display
+    platformio: "mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display"
+    version_seen: "3.1.3 (library.json at master, 2026-11-27)"
+    licence: MIT
+    purpose: HUB75 refresh by DMA
+  - name: Adafruit GFX Library
+    platformio: adafruit/Adafruit GFX Library
+    version_seen: unknown
+    licence: unknown (not checked in this pass)
+    purpose: dependency of the HUB75 library (can be disabled with NO_GFX)
+flashing:
+  - "Waveshare ships Arduino (core 3.3.7) and ESP-IDF 5.5.2 examples and prebuilt firmware in its repo."
+known_limitations:
+  - "Memory at the library's default 8-bit colour depth for 128x64 (two 64x64 chained): 32 row pairs x 128 px x 8 bitplanes x 2 bytes = 65,536 bytes of DMA buffer, plus descriptors; 131,072 bytes with double buffering. Fits internal SRAM; with octal PSRAM -DSPIRAM_DMA_BUFFER moves it out."
+  - "On-board audio, IMU and RTC peripherals use extra GPIOs; firmware must not reuse the HUB75 pins above."
+unknowns:
+  - "Whether the HUB75 outputs are level-shifted to 5 V."
+  - "Which HUB75 connector pin carries E (pin 8 or 16 of the IDC header)."
+evidence:
+  - url: https://github.com/waveshareteam/ESP32-S3-RGB-Matrix
+    revision: 6e92fbe4f982d078150fa901fcc48e3f19b59313
+    supports: "N32R16 module (README), HUB75 pin defaults incl. E = 9, FM6126A example config (example/arduino_v3.3.7/01_SimpleTestShapes), Apache-2.0 licence, schematic"
+  - url: https://docs.waveshare.com/ESP32-S3-RGB-Matrix
+    supports: "32 MB flash, 16 MB PSRAM, up to six 64x64 panels, supported panel sizes, RTC/IMU/audio/TF peripherals, BOOT and RST buttons, USB-C for flashing"
+  - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA
+    revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
+    supports: "ESP32-S3 support via LCD_CAM + GDMA; octal PSRAM DMA buffers with SPIRAM_DMA_BUFFER; default colour depth 8; rowBitStruct size = width x depth x 2 bytes per row pair (src/ESP32-HUB75-MatrixPanel-I2S-DMA.h, .cpp)"
+last_verified: "2026-11-29"
