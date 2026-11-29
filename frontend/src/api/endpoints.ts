@@ -4,9 +4,12 @@ import { ApiClient } from "./client";
 import type {
   AppInfo,
   Automation,
+  AutomationSettings,
   DataSettings,
   DisplayClient,
   DisplaySettings,
+  EventInput,
+  EventResult,
   GeneralSettings,
   Health,
   JsonObject,
@@ -17,7 +20,6 @@ import type {
   ProvidersOverview,
   PublicDisplay,
   RestoreResult,
-  RotationSettings,
   SchedulerStatus,
   Secret,
   SessionInfo,
@@ -49,6 +51,7 @@ export function endpoints(client: ApiClient) {
     putDisplaySettings: (settings: DisplaySettings) =>
       client.request<DisplaySettings>("PUT", "/api/display/settings", settings),
     selectApp: (app: string) => client.request<SchedulerStatus>("POST", "/api/display/active", { app }),
+    resumeSchedule: () => client.request<SchedulerStatus>("DELETE", "/api/display/active"),
     displayClients: () => client.get<DisplayClient[]>("/api/display/clients"),
     panel: () => client.get<PanelSettings>("/api/display/panel"),
     putPanel: (settings: PanelSettings) => client.request<PanelSettings>("PUT", "/api/display/panel", settings),
@@ -56,7 +59,9 @@ export function endpoints(client: ApiClient) {
     restart: () => client.request<{ restarting: true }>("POST", "/api/system/restart", {}),
 
     automation: () => client.get<Automation>("/api/automation"),
-    putRotation: (rotation: RotationSettings) => client.request<Automation>("PUT", "/api/automation/rotation", rotation),
+    putAutomation: (settings: AutomationSettings) => client.request<Automation>("PUT", "/api/automation", settings),
+    sendEvent: (event: EventInput) => client.request<EventResult>("POST", "/api/events", event),
+    dismissEvent: () => client.request<undefined>("DELETE", "/api/events/active"),
 
     startTestPattern: (durationSeconds: number) =>
       client.request<SchedulerStatus>("POST", "/api/diagnostics/test-pattern", { duration_s: durationSeconds }),

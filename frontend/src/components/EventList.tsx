@@ -9,6 +9,7 @@ const KIND_LABEL: Record<PixelEvent["kind"], string> = {
   "settings.changed": "Config",
   auth: "Access",
   "display.panel": "Panel",
+  automation: "Event",
 };
 
 /** A compact event log, newest first, like an annunciator history. */

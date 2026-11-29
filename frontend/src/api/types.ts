@@ -164,25 +164,143 @@ export interface PlaylistItem {
   readonly duration_s: number | null;
 }
 
-export interface RotationSettings {
-  readonly enabled: boolean;
+export interface Playlist {
+  readonly id: string;
+  readonly name: string;
   readonly default_dwell_s: number;
   readonly items: readonly PlaylistItem[];
 }
 
-export type SchedulerMode = "manual" | "rotation" | "override" | "idle" | "setup";
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+export type Target = { readonly kind: "playlist"; readonly playlist: string } | { readonly kind: "app"; readonly app: string };
+
+export interface ScheduleRule {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  /** Days a period starts on; an end at or before the start runs into the next day. */
+  readonly days: readonly Weekday[];
+  /** "HH:MM", local time in the configured zone. */
+  readonly start: string;
+  readonly end: string;
+  readonly target: Target;
+}
+
+/** `app: null` shows the app that sent the event. */
+export type TriggerAction = { readonly kind: "app"; readonly app: string | null } | { readonly kind: "alert" };
+
+export interface EventTrigger {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly source: string | null;
+  readonly kind: string | null;
+  readonly min_priority: number;
+  readonly action: TriggerAction;
+  readonly hold_s: number;
+  readonly max_hold_s: number;
+  readonly cooldown_s: number;
+  readonly debounce_s: number;
+  readonly suppress_at_night: boolean;
+}
+
+export interface NightMode {
+  readonly enabled: boolean;
+  readonly start: string;
+  readonly end: string;
+  readonly brightness: number | null;
+  readonly app: string | null;
+}
+
+export type SunAnchor = "time" | "sunrise" | "sunset";
+
+export interface BrightnessPoint {
+  readonly at: SunAnchor;
+  readonly time: string;
+  readonly offset_min: number;
+  readonly brightness: number;
+}
+
+export interface BrightnessSchedule {
+  readonly enabled: boolean;
+  readonly points: readonly BrightnessPoint[];
+}
+
+export interface AutomationSettings {
+  readonly playlists: readonly Playlist[];
+  readonly default: Target;
+  readonly rules: readonly ScheduleRule[];
+  readonly triggers: readonly EventTrigger[];
+  readonly night: NightMode;
+  readonly brightness: BrightnessSchedule;
+}
+
+export type SchedulerMode = "event" | "override" | "pin" | "night" | "schedule" | "default" | "idle" | "setup";
+
+export type PriorityName = "low" | "normal" | "high" | "critical";
+
+export interface Interruption {
+  readonly source: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly detail: string | null;
+  readonly priority: number;
+  readonly priority_name: PriorityName;
+  readonly trigger: string;
+  readonly trigger_name: string;
+  /** What the display shows for it; "alert" is the takeover screen. */
+  readonly app: string;
+  readonly arrived: string;
+  readonly until: string;
+}
 
 export interface SchedulerStatus {
   readonly active: string;
   readonly mode: SchedulerMode;
+  readonly reason: { readonly label: string; readonly until: string | null; readonly returns_to: string | null };
   readonly since: string;
   readonly next_change_at: string | null;
+  readonly next_app: string | null;
   readonly override: { readonly app: string; readonly until: string; readonly reason: string } | null;
+  readonly interruption: Interruption | null;
+  readonly queued: readonly Interruption[];
+  readonly playlist: string | null;
   readonly playlist_index: number | null;
+  readonly rule: string | null;
+  readonly pin: { readonly app: string; readonly until: string | null } | null;
+  readonly night: boolean;
+  readonly brightness: number;
+}
+
+export interface SunToday {
+  readonly date: string;
+  readonly sunrise: string | null;
+  readonly sunset: string | null;
+  readonly polar: "day" | "night" | null;
 }
 
 export interface Automation {
-  readonly rotation: RotationSettings;
+  readonly settings: AutomationSettings;
+  readonly status: SchedulerStatus;
+  readonly timezone: string;
+  readonly sun: SunToday | null;
+}
+
+export interface EventInput {
+  readonly source: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly detail: string | null;
+  readonly priority: number;
+  readonly hold_s: number | null;
+}
+
+export type EventOutcome = "shown" | "queued" | "extended" | "debounced" | "cooldown" | "quiet" | "unmatched" | "dropped";
+
+export interface EventResult {
+  readonly outcome: EventOutcome;
+  readonly trigger: string | null;
   readonly status: SchedulerStatus;
 }
 
@@ -238,7 +356,8 @@ export type EventKind =
   | "display.disconnected"
   | "settings.changed"
   | "auth"
-  | "display.panel";
+  | "display.panel"
+  | "automation";
 
 export interface PixelEvent {
   readonly id: number;
