@@ -895,7 +895,7 @@ flash (CrowPanel 5.0") need a two-slot partition layout sized for it.
 | WebSocket binary message | ≤ effective `max_message_bytes` (1024 – 1048576) |
 | Native size | 4096 × 4096; payload ≤ `stride × h` |
 | JSON nesting depth | 8 |
-| Strings | as in the schemas; control characters other than none are rejected |
+| Strings | Lengths as in the schemas; U+0000–U+001F are rejected |
 | Hello timeout | 10 s after upgrade |
 | HTTP request timeout (server reading a request) | 15 s |
 | Device HTTP timeouts (defaults) | connect 5 s, response 15 s, frame body 60 s |
@@ -928,7 +928,7 @@ Every non-2xx, non-304 response has a JSON body
 | 401 | `token_unknown`, `token_revoked`, `bad_secret`, `auth_required` |
 | 403 | `pairing_rejected` |
 | 404 | `pairing_expired`, `not_found` |
-| 409 | `wrong_mode` (e.g. `GET frame` while the device is set to push: still answered `200`; `409` only for `ws` when mode is `pull`) |
+| 409 | `wrong_mode`: `GET ws` while the device's config mode is `pull` (`GET frame` is always answered, so a push device can fall back) |
 | 410 | `already_collected` |
 | 413 | `too_large` |
 | 415 | `unsupported_media_type` |
@@ -969,8 +969,8 @@ content on a display; device tokens.
 ### 13.2 Plain HTTP
 
 Without TLS the token is a bearer secret in clear text on every request. This
-is a deliberate trade-off for v1: ESP32 TLS costs RAM (an mbedTLS session
-needs roughly 40–50 KB of heap; unmeasured here) and certificate management is
+is a deliberate trade-off for v1: TLS on an ESP32 costs RAM for every
+connection (mbedTLS buffers; not measured here) and certificate management is
 a barrier on a home LAN. Consequences, stated plainly: anyone who can sniff
 the LAN can impersonate a paired device and see its frames; pairing can be
 raced (if the attacker collects the token first, the real device gets `410`
@@ -1177,7 +1177,7 @@ S→D  binary  180 B  flags 02 (LAST), offset 16240 (0x3f70), 144 data bytes
 D→S  {"type":"ack","frame_id":1,"result":"shown"}            credit back to 1
 S→D  binary 48 B  header 50584846 01 24 02 03 02 01 0000 02000000 1000 0800 2000 1000 0c000000 00000000 3f79bb2c
                      (region, FIRST|LAST, RGB565, rle, frame 2, x16 y8 32×16, payload 12, offset 0)
-                     data: 4 × (81 F0 82) = 4 repeat packets of 128 pixels of 0xF082
+                     data: 4 × (81 F4 02) = 4 repeat packets of 128 pixels of RGB565 0xF402 (orange F0 80 10)
 D→S  {"type":"ack","frame_id":2,"result":"shown"}
      … 20 s idle: S→D ping, D→S pong …
 ```

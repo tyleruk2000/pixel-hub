@@ -314,7 +314,10 @@ def test_silhouettes_by_category() -> None:
         Silhouette.HELICOPTER,
         Silhouette.MILITARY,
     ]
-    assert (silhouette(Silhouette.AIRLINER, 2).width, silhouette(Silhouette.AIRLINER, 2).height) == (15, 15)
+    assert (
+        silhouette(Silhouette.AIRLINER, 2).width,
+        silhouette(Silhouette.AIRLINER, 2).height,
+    ) == (15, 15)
     assert arrow(1).width == 7
 
 
@@ -389,7 +392,9 @@ async def test_data_states(tmp_path: Path, name: str, data: object) -> None:
 
 
 async def test_stale_compact(tmp_path: Path) -> None:
-    old = snapshot(jfk(), (jfk().observed_at or AT) - timedelta(hours=1), stale_after=timedelta(minutes=12))
+    old = snapshot(
+        jfk(), (jfk().observed_at or AT) - timedelta(hours=1), stale_after=timedelta(minutes=12)
+    )
     canvas = await render(AircraftConfig(radius=15), {"adsb-lol": old}, (64, 32))
     assert_golden(canvas, "aircraft_stale_64x32", tmp_path)
 
