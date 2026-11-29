@@ -33,10 +33,11 @@ build/
 # Built web UI (vite build output, packaged into the wheel; ADR-6)
 src/pixelhub/web/static/
 
-# Local configuration
-/pixelhub.toml
 
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
+
+# Throwaway data directory for local development (docs/development.md)
+/.dev-data/

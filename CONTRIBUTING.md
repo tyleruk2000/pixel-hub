@@ -44,8 +44,10 @@ make e2e                    # if you changed the frontend, the API or the WebSoc
   commands change. Do not document features that do not exist yet.
 - **Architecture.** Respect the module boundaries and decisions in
   [docs/architecture.md](docs/architecture.md): `render()` is synchronous and
-  does no I/O; the SDK must not import the engine, displays or API; the
-  Phase 1 API stays read-only until authentication exists. Larger changes
+  does no I/O; the SDK must not import the engine, displays or API; display
+  endpoints stay public and read-only while everything that changes state
+  requires a session (see [docs/api.md](docs/api.md)); settings live in the
+  web UI, not in new environment variables. Larger changes
   start with an issue or a short design note.
 - **Licences.** New dependencies must have licences compatible with MIT. Do
   not vendor GPL code (the HUB75 driver stays an optional, separately

@@ -1,0 +1,73 @@
+/** One typed function per API endpoint. */
+
+import { ApiClient } from "./client";
+import type {
+  AppInfo,
+  Automation,
+  DisplayClient,
+  DisplaySettings,
+  GeneralSettings,
+  Health,
+  JsonObject,
+  LogLine,
+  PixelEvent,
+  PublicDisplay,
+  RestoreResult,
+  RotationSettings,
+  SchedulerStatus,
+  Secret,
+  SessionInfo,
+  SystemInfo,
+} from "./types";
+
+const enc = encodeURIComponent;
+
+export function endpoints(client: ApiClient) {
+  return {
+    session: () => client.get<SessionInfo>("/api/session"),
+    setup: (code: string, password: string) => client.request<SessionInfo>("POST", "/api/setup", { code, password }),
+    login: (password: string) => client.request<SessionInfo>("POST", "/api/session", { password }),
+    logout: () => client.request<undefined>("DELETE", "/api/session"),
+    changePassword: (current: string, next: string) =>
+      client.request<undefined>("POST", "/api/session/password", { current, new: next }),
+
+    health: () => client.get<Health>("/api/health"),
+    apps: () => client.get<AppInfo[]>("/api/apps"),
+    app: (id: string) => client.get<AppInfo>(`/api/apps/${enc(id)}`),
+    putAppConfig: (id: string, config: JsonObject) =>
+      client.request<AppInfo>("PUT", `/api/apps/${enc(id)}/config`, { config }, { strip: ["body", "config"] }),
+    setAppEnabled: (id: string, enabled: boolean) =>
+      client.request<AppInfo>("PUT", `/api/apps/${enc(id)}/enabled`, { enabled }),
+    appLogs: (id: string) => client.get<LogLine[]>(`/api/apps/${enc(id)}/logs`),
+
+    display: () => client.get<PublicDisplay>("/api/display"),
+    displaySettings: () => client.get<DisplaySettings>("/api/display/settings"),
+    putDisplaySettings: (settings: DisplaySettings) =>
+      client.request<DisplaySettings>("PUT", "/api/display/settings", settings),
+    selectApp: (app: string) => client.request<SchedulerStatus>("POST", "/api/display/active", { app }),
+    displayClients: () => client.get<DisplayClient[]>("/api/display/clients"),
+
+    automation: () => client.get<Automation>("/api/automation"),
+    putRotation: (rotation: RotationSettings) => client.request<Automation>("PUT", "/api/automation/rotation", rotation),
+
+    startTestPattern: (durationSeconds: number) =>
+      client.request<SchedulerStatus>("POST", "/api/diagnostics/test-pattern", { duration_s: durationSeconds }),
+    stopTestPattern: () => client.request<undefined>("DELETE", "/api/diagnostics/test-pattern"),
+
+    system: () => client.get<SystemInfo>("/api/system"),
+    events: () => client.get<PixelEvent[]>("/api/events"),
+
+    general: () => client.get<GeneralSettings>("/api/settings/general"),
+    putGeneral: (settings: GeneralSettings) => client.request<GeneralSettings>("PUT", "/api/settings/general", settings),
+    secrets: () => client.get<Secret[]>("/api/settings/secrets"),
+    putSecret: (name: string, value: string) =>
+      client.request<undefined>("PUT", `/api/settings/secrets/${enc(name)}`, { value }),
+    deleteSecret: (name: string) => client.request<undefined>("DELETE", `/api/settings/secrets/${enc(name)}`),
+    restore: (backup: unknown) => client.request<RestoreResult>("POST", "/api/settings/restore", backup),
+  };
+}
+
+export type Api = ReturnType<typeof endpoints>;
+
+/** The backup is a download: the browser fetches it with the session cookie. */
+export const BACKUP_URL = "/api/settings/backup";

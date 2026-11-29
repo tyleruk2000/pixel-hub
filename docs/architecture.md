@@ -1,6 +1,6 @@
 # PixelHub architecture
 
-Status: accepted for Phase 1 · Last reviewed: 2026-11-28
+Status: accepted for Phase 2 · Last reviewed: 2026-11-29
 
 PixelHub is a local-first information display platform. One small Python
 process renders interchangeable applications to a HUB75 LED matrix, to a
@@ -8,7 +8,7 @@ browser-based virtual matrix, or to a native web dashboard.
 
 ## 1. Shape of the system
 
-A modular monolith: one asyncio process, one SQLite file (from Phase 2), no
+A modular monolith: one asyncio process, one SQLite file, no
 broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
 (512 MB), so every component must justify its memory.
 
@@ -23,11 +23,12 @@ broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
                                    └────┬─────┘                      │
                               render(canvas, ctx)                    │
                                    ┌────▼─────┐   RGB frame    ┌─────▼──────┐
-        scheduler (Phase 2+) ─────►│  engine  ├───────────────►│  adapters  │
+        scheduler ───────────────►│  engine  ├───────────────►│  adapters  │
         picks app per display      │ sessions │                │ hub75      │
                                    └──────────┘                │ virtual(WS)│
                                                                │ headless   │
- FastAPI: REST (read-only in Phase 1) · WebSocket · static UI  │ dashboard  │
+ FastAPI: REST (auth) · WebSocket · static UI · hub (applies   │ dashboard  │
+ settings live) · SQLite store                                  │            │
                                                                └────────────┘
 ```
 
@@ -35,16 +36,19 @@ broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
 
 | Module | Responsibility | Must not |
 |---|---|---|
-| `pixelhub.sdk` | Public plugin API: `AppPlugin`, `AppManifest`, `RenderContext`, `Canvas`, `HealthStatus` | Import anything from `engine`, `displays`, `api` |
+| `pixelhub.sdk` | Public plugin API: `AppPlugin`, `AppManifest`, `RenderContext`/`UpdateContext` (with `Preferences`), `Canvas`, `HealthStatus`, field types | Import anything from `engine`, `displays`, `api` |
 | `pixelhub.render` | `Canvas` (Pillow `RGB` image, integer coordinates, no anti-aliasing), BDF bitmap fonts, palettes | Do I/O beyond loading bundled assets |
-| `pixelhub.registry` | Discover and validate built-in and locally installed plugins | Fetch code from the network |
+| `pixelhub.registry` | Discover and validate built-in and locally installed plugins (`<data_dir>/plugins`); instantiate them with stored configs; hold system screens (setup) apart from the catalogue | Fetch code from the network |
 | `pixelhub.engine` | Render sessions, frame scheduling, change detection, fan-out | Know about HTTP or hardware |
-| `pixelhub.displays` | `DisplayAdapter` implementations | Know about apps |
+| `pixelhub.displays` | `DisplayAdapter` implementations; panel orientation (`to_panel`) | Know about apps |
 | `pixelhub.providers` (Phase 4) | External data with shared caching and freshness | Be called from `render()` |
-| `pixelhub.scheduler` (Phase 2+) | Which app each display shows: manual, rotation, schedules, interruptions | Render |
-| `pixelhub.config` | Typed settings: defaults → TOML file → `PIXELHUB_*` env | — |
-| `pixelhub.store` (Phase 2) | SQLite persistence for settings changed in the UI | — |
-| `pixelhub.api` | FastAPI app factory, REST, WebSocket, static assets | Contain rendering or business logic |
+| `pixelhub.scheduler` | Which app the main display shows: manual selection, timed rotation, temporary overrides (schedules and interruptions in Phase 5) | Render, persist, import the engine |
+| `pixelhub.config` | Boot options only: host, port, data directory (flags, else `PIXELHUB_*`) | Hold anything editable in the UI |
+| `pixelhub.settings` | Pydantic models of the settings stored in the database | — |
+| `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs, credentials, password hash, sessions | Know about HTTP or the engine |
+| `pixelhub.auth` | scrypt password hashing, setup code, cookie sessions, login backoff | Know about HTTP |
+| `pixelhub.core` | The hub: owns store, registry, engine, scheduler and auth; validates, persists and applies every management change live; events, per-app logs, system figures, backup | Know about HTTP |
+| `pixelhub.api` | FastAPI app factory, REST, WebSocket, session and CSRF checks, static assets | Contain rendering or business logic |
 | `frontend/` | React + TypeScript + Tailwind; emulator, display pages, management UI | Be required at runtime as Node |
 
 ### The app contract
@@ -90,7 +94,15 @@ Read-only. Query: `app` (optional app id; default is the display's active app),
 1. Server → text JSON `{"type":"hello","protocol":1,"width":128,"height":64,"app":"clock","brightness":100}`
 2. Server → binary frames, each exactly `width*height*3` bytes, RGB888,
    row-major. Sent on connect (latest frame) and on every change.
-3. Server → text JSON `{"type":"hello",…}` again if geometry or app changes.
+3. Server → text JSON `{"type":"hello",…}` again when the app (for clients
+   following the main display), the geometry or the brightness changes. The
+   handler detaches from the old render session, attaches to the new one and
+   sends the hello before its first frame. `?app=` previews do not follow app
+   switches; `monitor=1` marks the management UI's own previews.
+
+The main display's state (app, upright size, brightness) is one watched value
+in the hub; each connection waits on it, so a switch costs nothing until it
+happens.
 
 At 128×64 a frame is 24 576 bytes; a clock sends one per second. No
 compression or diffing until measurements say it is needed.
@@ -143,11 +155,35 @@ source (checked per integration in Phase 4).
   an explicit local action.
 - **ADR-6 Frontend built ahead of time.** `vite build` output is packaged into
   the wheel; devices need no Node.js. Build output is not committed.
-- **ADR-7 TOML + env for boot configuration; SQLite for UI-edited settings**
-  (Phase 2). Boot config is validated at start-up and fails loudly.
-- **ADR-8 Phase 1 API is read-only.** Mutating endpoints arrive with
-  authentication in Phase 2, not before. Preview of other apps is a read-only
-  WebSocket parameter.
+- **ADR-7 Everything is configured in the web UI** (revised in Phase 2). Boot
+  inputs are only `--host`, `--port` and `--data-dir` (or `PIXELHUB_HOST`,
+  `PIXELHUB_PORT`, `PIXELHUB_DATA_DIR`), plus `PIXELHUB_FIXED_TIME` for tests.
+  Display geometry, apps and their configs, rotation, location, time zone,
+  units and credentials live in one SQLite file in the data directory, are
+  validated with Pydantic on save and on load, and are applied live. Bad
+  stored values fall back to defaults with a reported problem instead of
+  stopping the service. Local plugins load from `<data_dir>/plugins` by
+  convention. The Phase 1 TOML/env configuration was removed.
+- **ADR-8 Authenticated management, public read-only display** (revised in
+  Phase 2). One admin account, created in a first-run flow that requires a
+  one-time code shown on the display, logged, and written to
+  `<data_dir>/setup-code` (0600). Passwords are hashed with stdlib scrypt;
+  sessions are random tokens in an `HttpOnly`, `SameSite=Strict` cookie,
+  stored server-side as SHA-256 hashes with a fixed expiry and written only on
+  login/logout. Writes must be JSON with a same-origin `Origin` (and
+  `Sec-Fetch-Site`); logins back off per client. `/ws/display`,
+  `/api/display`, `/api/display/frame.png` and `/api/health` (trimmed) stay
+  public and read-only.
+- **ADR-9 The scheduler owns the main display.** Precedence: a temporary
+  override (diagnostics now, interruptions later), then timed rotation through
+  enabled playlist items, then the manual selection, else the first enabled
+  app, else the idle clock. It sleeps until its next deadline or a poke, uses
+  the injected clock, and only announces switches; the hub persists settings.
+  Selecting an app by hand turns rotation off.
+- **ADR-10 Rotation is a mounting property.** `display.width/height` describe
+  the panel as wired; apps render upright at the logical size (swapped for
+  90/270°) and emulators show that image; a hardware adapter turns frames to
+  the panel with `to_panel`.
 
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 
@@ -161,9 +197,18 @@ simulated source for development and tests.
 ## 6. Security and privileges
 
 - Default bind is `127.0.0.1`; the Pi installer opts in to LAN binding.
-- Display clients are read-only. Management endpoints (Phase 2) require
-  authentication; credentials live in the data directory with `0600`
-  permissions.
+- Display clients are read-only. Management endpoints require a session
+  (ADR-8). The data directory is `0700` and the database `0600`. Stored API
+  credentials are write-only through the API and never in backups, but they
+  are **not encrypted**: file permissions are their only protection.
+- **First-run window.** Until setup completes, anyone who can reach the
+  service can read the code from the public display stream. The default
+  `127.0.0.1` bind limits this to the local machine; LAN installs should
+  complete setup at once. Restricting the code to the physical panel is an
+  option once the HUB75 adapter exists (Phase 3).
+- No host allow-list is enforced; a DNS-rebinding page cannot use the
+  session cookie (it is bound to the real host name), but could read the
+  public display stream.
 - User-supplied URLs (custom JSON sources, Phase 5) pass an SSRF guard;
   templates are a restricted expression language, never `eval`.
 - **HUB75 privilege risk.** The matrix library must initialise as root and then

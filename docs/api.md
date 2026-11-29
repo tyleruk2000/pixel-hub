@@ -1,0 +1,133 @@
+# HTTP API
+
+Everything the web UI does goes through this API, so it can also be scripted.
+The OpenAPI description is served at `/api/openapi.json` and browsable at
+`/api/docs`.
+
+## Conventions
+
+- **Authentication.** One admin account. `POST /api/session` with the password
+  sets an `HttpOnly`, `SameSite=Strict` cookie named `pixelhub_session`
+  (`Secure` when the request arrived over https). Sessions last 30 days and
+  end on logout, on a password change (all but the current one) or on
+  `pixelhub reset-password`. Every endpoint not marked *public* below needs
+  the cookie and answers `401` without it (`{"detail": "setup required"}`
+  before first-run setup, else `{"detail": "not logged in"}`).
+- **Writes are JSON only.** `POST`, `PUT` and `DELETE` must send
+  `Content-Type: application/json` (also when there is no body), or get `415`.
+  A request whose `Origin` names another host, or whose `Sec-Fetch-Site` is
+  `cross-site`/`same-site`, gets `403`. With the `SameSite=Strict` cookie this
+  stops other web pages from driving PixelHub through your browser. No CORS
+  headers are ever sent.
+- **Rate limits.** After 5 wrong passwords (or setup codes) from one address,
+  further attempts are refused with `429` and `Retry-After` for 1 s, doubling
+  per failure up to 15 min. A success resets the count.
+- **Errors** are `{"detail": "message"}`, or for validation errors
+  `{"detail": [{"loc": ["body", "field", …], "msg": "…", "type": "…"}]}` with
+  status `422`. App config errors use `loc` `["body", "config", <field>]`.
+- **Bodies** are capped at 1 MiB (`413`).
+- Times are ISO 8601 with offset.
+
+```bash
+# Log in and keep the cookie, then change the brightness.
+curl -c jar -H 'Content-Type: application/json' -d '{"password":"…"}' http://pi:8080/api/session
+curl -b jar -X PUT -H 'Content-Type: application/json' \
+     -d '{"width":128,"height":64,"brightness":40,"rotation":0}' http://pi:8080/api/display/settings
+```
+
+## Session
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/session` *(public)* | | `{setup_required, authenticated}` |
+| `POST /api/setup` *(public)* | `{code, password}` | Creates the admin password (8–256 characters) and logs in. `401` wrong code, `409` already set up |
+| `POST /api/session` *(public)* | `{password}` | Logs in. `401` wrong password, `409` setup still required |
+| `DELETE /api/session` | | `204`; ends this session |
+| `POST /api/session/password` | `{current, new}` | `204`; ends every other session. `403` if `current` is wrong |
+
+## Display (public, read-only)
+
+| Method and path | Result |
+|---|---|
+| `GET /api/health` | `{status: "ok"|"degraded", version}`; logged-in callers also get `apps` (health per app) and `problems` (plugins that failed to load, stored configs that no longer validate) |
+| `GET /api/display` | `{width, height, rotation, brightness, logical_width, logical_height, active_app, protocol}`. `width`/`height` are the panel as wired; `logical_*` the upright size apps render at |
+| `GET /api/display/frame.png?app=&orientation=` | The current frame as PNG. `app` previews a catalogue app; `orientation=panel` turns it as a rotated panel receives it |
+| `WS /ws/display` | The live frame stream, below |
+
+## Apps
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/apps` | | Catalogue: `[{id, manifest, source, config_schema, config, enabled, health, running, active, renderable}]` |
+| `GET /api/apps/{id}` | | One app, same shape |
+| `PUT /api/apps/{id}/config` | `{config: {…}}` | Validated against the app's schema, stored (only values that differ from defaults) and applied live: a running app restarts with the new settings and every viewer sees the next frame. Returns the app |
+| `PUT /api/apps/{id}/enabled` | `{enabled}` | Disabled apps are skipped by rotation and cannot be selected. Returns the app |
+| `GET /api/apps/{id}/logs` | | The app's last 100 log lines (memory only), oldest first: `[{at, level, message}]` |
+| `GET /api/apps/{id}/state` | | `{app, running, state}`: the app's view model |
+
+`config_schema` is the app's JSON Schema. Fields with `"format": "color"` take
+`#rrggbb` or a palette name; `"format": "timezone"` an IANA zone name.
+
+## Display settings and selection
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/display/settings` | | `{width, height, brightness, rotation}` |
+| `PUT /api/display/settings` | same | Width and height 8–512, brightness 0–100, rotation 0/90/180/270. Applied live: display clients get a new hello. `422` if the idle clock would not fit |
+| `POST /api/display/active` | `{app}` | Shows the app now and keeps it: rotation turns off and any override ends. Returns the scheduler status. `422` if the app is disabled or does not fit |
+| `GET /api/display/clients` | | Connected stream clients: `[{id, kind, app, address, user_agent, connected_at}]`; `kind` is `main`, `preview` or `monitor` |
+
+## Automation
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/automation` | | `{rotation, status}` |
+| `PUT /api/automation/rotation` | `{enabled, default_dwell_s, items: [{app, duration_s|null}]}` | Dwell 5–86400 s, at most 50 items, apps must be installed. Returns `{rotation, status}` |
+
+`status` is `{active, mode, since, next_change_at, override, playlist_index}`
+with `mode` one of `manual`, `rotation`, `override`, `idle` (nothing enabled:
+the clock is shown) or `setup`.
+
+## Diagnostics
+
+| Method and path | Body | Result |
+|---|---|---|
+| `POST /api/diagnostics/test-pattern` | `{duration_s}` (5–600, default 30) | Shows the test pattern app (even if disabled) as a temporary override, then returns to what was showing. Returns the scheduler status |
+| `DELETE /api/diagnostics/test-pattern` | | `204`; ends the override early |
+
+## System and events
+
+| Method and path | Result |
+|---|---|
+| `GET /api/system` | Version, host name, platform, Python, uptime, CPU %, load, memory (PixelHub's RSS and the host's), free space on the data directory's disk, network interfaces. Sampled on request |
+| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `settings.changed`, `auth`. Identical events within 10 s are merged (`repeats` counts them, same `id`) |
+| `WS /ws/events` | Session cookie and same origin required (closes with `1008` otherwise). Sends `{"type":"snapshot","events":[…]}`, then `{"type":"event","event":{…}}` for each new or merged event |
+
+## Settings
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/settings/general` | | `{location: {name, latitude, longitude}, timezone, units, hour_format}` |
+| `PUT /api/settings/general` | same | `timezone` is an IANA name or `null` (the host's zone); `units` `metric`/`imperial`; `hour_format` 12/24; latitude and longitude both or neither. Applied live |
+| `GET /api/settings/secrets` | | `[{name, is_set: true, updated_at}]`. Values are never returned |
+| `PUT /api/settings/secrets/{name}` | `{value}` | `204`. Names: letters, digits, `.`, `_`, `-`, up to 64; values up to 4096 characters |
+| `DELETE /api/settings/secrets/{name}` | | `204`, or `404` |
+| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password and sessions |
+| `POST /api/settings/restore` | a backup | Validates everything first, then replaces settings in one transaction and applies them. `{restored_apps, skipped_apps}` |
+
+## `/ws/display`
+
+Public and read-only; messages from the client are ignored.
+
+Query: `app` (preview one catalogue app; without it the client follows the main
+display), `w` and `h` (8–512; override the size), `monitor=1` (a preview
+inside the management UI: listed as `monitor`, no connect events).
+
+1. Text `{"type":"hello","protocol":1,"width":W,"height":H,"app":ID,"brightness":B}`.
+2. Binary frames of exactly `W*H*3` bytes, RGB888 row-major: the latest frame
+   at once, then one per change.
+3. A new hello whenever the shown app (main display only), the size or the
+   brightness changes; the frames after it match it.
+
+Invalid parameters, an unknown app or a size the app cannot render close the
+socket with `1008` and a reason; server shutdown closes with `1001`.

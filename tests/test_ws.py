@@ -87,7 +87,9 @@ def test_switching_app_resends_hello_to_main_display_but_not_previews(client: Te
     with (
         client.websocket_connect("/ws/display") as main,
         client.websocket_connect("/ws/display?app=clock") as preview,
+        client.websocket_connect("/ws/display?monitor=1") as monitor,
     ):
+        monitor.receive_json()
         for ws in (main, preview):
             assert ws.receive_json()["app"] == "clock"
             ws.receive_bytes()
@@ -97,7 +99,10 @@ def test_switching_app_resends_hello_to_main_display_but_not_previews(client: Te
         assert [c["kind"] for c in client.get("/api/display/clients").json()] == [
             "main",
             "preview",
+            "monitor",
         ]
+        connects = [e for e in hub_of(client).events.recent() if e.kind == "display.connected"]
+        assert connects[0].repeats == 1  # only the main display announced itself
     engine = hub_of(client).engine
     wait_for(lambda: engine.sessions() == [])
 

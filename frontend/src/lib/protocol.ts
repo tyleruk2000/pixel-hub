@@ -57,6 +57,8 @@ export interface StreamQuery {
   readonly app?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
+  /** A preview inside the management UI, not a display of its own. */
+  readonly monitor?: boolean | undefined;
 }
 
 /** Builds the same-origin WebSocket URL for the display stream. */
@@ -66,6 +68,7 @@ export function displaySocketUrl(location: Pick<Location, "protocol" | "host">, 
   if (query.app) params.set("app", query.app);
   if (query.width !== undefined) params.set("w", String(query.width));
   if (query.height !== undefined) params.set("h", String(query.height));
+  if (query.monitor) params.set("monitor", "1");
   const search = params.toString();
   return `${scheme}//${location.host}/ws/display${search ? `?${search}` : ""}`;
 }

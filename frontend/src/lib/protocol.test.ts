@@ -44,4 +44,8 @@ describe("displaySocketUrl", () => {
       "ws://h/ws/display?app=testpattern&w=64&h=32",
     );
   });
+
+  it("marks management UI previews as monitors", () => {
+    expect(displaySocketUrl({ protocol: "http:", host: "h" }, { monitor: true })).toBe("ws://h/ws/display?monitor=1");
+  });
 });

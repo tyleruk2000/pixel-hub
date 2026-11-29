@@ -160,15 +160,19 @@ def test_restore_validates_everything_first(client: TestClient) -> None:
     assert response.json()["detail"][0]["loc"] == ["body", "apps", "clock", "config", "color"]
     assert client.get("/api/display/settings").json()["brightness"] == 100  # nothing applied
 
-    for mutate in [
-        lambda b: b.update(format="something-else"),
-        lambda b: b.update(version=2),
-        lambda b: b.update(extra=True),
-        lambda b: b["display"].update(width=9999),
-        lambda b: b["apps"].update({"../../etc": {"enabled": True, "config": {}}}),
-    ]:
+    mutations: list[tuple[tuple[str, ...], dict[str, Any]]] = [
+        ((), {"format": "something-else"}),
+        ((), {"version": 2}),
+        ((), {"extra": True}),
+        (("display",), {"width": 9999}),
+        (("apps",), {"../../etc": {"enabled": True, "config": {}}}),
+    ]
+    for path, patch in mutations:
         candidate = json.loads(json.dumps(backup))
-        mutate(candidate)
+        target = candidate
+        for key in path:
+            target = target[key]
+        target.update(patch)
         assert client.post("/api/settings/restore", json=candidate).status_code == 422
     tiny = json.loads(json.dumps(backup))
     tiny["display"].update(width=16, height=16)

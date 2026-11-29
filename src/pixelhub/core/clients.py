@@ -8,13 +8,14 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-ClientKind = Literal["main", "preview"]
+ClientKind = Literal["main", "preview", "monitor"]
 
 
 class DisplayClient(BaseModel):
     id: int
     kind: ClientKind
-    """``main`` follows the scheduler; ``preview`` shows one app (``?app=``)."""
+    """``main`` follows the scheduler; ``preview`` shows one app (``?app=``); ``monitor`` is
+    a preview inside the management UI (``?monitor=1``), not a display in its own right."""
     app: str | None
     """The previewed app, for previews."""
     address: str

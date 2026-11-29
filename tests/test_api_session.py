@@ -96,7 +96,7 @@ def test_login_logout_and_password_change(make_boot: Callable[..., BootConfig]) 
 
         change = {"current": PASSWORD, "new": "a brand new password"}
         bad = client.post("/api/session/password", json={**change, "current": "nope"})
-        assert bad.status_code == 401
+        assert bad.status_code == 403
         assert client.post("/api/session/password", json=change).status_code == 204
         assert client.get("/api/apps").status_code == 200  # this session survives
         client.delete("/api/session", headers={"content-type": "application/json"})

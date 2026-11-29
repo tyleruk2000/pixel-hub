@@ -1,0 +1,251 @@
+/**
+ * Turns an app's config JSON Schema (as Pydantic generates it) into form
+ * fields, and form input back into a config object.
+ *
+ * Supported: string, number/integer with bounds, boolean, enum, colour
+ * (`format: "color"`), IANA time zone (`format: "timezone"`), and nullable
+ * variants of each (`anyOf: [X, {type: "null"}]`). Anything else becomes a
+ * JSON text field that must parse. The server validates again either way.
+ */
+
+import type { JsonObject, JsonValue } from "../api/types";
+
+export type FieldKind = "string" | "number" | "integer" | "boolean" | "enum" | "color" | "timezone" | "json";
+
+export interface EnumOption {
+  /** `JSON.stringify` of the value, so 12 and "12" stay distinct in a <select>. */
+  readonly key: string;
+  readonly value: JsonValue;
+  readonly label: string;
+}
+
+export interface FieldSpec {
+  readonly name: string;
+  readonly label: string;
+  readonly description: string | undefined;
+  readonly kind: FieldKind;
+  /** `null` is allowed: an empty input means "not set / follow the default". */
+  readonly nullable: boolean;
+  readonly required: boolean;
+  readonly defaultValue: JsonValue | undefined;
+  readonly minimum: number | undefined;
+  readonly maximum: number | undefined;
+  readonly exclusiveMinimum: number | undefined;
+  readonly exclusiveMaximum: number | undefined;
+  readonly minLength: number | undefined;
+  readonly maxLength: number | undefined;
+  readonly options: readonly EnumOption[];
+}
+
+/** What an input holds: text for everything but checkboxes. */
+export type FormValue = string | boolean;
+export type FormValues = Readonly<Record<string, FormValue>>;
+
+type Schema = Readonly<Record<string, unknown>>;
+
+function isSchema(value: unknown): value is Schema {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function num(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** Follow a local `#/$defs/Name` reference. */
+function resolve(schema: Schema, root: Schema): Schema {
+  const ref = str(schema.$ref);
+  if (!ref?.startsWith("#/$defs/")) return schema;
+  const defs = root.$defs;
+  const target = isSchema(defs) ? defs[ref.slice("#/$defs/".length)] : undefined;
+  return isSchema(target) ? { ...target, ...Object.fromEntries(Object.entries(schema).filter(([k]) => k !== "$ref")) } : schema;
+}
+
+/** Split `anyOf: [X, {type: null}]` into X plus a nullable flag. */
+function unwrapNullable(schema: Schema, root: Schema): { inner: Schema; nullable: boolean } {
+  const anyOf = schema.anyOf;
+  if (Array.isArray(anyOf)) {
+    const variants = anyOf.filter(isSchema).map((s) => resolve(s, root));
+    const nonNull = variants.filter((s) => s.type !== "null");
+    if (nonNull.length === 1 && variants.length === 2 && nonNull[0]) {
+      const rest = Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "anyOf"));
+      return { inner: { ...nonNull[0], ...rest }, nullable: true };
+    }
+  }
+  if (Array.isArray(schema.type) && schema.type.includes("null")) {
+    const types = (schema.type as unknown[]).filter((t) => t !== "null");
+    if (types.length === 1) return { inner: { ...schema, type: types[0] }, nullable: true };
+  }
+  return { inner: schema, nullable: false };
+}
+
+function kindOf(schema: Schema): FieldKind {
+  if (Array.isArray(schema.enum)) return "enum";
+  if (schema.const !== undefined) return "enum";
+  const format = str(schema.format);
+  switch (schema.type) {
+    case "string":
+      if (format === "color") return "color";
+      if (format === "timezone") return "timezone";
+      return "string";
+    case "integer":
+      return "integer";
+    case "number":
+      return "number";
+    case "boolean":
+      return "boolean";
+    default:
+      return "json";
+  }
+}
+
+function humanise(name: string): string {
+  const words = name.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function optionsOf(schema: Schema): EnumOption[] {
+  const values = (Array.isArray(schema.enum) ? schema.enum : schema.const !== undefined ? [schema.const] : []) as JsonValue[];
+  return values.map((value) => ({
+    key: JSON.stringify(value),
+    value,
+    label: typeof value === "string" ? value : JSON.stringify(value),
+  }));
+}
+
+export function describeSchema(root: JsonObject): FieldSpec[] {
+  const properties = root.properties;
+  if (!isSchema(properties)) return [];
+  const required = new Set(Array.isArray(root.required) ? root.required.filter((r) => typeof r === "string") : []);
+  return Object.entries(properties).flatMap(([name, raw]) => {
+    if (!isSchema(raw)) return [];
+    const { inner, nullable } = unwrapNullable(resolve(raw, root), root);
+    const kind = kindOf(inner);
+    const spec: FieldSpec = {
+      name,
+      label: str(raw.title) ?? str(inner.title) ?? humanise(name),
+      description: str(raw.description) ?? str(inner.description),
+      kind,
+      nullable,
+      required: required.has(name),
+      defaultValue: "default" in raw ? raw.default : undefined,
+      minimum: num(inner.minimum),
+      maximum: num(inner.maximum),
+      exclusiveMinimum: num(inner.exclusiveMinimum),
+      exclusiveMaximum: num(inner.exclusiveMaximum),
+      minLength: num(inner.minLength),
+      maxLength: num(inner.maxLength),
+      options: kind === "enum" ? optionsOf(inner) : [],
+    };
+    return [spec];
+  });
+}
+
+/** The input value showing `value` (the field's current config value). */
+export function toFormValue(spec: FieldSpec, value: JsonValue | undefined): FormValue {
+  if (spec.kind === "boolean") return value === true;
+  if (value === null || value === undefined) return "";
+  switch (spec.kind) {
+    case "enum":
+      return JSON.stringify(value);
+    case "json":
+      return JSON.stringify(value, null, 2);
+    default:
+      return typeof value === "string" ? value : JSON.stringify(value);
+  }
+}
+
+export function toFormValues(specs: readonly FieldSpec[], config: JsonObject): Record<string, FormValue> {
+  return Object.fromEntries(specs.map((spec) => [spec.name, toFormValue(spec, config[spec.name] ?? spec.defaultValue)]));
+}
+
+export type Parsed = { readonly ok: true; readonly value: JsonValue } | { readonly ok: false; readonly error: string };
+
+const ok = (value: JsonValue): Parsed => ({ ok: true, value });
+const fail = (error: string): Parsed => ({ ok: false, error });
+
+function checkNumber(spec: FieldSpec, n: number): Parsed {
+  if (spec.minimum !== undefined && n < spec.minimum) return fail(`Must be at least ${spec.minimum}.`);
+  if (spec.maximum !== undefined && n > spec.maximum) return fail(`Must be at most ${spec.maximum}.`);
+  if (spec.exclusiveMinimum !== undefined && n <= spec.exclusiveMinimum) return fail(`Must be more than ${spec.exclusiveMinimum}.`);
+  if (spec.exclusiveMaximum !== undefined && n >= spec.exclusiveMaximum) return fail(`Must be less than ${spec.exclusiveMaximum}.`);
+  return ok(n);
+}
+
+/** Parse and check one input; the server remains the authority. */
+export function parseField(spec: FieldSpec, raw: FormValue): Parsed {
+  if (spec.kind === "boolean") return ok(raw === true);
+  const text = typeof raw === "string" ? raw : "";
+  const trimmed = text.trim();
+  if (trimmed === "" && spec.kind !== "string") {
+    if (spec.nullable) return ok(null);
+    if (spec.defaultValue !== undefined && !spec.required) return ok(spec.defaultValue);
+    return fail("Required.");
+  }
+  switch (spec.kind) {
+    case "integer": {
+      if (!/^[-+]?\d+$/.test(trimmed)) return fail("Enter a whole number.");
+      return checkNumber(spec, Number(trimmed));
+    }
+    case "number": {
+      const n = Number(trimmed);
+      if (!Number.isFinite(n)) return fail("Enter a number.");
+      return checkNumber(spec, n);
+    }
+    case "enum": {
+      const option = spec.options.find((o) => o.key === trimmed);
+      return option ? ok(option.value) : fail("Choose one of the options.");
+    }
+    case "json": {
+      try {
+        return ok(JSON.parse(trimmed) as JsonValue);
+      } catch {
+        return fail("Not valid JSON.");
+      }
+    }
+    case "string": {
+      if (text === "" && spec.nullable) return ok(null);
+      if (spec.minLength !== undefined && text.length < spec.minLength)
+        return fail(spec.minLength === 1 ? "Required." : `At least ${spec.minLength} characters.`);
+      if (spec.maxLength !== undefined && text.length > spec.maxLength) return fail(`At most ${spec.maxLength} characters.`);
+      return ok(text);
+    }
+    case "color":
+    case "timezone":
+      return ok(trimmed);
+  }
+}
+
+export interface BuildResult {
+  readonly config: JsonObject;
+  readonly errors: Readonly<Record<string, string>>;
+}
+
+/** Collect a config object from form values; `errors` is empty when it can be sent. */
+export function buildConfig(specs: readonly FieldSpec[], values: FormValues): BuildResult {
+  const config: Record<string, JsonValue> = {};
+  const errors: Record<string, string> = {};
+  for (const spec of specs) {
+    const raw = values[spec.name];
+    if (raw === undefined) continue;
+    const parsed = parseField(spec, raw);
+    if (parsed.ok) config[spec.name] = parsed.value;
+    else errors[spec.name] = parsed.error;
+  }
+  return { config, errors };
+}
+
+/** True when any value differs from what was loaded. */
+export function isDirty(initial: FormValues, current: FormValues): boolean {
+  return Object.keys(current).some((key) => initial[key] !== current[key]);
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A `#rrggbb` value for a colour picker; palette names fall back to black. */
+export function swatchHex(value: FormValue): string {
+  return typeof value === "string" && HEX.test(value.trim()) ? value.trim().toLowerCase() : "#000000";
+}

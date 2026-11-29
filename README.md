@@ -14,13 +14,13 @@ You do not need any hardware to try it: the virtual matrix runs on a laptop.
 
 ## Status
 
-PixelHub is early. Phase 1 is complete; later phases are planned and nothing
-below "Done" should be assumed to exist yet.
+PixelHub is early. Phases 1 and 2 are complete; later phases are planned and
+nothing below "Done" should be assumed to exist yet.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 · Foundation | Plugin SDK, render engine, clock and test-pattern apps, read-only API and WebSocket stream, browser LED emulator, CLI, tests and CI | Done |
-| 2 · Management interface | Web UI with login, settings stored in SQLite, app catalogue with config forms, rotation scheduler | In progress |
+| 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and service, measured performance on a Pi Zero 2 W | Planned |
 | 4 · Initial applications | Data provider framework; weather, aircraft, METAR/TAF, F1, satellite passes, radio conditions | Planned |
 | 5 · Enhanced functionality | Native dashboard mode, multiple displays, interruptions, schedules, Home Assistant/MQTT, custom data sources | Planned |
@@ -62,19 +62,34 @@ npm --prefix frontend run build
 uv run pixelhub run
 ```
 
-Then open <http://127.0.0.1:8080/display/matrix>. Stop the service with
-Ctrl+C. If you skipped the frontend build, the service still runs and every
-page explains how to build the UI.
+Then open <http://127.0.0.1:8080/>. Stop the service with Ctrl+C. If you
+skipped the frontend build, the service still runs and every page explains how
+to build the UI.
+
+### First-run setup
+
+The first start prints a one-time **setup code**, and the display shows it
+too (open <http://127.0.0.1:8080/display/matrix> to see the virtual one):
+
+```
+WARNING pixelhub.core.hub: first-run setup: open http://127.0.0.1:8080/ and enter setup code K7QM-3XPA …
+```
+
+Enter it in the browser, choose the admin password, then set your location and
+time zone. Everything else (display size, brightness, apps, rotation) is
+configured in the web UI from then on, from a desktop or a phone. On a
+headless machine the code is also in `setup-code` in the
+[data directory](docs/configuration.md#the-data-directory).
+
+![The management overview with the live display preview](docs/images/overview.png)
 
 ## Display pages
 
 | URL | What it shows |
 |---|---|
-| `/` | Landing page with a live preview (replaced by the management UI in Phase 2) |
-| `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app |
+| `/` | The management UI (log in required) |
+| `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app (no login) |
 | `/display/<app>` | The same, for a specific app, e.g. `/display/testpattern` |
-
-![Phase 1 landing page](docs/images/landing.png)
 
 The display page is meant for a spare monitor, tablet, TV or kiosk browser.
 Every option below is optional, and changes made with the on-screen controls
@@ -91,7 +106,8 @@ are written back into the URL, so a configured view can be bookmarked.
 | `controls` | `0` hides the control bar entirely (kiosk) | `1` |
 | `w`, `h` | Framebuffer size requested from the server | server's |
 
-Example kiosk URL: `/display/matrix?controls=0&glow=1`.
+Example kiosk URL: `/display/matrix?controls=0&glow=1`. Displays → Display
+pages in the UI builds these links for you.
 Keyboard: `F` fullscreen, `G` grid, `S` screenshot, `+`/`-` zoom, `0` fit.
 
 The browser receives the server's framebuffer unchanged, so the emulator shows
@@ -100,54 +116,44 @@ by LED.
 
 ### API
 
-Phase 1 exposes a read-only API (interactive docs at `/docs`):
-
-| Endpoint | Returns |
-|---|---|
-| `GET /api/health` | Service and per-app health |
-| `GET /api/apps` | Installed apps, manifests and config JSON schemas |
-| `GET /api/apps/<id>/state` | An app's current view model |
-| `GET /api/display` | Display size, brightness and active app |
-| `GET /api/display/frame.png?app=<id>` | The current frame as a PNG |
-| `WS /ws/display?app=<id>&w=&h=` | Live RGB888 frames (protocol in [architecture.md](docs/architecture.md#wire-protocol-wsdisplay)) |
+The web UI is built on a documented JSON API: see [docs/api.md](docs/api.md)
+(and `/api/docs` on a running instance). Display endpoints
+(`/ws/display`, `/api/display`, `/api/display/frame.png`, `/api/health`)
+are public and read-only; everything else requires logging in.
 
 ## Command line
 
 ```bash
-uv run pixelhub run                          # serve on http://127.0.0.1:8080
+uv run pixelhub run                              # serve on http://127.0.0.1:8080
 uv run pixelhub run --host 0.0.0.0 --port 9000   # serve your LAN on another port
-uv run pixelhub apps                         # list installed apps
+uv run pixelhub apps                             # list installed apps
 uv run pixelhub render --app clock --out clock.png --at 2026-11-28T09:41:00Z
-uv run pixelhub --help                       # every option
+uv run pixelhub reset-password                   # forgot it? restart afterwards
+uv run pixelhub --help                           # every option
 ```
 
-`render` writes one frame of any app to a PNG without starting a server
-(`--width`/`--height` render other sizes). Every command takes
-`--config PATH`, and `--log-level debug|info|warning|error` goes before the
+`render` writes one frame of any app, with its saved settings, to a PNG
+without starting a server (`--width`/`--height` render other sizes).
+`--data-dir PATH` and `--log-level debug|info|warning|error` go before the
 command name.
 
 ## Configuration
 
-Configuration is moving into the web UI in Phase 2. Until then, PixelHub reads
-built-in defaults, then a TOML file, then `PIXELHUB_*` environment variables
-(later sources win). Start from the annotated example:
+There are no configuration files: settings are made in the web UI and stored
+in a SQLite database in the data directory. The only boot options are the
+listen address, port and data directory, as flags or environment variables:
 
-```bash
-cp pixelhub.example.toml pixelhub.toml   # picked up automatically from the working directory
-```
+| Flag | Environment | Default |
+|---|---|---|
+| `--host` | `PIXELHUB_HOST` | `127.0.0.1` |
+| `--port` | `PIXELHUB_PORT` | `8080` |
+| `--data-dir` | `PIXELHUB_DATA_DIR` | `~/.local/share/pixelhub` (Linux), `~/Library/Application Support/PixelHub` (macOS), `%LOCALAPPDATA%\PixelHub` (Windows) |
 
-The file is `--config PATH`, else `$PIXELHUB_CONFIG`, else `./pixelhub.toml`.
-Nested keys use `__` in the environment, for example
-`PIXELHUB_SERVER__PORT=9000` or `PIXELHUB_APPS__CLOCK__TIMEZONE=Europe/London`.
-Invalid values stop PixelHub at start-up with a message naming the key.
-
-The service listens on `127.0.0.1` by default. Set `server.host = "0.0.0.0"`
-to let other devices on your network open the display. Phase 1 has no
-authentication, which is why its API is read-only; do not expose PixelHub
-directly to the internet.
-
-For demos and tests, `PIXELHUB_FIXED_TIME=2026-11-28T09:41:00Z` freezes the
-clock at that instant.
+The service listens on `127.0.0.1` by default. Use `--host 0.0.0.0` to let
+phones and other screens on your network reach it, and complete first-run
+setup straight away. Do not expose PixelHub directly to the internet. See
+[docs/configuration.md](docs/configuration.md) for the data directory,
+credentials, backups and security notes.
 
 ## Hardware
 
@@ -160,13 +166,17 @@ display.
 ## Writing apps
 
 Apps are Python classes with a manifest, a typed config model and a
-`render(canvas, ctx)` method. Local plugins are loaded from `plugin_dirs`. See
+`render(canvas, ctx)` method. Local plugins are loaded from the `plugins`
+folder in the data directory, and their settings appear in the web UI as a
+form generated from the config model. See
 [docs/plugins.md](docs/plugins.md) for a complete example. Plugins are trusted
 code and are **not** sandboxed.
 
 ## Documentation
 
 - [Architecture and decisions](docs/architecture.md)
+- [Configuration and data directory](docs/configuration.md)
+- [HTTP API](docs/api.md)
 - [Matrix design language](docs/design-language.md)
 - [Writing plugins](docs/plugins.md)
 - [Development](docs/development.md)

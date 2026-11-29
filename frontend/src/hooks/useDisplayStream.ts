@@ -25,8 +25,8 @@ export interface DisplayStream {
 }
 
 export function useDisplayStream(query: StreamQuery): DisplayStream {
-  const { app, width, height } = query;
-  const url = useMemo(() => displaySocketUrl(window.location, { app, width, height }), [app, width, height]);
+  const { app, width, height, monitor } = query;
+  const url = useMemo(() => displaySocketUrl(window.location, { app, width, height, monitor }), [app, width, height, monitor]);
   const [hello, setHello] = useState<Hello | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [state, setState] = useState<ConnectionState>({ kind: "connecting" });

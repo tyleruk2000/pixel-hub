@@ -17,6 +17,13 @@ FORBIDDEN = {
     "engine": ("pixelhub.api", "pixelhub.displays", "fastapi", "starlette", "uvicorn"),
     "displays": ("pixelhub.api", "pixelhub.apps", "pixelhub.registry", "fastapi", "starlette"),
     "apps": ("pixelhub.engine", "pixelhub.displays", "pixelhub.api", "pixelhub.registry"),
+    "store": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
+    "auth": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
+    "core": ("pixelhub.api", "fastapi", "starlette", "uvicorn"),
+}
+MODULES = {
+    "scheduler.py": ("pixelhub.engine", "pixelhub.api", "pixelhub.store", "pixelhub.render"),
+    "settings.py": ("pixelhub.engine", "pixelhub.api", "pixelhub.store"),
 }
 
 
@@ -40,6 +47,12 @@ def test_package_does_not_import_forbidden_modules(package: str) -> None:
         if name.startswith(FORBIDDEN[package])
     ]
     assert violations == []
+
+
+@pytest.mark.parametrize("module", sorted(MODULES))
+def test_module_does_not_import_forbidden_modules(module: str) -> None:
+    bad = [n for n in imported_modules(SRC / module) if n.startswith(MODULES[module])]
+    assert bad == []
 
 
 def test_importing_sdk_loads_no_engine_displays_or_api() -> None:

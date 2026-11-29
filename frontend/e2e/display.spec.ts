@@ -1,4 +1,4 @@
-import { FIXED_CLOCK_TEXT } from "./constants.ts";
+import { ADMIN_PASSWORD, FIXED_CLOCK_TEXT } from "./constants.ts";
 import { compareCanvas, expect, litChannels, pngFrame, socketFrame, test } from "./helpers.ts";
 
 const WIDTH = 128;
@@ -16,6 +16,8 @@ test.describe("virtual matrix", () => {
     expect(litChannels(frame)).toBeGreaterThan(100);
 
     // The app is running for this viewer, so its state reflects the frozen time.
+    // App state is part of the management API: log the request context in first.
+    expect((await request.post("/api/session", { data: { password: ADMIN_PASSWORD } })).ok()).toBe(true);
     const state = await request.get("/api/apps/clock/state");
     expect(state.ok()).toBe(true);
     expect((await state.json()) as unknown).toMatchObject({ state: { time: FIXED_CLOCK_TEXT } });

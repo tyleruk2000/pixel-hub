@@ -20,14 +20,19 @@ make frontend-build     # vite build into src/pixelhub/web/static
 
 ```
 src/pixelhub/
-  sdk/          public plugin API: AppPlugin, AppManifest, contexts, re-exported drawing types
+  sdk/          public plugin API: AppPlugin, AppManifest, contexts and preferences, field types
   render/       Canvas, BDF bitmap fonts (fonts/ holds the bundled fonts and their licences), colours
-  apps/         built-in apps (clock, testpattern)
+  apps/         built-in apps (clock, testpattern) and the first-run setup screen
   registry.py   discovery and validation of built-in and local plugins
   engine/       render sessions, frame scheduling, error cards
-  displays/     display adapters (virtual WebSocket fan-out, headless PNG)
-  api/          FastAPI app: REST, WebSocket, serving the built UI
-  config.py     typed settings (defaults < TOML < PIXELHUB_* env)
+  displays/     display adapters (virtual WebSocket fan-out, headless PNG), panel orientation
+  scheduler.py  which app the main display shows: manual, rotation, overrides
+  store/        SQLite persistence: schema migrations, settings, apps, credentials, sessions
+  auth/         password hashing, setup code, sessions, login rate limiting
+  core/         the hub that applies management changes live; events, app logs, system info, backup
+  settings.py   typed settings models stored in the database
+  api/          FastAPI app: REST, WebSocket, auth and CSRF checks, serving the built UI
+  config.py     boot options only (--host/--port/--data-dir and their PIXELHUB_* variables)
   cli.py        the pixelhub command
   web/static/   frontend build output (gitignored, packaged into the wheel)
 tests/          pytest suite; golden/ holds reference PNGs
@@ -94,9 +99,12 @@ git diff --stat tests/golden/
 
 `make e2e` (or `npm run e2e` in `frontend/` after a build) starts the real
 service with `uv run pixelhub run`, on a free port, with the clock frozen by
-`PIXELHUB_FIXED_TIME` and the settings in `frontend/e2e/pixelhub.e2e.toml`, so
-your own `pixelhub.toml` does not affect it. The tests compare the emulator
-canvas with the server's framebuffer LED by LED.
+`PIXELHUB_FIXED_TIME` and a new, empty data directory, so your own settings
+never affect it. The `first-run` project goes first: it checks that anonymous
+callers are refused, claims the instance through the setup screen (reading
+the code from `setup-code` in the data directory), logs in, changes an app's
+settings, switches the display and logs out. The display specs then compare
+the emulator canvas with the server's framebuffer LED by LED.
 
 Playwright needs its Chromium build once per machine:
 
@@ -105,7 +113,8 @@ cd frontend && npx playwright install chromium
 ```
 
 If a Chromium is already installed elsewhere, set `PIXELHUB_E2E_CHROMIUM` to
-its path instead. `PIXELHUB_E2E_PORT` fixes the port. Traces are off; to
+its path instead. `PIXELHUB_E2E_PORT` fixes the port and
+`PIXELHUB_E2E_DATA_DIR` the data directory. Traces are off; to
 debug a failure, run `npx playwright test --trace on` and open the result with
 `npx playwright show-trace`.
 
@@ -115,13 +124,17 @@ Run the backend and Vite side by side. Vite serves the UI with hot reload on
 port 5173 and proxies `/api` and `/ws` to the backend on 8080.
 
 ```bash
-uv run pixelhub run                 # terminal 1: the real service on :8080
-cd frontend && npm run dev          # terminal 2: open http://localhost:5173/display/matrix
+uv run pixelhub --data-dir .dev-data run   # terminal 1: the real service on :8080
+cd frontend && npm run dev                 # terminal 2: open http://localhost:5173/
 ```
 
-Add `PIXELHUB_FIXED_TIME=2026-11-28T09:41:00Z` to the first command for a
-still clock. Without Python, `npm run mock` in `frontend/` starts a small mock
-service on port 8080 instead (see [frontend/README.md](../frontend/README.md)).
+A throwaway `--data-dir` keeps development settings apart from your own; the
+first start prints the setup code (also in `.dev-data/setup-code`). Vite
+proxies same-origin requests, so the session cookie and CSRF checks work
+unchanged. Add `PIXELHUB_FIXED_TIME=2026-11-28T09:41:00Z` to the first command
+for a still clock. Without Python, `npm run mock` in `frontend/` starts a small
+mock of the display stream on port 8080 (display pages only; the management UI
+needs the real service; see [frontend/README.md](../frontend/README.md)).
 
 ## Tracking work with Beads
 

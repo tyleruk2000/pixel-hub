@@ -37,7 +37,8 @@ def client(make_boot: Callable[..., BootConfig]) -> Iterator[TestClient]:
 def frame(client: TestClient, app: str = "clock") -> bytes:
     response = client.get(f"/api/display/frame.png?app={app}")
     assert response.status_code == 200
-    return response.content
+    content: bytes = response.content
+    return content
 
 
 def test_list_and_get_apps(client: TestClient) -> None:

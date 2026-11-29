@@ -2,16 +2,15 @@
 
 An app is a Python class that draws to a small RGB canvas. PixelHub ships two
 built-in apps (`clock` and `testpattern`, in `src/pixelhub/apps/`) and loads
-more from local plugin directories you configure.
+more from the `plugins` folder in its [data directory](configuration.md#the-data-directory).
 
 > **Plugins are trusted code.** A plugin is ordinary Python, imported into the
 > PixelHub process with the same privileges as the service: it can read and
 > write files, open network connections and run programs. It is **not**
 > sandboxed. Only install plugins you have written or reviewed yourself.
 
-This guide describes the SDK as shipped in Phase 1. The plugin API is new and
-may change before a 1.0 release (Phase 2 adds system-wide preferences such as
-time zone and location to the contexts); this guide will be updated with it.
+This guide describes the SDK as of Phase 2. The plugin API is new and may
+change before a 1.0 release.
 
 ## The contract
 
@@ -22,12 +21,12 @@ An app subclasses `AppPlugin[ConfigT]` and provides:
 | Member | Required | Purpose |
 |---|---|---|
 | `manifest` | yes | An `AppManifest`: id, name, version and timing (below) |
-| `Config` | no | A Pydantic model for the app's settings. Its JSON schema is published at `GET /api/apps`. Default: `NoConfig` (no settings) |
+| `Config` | no | A Pydantic model for the app's settings. The web UI turns its JSON schema into a form (see [Settings](#settings-and-the-web-ui)). Default: `NoConfig` (no settings) |
 | `render(canvas, ctx)` | yes | Draw the current state. **Synchronous, no I/O.** Use `ctx.now`, never the system clock, so output is deterministic and testable |
 | `async update(ctx)` | no | Fetch or compute data and keep it on `self`. Runs once after `start()`, then every `manifest.refresh_interval` seconds |
-| `state()` | no | A JSON-serialisable view model, served at `GET /api/apps/<id>/state` (and later used by the native dashboard) |
+| `state()` | no | A JSON-serialisable view model, served at `GET /api/apps/<id>/state` to logged-in users (and later used by the native dashboard) |
 | `async start()` / `async stop()` | no | Acquire and release resources when the app gains its first viewer and loses its last |
-| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)`; shown in `GET /api/health` |
+| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)`; shown on the app's card in the UI and in `GET /api/health` |
 
 PixelHub validates your settings with `Config` and passes the result to
 `__init__(config)`, available as `self.config`. If you override `__init__`,
@@ -81,14 +80,44 @@ For colour settings, annotate a config field as `ColorValue`: users can then
 write `"#ffb000"` or a palette name (`amber`, `phosphor`, `ice`, `red`,
 `green`, `blue`, `white`, …), and it reaches your code as an RGB tuple.
 
+### System-wide preferences
+
+The owner sets location, time zone, units and 12/24-hour clock once, in
+Settings. Both contexts carry them as `ctx.preferences` (a frozen
+`Preferences`), never as globals:
+
+| Attribute | Type | Notes |
+|---|---|---|
+| `timezone` | `tzinfo` or `None` | `None` means the host's local zone |
+| `hour_format` | `12` or `24` | |
+| `units` | `"metric"` or `"imperial"` | |
+| `location` | `Location(name, latitude, longitude)` or `None` | `None` until the owner enters coordinates |
+| `localize(now)` | method | `now` in the configured zone |
+
+Follow them by default and let your own config override them only where that
+makes sense, as the clock does: its `timezone` and `hour_format` fields are
+optional and fall back to the preferences. A change of preferences re-renders
+every running app at once; `update()` sees it at its next run.
+
+### Settings and the web UI
+
+Each app's page in the UI shows a form generated from `Config`'s JSON schema,
+with your field `description`s as help text and Pydantic's validation errors
+next to the fields. Use plain types where you can: `str`, `int`/`float`
+(with `ge`/`le` bounds), `bool`, `Literal[...]` or an `Enum`, `ColorValue`
+for colours and `TimeZoneName` (from `pixelhub.sdk`) for IANA zones; make a
+field optional (`X | None = None`) to offer "default". Anything else (lists,
+nested models) is edited as JSON. Saved settings take effect immediately: the
+running instance is stopped and a new one is created with the new `Config`.
+
 Design apps to adapt to the canvas size they are given, and follow the
 [matrix design language](design-language.md) for layout and colour.
 
 ## Example: a countdown
 
 This complete plugin shows the number of days until a date. Save it as
-`countdown.py` in a directory of your choice, for example
-`~/pixelhub-plugins/countdown.py`:
+`countdown.py` in the `plugins` folder of the data directory, for example
+`~/.local/share/pixelhub/plugins/countdown.py` on Linux:
 
 ```python
 """Countdown: days left until a date. An example PixelHub plugin."""
@@ -106,6 +135,7 @@ from pixelhub.sdk import (
     AppPlugin,
     Canvas,
     ColorValue,
+    Preferences,
     RenderContext,
     UpdateContext,
     load_font,
@@ -138,12 +168,13 @@ class CountdownApp(AppPlugin[CountdownConfig]):
         super().__init__(config)
         self._days: int | None = None
 
-    def _days_left(self, now: datetime) -> int:
-        return max(0, (self.config.target - now.astimezone().date()).days)
+    def _days_left(self, now: datetime, preferences: Preferences) -> int:
+        today = preferences.localize(now).date()  # the owner's time zone
+        return max(0, (self.config.target - today).days)
 
     async def update(self, ctx: UpdateContext) -> None:
         # Fetch or compute data here. This example needs no I/O.
-        self._days = self._days_left(ctx.now)
+        self._days = self._days_left(ctx.now, ctx.preferences)
 
     def state(self) -> dict[str, Any]:
         return {
@@ -154,7 +185,7 @@ class CountdownApp(AppPlugin[CountdownConfig]):
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         # Synchronous, no I/O; use ctx.now, never the system clock.
-        days = self._days_left(ctx.now)
+        days = self._days_left(ctx.now, ctx.preferences)
         large = canvas.height >= 48  # room for three rows of text
         label_font = load_font("6x10" if large else "4x6")
         number_font = load_font("10x20" if large else "7x13B")
@@ -181,44 +212,32 @@ Points to note:
 - `PLUGIN = CountdownApp` at module level is how PixelHub finds the class.
 - `render()` computes from `ctx.now` instead of relying on `update()` having
   run, so the frame is correct even for one-off renders. The date is taken in
-  the host's local time zone (`now.astimezone()`).
+  the owner's time zone (`ctx.preferences.localize`).
 - It chooses fonts by canvas height, so it works from 32×16 up.
 
 ## Loading a plugin
 
-List plugin directories in your config file under `plugin_dirs`, and give the
-app's settings a table named after its id:
-
-```toml
-# pixelhub.toml
-plugin_dirs = ["/home/you/pixelhub-plugins"]
-
-[apps.countdown]
-label = "LAUNCH"
-target = "2026-12-25"
-color = "amber"
-```
-
-Relative paths are resolved from the directory you start PixelHub in. Settings
-can also come from the environment, e.g.
-`PIXELHUB_APPS__COUNTDOWN__LABEL=LAUNCH`.
+Put the file (or package) in `<data dir>/plugins/` and restart PixelHub;
+plugins are discovered at start-up. It appears under Applications in the web
+UI, enabled, with a settings form built from `CountdownConfig`. Set the label,
+date and colour there; the preview beside the form shows the result.
 
 Check that it loaded, and render a frame without starting the server:
 
 ```console
 $ uv run pixelhub apps
-clock            1.0.0    Clock (default)  [builtin]
-testpattern      1.0.0    Test pattern  [builtin]
-countdown        0.1.0    Countdown  [/home/you/pixelhub-plugins/countdown.py]
+clock            1.0.0    enabled   Clock  [builtin]
+testpattern      1.0.0    enabled   Test pattern  [builtin]
+countdown        0.1.0    enabled   Countdown  [/home/you/.local/share/pixelhub/plugins/countdown.py]
 
 $ uv run pixelhub render --app countdown --at 2026-11-28T09:41:00Z --out countdown.png
 wrote countdown.png (128x64, countdown)
 ```
 
-With the settings above this shows `LAUNCH`, `27` and `DAYS`. Try
-`--width 64 --height 32` for the compact layout. With the service running,
-open `/display/countdown` to see it live, or set `default_app = "countdown"`
-to make it the main display.
+`render` uses the settings saved in the UI. With the defaults this shows
+`NEW YEAR`, `34` and `DAYS`. Try `--width 64 --height 32` for the compact
+layout. With the service running, choose **Show now** on the app's page, add
+it to the rotation playlist, or open `/display/countdown` to preview it.
 
 ### Discovery rules
 
@@ -231,14 +250,17 @@ order.
 
 - **A plugin that fails to import**, lacks `PLUGIN`, is not a valid
   `AppPlugin`, or reuses an existing app id is skipped. The service still
-  starts; the problem is logged, listed by `pixelhub apps` (`skipped …`), and
-  reported under `problems` in `GET /api/health`.
-- **Invalid settings** for any app stop PixelHub at start-up with a message
-  naming the field, for example
-  `invalid config for app 'countdown': target: Input should be a valid date …`.
+  starts; the problem is logged, listed by `pixelhub apps` (`problem …`), and
+  shown in the UI under Settings → diagnostics.
+- **Settings that no longer validate** (say, after you change `Config`) do
+  not stop PixelHub: the app starts with its defaults and the problem is
+  reported in the UI (Settings → diagnostics) until you save new settings.
+  Invalid input in the form is rejected field by field and never stored.
 - **An exception in `render()`** is caught: the display shows an error card,
-  the app's health becomes `degraded` with the error, and other apps keep
-  running. `pixelhub render` writes the error card and exits with status 1.
+  the app's health becomes `degraded` with the error, an `app.error` event is
+  raised, and other apps keep running. The app's page shows its recent log
+  lines, including anything you log with `logging.getLogger(__name__)`.
+  `pixelhub render` writes the error card and exits with status 1.
 
 ## Testing your app
 

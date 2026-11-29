@@ -1,17 +1,94 @@
-import { matchRoute } from "./lib/routes";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiClient } from "./api/client";
+import { endpoints } from "./api/endpoints";
+import type { SessionInfo } from "./api/types";
+import { AppShell } from "./components/AppShell";
+import { Loading, Notice } from "./components/ui";
+import { ApiContext } from "./hooks/useApi";
+import { usePathname } from "./hooks/useLocation";
+import { matchRoute, type Route } from "./lib/routes";
+import { AppDetailPage } from "./pages/AppDetailPage";
+import { AppsPage } from "./pages/AppsPage";
+import { AutomationPage } from "./pages/AutomationPage";
 import { DisplayPage } from "./pages/DisplayPage";
-import { LandingPage } from "./pages/LandingPage";
+import { DisplaysPage } from "./pages/DisplaysPage";
+import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { OverviewPage } from "./pages/OverviewPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SetupPage } from "./pages/SetupPage";
 
-/** Routes are resolved once per page load; links between pages are plain navigations. */
+/** Display pages are public and chrome-less; everything else is the management UI. */
 export function App() {
-  const route = matchRoute(window.location.pathname);
-  switch (route.page) {
-    case "landing":
-      return <LandingPage />;
-    case "display":
-      return <DisplayPage app={route.app} />;
-    case "not-found":
-      return <NotFoundPage />;
+  const route = matchRoute(usePathname());
+  if (route.page === "display") return <DisplayPage app={route.app} />;
+  if (route.page === "not-found") return <NotFoundPage />;
+  return <Management route={route} />;
+}
+
+function Management({ route }: { readonly route: Extract<Route, { page: "manage" }> }) {
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [inSetup, setInSetup] = useState(false);
+
+  const signedOut = useCallback(() => {
+    setSession((s) => (s ? { ...s, authenticated: false } : s));
+  }, []);
+  const api = useMemo(() => endpoints(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
+  const context = useMemo(() => ({ api, signedOut }), [api, signedOut]);
+
+  const refresh = useCallback(() => {
+    api.session().then(
+      (next) => {
+        setFailure(null);
+        setSession(next);
+        if (next.setup_required) setInSetup(true);
+      },
+      (e: unknown) => {
+        setFailure(e instanceof Error ? e.message : String(e));
+      },
+    );
+  }, [api]);
+
+  useEffect(refresh, [refresh]);
+
+  let content;
+  if (failure && !session) {
+    content = (
+      <div className="mx-auto max-w-md p-6">
+        <Notice tone="error">{failure}</Notice>
+      </div>
+    );
+  } else if (!session) {
+    content = (
+      <div className="mx-auto max-w-md p-6">
+        <Loading label="Connecting" />
+      </div>
+    );
+  } else if (inSetup) {
+    content = (
+      <SetupPage
+        onAuthenticated={() => {
+          setSession({ setup_required: false, authenticated: true });
+        }}
+        onDone={() => {
+          setInSetup(false);
+          refresh();
+        }}
+      />
+    );
+  } else if (!session.authenticated) {
+    content = <LoginPage onLoggedIn={refresh} />;
+  } else {
+    content = (
+      <AppShell section={route.section}>
+        {route.section === "overview" && <OverviewPage />}
+        {route.section === "apps" && (route.app ? <AppDetailPage appId={route.app} /> : <AppsPage />)}
+        {route.section === "displays" && <DisplaysPage />}
+        {route.section === "automation" && <AutomationPage />}
+        {route.section === "settings" && <SettingsPage />}
+      </AppShell>
+    );
   }
+  return <ApiContext value={context}>{content}</ApiContext>;
 }

@@ -9,8 +9,13 @@ import { FIXED_TIME } from "./e2e/constants.ts";
  * End-to-end tests against the real backend (`uv run pixelhub run`) serving the
  * production build in src/pixelhub/web/static. Build it first: `npm run build`.
  *
+ * Every run starts from an empty data directory, so the `first-run` project
+ * claims the instance through the setup screen first; the other specs depend
+ * on it and log in with the password it chose.
+ *
  * Environment:
  *   PIXELHUB_E2E_PORT       port for the backend (default: a free port)
+ *   PIXELHUB_E2E_DATA_DIR   data directory for the backend (default: a new temp dir)
  *   PIXELHUB_E2E_CHROMIUM   Chromium executable to use instead of Playwright's own
  *   CI                      set by CI services: retries, no server reuse
  */
@@ -47,6 +52,13 @@ const executablePath = chromiumExecutable();
 
 const isCI = Boolean(process.env.CI);
 
+const browserUse = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1280, height: 720 },
+  deviceScaleFactor: 1,
+  ...(executablePath ? { launchOptions: { executablePath } } : {}),
+};
+
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
@@ -63,17 +75,19 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "first-run",
+      testMatch: /management\.spec\.ts/,
+      use: browserUse,
+    },
+    {
       name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1280, height: 720 },
-        deviceScaleFactor: 1,
-        ...(executablePath ? { launchOptions: { executablePath } } : {}),
-      },
+      testIgnore: /management\.spec\.ts/,
+      dependencies: ["first-run"],
+      use: browserUse,
     },
   ],
   webServer: {
-    command: `uv run pixelhub --log-level warning run --config frontend/e2e/pixelhub.e2e.toml --port ${port}`,
+    command: `uv run pixelhub --log-level warning run --port ${port}`,
     cwd: repoRoot,
     url: `${baseURL}/api/health`,
     reuseExistingServer: false,

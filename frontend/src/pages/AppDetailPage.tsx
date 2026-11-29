@@ -1,0 +1,242 @@
+import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { ApiError } from "../api/client";
+import type { AppInfo, LogLine } from "../api/types";
+import { AppGlyph } from "../components/icons";
+import { MatrixPreview } from "../components/MatrixPreview";
+import { SchemaForm } from "../components/SchemaForm";
+import { Button, Loading, Notice, Panel, StatusTag, Toggle } from "../components/ui";
+import { useApi } from "../hooks/useApi";
+import { useLinkHandler } from "../hooks/useLocation";
+import { useResource } from "../hooks/useResource";
+import { appStatus } from "../lib/appStatus";
+import { formatClock } from "../lib/format";
+import { buildConfig, describeSchema, isDirty, toFormValues, type FormValue } from "../lib/schemaForm";
+
+export function AppDetailPage({ appId }: { readonly appId: string }) {
+  const { api } = useApi();
+  const { resource, set } = useResource<AppInfo>(() => api.app(appId), `app:${appId}`);
+  const onLink = useLinkHandler();
+  // Held here so it survives the form re-mounting after a save.
+  const [message, setMessage] = useState<Message | null>(null);
+
+  useEffect(() => {
+    document.title = `${resource.data?.manifest.name ?? appId} · PixelHub`;
+  }, [resource.data, appId]);
+
+  const back = (
+    <a href="/apps" onClick={onLink} className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink">
+      ← Applications
+    </a>
+  );
+
+  if (resource.status === "loading") return <>{back}<Loading /></>;
+  if (!resource.data) {
+    return (
+      <>
+        {back}
+        <Notice tone="error" className="mt-4">
+          {resource.error.status === 404 ? `There is no app called “${appId}”.` : resource.error.message}
+        </Notice>
+      </>
+    );
+  }
+  // Re-mount the form when the saved config changes, so it starts from the new values.
+  return <AppDetail key={JSON.stringify(resource.data.config)} app={resource.data} onChange={set} back={back} message={message} setMessage={setMessage} />;
+}
+
+type Message = { readonly tone: "ok" | "error"; readonly text: string };
+
+function AppDetail({
+  app,
+  onChange,
+  back,
+  message,
+  setMessage,
+}: {
+  readonly app: AppInfo;
+  readonly onChange: (app: AppInfo) => void;
+  readonly back: React.ReactNode;
+  readonly message: Message | null;
+  readonly setMessage: (message: Message | null) => void;
+}) {
+  const { api } = useApi();
+  const specs = useMemo(() => describeSchema(app.config_schema), [app.config_schema]);
+  const loaded = useMemo(() => toFormValues(specs, app.config), [specs, app.config]);
+  const [values, setValues] = useState<Record<string, FormValue>>(loaded);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const status = appStatus(app);
+  const dirty = isDirty(loaded, values);
+
+  const change = (name: string, value: FormValue) => {
+    setValues((v) => ({ ...v, [name]: value }));
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== name)));
+    setMessage(null);
+  };
+
+  const save = (event: SyntheticEvent) => {
+    event.preventDefault();
+    const { config, errors: local } = buildConfig(specs, values);
+    setErrors(local);
+    if (Object.keys(local).length) {
+      setMessage({ tone: "error", text: "Correct the highlighted fields." });
+      return;
+    }
+    setSaving(true);
+    api.putAppConfig(app.id, config).then(
+      (updated) => {
+        setSaving(false);
+        onChange(updated);
+        setMessage({ tone: "ok", text: "Saved and applied." });
+      },
+      (e: unknown) => {
+        setSaving(false);
+        if (e instanceof ApiError) {
+          setErrors({ ...e.fieldErrors });
+          setMessage({ tone: "error", text: Object.keys(e.fieldErrors).length ? "The server rejected some values." : e.message });
+        }
+      },
+    );
+  };
+
+  const toggle = (enabled: boolean) => {
+    api.setAppEnabled(app.id, enabled).then(onChange, (e: unknown) => {
+      setMessage({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+    });
+  };
+
+  const showNow = () => {
+    setSwitching(true);
+    api
+      .selectApp(app.id)
+      .then(() => api.app(app.id))
+      .then(onChange)
+      .catch((e: unknown) => {
+        setMessage({ tone: "error", text: e instanceof Error ? e.message : String(e) });
+      })
+      .finally(() => {
+        setSwitching(false);
+      });
+  };
+
+  return (
+    <>
+      {back}
+      <div className="mb-5 mt-4 flex flex-wrap items-center gap-4">
+        <AppGlyph icon={app.manifest.icon} lit={app.enabled} className="size-12 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{app.manifest.name}</h1>
+          <p className="mt-0.5 text-sm text-ink-dim">{app.manifest.description}</p>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <StatusTag status={status.status}>{status.text}</StatusTag>
+          <Toggle checked={app.enabled} onChange={toggle} label={`${app.manifest.name} enabled`} />
+          <Button variant="primary" onClick={showNow} busy={switching} disabled={!app.enabled || !app.renderable || app.active} title={app.active ? "Already on the display" : undefined}>
+            Show now
+          </Button>
+        </div>
+      </div>
+
+      {app.health.status !== "ok" && app.health.message && (
+        <Notice tone={app.health.status === "failed" ? "error" : "warn"} className="mb-4">
+          {app.health.message}
+        </Notice>
+      )}
+      {!app.renderable && (
+        <Notice tone="warn" className="mb-4">
+          This app needs at least {app.manifest.min_width}×{app.manifest.min_height} pixels; the display is smaller.
+        </Notice>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+        <Panel title="Configuration" className="lg:col-span-7" id="config">
+          {specs.length === 0 ? (
+            <p className="text-sm text-ink-faint">This app has no settings.</p>
+          ) : (
+            <form onSubmit={save} noValidate className="flex flex-col gap-5">
+              <SchemaForm idPrefix={`cfg-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={saving} />
+              {message && <Notice tone={message.tone}>{message.text}</Notice>}
+              <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t border-hairline bg-panel-900 px-4 py-3 lg:bottom-0">
+                <Button type="submit" variant="primary" busy={saving} disabled={!dirty}>
+                  Save
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={!dirty || saving}
+                  onClick={() => {
+                    setValues(loaded);
+                    setErrors({});
+                    setMessage(null);
+                  }}
+                >
+                  Revert
+                </Button>
+                <span className="ml-auto font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
+                  {dirty ? "Unsaved changes" : "Saved"}
+                </span>
+              </div>
+            </form>
+          )}
+        </Panel>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
+          <Panel title="Preview · saved settings" bodyClassName="p-0">
+            {app.renderable ? <MatrixPreview app={app.id} label={`Preview of ${app.manifest.name}`} /> : <p className="p-4 text-sm text-ink-faint">No preview at this display size.</p>}
+          </Panel>
+          <AppLogs appId={app.id} />
+          <Panel title="About">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-ink-faint">Id</dt>
+              <dd className="font-mono text-ink-dim">{app.id}</dd>
+              <dt className="text-ink-faint">Version</dt>
+              <dd className="font-mono text-ink-dim">{app.manifest.version}</dd>
+              <dt className="text-ink-faint">Author</dt>
+              <dd className="text-ink-dim">{app.manifest.author || "—"}</dd>
+              <dt className="text-ink-faint">Source</dt>
+              <dd className="text-ink-dim">{app.source === "builtin" ? "Built in" : "Local plugin"}</dd>
+              <dt className="text-ink-faint">Minimum size</dt>
+              <dd className="font-mono text-ink-dim">
+                {app.manifest.min_width}×{app.manifest.min_height}
+              </dd>
+            </dl>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function AppLogs({ appId }: { readonly appId: string }) {
+  const { api } = useApi();
+  const { resource, reload } = useResource<LogLine[]>(() => api.appLogs(appId), `logs:${appId}`, 10000);
+  const lines = resource.data ? [...resource.data].reverse() : [];
+  return (
+    <Panel
+      title="Recent log"
+      bodyClassName="p-0"
+      aside={
+        <Button size="sm" variant="ghost" onClick={reload}>
+          Refresh
+        </Button>
+      }
+    >
+      {resource.status === "loading" ? (
+        <div className="px-4"><Loading /></div>
+      ) : lines.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-ink-faint">Nothing logged since start-up.</p>
+      ) : (
+        <ol className="max-h-64 overflow-y-auto bg-panel-950 px-4 py-2 font-mono text-[11.5px] leading-relaxed">
+          {lines.map((line, i) => (
+            <li key={`${line.at}-${i}`} className="grid grid-cols-[4.5rem_3.5rem_minmax(0,1fr)] gap-2">
+              <span className="text-ink-faint">{formatClock(line.at)}</span>
+              <span className={line.level === "error" || line.level === "critical" ? "text-red" : line.level === "warning" ? "text-amber" : "text-ink-faint"}>
+                {line.level.toUpperCase()}
+              </span>
+              <span className="break-words text-ink-dim">{line.message}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
+  );
+}

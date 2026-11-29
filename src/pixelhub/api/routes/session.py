@@ -92,6 +92,9 @@ async def change_password(
     """Sets a new password and ends every other session."""
     try:
         await hub.auth.change_password(client_id(request), body.current, body.new, keep=token)
-    except (RateLimitedError, InvalidCredentialsError) as exc:
+    except InvalidCredentialsError as exc:
+        # 403, not 401: the session is fine, the confirmation is wrong.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+    except RateLimitedError as exc:
         raise _refuse(exc) from exc
     hub.events.emit("auth", "Admin password changed")

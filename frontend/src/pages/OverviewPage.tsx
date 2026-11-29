@@ -1,0 +1,233 @@
+import { useEffect, useState } from "react";
+import type { AppInfo, Automation, DisplayClient, SystemInfo } from "../api/types";
+import { EventList } from "../components/EventList";
+import { MatrixPreview } from "../components/MatrixPreview";
+import { Lamp } from "../components/panel";
+import { Gauge, Loading, Notice, PageHeader, Panel, Readout } from "../components/ui";
+import { useApi } from "../hooks/useApi";
+import { useEventFeed } from "../hooks/useEventFeed";
+import { useLinkHandler } from "../hooks/useLocation";
+import { useNow } from "../hooks/useNow";
+import { useResource } from "../hooks/useResource";
+import { formatAge, formatBytes, formatDuration } from "../lib/format";
+
+const MODE_TEXT = {
+  manual: "Manual",
+  rotation: "Rotating",
+  override: "Override",
+  idle: "Idle",
+  setup: "Setup",
+} as const;
+
+export function OverviewPage() {
+  const { api } = useApi();
+  const feed = useEventFeed();
+  const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
+  const automation = useResource<Automation>(() => api.automation(), "automation", 15000);
+  const system = useResource<SystemInfo>(() => api.system(), "system", 5000);
+  const clients = useResource<DisplayClient[]>(() => api.displayClients(), "clients", 10000);
+  const latest = feed.events[0]?.id;
+
+  useEffect(() => {
+    document.title = "Overview · PixelHub";
+  }, []);
+
+  // Switches and settings changes arrive as events: refresh what they affect.
+  const { reload: reloadApps } = apps;
+  const { reload: reloadAutomation } = automation;
+  const { reload: reloadClients } = clients;
+  useEffect(() => {
+    if (latest === undefined) return;
+    reloadAutomation();
+    reloadApps();
+    reloadClients();
+  }, [latest, reloadApps, reloadAutomation, reloadClients]);
+
+  return (
+    <>
+      <PageHeader kicker="Status" title="Overview" />
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
+          <Panel title="Main display" bodyClassName="p-0" aside={<ModeTag automation={automation.resource.data} />}>
+            <MatrixPreview label="Main display" />
+          </Panel>
+          <Panel title="Show now" bodyClassName="p-3">
+            <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onSwitched={(a) => { automation.set(a); reloadApps(); }} />
+          </Panel>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
+          <SystemPanel system={system.resource.data} error={system.resource.error?.message} clients={clients.resource.data} />
+          <Panel
+            title="Recent events"
+            bodyClassName="p-0"
+            aside={
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
+                <Lamp on={feed.live} colour="green" />
+                {feed.live ? "Live" : "Offline"}
+              </span>
+            }
+          >
+            <EventList events={feed.events} limit={10} />
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ModeTag({ automation }: { readonly automation: Automation | null }) {
+  const now = useNow(1000);
+  if (!automation) return null;
+  const { status } = automation;
+  const next = status.next_change_at ? Math.max(0, new Date(status.next_change_at).getTime() - now) : null;
+  return (
+    <span className="truncate font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim">
+      <span className={status.mode === "override" ? "text-amber" : status.mode === "rotation" ? "text-green" : "text-ink-dim"}>
+        {MODE_TEXT[status.mode]}
+      </span>
+      {next !== null && <span className="text-ink-faint"> · next in {formatAge(next)}</span>}
+    </span>
+  );
+}
+
+function QuickSwitch({
+  apps,
+  automation,
+  onSwitched,
+}: {
+  readonly apps: AppInfo[] | null;
+  readonly automation: Automation | null;
+  readonly onSwitched: (automation: Automation) => void;
+}) {
+  const { api } = useApi();
+  const onLink = useLinkHandler();
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!apps) return <Loading />;
+  const choices = apps.filter((a) => a.enabled && a.renderable);
+  const rotating = automation?.rotation.enabled ?? false;
+
+  const show = (id: string) => {
+    setPending(id);
+    setError(null);
+    api
+      .selectApp(id)
+      .then((status) => {
+        if (automation) onSwitched({ rotation: { ...automation.rotation, enabled: false }, status });
+      })
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        setPending(null);
+      });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {choices.length === 0 ? (
+        <Notice>
+          No app is enabled; the display shows the idle clock.{" "}
+          <a href="/apps" onClick={onLink} className="text-amber underline-offset-4 hover:underline">
+            Enable apps
+          </a>
+        </Notice>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {choices.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              aria-pressed={app.active}
+              disabled={pending !== null}
+              onClick={() => {
+                show(app.id);
+              }}
+              className={`flex h-12 min-w-0 items-center gap-2.5 rounded-xs border px-3 text-left transition-colors disabled:opacity-60 ${
+                app.active ? "border-amber-dim bg-panel-700 text-amber" : "border-hairline bg-panel-800 text-ink-dim hover:border-hairline-strong hover:text-ink"
+              }`}
+            >
+              <Lamp on={app.active} />
+              <span className="truncate text-sm">{app.manifest.name}</span>
+              {pending === app.id && <span className="ml-auto size-1.5 animate-pulse bg-amber" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-ink-faint">
+        {rotating ? "Rotation is on; choosing an app turns it off. " : ""}
+        <a href="/automation" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
+          Rotation settings →
+        </a>
+      </p>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
+function SystemPanel({
+  system,
+  error,
+  clients,
+}: {
+  readonly system: SystemInfo | null;
+  readonly error: string | undefined;
+  readonly clients: DisplayClient[] | null;
+}) {
+  if (!system) {
+    return (
+      <Panel title="System">
+        {error ? <Notice tone="error">{error}</Notice> : <Loading />}
+      </Panel>
+    );
+  }
+  const used = system.memory.total - system.memory.available;
+  const memoryPercent = (used / system.memory.total) * 100;
+  const main = clients?.filter((c) => c.kind === "main") ?? [];
+  return (
+    <Panel title="System" bodyClassName="p-0" aside={<span className="font-mono text-[10.5px] text-ink-faint">{system.hostname}</span>}>
+      <dl className="grid grid-cols-2 gap-px bg-hairline">
+        <Readout label="CPU" value={system.cpu_percent.toFixed(0)} unit="%" tone={system.cpu_percent > 85 ? "red" : "ink"} />
+        <Readout label="PixelHub RAM" value={formatBytes(system.memory.process_rss)} />
+        <Readout label="Uptime" value={formatDuration(system.uptime_s)} />
+        <Readout label="Displays" value={main.length} unit={main.length === 1 ? "client" : "clients"} tone={main.length ? "green" : "ink"} />
+      </dl>
+      <div className="flex flex-col gap-3 border-t border-hairline px-4 py-3">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-between font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
+            <span>Host memory</span>
+            <span className="tabular-nums">
+              {formatBytes(used)} / {formatBytes(system.memory.total)}
+            </span>
+          </div>
+          <Gauge percent={memoryPercent} label="Host memory in use" />
+        </div>
+        {system.load_average && (
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
+            Load <span className="text-ink-dim tabular-nums">{system.load_average.map((l) => l.toFixed(2)).join("  ")}</span>
+          </p>
+        )}
+      </div>
+      {main.length > 0 && (
+        <ul className="border-t border-hairline px-4 py-2 text-xs text-ink-faint">
+          {main.map((c) => (
+            <li key={c.id} className="flex justify-between gap-3 py-1">
+              <span className="font-mono text-ink-dim">{c.address}</span>
+              <span className="truncate">{describeAgent(c.user_agent)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function describeAgent(agent: string): string {
+  if (/iPhone|iPad/.test(agent)) return "iOS browser";
+  if (/Android/.test(agent)) return "Android browser";
+  if (/Firefox/.test(agent)) return "Firefox";
+  if (/Edg\//.test(agent)) return "Edge";
+  if (/Chrome/.test(agent)) return "Chrome";
+  if (/Safari/.test(agent)) return "Safari";
+  return agent ? agent.slice(0, 24) : "Unknown client";
+}

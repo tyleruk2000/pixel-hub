@@ -11,8 +11,10 @@
 
 Without ``app`` the client follows the main display (the scheduler's choice,
 the setup screen during first-run setup). With ``app`` it previews that app
-and does not follow switches. ``w`` and ``h`` (8..512 each) override the size;
-otherwise the display's upright size is used and followed. Invalid
+and does not follow switches. ``monitor=1`` marks a preview embedded in the
+management UI: it is listed separately and raises no connect events. ``w``
+and ``h`` (8..512 each) override the size; otherwise the display's upright
+size is used and followed. Invalid
 parameters, an unknown app or a size the app cannot render close the socket
 with code 1008 and a reason. Server shutdown closes with 1001. Messages from
 the client are ignored.
@@ -29,6 +31,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 from pixelhub.api.deps import HubDep, client_id, is_authenticated, same_origin
 from pixelhub.api.schemas import PROTOCOL_VERSION
+from pixelhub.core.clients import ClientKind
 from pixelhub.displays import VirtualDisplay
 from pixelhub.engine import EngineClosedError, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait
@@ -120,8 +123,11 @@ async def display_stream(websocket: WebSocket, hub: HubDep) -> None:
         await _close(websocket, CLOSE_POLICY, str(exc))
         return
 
+    kind: ClientKind = (
+        "monitor" if params.get("monitor") == "1" else "preview" if request.app else "main"
+    )
     client = hub.clients.connect(
-        kind="preview" if request.app else "main",
+        kind=kind,
         app=request.app,
         address=client_id(websocket),
         user_agent=websocket.headers.get("user-agent", ""),

@@ -37,13 +37,16 @@ display recover on its own.
 | `npm run typecheck` | `tsc -b` for the app and the Node-side files |
 | `npm run lint` | ESLint (type-aware, strict) |
 | `npm test` | Vitest unit tests |
-| `npm run mock` | Development mock of the service |
+| `npm run mock` | Development mock of the display stream (display pages only) |
+| `npm run e2e` | Playwright end-to-end tests against the real service |
 
 ## Routes
 
 | Path | Page |
 |---|---|
-| `/` | Landing page with a live preview |
+| `/` | Management overview (setup and login first) |
+| `/apps`, `/apps/<id>` | Application catalogue and one app's settings, preview and log |
+| `/displays`, `/automation`, `/settings` | Display, rotation and system settings |
 | `/display`, `/display/matrix` | Fullscreen virtual LED matrix for the active app |
 | `/display/<app>` | The same, previewing a specific app (`?app=<app>` on the socket) |
 
@@ -69,9 +72,12 @@ Keyboard: `F` fullscreen, `G` grid, `S` screenshot, `+`/`-` zoom, `0` fit.
 
 ## Layout
 
+- `src/api/` — the typed API client (fetch with the session cookie, JSON-only
+  writes, error normalisation) and one function per endpoint.
 - `src/lib/` — framework-free logic with unit tests: protocol parsing, frame
   decoding and brightness, layout maths, URL options, reconnect backoff, the
-  WebSocket connection, and the canvas renderer.
+  WebSocket connection, the canvas renderer, and for the management UI the
+  JSON-Schema form logic, event feed reducer, playlist editing and routes.
 - `src/hooks/`, `src/components/`, `src/pages/` — React glue and UI.
 - `src/index.css` — Tailwind theme tokens (the design language).
 - `dev/mock-server.ts` — development-only mock service.
