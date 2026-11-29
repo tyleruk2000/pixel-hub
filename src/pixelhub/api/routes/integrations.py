@@ -30,7 +30,7 @@ from pixelhub.integrations.settings import (
     CustomSources,
     HomeAssistantSettings,
     MqttSettings,
-    WebhookSource,
+    TokenSource,
 )
 from pixelhub.sdk.extract import ExtractError, compile_expression, display_text
 from pixelhub.sdk.sources import SOURCE_ID_PATTERN, SourceRef, check_topic
@@ -251,7 +251,7 @@ class SourceStateOut(BaseModel):
     id: str
     kind: str
     webhook_path: str | None
-    """For webhooks: where to POST (add the token)."""
+    """For webhooks and push keys: where to POST (add the token)."""
     last_delivery: datetime | None
 
 
@@ -268,12 +268,17 @@ class TokenOut(BaseModel):
     webhook_path: str
 
 
+def _path(source_id: str, kind: str) -> str | None:
+    return {"webhook": f"/api/hooks/{source_id}", "push": f"/api/push/{source_id}"}.get(kind)
+
+
 def _state(hooks: WebhookStore, source_id: str, kind: str) -> SourceStateOut:
-    latest = hooks.latest(source_id) if kind == "webhook" else None
+    path = _path(source_id, kind)
+    latest = hooks.latest(source_id) if path else None
     return SourceStateOut(
         id=source_id,
         kind=kind,
-        webhook_path=f"/api/hooks/{source_id}" if kind == "webhook" else None,
+        webhook_path=path,
         last_delivery=latest.received_at if latest else None,
     )
 
@@ -282,7 +287,7 @@ def sources_out(hub: Hub, tokens: dict[str, str] | None = None) -> SourcesOut:
     custom = hub.integrations.custom
     redacted = CustomSources(
         sources=tuple(
-            s.model_copy(update={"token_hash": ""}) if isinstance(s, WebhookSource) else s
+            s.model_copy(update={"token_hash": ""}) if isinstance(s, TokenSource) else s
             for s in custom.sources
         )
     )
@@ -308,12 +313,14 @@ async def put_sources(body: CustomSources, hub: HubDep) -> SourcesOut:
 
 @router.post("/sources/{source_id}/token")
 async def new_token(source_id: SourceId, hub: HubDep) -> TokenOut:
-    """A new webhook token; the old one stops working at once."""
+    """A new webhook or push-key token; the old one stops working at once."""
     try:
         token = await hub.integrations.new_webhook_token(source_id)
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
-    return TokenOut(token=token, webhook_path=f"/api/hooks/{source_id}")
+    source = hub.integrations.custom.get(source_id)
+    kind = source.kind if source is not None else "webhook"
+    return TokenOut(token=token, webhook_path=_path(source_id, kind) or "")
 
 
 # -- tile presets ------------------------------------------------------------------------

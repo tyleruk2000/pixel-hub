@@ -29,6 +29,7 @@ MAX_RULES = 50
 MAX_TRIGGERS = 30
 MAX_BRIGHTNESS_POINTS = 12
 MAX_SUN_OFFSET_MINUTES = 180
+MAX_ANNOUNCE_SECONDS = 30
 DEFAULT_PLAYLIST = "default"
 
 AppId = Annotated[str, StringConstraints(pattern=APP_ID_PATTERN, max_length=40)]
@@ -143,12 +144,64 @@ class EventTrigger(_Model):
     suppress_at_night: bool = Field(
         default=True, description="Ignore during night mode (critical events always show)"
     )
+    days: tuple[Weekday, ...] = Field(
+        default=WEEKDAYS,
+        min_length=1,
+        max_length=7,
+        description="Only on these days (local time); with active_from/until, the days the "
+        "window starts on",
+    )
+    active_from: TimeOfDay | None = Field(
+        default=None, description="Only from this local time (with active_until); null: all day"
+    )
+    active_until: TimeOfDay | None = Field(
+        default=None, description="Until this local time; at or before 'from' runs overnight"
+    )
+    announce_s: int = Field(
+        default=0,
+        ge=0,
+        le=MAX_ANNOUNCE_SECONDS,
+        description="Announce on the current screen for this long before switching, with "
+        "Stay and Go now (0: switch at once; critical events never wait)",
+    )
+    until_clear: bool = Field(
+        default=False,
+        description="Only while it lasts: stay until the source says it is over (an event with "
+        "clear, or of kind ends_kind), at most max_hold_s",
+    )
+    ends_kind: Annotated[str, StringConstraints(pattern=EVENT_KIND_PATTERN, max_length=40)] | None = (
+        Field(
+            default=None,
+            description="An event of this kind from the same source ends what this trigger shows",
+        )
+    )
 
     @model_validator(mode="after")
     def _hold_within_cap(self) -> Self:
         if self.max_hold_s < self.hold_s:
             raise ValueError("max_hold_s must be at least hold_s")
+        if len(set(self.days)) != len(self.days):
+            raise ValueError("each day may appear once")
+        if (self.active_from is None) != (self.active_until is None):
+            raise ValueError("give both active_from and active_until, or neither")
         return self
+
+    @property
+    def windowed(self) -> bool:
+        """Limited to some days or hours."""
+        return self.active_from is not None or len(self.days) < len(WEEKDAYS)
+
+
+class TakeoverSettings(_Model):
+    """Global calm-takeover settings (per-trigger ones live on each trigger)."""
+
+    min_gap_s: int = Field(
+        default=0,
+        ge=0,
+        le=3600,
+        description="Minimum time between two takeovers: later events wait (critical ones "
+        "never do)",
+    )
 
 
 class NightMode(_Model):
@@ -211,6 +264,7 @@ class AutomationSettings(_Model):
     rules: tuple[ScheduleRule, ...] = Field(default=(), max_length=MAX_RULES)
     """In priority order: the first enabled rule whose period contains now wins."""
     triggers: tuple[EventTrigger, ...] = Field(default=(), max_length=MAX_TRIGGERS)
+    takeovers: TakeoverSettings = Field(default_factory=TakeoverSettings)
     night: NightMode = Field(default_factory=NightMode)
     brightness: BrightnessSchedule = Field(default_factory=BrightnessSchedule)
 

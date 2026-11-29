@@ -64,7 +64,7 @@ class Throttle:
             at, data = last
             elapsed = sample.at - at
             changed = data != sample.data
-            if elapsed < self.rates.interval(sample.kind) or (
+            if elapsed + 1e-3 < self.rates.interval(sample.kind) or (
                 not changed and elapsed < self.rates.keepalive(sample.kind)
             ):
                 self.skipped += 1

@@ -1,0 +1,2131 @@
+{
+  "$defs": {
+    "Autopilot": {
+      "properties": {
+        "airspeed": {
+          "default": false,
+          "title": "Airspeed",
+          "type": "boolean"
+        },
+        "altitude": {
+          "default": false,
+          "title": "Altitude",
+          "type": "boolean"
+        },
+        "altitude_set_ft": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": -2000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Altitude Set Ft"
+        },
+        "approach": {
+          "default": false,
+          "title": "Approach",
+          "type": "boolean"
+        },
+        "heading": {
+          "default": false,
+          "title": "Heading",
+          "type": "boolean"
+        },
+        "heading_set_deg": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading Set Deg"
+        },
+        "master": {
+          "default": false,
+          "title": "Master",
+          "type": "boolean"
+        },
+        "nav": {
+          "default": false,
+          "title": "Nav",
+          "type": "boolean"
+        },
+        "vertical_speed": {
+          "default": false,
+          "title": "Vertical Speed",
+          "type": "boolean"
+        }
+      },
+      "title": "Autopilot",
+      "type": "object"
+    },
+    "Event": {
+      "description": "Something the bridge saw between samples (it samples faster than it sends).",
+      "properties": {
+        "fpm": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": -20000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "touchdown: vertical speed, ft/min",
+          "title": "Fpm"
+        },
+        "g": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": -20,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "touchdown: peak load, g",
+          "title": "G"
+        },
+        "ias_kt": {
+          "anyOf": [
+            {
+              "maximum": 2000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ias Kt"
+        },
+        "lap": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap"
+        },
+        "lap_time_s": {
+          "anyOf": [
+            {
+              "maximum": 36000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Time S"
+        },
+        "lat": {
+          "anyOf": [
+            {
+              "maximum": 90,
+              "minimum": -90,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lat"
+        },
+        "lon": {
+          "anyOf": [
+            {
+              "maximum": 180,
+              "minimum": -180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lon"
+        },
+        "type": {
+          "enum": [
+            "touchdown",
+            "takeoff",
+            "pit_entry",
+            "pit_exit",
+            "lap",
+            "session_change"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "FlightSession": {
+      "description": "The aircraft and its ATC identity: sent on change and every 30 s.",
+      "properties": {
+        "atc_airline": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Atc Airline",
+          "type": "string"
+        },
+        "atc_flight_number": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Atc Flight Number",
+          "type": "string"
+        },
+        "atc_id": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Atc Id",
+          "type": "string"
+        },
+        "atc_model": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Atc Model",
+          "type": "string"
+        },
+        "atc_type": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Atc Type",
+          "type": "string"
+        },
+        "engines": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engines"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 128,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "title": "FlightSession",
+      "type": "object"
+    },
+    "FlightTelemetry": {
+      "properties": {
+        "agl_ft": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": -1000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agl Ft"
+        },
+        "altitude_ft": {
+          "description": "MSL",
+          "maximum": 100000,
+          "minimum": -2000,
+          "title": "Altitude Ft",
+          "type": "number"
+        },
+        "autopilot": {
+          "$ref": "#/$defs/Autopilot",
+          "default": {
+            "airspeed": false,
+            "altitude": false,
+            "altitude_set_ft": null,
+            "approach": false,
+            "heading": false,
+            "heading_set_deg": null,
+            "master": false,
+            "nav": false,
+            "vertical_speed": false
+          }
+        },
+        "engines_running": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engines Running"
+        },
+        "flaps_index": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flaps Index"
+        },
+        "fuel_flow_gph": {
+          "anyOf": [
+            {
+              "maximum": 100000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Flow Gph"
+        },
+        "fuel_gal": {
+          "anyOf": [
+            {
+              "maximum": 1000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Gal"
+        },
+        "fuel_lb": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Lb"
+        },
+        "gear_down": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gear Down"
+        },
+        "gps": {
+          "$ref": "#/$defs/Gps",
+          "default": {
+            "active_plan": false,
+            "approach_airport": null,
+            "destination_ete_s": null,
+            "next_waypoint": null,
+            "previous_waypoint": null,
+            "waypoint_count": null,
+            "waypoint_distance_nm": null,
+            "waypoint_ete_s": null,
+            "waypoint_index": null
+          }
+        },
+        "gs_kt": {
+          "anyOf": [
+            {
+              "maximum": 3000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gs Kt"
+        },
+        "heading_mag_deg": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading Mag Deg"
+        },
+        "heading_true_deg": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading True Deg"
+        },
+        "ias_kt": {
+          "anyOf": [
+            {
+              "maximum": 2000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ias Kt"
+        },
+        "indicated_altitude_ft": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": -2000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Indicated Altitude Ft"
+        },
+        "lat": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Lat",
+          "type": "number"
+        },
+        "lon": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Lon",
+          "type": "number"
+        },
+        "on_ground": {
+          "default": false,
+          "title": "On Ground",
+          "type": "boolean"
+        },
+        "parking_brake": {
+          "default": false,
+          "title": "Parking Brake",
+          "type": "boolean"
+        },
+        "radios": {
+          "$ref": "#/$defs/Radios",
+          "default": {
+            "com1_mhz": null,
+            "com1_standby_mhz": null,
+            "com2_mhz": null,
+            "nav1_mhz": null,
+            "nav2_mhz": null,
+            "transponder": null
+          }
+        },
+        "sim_paused": {
+          "default": false,
+          "title": "Sim Paused",
+          "type": "boolean"
+        },
+        "tas_kt": {
+          "anyOf": [
+            {
+              "maximum": 2000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tas Kt"
+        },
+        "vs_fpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": -30000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vs Fpm"
+        }
+      },
+      "required": [
+        "lat",
+        "lon",
+        "altitude_ft"
+      ],
+      "title": "FlightTelemetry",
+      "type": "object"
+    },
+    "Gps": {
+      "properties": {
+        "active_plan": {
+          "default": false,
+          "title": "Active Plan",
+          "type": "boolean"
+        },
+        "approach_airport": {
+          "anyOf": [
+            {
+              "maxLength": 8,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approach Airport"
+        },
+        "destination_ete_s": {
+          "anyOf": [
+            {
+              "maximum": 1000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination Ete S"
+        },
+        "next_waypoint": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Waypoint"
+        },
+        "previous_waypoint": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Waypoint"
+        },
+        "waypoint_count": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waypoint Count"
+        },
+        "waypoint_distance_nm": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waypoint Distance Nm"
+        },
+        "waypoint_ete_s": {
+          "anyOf": [
+            {
+              "maximum": 1000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waypoint Ete S"
+        },
+        "waypoint_index": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waypoint Index"
+        }
+      },
+      "title": "Gps",
+      "type": "object"
+    },
+    "IRacingCar": {
+      "properties": {
+        "best_lap_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Best Lap S"
+        },
+        "car_idx": {
+          "exclusiveMaximum": 64,
+          "minimum": 0,
+          "title": "Car Idx",
+          "type": "integer"
+        },
+        "class_position": {
+          "default": 0,
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Class Position",
+          "type": "integer"
+        },
+        "est_time_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CarIdxEstTime",
+          "title": "Est Time S"
+        },
+        "f2_time_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CarIdxF2Time: behind the leader (race) or best lap otherwise",
+          "title": "F2 Time S"
+        },
+        "lap": {
+          "default": 0,
+          "maximum": 100000,
+          "minimum": -1,
+          "title": "Lap",
+          "type": "integer"
+        },
+        "lap_dist_pct": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Lap Dist Pct",
+          "type": "number"
+        },
+        "last_lap_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Lap S"
+        },
+        "on_pit_road": {
+          "default": false,
+          "title": "On Pit Road",
+          "type": "boolean"
+        },
+        "position": {
+          "default": 0,
+          "description": "0: not classified yet",
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        },
+        "track_surface": {
+          "default": -1,
+          "maximum": 10,
+          "minimum": -1,
+          "title": "Track Surface",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "car_idx"
+      ],
+      "title": "IRacingCar",
+      "type": "object"
+    },
+    "IRacingDriver": {
+      "properties": {
+        "abbrev": {
+          "default": "",
+          "maxLength": 8,
+          "title": "Abbrev",
+          "type": "string"
+        },
+        "car_idx": {
+          "exclusiveMaximum": 64,
+          "minimum": 0,
+          "title": "Car Idx",
+          "type": "integer"
+        },
+        "car_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Car Name",
+          "type": "string"
+        },
+        "car_number": {
+          "default": "",
+          "maxLength": 8,
+          "title": "Car Number",
+          "type": "string"
+        },
+        "class_color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class Color"
+        },
+        "class_id": {
+          "default": 0,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Class Id",
+          "type": "integer"
+        },
+        "class_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Class Name",
+          "type": "string"
+        },
+        "irating": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Irating"
+        },
+        "is_pace_car": {
+          "default": false,
+          "title": "Is Pace Car",
+          "type": "boolean"
+        },
+        "is_player": {
+          "default": false,
+          "title": "Is Player",
+          "type": "boolean"
+        },
+        "is_spectator": {
+          "default": false,
+          "title": "Is Spectator",
+          "type": "boolean"
+        },
+        "licence": {
+          "default": "",
+          "description": "e.g. 'A 3.41'",
+          "maxLength": 12,
+          "title": "Licence",
+          "type": "string"
+        },
+        "licence_color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Licence Color"
+        },
+        "name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "car_idx"
+      ],
+      "title": "IRacingDriver",
+      "type": "object"
+    },
+    "IRacingSession": {
+      "description": "From the session info YAML (WeekendInfo, SessionInfo, DriverInfo): sent when\niRacing updates it (``SessionInfoUpdate``), and every 30 s.",
+      "properties": {
+        "car_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Car Name",
+          "type": "string"
+        },
+        "drivers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IRacingDriver"
+          },
+          "maxItems": 64,
+          "title": "Drivers",
+          "type": "array"
+        },
+        "event_type": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Event Type",
+          "type": "string"
+        },
+        "fuel_max_l": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Max L"
+        },
+        "incident_limit": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: unlimited",
+          "title": "Incident Limit"
+        },
+        "official": {
+          "default": false,
+          "title": "Official",
+          "type": "boolean"
+        },
+        "player_car_idx": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player Car Idx"
+        },
+        "redline_rpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Redline Rpm"
+        },
+        "series_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Series Name",
+          "type": "string"
+        },
+        "session_laps": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: unlimited",
+          "title": "Session Laps"
+        },
+        "session_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Session Name",
+          "type": "string"
+        },
+        "session_num": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Num"
+        },
+        "session_time_s": {
+          "anyOf": [
+            {
+              "maximum": 1000000.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None: unlimited",
+          "title": "Session Time S"
+        },
+        "session_type": {
+          "default": "",
+          "description": "Practice, Qualify, Race, ...",
+          "maxLength": 64,
+          "title": "Session Type",
+          "type": "string"
+        },
+        "shift_blink_rpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shift Blink Rpm"
+        },
+        "shift_first_rpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shift First Rpm"
+        },
+        "shift_last_rpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shift Last Rpm"
+        },
+        "shift_rpm": {
+          "anyOf": [
+            {
+              "maximum": 30000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shift Rpm"
+        },
+        "skies": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Skies",
+          "type": "string"
+        },
+        "track_city": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Track City",
+          "type": "string"
+        },
+        "track_config": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Track Config",
+          "type": "string"
+        },
+        "track_country": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Track Country",
+          "type": "string"
+        },
+        "track_length_km": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Length Km"
+        },
+        "track_name": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Track Name",
+          "type": "string"
+        },
+        "track_temp_c": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": -60,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Temp C"
+        },
+        "weather_temp_c": {
+          "anyOf": [
+            {
+              "maximum": 70,
+              "minimum": -60,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weather Temp C"
+        },
+        "wind_kph": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wind Kph"
+        }
+      },
+      "title": "IRacingSession",
+      "type": "object"
+    },
+    "IRacingStandings": {
+      "properties": {
+        "cars": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IRacingCar"
+          },
+          "maxItems": 64,
+          "title": "Cars",
+          "type": "array"
+        }
+      },
+      "title": "IRacingStandings",
+      "type": "object"
+    },
+    "IRacingTelemetry": {
+      "properties": {
+        "air_temp_c": {
+          "anyOf": [
+            {
+              "maximum": 70,
+              "minimum": -60,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Air Temp C"
+        },
+        "brake": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brake"
+        },
+        "class_position": {
+          "anyOf": [
+            {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class Position"
+        },
+        "delta_best_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LapDeltaToBestLap, only while LapDeltaToBestLap_OK",
+          "title": "Delta Best S"
+        },
+        "delta_optimal_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Optimal S"
+        },
+        "delta_session_best_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Session Best S"
+        },
+        "fuel_l": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel L"
+        },
+        "fuel_pct": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Pct"
+        },
+        "fuel_use_kg_h": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuel Use Kg H"
+        },
+        "gear": {
+          "description": "-1 reverse, 0 neutral",
+          "maximum": 12,
+          "minimum": -1,
+          "title": "Gear",
+          "type": "integer"
+        },
+        "in_pit_stall": {
+          "default": false,
+          "title": "In Pit Stall",
+          "type": "boolean"
+        },
+        "incidents": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Incidents"
+        },
+        "lap": {
+          "default": 0,
+          "description": "Laps started",
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Lap",
+          "type": "integer"
+        },
+        "lap_best_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Best S"
+        },
+        "lap_completed": {
+          "default": 0,
+          "maximum": 100000,
+          "minimum": -1,
+          "title": "Lap Completed",
+          "type": "integer"
+        },
+        "lap_current_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Current S"
+        },
+        "lap_dist_pct": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Dist Pct"
+        },
+        "lap_last_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Last S"
+        },
+        "on_pit_road": {
+          "default": false,
+          "title": "On Pit Road",
+          "type": "boolean"
+        },
+        "on_track": {
+          "default": false,
+          "description": "IsOnTrack: in the car, physics running",
+          "title": "On Track",
+          "type": "boolean"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
+        "rpm": {
+          "maximum": 30000,
+          "minimum": 0,
+          "title": "Rpm",
+          "type": "number"
+        },
+        "session_flags": {
+          "default": 0,
+          "description": "irsdk_Flags bits",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Session Flags",
+          "type": "integer"
+        },
+        "session_laps_remain": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SessionLapsRemainEx; None when unlimited",
+          "title": "Session Laps Remain"
+        },
+        "session_num": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Num"
+        },
+        "session_state": {
+          "default": 0,
+          "description": "irsdk_SessionState",
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Session State",
+          "type": "integer"
+        },
+        "session_time_remain_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when the session is not timed",
+          "title": "Session Time Remain S"
+        },
+        "session_time_s": {
+          "anyOf": [
+            {
+              "maximum": 10000000.0,
+              "minimum": -10000000.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Time S"
+        },
+        "speed_mps": {
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Speed Mps",
+          "type": "number"
+        },
+        "throttle": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Throttle"
+        },
+        "track_surface": {
+          "default": -1,
+          "description": "irsdk_TrkLoc",
+          "maximum": 10,
+          "minimum": -1,
+          "title": "Track Surface",
+          "type": "integer"
+        },
+        "track_temp_c": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": -60,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Temp C"
+        },
+        "track_wetness": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Wetness"
+        },
+        "tyres": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tyres"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "speed_mps",
+        "gear",
+        "rpm"
+      ],
+      "title": "IRacingTelemetry",
+      "type": "object"
+    },
+    "Radios": {
+      "properties": {
+        "com1_mhz": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Com1 Mhz"
+        },
+        "com1_standby_mhz": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Com1 Standby Mhz"
+        },
+        "com2_mhz": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Com2 Mhz"
+        },
+        "nav1_mhz": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nav1 Mhz"
+        },
+        "nav2_mhz": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nav2 Mhz"
+        },
+        "transponder": {
+          "anyOf": [
+            {
+              "pattern": "^[0-7]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transponder"
+        }
+      },
+      "title": "Radios",
+      "type": "object"
+    },
+    "Status": {
+      "description": "The bridge's view of the simulator: sent on change and every 5 s.",
+      "properties": {
+        "bridge_version": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Bridge Version",
+          "type": "string"
+        },
+        "connected": {
+          "description": "The simulator is running and the bridge reads it",
+          "title": "Connected",
+          "type": "boolean"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "sim_version": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sim Version"
+        }
+      },
+      "required": [
+        "connected"
+      ],
+      "title": "Status",
+      "type": "object"
+    },
+    "TyreCorner": {
+      "properties": {
+        "temp_c": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Carcass temperature, outer/middle/inner",
+          "title": "Temp C"
+        },
+        "wear_pct": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tread remaining, outer/middle/inner, 0-100",
+          "title": "Wear Pct"
+        }
+      },
+      "title": "TyreCorner",
+      "type": "object"
+    },
+    "Tyres": {
+      "description": "iRacing reports wear and carcass temperatures only while the car is in its pit\nstall (the crew measures them); the bridge sends them only then.",
+      "properties": {
+        "lf": {
+          "$ref": "#/$defs/TyreCorner",
+          "default": {
+            "temp_c": null,
+            "wear_pct": null
+          }
+        },
+        "lr": {
+          "$ref": "#/$defs/TyreCorner",
+          "default": {
+            "temp_c": null,
+            "wear_pct": null
+          }
+        },
+        "rf": {
+          "$ref": "#/$defs/TyreCorner",
+          "default": {
+            "temp_c": null,
+            "wear_pct": null
+          }
+        },
+        "rr": {
+          "$ref": "#/$defs/TyreCorner",
+          "default": {
+            "temp_c": null,
+            "wear_pct": null
+          }
+        }
+      },
+      "title": "Tyres",
+      "type": "object"
+    }
+  },
+  "$id": "https://pixelhub.local/protocol/sim-bridge/v1/messages.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "event"
+          },
+          "sim": {
+            "const": "iracing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Event"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "session"
+          },
+          "sim": {
+            "const": "iracing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/IRacingSession"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "standings"
+          },
+          "sim": {
+            "const": "iracing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/IRacingStandings"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "status"
+          },
+          "sim": {
+            "const": "iracing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Status"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "telemetry"
+          },
+          "sim": {
+            "const": "iracing"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/IRacingTelemetry"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "event"
+          },
+          "sim": {
+            "const": "msfs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Event"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "session"
+          },
+          "sim": {
+            "const": "msfs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/FlightSession"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "status"
+          },
+          "sim": {
+            "const": "msfs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Status"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "telemetry"
+          },
+          "sim": {
+            "const": "msfs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/FlightTelemetry"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "event"
+          },
+          "sim": {
+            "const": "xplane"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Event"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "session"
+          },
+          "sim": {
+            "const": "xplane"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/FlightSession"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "status"
+          },
+          "sim": {
+            "const": "xplane"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Status"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "telemetry"
+          },
+          "sim": {
+            "const": "xplane"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/FlightTelemetry"
+          }
+        }
+      }
+    }
+  ],
+  "description": "Generated from pixelhub.integrations.simbridge.protocol; do not edit.",
+  "properties": {
+    "data": {
+      "type": "object"
+    },
+    "kind": {
+      "enum": [
+        "status",
+        "telemetry",
+        "session",
+        "standings",
+        "event"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "seq": {
+      "description": "Increases by one per message sent",
+      "maximum": 9007199254740992,
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "sim": {
+      "enum": [
+        "iracing",
+        "msfs",
+        "xplane"
+      ],
+      "title": "Sim",
+      "type": "string"
+    },
+    "t": {
+      "description": "Bridge clock, Unix seconds",
+      "maximum": 100000000000.0,
+      "minimum": 0,
+      "title": "T",
+      "type": "number"
+    },
+    "v": {
+      "const": 1,
+      "title": "V",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "v",
+    "sim",
+    "kind",
+    "seq",
+    "t",
+    "data"
+  ],
+  "title": "PixelHub sim telemetry message, protocol v1",
+  "type": "object"
+}

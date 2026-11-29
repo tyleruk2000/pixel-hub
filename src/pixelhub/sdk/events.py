@@ -79,6 +79,11 @@ class AppEvent(BaseModel):
         description="Repeats with the same key extend one interruption instead of starting new "
         "ones; default: source, kind and title",
     )
+    clear: bool = Field(
+        default=False,
+        description="The condition has ended (the aircraft has left): ends the interruption "
+        "with the same dedupe key, shown, announced or queued, instead of starting one",
+    )
 
     @property
     def key(self) -> str:

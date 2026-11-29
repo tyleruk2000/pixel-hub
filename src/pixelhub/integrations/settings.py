@@ -3,7 +3,7 @@
 Secrets never live here: the MQTT password is the credential ``mqtt.password``, the
 bundled broker's ``mqtt.broker.password``, the Home Assistant token
 ``homeassistant.token``, and header values of custom sources name a credential.
-Webhook tokens are stored as SHA-256 hashes only.
+Webhook and push-key tokens are stored as SHA-256 hashes only.
 """
 
 from __future__ import annotations
@@ -225,12 +225,17 @@ class RssSource(_UrlSource):
     max_items: int = Field(default=10, ge=1, le=30)
 
 
-class WebhookSource(_Source):
-    kind: Literal["webhook"] = "webhook"
+class TokenSource(_Source):
+    """A source others send to with its own token (webhooks and push keys)."""
+
     token_hash: str = Field(
         default="", pattern=r"^([0-9a-f]{64})?$", description="Set by PixelHub; never the token"
     )
     stale_after_s: int = Field(default=3600, ge=10, le=30 * 86400)
+
+
+class WebhookSource(TokenSource):
+    kind: Literal["webhook"] = "webhook"
     raise_event: bool = Field(default=False, description="Raise an event for every delivery")
     event_title: str = Field(
         default="",
@@ -242,6 +247,21 @@ class WebhookSource(_Source):
     @classmethod
     def _expression(cls, value: str) -> str:
         return check_expression(value) if value else value
+
+
+class PushSource(TokenSource):
+    """``POST /api/push/<id>``: a value, text, level, progress or a short list, with an
+    optional time to live. Its token can also be allowed to notify and to choose what
+    the display shows (both off by default)."""
+
+    kind: Literal["push"] = "push"
+    allow_notify: bool = Field(
+        default=False, description="This token may raise notifications (POST /api/notify)"
+    )
+    allow_control: bool = Field(
+        default=False,
+        description="This token may change what the display shows (POST /api/goto/<app>)",
+    )
 
 
 class FileSource(_Source):
@@ -262,9 +282,8 @@ class FileSource(_Source):
         return value
 
 
-CustomSource = Annotated[
-    HttpSource | RssSource | WebhookSource | FileSource, Field(discriminator="kind")
-]
+AnySource = HttpSource | RssSource | WebhookSource | PushSource | FileSource
+CustomSource = Annotated[AnySource, Field(discriminator="kind")]
 
 
 class CustomSources(_Model):
@@ -277,5 +296,5 @@ class CustomSources(_Model):
             raise ValueError("source ids must be unique")
         return self
 
-    def get(self, source_id: str) -> HttpSource | RssSource | WebhookSource | FileSource | None:
+    def get(self, source_id: str) -> AnySource | None:
         return next((s for s in self.sources if s.id == source_id), None)

@@ -22,6 +22,7 @@ from pydantic import BaseModel, JsonValue, ValidationError
 
 from pixelhub.integrations.custom.files import SOURCES_DIR, LocalFile
 from pixelhub.integrations.custom.http import HttpJson, resolve_headers
+from pixelhub.integrations.custom.push import PushFeed, PushIn, normalise
 from pixelhub.integrations.custom.rss import RssFeed
 from pixelhub.integrations.custom.webhooks import (
     Delivery,
@@ -40,12 +41,15 @@ from pixelhub.integrations.settings import (
     BROKER_PASSWORD,
     HA_TOKEN,
     MQTT_PASSWORD,
+    AnySource,
     CustomSources,
     FileSource,
     HomeAssistantSettings,
     HttpSource,
     MqttSettings,
+    PushSource,
     RssSource,
+    TokenSource,
     WebhookSource,
 )
 from pixelhub.providers.manager import describe_error
@@ -164,13 +168,14 @@ class Integrations:
 
     async def set_custom(self, sources: CustomSources) -> dict[str, str]:
         """Replace the custom sources. Webhook token hashes are kept from the stored
-        sources (the UI never sees them); a new webhook gets a token, returned once."""
+        sources (the UI never sees them); a new webhook or push key gets a token, returned
+        once."""
         tokens: dict[str, str] = {}
-        kept: list[HttpSource | RssSource | WebhookSource | FileSource] = []
+        kept: list[AnySource] = []
         for source in sources.sources:
-            if isinstance(source, WebhookSource):
+            if isinstance(source, TokenSource):
                 old = self.custom.get(source.id)
-                if isinstance(old, WebhookSource) and old.token_hash:
+                if isinstance(old, TokenSource) and old.kind == source.kind and old.token_hash:
                     source = source.model_copy(update={"token_hash": old.token_hash})  # noqa: PLW2901
                 else:
                     token, digest = new_token()
@@ -189,7 +194,7 @@ class Integrations:
     def for_backup(self) -> tuple[MqttSettings, HomeAssistantSettings, CustomSources]:
         """The settings as a backup holds them: webhook token hashes left out."""
         scrubbed = tuple(
-            s.model_copy(update={"token_hash": ""}) if isinstance(s, WebhookSource) else s
+            s.model_copy(update={"token_hash": ""}) if isinstance(s, TokenSource) else s
             for s in self.custom.sources
         )
         return self.mqtt_settings, self.ha_settings, CustomSources(sources=scrubbed)
@@ -197,15 +202,17 @@ class Integrations:
     def restorable(self, custom: CustomSources) -> tuple[CustomSources, list[str]]:
         """Restored custom sources keeping the token of webhooks that exist here, with a
         note for each webhook that needs a new token."""
-        kept: list[HttpSource | RssSource | WebhookSource | FileSource] = []
+        kept: list[AnySource] = []
         notes: list[str] = []
         for source in custom.sources:
-            if isinstance(source, WebhookSource):
+            if isinstance(source, TokenSource):
                 old = self.custom.get(source.id)
-                digest = old.token_hash if isinstance(old, WebhookSource) else ""
+                same = isinstance(old, TokenSource) and old.kind == source.kind
+                digest = old.token_hash if same and isinstance(old, TokenSource) else ""
                 source = source.model_copy(update={"token_hash": digest})  # noqa: PLW2901
                 if not digest:
-                    notes.append(f"Webhook {source.name!r} needs a new token (Settings > Sources)")
+                    what = "Push key" if isinstance(source, PushSource) else "Webhook"
+                    notes.append(f"{what} {source.name!r} needs a new token (Settings > Sources)")
             kept.append(source)
         return CustomSources(sources=tuple(kept)), notes
 
@@ -253,8 +260,8 @@ class Integrations:
 
     async def new_webhook_token(self, hook_id: str) -> str:
         source = self.custom.get(hook_id)
-        if not isinstance(source, WebhookSource):
-            raise LookupError(f"no webhook {hook_id!r}")  # noqa: TRY004 - a lookup
+        if not isinstance(source, TokenSource):
+            raise LookupError(f"no webhook or push key {hook_id!r}")  # noqa: TRY004 - a lookup
         token, digest = new_token()
         updated = tuple(
             s.model_copy(update={"token_hash": digest}) if s.id == hook_id else s
@@ -270,8 +277,8 @@ class Integrations:
         await self._apply_mqtt()
         await self.homeassistant.configure(self._ha_connection())
 
-    def _hooks(self) -> list[WebhookSource]:
-        return [s for s in self.custom.sources if isinstance(s, WebhookSource)]
+    def _hooks(self) -> list[TokenSource]:
+        return [s for s in self.custom.sources if isinstance(s, TokenSource)]
 
     # -- MQTT ----------------------------------------------------------------------------
 
@@ -401,10 +408,26 @@ class Integrations:
     # -- webhooks ------------------------------------------------------------------------
 
     def deliver(self, hook_id: str, token: str | None, body: bytes, content_type: str) -> Outcome:
+        if not isinstance(self.custom.get(hook_id), WebhookSource):
+            return Outcome.UNKNOWN
         return self.webhooks.deliver(hook_id, token, body, content_type)
 
-    def _webhook_event(self, hook: WebhookSource, delivery: Delivery) -> None:
-        if not hook.raise_event:
+    def push_key(self, token: str | None) -> PushSource | None:
+        """The push key a token belongs to (for ``/api/notify`` and ``/api/goto``)."""
+        owner = self.webhooks.owner(token)
+        return owner if isinstance(owner, PushSource) else None
+
+    def push(self, key_id: str, token: str | None, push: PushIn, size: int) -> Outcome:
+        """Store an already validated push for ``key_id`` (token and rate limit checked)."""
+        if not isinstance(self.custom.get(key_id), PushSource):
+            return Outcome.UNKNOWN
+        checked = self.webhooks.admit(key_id, token)
+        if checked is Outcome.ACCEPTED:
+            self.webhooks.store(key_id, normalise(push, self._now()), size)
+        return checked
+
+    def _webhook_event(self, hook: TokenSource, delivery: Delivery) -> None:
+        if not isinstance(hook, WebhookSource) or not hook.raise_event:
             return
         title = hook.name
         if hook.event_title:
@@ -437,15 +460,15 @@ class Integrations:
             raise LookupError(f"no custom source {ref.source!r}")
         return self.custom_provider(source)
 
-    def custom_provider(
-        self, source: HttpSource | RssSource | WebhookSource | FileSource
-    ) -> Provider[JsonValue]:
+    def custom_provider(self, source: AnySource) -> Provider[JsonValue]:
         if isinstance(source, HttpSource):
             return HttpJson(source, resolve_headers(source, self._store.secret))
         if isinstance(source, RssSource):
             return RssFeed(source)
         if isinstance(source, WebhookSource):
             return WebhookFeed(self.webhooks, source)
+        if isinstance(source, PushSource):
+            return PushFeed(self.webhooks, source)
         return LocalFile(source, self._data_dir / SOURCES_DIR)
 
     # -- previews for the editors --------------------------------------------------------
@@ -473,7 +496,7 @@ class Integrations:
         source = self.custom.get(source_id)
         if source is None:
             return Peek(error=f"no custom source {source_id!r}")
-        if isinstance(source, WebhookSource):
+        if isinstance(source, TokenSource):
             delivery = self.webhooks.latest(source.id)
             if delivery is None:
                 return Peek(error="nothing delivered yet")

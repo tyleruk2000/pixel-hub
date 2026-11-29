@@ -113,6 +113,10 @@ def _mhz(value: Any) -> float | None:  # noqa: ANN401
     return round(float(value), 3) if isinstance(value, (int, float)) and 100 <= value <= 200 else None  # noqa: PLR2004
 
 
+def _seconds(value: Any) -> float | None:  # noqa: ANN401
+    return float(value) if isinstance(value, (int, float)) and value >= 0 else None
+
+
 def _deg(value: Any) -> float | None:  # noqa: ANN401
     return float(value) % 360 if isinstance(value, (int, float)) else None
 
@@ -167,8 +171,8 @@ def telemetry(raw: dict[str, Any], text: dict[str, Any], paused: bool) -> dict[s
             "waypoint_distance_nm": (
                 round(float(raw.get("gps_wp_m") or 0) / M_PER_NM, 2) if plan else None
             ),
-            "waypoint_ete_s": raw.get("gps_wp_ete") if plan else None,
-            "destination_ete_s": raw.get("gps_ete") if plan else None,
+            "waypoint_ete_s": _seconds(raw.get("gps_wp_ete")) if plan else None,
+            "destination_ete_s": _seconds(raw.get("gps_ete")) if plan else None,
             "waypoint_index": raw.get("gps_index") if plan else None,
             "waypoint_count": raw.get("gps_count") if plan else None,
             "approach_airport": text.get("approach_airport") or None,
@@ -223,7 +227,7 @@ class TouchdownDetector:
                 "lat": fast.get("lat"),
                 "lon": fast.get("lon"),
             }
-        elif self._on_ground is True and not on_ground:
+        elif self._on_ground is True and not on_ground and now - self._touchdown_at > self.bounce_s:
             if float(fast.get("ias_kt") or 0.0) >= self.takeoff_kt:
                 event = {
                     "type": "takeoff",

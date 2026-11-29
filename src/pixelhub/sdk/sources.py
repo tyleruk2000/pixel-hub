@@ -1,5 +1,5 @@
 """References to owner-configured live data: MQTT topics, Home Assistant entities and
-custom sources (HTTP JSON, RSS/Atom, webhooks, local files).
+custom sources (HTTP JSON, RSS/Atom, webhooks, push keys, local files).
 
 An app keeps a ``SourceRef`` in its config and subscribes with
 ``ctx.subscribe_source(ref)``; PixelHub resolves it to a provider using the
@@ -21,7 +21,8 @@ CUSTOM_HTTP = "custom-http"
 CUSTOM_RSS = "custom-rss"
 CUSTOM_FILE = "custom-file"
 WEBHOOK = "webhook"
-SOURCE_PROVIDERS = (MQTT, HOME_ASSISTANT, CUSTOM_HTTP, CUSTOM_RSS, CUSTOM_FILE, WEBHOOK)
+PUSH = "push"
+SOURCE_PROVIDERS = (MQTT, HOME_ASSISTANT, CUSTOM_HTTP, CUSTOM_RSS, CUSTOM_FILE, WEBHOOK, PUSH)
 """Provider ids sources resolve to: list the ones you use in ``required_providers``."""
 
 SOURCE_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,31}$"
@@ -34,6 +35,7 @@ __all__ = [
     "CUSTOM_RSS",
     "HOME_ASSISTANT",
     "MQTT",
+    "PUSH",
     "SOURCE_PROVIDERS",
     "WEBHOOK",
     "CustomSourceRef",
