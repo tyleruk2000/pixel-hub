@@ -205,3 +205,9 @@ Display side (session, `X-Dashboard-Token` header, or a public dashboard):
 The display page loads only the dashboard runtime (`main.tsx` imports it
 directly for `/display/dashboard…`); the designer and the list are separate
 chunks of the management UI. Charts are hand-written SVG: no chart library.
+
+## Inspiration
+
+The dashboard and page-designer ideas were inspired by
+[PhoneBox](https://ersinkoc.github.io/phonebox/) (MIT, Ersin KOÇ). PixelHub's
+implementation is its own; see [credits.md](credits.md).

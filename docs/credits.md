@@ -50,7 +50,8 @@ the project's licence:
 
 ## Ideas from other projects
 
-- **PhoneBox** ([ersinkoc/phonebox](https://github.com/ersinkoc/phonebox), MIT,
+- **PhoneBox** ([project site](https://ersinkoc.github.io/phonebox/),
+  [ersinkoc/phonebox](https://github.com/ersinkoc/phonebox), MIT,
   Copyright (c) 2026 Ersin KOÇ), an app that turns an old phone into a desk
   display. PixelHub's **push keys** (`POST /api/push/<key>` with `value`,
   `ttl` and a "pushed value" tile, `POST /api/notify`, `POST /api/goto/<app>`)

@@ -221,6 +221,13 @@ Contributions are welcome: bug reports, app ideas, docs and code. Read
 runs), and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues
 privately as described in [SECURITY.md](SECURITY.md).
 
+## Inspiration
+
+PixelHub's browser dashboards, page designer, push keys and calm takeovers were
+inspired by [PhoneBox](https://ersinkoc.github.io/phonebox/) by Ersin KOÇ (MIT).
+The ideas were re-implemented for PixelHub; no PhoneBox code or artwork is
+included. See [docs/credits.md](docs/credits.md) for all credits.
+
 ## Licence
 
 PixelHub is released under the [MIT licence](LICENSE). Bundled bitmap fonts
