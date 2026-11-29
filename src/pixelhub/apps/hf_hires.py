@@ -57,7 +57,7 @@ def draw(canvas: Canvas, style: Style, body: Rect, view: HfView) -> None:
     elif m.wide:
         gauges, bands, kp = stack(body, [0.36, 0.34, 0.3], gap=m.gap * 3, vertical=False)
     else:
-        top, bands = stack(body, [0.55, 0.45], gap=m.gap * 2)
+        top, bands = stack(body, [0.5, 0.5], gap=m.gap * 2)
         gauges, kp = stack(top, [0.6, 0.4], gap=m.gap * 2, vertical=False)
     _gauges(canvas, style, _box(canvas, style, gauges, "Space weather"), view)
     _bands(canvas, style, _box(canvas, style, bands, "HF bands · estimate"), view)
@@ -111,12 +111,14 @@ def _gauges(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
 def _bands(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     size = m.label_for(style) if style.eink else m.em
+    row_h = (rect.height - cap(m.label_for(style)) - m.gap * 2) // max(1, len(view.bands))
+    size = max(m.label_for(style), min(size, int(row_h / 1.6)))
     day_title = "Day · now" if view.daytime is True else "Day"
     night_title = "Night · now" if view.daytime is False else "Night"
     rows = []
     for band, day, night in view.bands:
         rows.append([f"{band} m", _level(day), _level(night)])
-    table(canvas, style, rect, [HCol(1.0, title="Band"), HCol(1.0, Align.CENTER, day_title), HCol(1.0, Align.CENTER, night_title)], rows, size=size)
+    table(canvas, style, rect, [HCol(1.0, title="Band"), HCol(1.0, Align.CENTER, day_title), HCol(1.0, Align.CENTER, night_title)], rows, size=size, row_height=max(round(size * 1.3), min(round(size * 1.75), row_h)))
 
 
 def _level(level: int | None) -> HCell:
