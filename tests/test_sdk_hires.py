@@ -133,6 +133,7 @@ def test_labels_never_overlap_and_stay_inside() -> None:
     [
         (Pattern.DOTS, 1 / 8),
         (Pattern.GRID, 1 / 4),
+        (Pattern.HATCH, 1 / 6),
         (Pattern.DIAGONAL, 1 / 4),
         (Pattern.CROSS, 1 / 2),
         (Pattern.CHECKER, 1 / 2),

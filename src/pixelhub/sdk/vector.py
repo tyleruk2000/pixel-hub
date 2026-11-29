@@ -39,6 +39,8 @@ class Pattern(StrEnum):
 
     DOTS = "dots"
     """1 in 16: a light tint (sky, water)."""
+    HATCH = "hatch"
+    """Sparse 45-degree hatching, 1 in 6: technical drawings (fins, nacelles)."""
     DIAGONAL = "diagonal"
     """Hatching at 45 degrees, 1 in 4: a medium tint (land, shadows)."""
     GRID = "grid"
@@ -52,6 +54,7 @@ class Pattern(StrEnum):
 
 _TILES: dict[Pattern, tuple[str, ...]] = {
     Pattern.DOTS: ("#...", "....", "..#.", "...."),
+    Pattern.HATCH: ("#.....", ".#....", "..#...", "...#..", "....#.", ".....#"),
     Pattern.DIAGONAL: ("#...", ".#..", "..#.", "...#"),
     Pattern.GRID: ("#.", ".."),
     Pattern.CROSS: ("#..#", ".##.", ".##.", "#..#"),

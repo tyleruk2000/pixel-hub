@@ -152,8 +152,8 @@ class Profile:
 
 
 BASE: dict[Family, Profile] = {
-    Family.NARROWBODY: Profile(Family.NARROWBODY, 38.0, 0.105, 0.085, 0.21, 1.3, 0.15, "wing"),
-    Family.WIDEBODY: Profile(Family.WIDEBODY, 64.0, 0.088, 0.075, 0.2, 1.4, 0.13, "wing", nacelle=0.33),
+    Family.NARROWBODY: Profile(Family.NARROWBODY, 38.0, 0.105, 0.085, 0.21, 1.18, 0.16, "wing"),
+    Family.WIDEBODY: Profile(Family.WIDEBODY, 64.0, 0.088, 0.075, 0.2, 1.25, 0.14, "wing", nacelle=0.33),
     Family.REGIONAL: Profile(
         Family.REGIONAL, 33.0, 0.082, 0.085, 0.24, 1.5, 0.15, "rear", t_tail=True, nacelle=0.25,
         window_pitch_m=0.51, winglet=True,
@@ -184,6 +184,8 @@ def profile_for(aircraft: Aircraft) -> Profile:
     if family in {Family.NARROWBODY, Family.WIDEBODY, Family.REGIONAL, Family.BIZJET}:
         # Fuselage diameter is roughly fixed within a family: longer variants are slimmer.
         changes["d"] = base.d * FAMILY_LENGTH[family] / length
+    if code.startswith("A38"):
+        changes["d"] = 0.105  # the full-length upper deck
     if FOUR_ENGINES.match(code):
         changes["pods"] = 2
     if family is Family.REGIONAL and not REAR_ENGINES.match(code):
@@ -236,9 +238,9 @@ def fin(p: Profile) -> list[Pt]:
     crown = -d / 2
     h = d * p.fin
     root_le = 0.02 + p.fin_chord
-    sweep = h * (0.85 if p.t_tail else 0.78)
+    sweep = h * (0.85 if p.t_tail else 0.8)
     tip_le = root_le - sweep
-    tip_te = tip_le - p.fin_chord * (0.62 if p.t_tail else 0.42)
+    tip_te = tip_le - p.fin_chord * (0.62 if p.t_tail else 0.5)
     pts: list[Pt] = [(0.015, crown + d * 0.06), (tip_te, crown - h), (tip_le, crown - h)]
     # leading edge, ending in a dorsal fillet that blends into the crown
     pts += bezier((tip_le, crown - h), (root_le - sweep * 0.25, crown - h * 0.25), (root_le + 0.01, crown - h * 0.04), (root_le + p.fin_chord * 0.5, crown + d * 0.01), 12)[1:]
@@ -270,7 +272,7 @@ def wing(p: Profile) -> tuple[list[Pt], list[Pt] | None]:
     if not p.winglet:
         return shape, None
     tx = le - sweep - chord * 0.18
-    let = [(tx + 0.008, tip_y + d * 0.02), (tx - 0.008, tip_y - d * 0.5), (tx - 0.022, tip_y - d * 0.48), (tx - 0.014, tip_y + d * 0.04)]
+    let = [(tx + 0.008, tip_y + d * 0.02), (tx - 0.006, tip_y - d * 0.3), (tx - 0.018, tip_y - d * 0.28), (tx - 0.014, tip_y + d * 0.04)]
     return shape, let
 
 
@@ -442,13 +444,19 @@ def _jet(c: _Canvas, fin_colour: RGB) -> None:
     # behind the fuselage: the fin and a low tailplane
     if paper:
         c.fill(tail_fin, PAPER)
-        c.hatch(tail_fin, Pattern.DIAGONAL)
+        c.hatch(tail_fin, Pattern.HATCH)
         c.edge(tail_fin, INK)
     else:
         c.shade(tail_fin, [(0.0, mix(fin_colour, (255, 255, 255), 0.12)), (1.0, mix(fin_colour, (0, 0, 0), 0.18))])
-    root_le = 0.02 + p.fin_chord
-    rudder = [(0.03, -d / 2 + d * 0.02), (0.02 + (root_le - d * p.fin * 0.8 - 0.02) * 0.95, -d / 2 - d * p.fin * 0.96)]
-    c.line(rudder[0], rudder[1], INK if paper else mix(fin_colour, (0, 0, 0), 0.3), 1.0, 255 if paper else 140)
+    (root_te, _), (tip_te, tip_y), (tip_le, _) = tail_fin[0], tail_fin[1], tail_fin[2]
+    hinge = 0.28
+    c.line(
+        (root_te + p.fin_chord * hinge, -d / 2 + d * 0.04),
+        (tip_te + (tip_le - tip_te) * hinge, tip_y + d * 0.04),
+        INK if paper else mix(fin_colour, (0, 0, 0), 0.3),
+        0.8,
+        255 if paper else 110,
+    )
     if not p.t_tail:
         _surface(c, stab)
     # the fuselage
@@ -465,13 +473,17 @@ def _jet(c: _Canvas, fin_colour: RGB) -> None:
         _engine(c, e, fin_colour)
     if p.wing == "low":
         _surface(c, near_wing)
-        if winglet is not None:
-            _surface(c, winglet)
+        del winglet  # drawn edge-on it reads as a spike: profile art leaves it out at this size
     c.edge(body, edge)
     # the tail cone's APU exhaust
     c.fill([(0.0, -d * 0.26), (-0.018, -d * 0.24), (-0.018, -d * 0.2), (0.0, -d * 0.18)], edge if not paper else INK)
     if p.engines == "nose":
         _propeller(c, 1.012, 0.0, d * 0.62)
+    if p.family is Family.LIGHT:  # wing strut and the fixed undercarriage
+        c.line((0.5, -d * 0.56), (0.58, d * 0.32), edge if not paper else INK, 1.2)
+        for x, r in ((0.6, d * 0.2), (0.88, d * 0.17)):
+            c.line((x, d * 0.4), (x - 0.01, d * 0.72), edge if not paper else INK, 1.2)
+            c.ellipse(x - 0.01, d * 0.78, r * 0.75, r, (60, 64, 72) if not paper else INK)
 
 
 def _surface(c: _Canvas, pts: list[Pt]) -> None:
@@ -479,7 +491,7 @@ def _surface(c: _Canvas, pts: list[Pt]) -> None:
         c.fill(pts, PAPER)
         c.edge(pts, INK)
     else:
-        c.shade(pts, [(0.0, (214, 218, 224)), (1.0, (168, 174, 184))])
+        c.shade(pts, [(0.0, (200, 205, 212)), (1.0, (156, 162, 172))])
         c.edge(pts, EDGE)
 
 
@@ -504,13 +516,20 @@ def _windows(c: _Canvas, fin_colour: RGB) -> None:
             c.ellipse(x, y, max(h * 0.32, 0.6 / c.scale), h / 2, ink)
             x -= pitch
     else:  # too small for windows: the thin dark line of profile art
-        c.line((start, y), (end, y), ink, max(1.0, h * c.scale / c.ss), 255 if paper else 200)
-    if not paper and p.family not in {Family.LIGHT}:  # a thin cheatline, sparingly
-        c.line((start - 0.02, y + h * 1.15), (end + 0.004, y + h * 1.15), fin_colour, 1.0, 170)
-    # doors as fine outlines: forward, aft
+        c.line((start, y), (end, y), ink, min(1.0, h * c.scale / c.ss), 255 if paper else 150)
+    px_per_m = c.scale / c.ss / p.length_m
+    if not paper and p.family is not Family.LIGHT and px_per_m >= 7:  # noqa: PLR2004 - a cheatline
+        c.line((start - 0.02, y + h * 1.4), (end + 0.004, y + h * 1.4), fin_colour, 0.8, 120)
+    # doors as fine outlines (forward, aft), only where they are large enough to read
     door_w, door_h = 0.85 / p.length_m, d * 0.44
-    for x in (1 - p.nose - 0.006 - door_w, p.tail + 0.012) if p.family not in {Family.LIGHT} else ():
-        c.edge([(x, y - door_h * 0.42), (x + door_w, y - door_h * 0.42), (x + door_w, y + door_h * 0.58), (x, y + door_h * 0.58)], INK if paper else EDGE, width=0.8)
+    doors = (1 - p.nose - 0.006 - door_w, p.tail + 0.012) if p.family is not Family.LIGHT else ()
+    if px_per_m >= 8:  # noqa: PLR2004
+        for x in doors:
+            box = [(x, y - door_h * 0.42), (x + door_w, y - door_h * 0.42), (x + door_w, y + door_h * 0.58), (x, y + door_h * 0.58)]
+            if paper:
+                c.edge(box, INK, width=0.8)
+            else:
+                c.draw.line([*c.xy(box), c.xy(box)[0]], fill=(*EDGE, 120), width=c.hair)
     # cockpit glazing, following the nose curve
     if p.family is not Family.LIGHT:
         n = p.nose
@@ -530,7 +549,7 @@ def _engine(c: _Canvas, e: Engine, fin_colour: RGB) -> None:
         c.edge(e.exhaust, EDGE if not paper else INK)
     if paper:
         c.fill(e.body, PAPER)
-        c.hatch(e.body, Pattern.DIAGONAL)
+        c.hatch(e.body, Pattern.HATCH)
         c.edge(e.body, INK)
     else:
         c.shade(e.body, [(0.0, (232, 235, 239)), (0.55, (206, 210, 217)), (1.0, (150, 156, 166))])
@@ -563,7 +582,7 @@ def _helicopter(c: _Canvas, fin_colour: RGB) -> None:
     tail_fin = [(0.03, -0.11), (0.075, -0.11), (0.1, -0.02), (0.06, 0.01), (0.035, 0.0)]
     if paper:
         c.fill(tail_fin, PAPER)
-        c.hatch(tail_fin, Pattern.DIAGONAL)
+        c.hatch(tail_fin, Pattern.HATCH)
         c.edge(tail_fin, INK)
     else:
         c.shade(tail_fin, [(0.0, fin_colour), (1.0, mix(fin_colour, (0, 0, 0), 0.2))])
