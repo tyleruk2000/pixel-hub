@@ -32,6 +32,9 @@ broker = [
     "amqtt>=0.12.2",
     "paho-mqtt>=2.1",
 ]
+tls = [
+    "cryptography>=44",
+]
 
 [dependency-groups]
 dev = [
@@ -42,6 +45,7 @@ dev = [
     "types-psutil>=7.2.2.20261122",
     "paho-mqtt>=2.1",
     "amqtt>=0.12.2",
+    "cryptography>=44",
 ]
 
 [build-system]

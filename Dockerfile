@@ -41,14 +41,14 @@ WORKDIR /src
 # Dependencies first (their own layer, reused while only PixelHub changes).
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra mqtt --extra broker --no-install-project
+    uv sync --frozen --no-dev --extra mqtt --extra broker --extra tls --no-install-project
 # Then PixelHub itself, as a regular (non-editable) wheel install. Hatch ships
 # the gitignored web/static build output via `artifacts` in pyproject.toml.
 COPY README.md LICENSE ./
 COPY src/ src/
 COPY --from=frontend /src/src/pixelhub/web/static/ src/pixelhub/web/static/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra mqtt --extra broker --no-editable \
+    uv sync --frozen --no-dev --extra mqtt --extra broker --extra tls --no-editable \
  && /opt/venv/bin/python -c "import pathlib, pixelhub; \
 p = pathlib.Path(pixelhub.__file__).parent / 'web' / 'static' / 'index.html'; \
 assert p.is_file(), f'web UI missing from the installed package: {p}'"
@@ -89,7 +89,7 @@ ENV PATH=/opt/venv/bin:$PATH \
 VOLUME ["/data"]
 USER 10001:10001
 WORKDIR /data
-EXPOSE 8080
+EXPOSE 8080 8443
 
 # Liveness via the public /api/health endpoint, with the stdlib only (no curl).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

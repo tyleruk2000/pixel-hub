@@ -33,6 +33,7 @@ _FIELDS = {
     "#": 3,
 }
 _WIND_EXT = re.compile(r"^([0-9. ]{3})/([0-9. ]{3})")
+_VALUE = re.compile(r"-?[0-9. ]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,15 +84,11 @@ def parse_weather(
     while rest and rest[0] in _FIELDS:
         letter = rest[0]
         width = _FIELDS[letter]
-        if letter == "t" and rest[1:2] == "-":
-            chunk = rest[1 : width + 1]
-        else:
-            chunk = rest[1 : width + 1]
-        if len(chunk) < width or not re.fullmatch(r"-?[0-9]*[0-9. ]*", chunk):
+        chunk = rest[1 : width + 1]
+        if len(chunk) < width or not _VALUE.fullmatch(chunk):
             break
-        if letter in values and letter not in ("s",):
-            break  # a repeated letter ends the data (e.g. "s" snow after wind)
-        values[letter] = _number(chunk)
+        if letter not in values:  # a second "s" after the wind is snowfall: not shown
+            values[letter] = _number(chunk)
         rest = rest[width + 1 :]
     return _build(values), rest
 

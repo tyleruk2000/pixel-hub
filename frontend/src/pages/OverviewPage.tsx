@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo } from "../api/types";
+import { AppActions } from "../components/AppActions";
 import { DataLine, SimBadge } from "../components/DataStatus";
 import { EventList } from "../components/EventList";
 import { MatrixPreview } from "../components/MatrixPreview";
@@ -34,6 +35,10 @@ export function OverviewPage() {
   const providers = useResource<ProvidersOverview>(() => api.providers(), "providers", 30000);
   const latest = feed.events[0]?.id;
   const appsById = new Map((apps.resource.data ?? []).map((a) => [a.id, a]));
+  const showing = apps.resource.data?.find((a) => a.active && (a.actions?.length ?? 0) > 0);
+  const updateApp = (updated: AppInfo) => {
+    apps.set((apps.resource.data ?? []).map((a) => (a.id === updated.id ? updated : a)));
+  };
 
   useEffect(() => {
     document.title = "Overview · PixelHub";
@@ -60,6 +65,12 @@ export function OverviewPage() {
             {automation.resource.data && (
               <div className="border-t border-hairline p-2 sm:p-3">
                 <WhyStrip status={automation.resource.data.status} name={(id) => appName(appsById, id)} onChanged={reloadAutomation} compact />
+              </div>
+            )}
+            {showing && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline p-2 sm:p-3">
+                <span className="label-engraved text-ink-faint">{showing.manifest.name}</span>
+                <AppActions app={showing} onChange={updateApp} size="sm" />
               </div>
             )}
           </Panel>

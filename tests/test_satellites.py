@@ -44,7 +44,7 @@ from pixelhub.providers.celestrak import (
     SimulatedElements,
     parse_gp_json,
 )
-from pixelhub.sdk import AppEvent, Location, Preferences, UpdateContext
+from pixelhub.sdk import AppEvent, DataState, Location, Preferences, UpdateContext
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
 from tests.providers.fakes import FakeClock, settle
@@ -423,3 +423,38 @@ async def test_visible_only_and_custom_ids() -> None:
     assert [s.norad_id for s in custom.tracked()] == [25544, 25338, 7]
     with pytest.raises(ValueError, match="catalogue"):
         SatelliteConfig(custom_norad_ids=["ISS"])
+
+
+async def test_saved_elements_keep_passes_working_offline_after_a_restart() -> None:
+    first = await started()
+    first_app = first.app
+    assert isinstance(first_app, SatellitesApp)
+    saved = first.storage.get("elements")
+    assert isinstance(saved, dict)
+    assert saved["fetched_at"] == (NOW - timedelta(hours=2)).isoformat()
+    await first.stop()
+
+    later = NOW + timedelta(hours=30)
+    offline = EventTester(
+        SatellitesApp(CONFIG),
+        now=later,
+        preferences=LONDON,
+        data={"celestrak": OSError("no route to host")},
+        storage=first.storage,  # what PixelHub kept across the restart
+    )
+    await offline.start()
+    app = offline.app
+    assert isinstance(app, SatellitesApp)
+    state = app.state()
+    assert state["saved_elements"] is True
+    assert state["passes"], "passes are computed from the saved elements"
+    data = app._freshness(later)
+    assert data.state is DataState.STALE  # labelled with its real age, never as fresh
+    assert data.age == timedelta(hours=32)
+    assert data.error is not None
+
+
+async def test_simulated_elements_are_not_saved() -> None:
+    sim = snapshot(live_and_sim(NOW), NOW, simulated=True, stale_after=timedelta(days=2))
+    tester = await started(data=sim)
+    assert tester.storage.get("elements") is None

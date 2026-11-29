@@ -85,6 +85,25 @@ export interface AppInfo {
   readonly renderable: boolean;
   /** Data providers the app used in its current or last run. */
   readonly providers?: readonly ProviderStatus[];
+  /** The app's controls and whether each is offered now. */
+  readonly actions?: readonly AppActionInfo[];
+}
+
+/** One app action (`manifest.actions`), e.g. Timers' Start. */
+export interface AppActionInfo {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string | null;
+  readonly input: string | null;
+  readonly available: boolean;
+}
+
+export interface ActionResult {
+  readonly app: string;
+  readonly action: string;
+  readonly running: boolean;
+  readonly state: JsonObject;
+  readonly actions: readonly AppActionInfo[];
 }
 
 export interface LogLine {

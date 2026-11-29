@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
 import type { AppInfo, LogLine } from "../api/types";
+import { AppActions } from "../components/AppActions";
 import { Attribution, ProviderList, SimBadge } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
 import { TilesEditor } from "../components/integrations/TilesEditor";
@@ -190,6 +191,18 @@ function AppDetail({
         </Panel>
         )}
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
+          {(app.actions?.length ?? 0) > 0 && (
+            <Panel title="Controls" id="controls" aside={app.running ? <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-green">Running</span> : undefined}>
+              {app.enabled ? (
+                <AppActions app={app} onChange={onChange} />
+              ) : (
+                <p className="text-sm text-ink-faint">Enable the app to use its controls.</p>
+              )}
+              <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+                Also on the Overview while this app is showing, over MQTT and the API, and from a touch display’s buttons.
+              </p>
+            </Panel>
+          )}
           <Panel title="Preview · saved settings" bodyClassName="p-0">
             {app.renderable ? <MatrixPreview app={app.id} label={`Preview of ${app.manifest.name}`} /> : <p className="p-4 text-sm text-ink-faint">No preview at this display size.</p>}
           </Panel>

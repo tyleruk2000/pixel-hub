@@ -184,6 +184,70 @@ class Integrations:
         await self._sources_changed()
         return tokens
 
+    # -- backup and restore --------------------------------------------------------------
+
+    def for_backup(self) -> tuple[MqttSettings, HomeAssistantSettings, CustomSources]:
+        """The settings as a backup holds them: webhook token hashes left out."""
+        scrubbed = tuple(
+            s.model_copy(update={"token_hash": ""}) if isinstance(s, WebhookSource) else s
+            for s in self.custom.sources
+        )
+        return self.mqtt_settings, self.ha_settings, CustomSources(sources=scrubbed)
+
+    def restorable(self, custom: CustomSources) -> tuple[CustomSources, list[str]]:
+        """Restored custom sources keeping the token of webhooks that exist here, with a
+        note for each webhook that needs a new token."""
+        kept: list[HttpSource | RssSource | WebhookSource | FileSource] = []
+        notes: list[str] = []
+        for source in custom.sources:
+            if isinstance(source, WebhookSource):
+                old = self.custom.get(source.id)
+                digest = old.token_hash if isinstance(old, WebhookSource) else ""
+                source = source.model_copy(update={"token_hash": digest})  # noqa: PLW2901
+                if not digest:
+                    notes.append(f"Webhook {source.name!r} needs a new token (Settings > Sources)")
+            kept.append(source)
+        return CustomSources(sources=tuple(kept)), notes
+
+    def missing_credentials(
+        self, mqtt: MqttSettings | None, ha: HomeAssistantSettings | None, custom: CustomSources | None
+    ) -> list[str]:
+        """Credentials restored settings rely on that are not stored here."""
+        needed: dict[str, str] = {}
+        if mqtt is not None and mqtt.enabled and mqtt.username and not mqtt.use_bundled_broker:
+            needed[MQTT_PASSWORD] = "MQTT broker password"
+        if ha is not None and ha.enabled:
+            needed[HA_TOKEN] = "Home Assistant token"
+        for source in custom.sources if custom is not None else ():
+            for header in getattr(source, "headers", ()):
+                if header.secret:
+                    needed[header.secret] = f"credential {header.secret!r} for {source.name!r}"
+        stored = {s.name for s in self._store.secrets()}
+        return [f"Set the {label} again" for name, label in needed.items() if name not in stored]
+
+    async def apply_restored(
+        self,
+        mqtt: MqttSettings | None,
+        ha: HomeAssistantSettings | None,
+        custom: CustomSources | None,
+    ) -> None:
+        """Apply settings a restore has already written."""
+        if mqtt is not None:
+            if mqtt.broker.enabled and self._store.secret(BROKER_PASSWORD) is None:
+                await asyncio.to_thread(
+                    self._store.put_secret, BROKER_PASSWORD, new_password(), self._now()
+                )
+            self.mqtt_settings = mqtt
+            await self._apply_mqtt()
+        if ha is not None:
+            self.ha_settings = ha
+            await self.homeassistant.configure(self._ha_connection())
+        if custom is not None:
+            self.custom = custom
+            self.webhooks.configure(self._hooks())
+        if mqtt is not None or ha is not None or custom is not None:
+            await self._sources_changed()
+
     async def new_webhook_token(self, hook_id: str) -> str:
         source = self.custom.get(hook_id)
         if not isinstance(source, WebhookSource):

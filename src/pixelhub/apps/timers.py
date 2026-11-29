@@ -8,7 +8,7 @@ command, and a display's select (start/pause) and next inputs. The state machine
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -141,6 +141,9 @@ class TimersApp(AppPlugin[TimersConfig]):
         self._checked: datetime | None = None
         """Up to when phase ends have been announced."""
         self._state: dict[str, Any] = {}
+        # Until start() reads the stored timer: a stopped one (any time will do), so the
+        # actions offered before the app first runs are its "ready" ones.
+        self._refresh(datetime.fromtimestamp(0, UTC))
 
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx

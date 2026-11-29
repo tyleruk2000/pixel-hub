@@ -3,6 +3,7 @@
 import { ApiClient } from "./client";
 import { integrationEndpoints } from "./integrations";
 import type {
+  ActionResult,
   AppInfo,
   Automation,
   AutomationSettings,
@@ -53,6 +54,8 @@ export function endpoints(client: ApiClient) {
       client.request<AppInfo>("PUT", `/api/apps/${enc(id)}/config`, { config }, { strip: ["body", "config"] }),
     setAppEnabled: (id: string, enabled: boolean) =>
       client.request<AppInfo>("PUT", `/api/apps/${enc(id)}/enabled`, { enabled }),
+    runAction: (id: string, action: string) =>
+      client.request<ActionResult>("POST", `/api/apps/${enc(id)}/actions/${enc(action)}`, {}),
     appLogs: (id: string) => client.get<LogLine[]>(`/api/apps/${enc(id)}/logs`),
 
     display: () => client.get<PublicDisplay>("/api/display"),

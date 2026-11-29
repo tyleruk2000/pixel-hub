@@ -407,6 +407,109 @@ app or the alert screen is shown. Apps a trigger listens to keep running in the
 background. Emitting is cheap and safe to repeat on every update; invalid
 values raise `pydantic.ValidationError`.
 
+## Actions: buttons for your app
+
+Controls such as *Start*, *Pause* or *Next phase* are **actions**. Declare them in
+the manifest and implement `on_action`:
+
+```python
+from pixelhub.sdk import ActionError, AppAction
+
+manifest = AppManifest(
+    ...,
+    actions=(
+        AppAction(id="start", label="Start", icon="play", when="can_start", input="select"),
+        AppAction(id="pause", label="Pause", icon="pause", when="can_pause", input="select"),
+        AppAction(id="reset", label="Reset", icon="reset", when="can_reset"),
+    ),
+)
+
+async def on_action(self, action_id: str, ctx: AppContext) -> None:
+    if action_id == "start":
+        self.running_since = ctx.now
+        ctx.storage.set("running_since", ctx.now.isoformat())
+    elif ...:
+        ...
+    else:
+        raise ActionError(f"unknown action {action_id}")
+
+def state(self) -> dict[str, Any]:
+    return {"can_start": self.running_since is None, "can_pause": ..., "can_reset": ...}
+```
+
+- `id` is a slug, `label` the button text (up to 24 characters), `icon` an
+  optional hint for the UI (`play`, `pause`, `stop`, `reset`, `next`, `plus`,
+  `minus`; unknown names show no icon). At most 16 actions.
+- `when` names a key of your `state()`: the action is offered (and accepted)
+  only while that value is truthy. Without `when` it is always offered.
+- `input` binds a display input (`select`, `next`, `previous`, `back`, `home`,
+  `refresh`): when a touch screen or button sends it and `on_input` returns
+  False, the first *available* action bound to it runs. So one `select` can be
+  Start or Pause depending on the state, and most apps need no `on_input`.
+
+Where they appear: buttons on the app's page and on the Overview while the app
+is on the main display, `POST /api/apps/{id}/actions/{action}`
+([api.md](api.md#apps)), the MQTT `set/action` command
+([mqtt.md](mqtt.md#commands-off-by-default)) and display input. PixelHub checks
+that the action exists and is offered, starts your app for the duration if no
+display shows it (so `on_action` always runs after `start`), runs actions one
+at a time, renders again afterwards and records an `app.action` event.
+Actions are rate limited per app (10 at once, then 2 per second). `ctx` is a
+fresh `AppContext`: `ctx.source` says where it came from (`api`, `mqtt`,
+`input`), and subscriptions made with it last until the app stops. Raise
+`ActionError("message")` to refuse; the API answers `409` with the message.
+
+Keep what an action changes in `ctx.storage` (below), not in settings: saving
+settings replaces your app instance, and storage carries over.
+`AppTester.action("start")` runs an action in tests the way PixelHub does.
+
+Removing a settings field later? Old stored configs still contain it, and
+configs use `extra="forbid"`; drop the old names before validation so they
+keep loading:
+
+```python
+@model_validator(mode="before")
+@classmethod
+def _legacy(cls, data: Any) -> Any:
+    return drop_fields(data, "command")   # from pixelhub.sdk
+```
+
+## Storage: state that survives restarts
+
+`ctx.storage` (an `AppStorage`, in every `AppContext`) is a small key/value
+store for your app's own state: a timer's anchor, a replay position, the last
+data fetched so the app works offline after a restart.
+
+```python
+async def start(self, ctx: AppContext) -> None:
+    self.storage = ctx.storage
+    self.best = ctx.storage.get("best", 0)       # JSON values; a default if absent
+
+async def update(self, ctx: UpdateContext) -> None:
+    if self.score > self.best:
+        self.best = self.score
+        self.storage.set("best", self.best)       # in memory now, on disk soon
+```
+
+- Values are JSON (`dict`, `list`, `str`, numbers, `bool`, `None`), copied in
+  and out. Keys: letters, digits, `.`, `_`, `:`, `-`, up to 64 characters.
+  Limits: 16 KiB per value, 256 KiB and 200 keys per app; going over raises
+  `StorageError` and changes nothing.
+- Reads and writes are in memory. PixelHub writes changes to its database in
+  **one batch a minute after the first change**, when the app stops and when
+  PixelHub shuts down, so calling `set` every second costs the SD card one
+  write a minute. `await ctx.storage.flush()` writes at once, for something
+  that must not be lost to a power cut.
+- The same storage object serves every instance of your app, so settings
+  changes keep it. It is **app state, not settings: it is not in backups**
+  (restoring a backup on another machine starts your app without it).
+- `ctx.cache` is a directory for larger files (`<data dir>/cache/<app id>`,
+  owner-only): `cache.write(name, data)` (atomic), `cache.read(name)`,
+  `cache.age(name)` in seconds, `cache.delete(name)`. Names are plain file
+  names (letters, digits, `.`, `_`, `-`). It holds at most 32 MiB; writing past
+  that removes the oldest files first, so treat it as a cache. It is `None`
+  where PixelHub runs without a data directory. It is not in backups either.
+
 ## Other displays: render profiles and input
 
 Besides the LED matrix, PixelHub drives e-paper and colour screens
@@ -434,7 +537,8 @@ Two optional hooks: `next_change(ctx)` returns when your frame will next
 change (sleeping e-paper wakes then; the clock returns the next minute), and
 `on_input(event)` receives named actions (`next`, `previous`, `select`,
 `back`, `home`, `refresh`; taps carry upright `x`/`y`) from touch screens and
-buttons; return True to re-render. See `pixelhub/apps/clock.py` and
+buttons; return True to re-render (unhandled input runs a bound action, see
+[Actions](#actions-buttons-for-your-app)). See `pixelhub/apps/clock.py` and
 `clock_hires.py` for a complete example.
 
 ### High-resolution helpers

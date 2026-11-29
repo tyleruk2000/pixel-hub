@@ -14,7 +14,7 @@ hPa, mm, m/s) so apps convert for display only.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from pixelhub.providers.aprs_weather import Weather, parse_weather
@@ -29,6 +29,8 @@ FOOT_M = 0.3048
 MAX_LINE = 512
 """APRS-IS: no line may exceed 512 bytes including CR/LF."""
 MAX_COMMENT = 80
+NMEA_GGA = 0b10
+"""Compression type bits 3-4: the position came from a GGA sentence (cs is altitude)."""
 
 CALL_RE = re.compile(r"^[A-Za-z0-9]{1,9}(?:-[A-Za-z0-9]{1,2})?\*?$")
 _ALTITUDE = re.compile(r"/A=(-?\d{6})")
@@ -122,23 +124,7 @@ def parse_line(line: str) -> Packet:
     if not info:
         raise AprsParseError("empty information field")
     if info[0] == "}":  # third-party traffic: the inner packet is what matters
-        inner = parse_line(info[1:])
-        return Packet(
-            inner.source,
-            inner.destination,
-            path,
-            inner.kind,
-            line,
-            inner.position,
-            inner.weather,
-            inner.message,
-            inner.status,
-            inner.comment,
-            inner.name,
-            inner.killed,
-            inner.telemetry,
-            inner.mice_message,
-        )
+        return replace(parse_line(info[1:]), path=path, raw=line)
     return _parse_info(source, destination.upper(), path, info, line)
 
 
@@ -163,23 +149,23 @@ def path_summary(path: tuple[str, ...]) -> tuple[tuple[str, ...], str | None, st
 
 
 def _generic_alias(name: str) -> bool:
-    base = name.split("-")[0].upper()
+    base = name.split("-", maxsplit=1)[0].upper()
     return base.rstrip("0123456789") in ("WIDE", "TRACE", "RELAY", "TCPIP", "TCPXX", "RFONLY")
 
 
 # -- information field --------------------------------------------------------------------
 
 
-def _parse_info(
+def _parse_info(  # noqa: PLR0911 - one return per data type
     source: str, destination: str, path: tuple[str, ...], info: str, raw: str
 ) -> Packet:
     kind = info[0]
     body = info[1:]
-    base = {"source": source, "destination": destination, "path": path, "raw": raw}
+    base = Packet(source, destination, path, "other", raw)
     try:
         if kind in "!=":
             if body.startswith("!"):  # Ultimeter 2000 "!!" raw weather: not parsed
-                return Packet(kind="other", **base)  # type: ignore[arg-type]
+                return base
             return _position_packet(body, base)
         if kind in "/@":
             return _position_packet(body[7:], base)
@@ -193,15 +179,15 @@ def _parse_info(
             return _message(body, base)
         if kind == ">":
             text = body[7:] if _TIMESTAMP.match(body) and body[6:7] == "z" else body
-            return Packet(kind="status", status=_clean(text), **base)  # type: ignore[arg-type]
+            return replace(base, kind="status", status=_clean(text))
         if kind == "_":
             weather, _ = parse_weather(body[8:], positionless=True)
-            return Packet(kind="weather", weather=weather, **base)  # type: ignore[arg-type]
+            return replace(base, kind="weather", weather=weather)
         if kind == "T":
             return _telemetry(info, base)
     except (ValueError, IndexError):
         pass
-    return Packet(kind="other", **base)  # type: ignore[arg-type]
+    return base
 
 
 def _clean(text: str) -> str:
@@ -209,7 +195,7 @@ def _clean(text: str) -> str:
     return printable[:MAX_COMMENT]
 
 
-def _position_packet(body: str, base: dict[str, object]) -> Packet:
+def _position_packet(body: str, base: Packet) -> Packet:
     position, rest = parse_position(body)
     if position.symbol == "_":
         weather, rest = parse_weather(rest, positionless=False, compressed=position.compressed)
@@ -218,15 +204,15 @@ def _position_packet(body: str, base: dict[str, object]) -> Packet:
             position = Position(
                 position.latitude, position.longitude, position.symbol_table, "_", compressed=True
             )
-        return Packet(
+        return replace(
+            base,
             kind="weather",
             position=position,
             weather=weather,
             comment=_clean(rest),
-            **base,  # type: ignore[arg-type]
         )
     position, comment = _extensions(position, rest)
-    return Packet(kind="position", position=position, comment=comment, **base)  # type: ignore[arg-type]
+    return replace(base, kind="position", position=position, comment=comment)
 
 
 def parse_position(body: str) -> tuple[Position, str]:
@@ -286,7 +272,7 @@ def _compressed(body: str) -> tuple[Position, str]:
     altitude: float | None = None
     if c != " ":
         cv, sv, tv = ord(c) - 33, ord(s) - 33, ord(t) - 33
-        if (tv >> 3) & 0b11 == 0b10:  # GGA source: cs is altitude
+        if (tv >> 3) & 0b11 == NMEA_GGA:  # GGA source: cs is altitude
             altitude = 1.002 ** _b91(c + s) * FOOT_M
         elif 0 <= cv <= 89:  # noqa: PLR2004
             course = cv * 4 or None
@@ -322,7 +308,7 @@ def _extensions(position: Position, rest: str) -> tuple[Position, str]:
 # -- objects, items, messages, telemetry --------------------------------------------------
 
 
-def _object(body: str, base: dict[str, object]) -> Packet:
+def _object(body: str, base: Packet) -> Packet:
     name, state = body[:9].rstrip(), body[9]
     if state not in "*_":
         raise ValueError("bad object")
@@ -330,7 +316,7 @@ def _object(body: str, base: dict[str, object]) -> Packet:
     return _named(packet, name, killed=state == "_", kind="object")
 
 
-def _item(body: str, base: dict[str, object]) -> Packet:
+def _item(body: str, base: Packet) -> Packet:
     cut = min((i for i in (body.find("!", 3), body.find("_", 3)) if i >= 0), default=-1)
     if not 3 <= cut <= 9:  # noqa: PLR2004
         raise ValueError("bad item")
@@ -339,27 +325,17 @@ def _item(body: str, base: dict[str, object]) -> Packet:
 
 
 def _named(packet: Packet, name: str, *, killed: bool, kind: PacketKind) -> Packet:
-    return Packet(
-        packet.source,
-        packet.destination,
-        packet.path,
-        "weather" if packet.kind == "weather" else kind,
-        packet.raw,
-        packet.position,
-        packet.weather,
-        comment=packet.comment,
-        name=name,
-        killed=killed,
-    )
+    shown: PacketKind = "weather" if packet.kind == "weather" else kind
+    return replace(packet, kind=shown, name=name, killed=killed)
 
 
-def _message(body: str, base: dict[str, object]) -> Packet:
+def _message(body: str, base: Packet) -> Packet:
     if len(body) < 10 or body[9] != ":":  # noqa: PLR2004
         raise ValueError("bad message")
     addressee = body[:9].strip().upper()
     text = body[10:]
     if text.startswith(_TELEMETRY_META):
-        return Packet(kind="other", **base)  # type: ignore[arg-type]
+        return base
     number: str | None = None
     lowered = text.lower()
     kind: MessageKind = "message"
@@ -374,10 +350,10 @@ def _message(body: str, base: dict[str, object]) -> Packet:
         rest = addressee[3:]
         kind = "bulletin" if rest[:1].isdigit() or not rest[:1].isalpha() else "announcement"
     message = Message(addressee, _clean(text), number, kind)
-    return Packet(kind="message", message=message, **base)  # type: ignore[arg-type]
+    return replace(base, kind="message", message=message)
 
 
-def _telemetry(info: str, base: dict[str, object]) -> Packet:
+def _telemetry(info: str, base: Packet) -> Packet:
     m = _TELEMETRY.match(info)
     if not m:
         raise ValueError("bad telemetry")
@@ -388,7 +364,7 @@ def _telemetry(info: str, base: dict[str, object]) -> Packet:
             values.append(float(text))
         except ValueError:
             values.append(None)
-    return Packet(kind="telemetry", telemetry=tuple(values), **base)  # type: ignore[arg-type]
+    return replace(base, kind="telemetry", telemetry=tuple(values))
 
 
 # -- Mic-E --------------------------------------------------------------------------------
@@ -411,8 +387,8 @@ def _mice_digit(c: str) -> tuple[int | None, int, bool]:
     raise ValueError("bad Mic-E destination")
 
 
-def _mice(destination: str, info: str, base: dict[str, object]) -> Packet:
-    dest = destination.split("-")[0]
+def _mice(destination: str, info: str, base: Packet) -> Packet:
+    dest = destination.split("-", maxsplit=1)[0]
     if len(dest) != 6 or len(info) < 9:  # noqa: PLR2004
         raise ValueError("short Mic-E")
     decoded = [_mice_digit(c) for c in dest]
@@ -469,10 +445,10 @@ def _mice(destination: str, info: str, base: dict[str, object]) -> Packet:
         altitude,
         ambiguity,
     )
-    return Packet(
+    return replace(
+        base,
         kind="mic-e",
         position=position,
         comment=_clean(rest),
         mice_message=message,
-        **base,  # type: ignore[arg-type]
     )

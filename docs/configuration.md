@@ -64,6 +64,7 @@ Contents:
 | Path | What it is |
 |---|---|
 | `pixelhub.db` (+ `-wal`, `-shm`) | The SQLite database: settings, app configs, automation, credentials, password hash, login sessions |
+| `cache/<app id>/` | Apps' cache files (`ctx.cache`, at most 32 MiB per app; safe to delete while PixelHub is stopped) |
 | `plugins/` | Trusted local plugins, loaded at start-up (see [plugins.md](plugins.md)). Create it yourself |
 | `setup-code` | Only while first-run setup is pending: the one-time setup code. Deleted when setup completes |
 
@@ -74,8 +75,10 @@ parent, which for `%LOCALAPPDATA%` is the user only.
 ### SD cards
 
 PixelHub writes only when something changes: saving a setting, logging in or
-out. Nothing is written periodically; events, app logs and system figures live
-in memory only. The database uses SQLite's write-ahead log with
+out, or an app changing its stored state (a timer started, satellite elements
+fetched). Apps' state (`ctx.storage`) is written in one batch at most a minute
+after the first change, and when the app stops or PixelHub shuts down, never
+per change. Events, app logs and system figures live in memory only. The database uses SQLite's write-ahead log with
 `synchronous=NORMAL`, which avoids an fsync per write and never corrupts the
 database on power loss (at worst the last change is lost).
 

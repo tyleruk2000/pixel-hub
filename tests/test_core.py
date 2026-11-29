@@ -13,6 +13,7 @@ from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.core.applogs import LINES_PER_APP, AppLogs
 from pixelhub.core.events import HISTORY, SUBSCRIBER_BUFFER, EventLog
 from pixelhub.core.hub import setup_address
+from pixelhub.net.address import PublicAddress
 from pixelhub.core.watch import Watched
 from pixelhub.displays import to_panel
 from pixelhub.engine import Frame
@@ -134,6 +135,7 @@ def test_setup_screen_golden(tmp_path: Path, width: int, height: int) -> None:
 
 
 def test_setup_address() -> None:
-    assert setup_address("192.168.1.9", 8080) == "192.168.1.9:8080"
-    assert setup_address("::1", 80) == "[::1]:80"
-    assert setup_address("0.0.0.0", 8080).endswith(":8080")  # noqa: S104
+    known = PublicAddress("http://192.168.1.9:8080", "detected", container=False)
+    assert setup_address(known, 8080) == "192.168.1.9:8080"
+    unknown = PublicAddress(None, "container", container=True)
+    assert setup_address(unknown, 8080) == "THIS DEVICE'S IP:8080"

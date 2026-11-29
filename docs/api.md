@@ -58,10 +58,11 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/apps` | | Catalogue: `[{id, manifest, source, config_schema, config, enabled, health, running, active, renderable, providers}]`. `manifest` includes `category`, `icon_art`, `required_providers`, `attribution` and `attribution_url`; `providers` is the `ProviderStatus` of each data-provider key the app used in its current or last run |
+| `GET /api/apps` | | Catalogue: `[{id, manifest, source, config_schema, config, enabled, health, running, active, renderable, providers, actions}]`. `manifest` includes `category`, `icon_art`, `required_providers`, `attribution`, `attribution_url` and `actions`; `providers` is the `ProviderStatus` of each data-provider key the app used in its current or last run; `actions` is `[{id, label, icon, input, available}]`, `available` saying whether the app offers it now |
 | `GET /api/apps/{id}` | | One app, same shape |
 | `PUT /api/apps/{id}/config` | `{config: {…}}` | Validated against the app's schema, stored (only values that differ from defaults) and applied live: a running app restarts with the new settings and every viewer sees the next frame. Returns the app |
 | `PUT /api/apps/{id}/enabled` | `{enabled}` | Disabled apps are skipped by rotation and cannot be selected. Returns the app |
+| `POST /api/apps/{id}/actions/{action}` | `{}` | Runs an app action (a button such as Timers' `start`; see [plugins.md](plugins.md#actions-buttons-for-your-app)), starting the app meanwhile if no display shows it. `{app, action, running, state, actions}`. `404` unknown app or action, `409` not offered now, app disabled, or refused by the app (`detail` says why), `429` with `Retry-After` past 10 actions at once or 2 per second per app |
 | `GET /api/apps/{id}/logs` | | The app's last 100 log lines (memory only), oldest first: `[{at, level, message}]` |
 | `GET /api/apps/{id}/state` | | `{app, running, state}`: the app's view model |
 
@@ -242,7 +243,7 @@ shown once.
 | Method and path | Result |
 |---|---|
 | `GET /api/system` | Version, host name, platform, Python, uptime, CPU %, load, memory (PixelHub's RSS and the host's), free space on the data directory's disk, network interfaces. Sampled on request |
-| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `display.panel`, `settings.changed`, `auth`, `automation` (each event received, with its outcome). Identical events within 10 s are merged (`repeats` counts them, same `id`) |
+| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `app.action` (an app action ran, with where from), `display.connected`, `display.disconnected`, `display.panel`, `settings.changed`, `auth`, `automation` (each event received, with its outcome). Identical events within 10 s are merged (`repeats` counts them, same `id`) |
 | `WS /ws/events` | Session cookie and same origin required (closes with `1008` otherwise). Sends `{"type":"snapshot","events":[…]}`, then `{"type":"event","event":{…}}` for each new or merged event |
 
 ## Settings

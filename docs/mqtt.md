@@ -120,6 +120,7 @@ With *Accept commands* on:
 | `pixelhub/main/set/app` | `weather` | Show now (a pin, exactly like *Show now*); only enabled apps |
 | `pixelhub/main/set/brightness` | `40` | Set the display brightness setting |
 | `pixelhub/main/set/event` | `{"kind": "doorbell", "title": "Front door", "priority": "high"}` | Raise an event, validated like `POST /api/events` (source is `mqtt`) |
+| `pixelhub/main/set/action` | `timers/start` | Run an app action (`<app>/<action>`, the app's buttons; only enabled apps). Refused actions are logged |
 | `pixelhub/main/notify` | `Dinner is ready` | Raise `mqtt`/`notify` with that title |
 
 Events go through the owner's triggers with their cooldowns, caps and quiet

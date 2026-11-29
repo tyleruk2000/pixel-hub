@@ -1,4 +1,10 @@
-"""The backup file: every setting except secrets and credentials, as versioned JSON."""
+"""The backup file: every setting except secrets and credentials, as versioned JSON.
+
+Version history: 1 before automation (``rotation``/``selected``), 2 before display
+targets, 3 before integrations, 4 adds MQTT, Home Assistant, custom sources, device
+discovery, network and HTTPS settings. Sections a backup does not have are left as
+they are on restore (and listed), so restoring an old backup never wipes them.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from pixelhub.devices.discovery import DiscoverySettings
 from pixelhub.devices.targets import (
     MAX_TARGETS,
     FollowMain,
@@ -15,6 +22,8 @@ from pixelhub.devices.targets import (
     ShowPlaylist,
     StoredTarget,
 )
+from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
+from pixelhub.net.settings import NetworkSettings, TlsSettings
 from pixelhub.scheduler.model import AutomationSettings
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 from pixelhub.settings import (
@@ -26,6 +35,27 @@ from pixelhub.settings import (
 from pixelhub.store.legacy import automation_from_rotation
 
 MAX_APPS = 200
+BACKUP_VERSION = 4
+
+INCLUDED = (
+    "Display, LED panel, location, time zone and units",
+    "Automation: playlists, schedules, triggers, night mode, brightness",
+    "Every app's settings and whether it is enabled",
+    "Displays and devices (names, settings, assignments)",
+    "Data sources: live or simulated",
+    "MQTT, Home Assistant and custom source settings",
+    "Device discovery, public address, flasher link and HTTPS settings",
+)
+EXCLUDED = (
+    "The admin password and login sessions",
+    "API credentials, including the MQTT and broker passwords and the Home Assistant token",
+    "Webhook tokens: restored webhooks need a new token unless they exist here",
+    "Device tokens: restored displays pair again",
+    "HTTPS certificates and private keys",
+    "Apps' saved state and cache (running timers, replay positions, offline data)",
+)
+OPTIONAL_SECTIONS = ("mqtt", "homeassistant", "custom_sources", "discovery", "network", "tls")
+"""Version 4 sections; absent ones are left unchanged by a restore."""
 
 AppId = Annotated[str, StringConstraints(pattern=APP_ID_PATTERN, max_length=40)]
 
@@ -43,9 +73,9 @@ class Backup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     format: Literal["pixelhub-backup"] = "pixelhub-backup"
-    version: Literal[1, 2, 3] = 3
+    version: Literal[1, 2, 3, 4] = BACKUP_VERSION
     """1: before Phase 5 (``rotation`` and ``selected`` instead of ``automation``);
-    2: before display targets."""
+    2: before display targets; 3: before integrations, network and HTTPS settings."""
     created_at: AwareDatetime
     pixelhub_version: str = Field(max_length=40)
     display: DisplaySettings
@@ -65,6 +95,14 @@ class Backup(BaseModel):
     targets: list[StoredTarget] = Field(default_factory=list, max_length=MAX_TARGETS)
     """Displays besides the main one (version 3). Never device tokens: restored devices
     must pair again (choose "replace" to keep their settings)."""
+    mqtt: MqttSettings | None = None
+    homeassistant: HomeAssistantSettings | None = None
+    custom_sources: CustomSources | None = None
+    """Webhook token hashes are always empty here."""
+    discovery: DiscoverySettings | None = None
+    network: NetworkSettings | None = None
+    tls: TlsSettings | None = None
+    """Version 4. Never certificates or keys."""
 
     @model_validator(mode="before")
     @classmethod
@@ -74,6 +112,11 @@ class Backup(BaseModel):
             converted = automation_from_rotation(data.get("rotation"), data.get("selected"))
             return {**data, "automation": converted}
         return data
+
+    def present(self) -> dict[str, BaseModel]:
+        """The version 4 sections this backup holds."""
+        sections = {name: getattr(self, name) for name in OPTIONAL_SECTIONS}
+        return {name: value for name, value in sections.items() if value is not None}
 
     def restorable_automation(self, installed: set[str]) -> AutomationSettings:
         """The automation settings without playlist items for apps not installed here."""
@@ -104,6 +147,20 @@ class RestoreResult(BaseModel):
     restored_apps: list[str]
     skipped_apps: list[str]
     """In the backup but not installed here; their settings were not restored."""
+    restored_sections: list[str] = []
+    """Version 4 sections that were restored (``mqtt``, ``network``...)."""
+    unchanged_sections: list[str] = []
+    """Sections the backup does not have (an older version): left as they were."""
+    notes: list[str] = []
+    """What to do next: credentials to set again, webhooks needing a token..."""
+
+
+class BackupContents(BaseModel):
+    """What a backup holds and leaves out, shown before downloading."""
+
+    version: int = BACKUP_VERSION
+    included: list[str] = list(INCLUDED)
+    excluded: list[str] = list(EXCLUDED)
 
 
 def backup_filename(at: datetime) -> str:

@@ -265,27 +265,27 @@ def render(app: TimersApp, width: int, height: int, now: datetime) -> Canvas:
 
 
 @pytest.mark.parametrize(
-    ("name", "config", "actions", "now_s"),
+    ("name", "setup", "now_s"),
     [
-        ("timer_ready", {}, [], 0),
-        ("timer_running", {}, ["start"], 201),
-        ("timer_paused", {}, ["start", "pause"], 202),
-        ("timer_done", {}, ["start"], 665),
-        ("pomodoro_focus", {"mode": "pomodoro"}, ["start"], 63 * 60 + 10),
-        ("pomodoro_break", {"mode": "pomodoro"}, ["start"], 27 * 60),
-        ("pomodoro_waiting", {"mode": "pomodoro", "auto_advance": False}, ["start"], 27 * 60),
+        ("timer_ready", ({}, []), 0),
+        ("timer_running", ({}, ["start"]), 201),
+        ("timer_paused", ({}, ["start", "pause"]), 202),
+        ("timer_done", ({}, ["start"]), 665),
+        ("pomodoro_focus", ({"mode": "pomodoro"}, ["start"]), 63 * 60 + 10),
+        ("pomodoro_break", ({"mode": "pomodoro"}, ["start"]), 27 * 60),
+        ("pomodoro_waiting", ({"mode": "pomodoro", "auto_advance": False}, ["start"]), 27 * 60),
     ],
 )
 @pytest.mark.parametrize("size", [(128, 64), (64, 32)])
 async def test_timers_golden(
     tmp_path: Path,
     name: str,
-    config: dict[str, Any],
-    actions: list[str],
+    setup: tuple[dict[str, Any], list[str]],
     now_s: int,
     size: tuple[int, int],
 ) -> None:
     width, height = size
+    config, actions = setup
     h = Harness()
     await h.save(at(0), **config)
     for i, action in enumerate(actions):

@@ -2,18 +2,20 @@
 of upcoming passes, from CelesTrak elements propagated locally with SGP4.
 
 Works offline from the last elements it has (positions stay good for days; the
-footer shows their age). Passes need the location from Settings; the map does not.
+footer shows their age), also after a restart: the last live elements are kept in the
+app's storage and shown as stale, with their age, until CelesTrak answers again. Passes need the location from Settings; the map does not.
 """
 
 from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator
 
 from pixelhub.apps import satellites_hires as hires
 from pixelhub.apps.orbit import Observer
@@ -47,10 +49,12 @@ from pixelhub.sdk import (
     Canvas,
     Cell,
     Column,
+    DataState,
     DataSubscription,
     Freshness,
     RenderContext,
     RenderProfile,
+    StorageError,
     UpdateContext,
     draw_data_notice,
     draw_frame,
@@ -176,6 +180,21 @@ def _pass_json(p: Pass, name: str) -> dict[str, Any]:
     }
 
 
+SAVED_KEY = "elements"
+log = logging.getLogger(__name__)
+
+
+def _load_saved(raw: object) -> tuple[ElementSet, datetime] | None:
+    """Elements saved by an earlier run, or None if absent or unreadable."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        fetched_at = datetime.fromisoformat(str(raw["fetched_at"]))
+        return ElementSet.model_validate(raw["elements"]), fetched_at
+    except (KeyError, ValueError, ValidationError):
+        return None
+
+
 class SatellitesApp(AppPlugin[SatelliteConfig]):
     manifest = AppManifest(
         id="satellites",
@@ -211,6 +230,8 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         super().__init__(config)
         self._ctx: AppContext | None = None
         self._sub: DataSubscription[ElementSet] | None = None
+        self._saved: tuple[ElementSet, datetime] | None = None
+        """Elements kept from an earlier run, with when they were fetched."""
         self._observer: Observer | None = None
         self._tracked = config.tracked()
         self._forecast: Forecast | None = None
@@ -218,6 +239,7 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
 
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx
+        self._saved = _load_saved(ctx.storage.get(SAVED_KEY))
         location = ctx.preferences.location
         if location is not None:
             self._observer = Observer(location.latitude, location.longitude)
@@ -233,14 +255,46 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
 
     # -- data --------------------------------------------------------------------------
 
-    def _elements(self) -> list[Elements]:
+    def _element_set(self) -> tuple[ElementSet, datetime] | None:
+        """The live elements with when they were fetched, else those saved earlier."""
         snapshot = self._sub.snapshot if self._sub is not None else None
-        if snapshot is None:
+        if snapshot is not None:
+            return snapshot.value, snapshot.fetched_at
+        return self._saved
+
+    def _elements(self) -> list[Elements]:
+        current = self._element_set()
+        if current is None:
             return []
-        found = [snapshot.value.get(s.norad_id) for s in self._tracked]
+        found = [current[0].get(s.norad_id) for s in self._tracked]
         return [e for e in found if e is not None]
 
+    def _freshness(self, now: datetime) -> Freshness:
+        """Saved elements count as stale data of their real age (they may be days old)."""
+        data = Freshness.of(self._sub, now)
+        if data.has_data or self._saved is None:
+            return data
+        return Freshness(DataState.STALE, now - self._saved[1], error=data.error)
+
+    def _save(self) -> None:
+        """Keep live elements for the next start (once per fetch: every few hours)."""
+        snapshot = self._sub.snapshot if self._sub is not None else None
+        if snapshot is None or snapshot.simulated or self._ctx is None:
+            return
+        if self._saved is not None and self._saved[1] >= snapshot.fetched_at:
+            return
+        self._saved = (snapshot.value, snapshot.fetched_at)
+        stored: dict[str, JsonValue] = {
+            "fetched_at": snapshot.fetched_at.isoformat(),
+            "elements": snapshot.value.model_dump(mode="json", by_alias=True),
+        }
+        try:
+            self._ctx.storage.set(SAVED_KEY, stored)
+        except StorageError as exc:  # more elements than fit: work without the copy
+            log.warning("satellite elements not saved: %s", exc)
+
     async def update(self, ctx: UpdateContext) -> None:
+        self._save()
         elements = self._elements()
         previous = self._forecast
         stale = (
@@ -330,7 +384,8 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
             else [],
             "attribution": ATTRIBUTION,
             "simulated": snapshot.simulated if snapshot else False,
-            "fetched_at": snapshot.fetched_at.isoformat() if snapshot else None,
+            "fetched_at": current[1].isoformat() if (current := self._element_set()) else None,
+            "saved_elements": snapshot is None and self._saved is not None,
         }
 
     # -- pixels ------------------------------------------------------------------------
@@ -361,8 +416,8 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         # Paper counts down in minutes: draw it as of the minute.
         at = ctx.now.replace(second=0, microsecond=0) if paper else ctx.now
         hctx = dataclasses.replace(ctx, now=at)
-        data = Freshness.of(self._sub, ctx.now)
-        snapshot = self._sub.snapshot if self._sub is not None else None
+        data = self._freshness(ctx.now)
+        current = self._element_set()
         body = draw_page(
             canvas,
             hctx,
@@ -371,7 +426,7 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
             context=ctx.preferences.location.name if ctx.preferences.location else "",
             footer="Orbital elements: CelesTrak",
             data=data,
-            updated=snapshot.fetched_at if snapshot else None,
+            updated=current[1] if current else None,
         )
         if not self._tracked:
             draw_page_notice(canvas, style, body, "Add a satellite", ["In this app's settings"])
@@ -396,7 +451,7 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
             body = draw_frame(canvas, ctx, title="SATELLITES", rule=CAUTION)
             draw_notice(canvas, body, "ADD A SATELLITE", ["IN THIS APP'S SETTINGS"])
             return
-        data = Freshness.of(self._sub, ctx.now)
+        data = self._freshness(ctx.now)
         forecast = self._forecast
         elements = {e.norad_id: e for e in self._elements()}
         if not data.has_data or forecast is None:

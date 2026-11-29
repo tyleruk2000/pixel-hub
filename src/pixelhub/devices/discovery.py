@@ -45,14 +45,17 @@ def available() -> bool:
     return importlib.util.find_spec(MODULE) is not None
 
 
-def txt_records(server_id: str, *, tls: bool = False) -> dict[str, str]:
-    return {
+def txt_records(server_id: str, *, tls: bool = False, url: str | None = None) -> dict[str, str]:
+    records = {
         "txtvers": "1",
         "pv": str(PROTOCOL_VERSION),
         "path": BASE_PATH,
         "id": server_id,
         "tls": "1" if tls else "0",
     }
+    if url:
+        records["url"] = url  # the owner's public address, for people (devices use HTTP)
+    return records
 
 
 @dataclass
@@ -62,6 +65,8 @@ class Advertiser:
     port: int
     server_id: str
     address: str | None
+    url: str | None = None
+    """The public address (Settings -> Network), advertised as TXT ``url``."""
     hostname: str = socket.gethostname().split(".")[0] or "pixelhub"
     _zeroconf: Any = None
     _info: Any = None
@@ -70,6 +75,15 @@ class Advertiser:
     @property
     def instance(self) -> str:
         return f"PixelHub on {self.hostname}.{SERVICE_TYPE}"
+
+    async def readvertise(self, url: str | None) -> None:
+        """A new public address: advertise it (re-registers if running)."""
+        if url == self.url:
+            return
+        self.url = url
+        if self._zeroconf is not None:
+            await self.stop()
+            await self._start()
 
     async def apply(self, settings: DiscoverySettings) -> DiscoveryStatus:
         if not settings.mdns:
@@ -100,7 +114,7 @@ class Advertiser:
                 self.instance,
                 addresses=[socket.inet_aton(self.address)],
                 port=self.port,
-                properties=txt_records(self.server_id),
+                properties=txt_records(self.server_id, url=self.url),
                 server=f"{self.hostname}.local.",
             )
             instance = module.AsyncZeroconf()

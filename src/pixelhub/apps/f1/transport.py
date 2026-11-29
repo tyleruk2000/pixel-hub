@@ -148,7 +148,9 @@ def with_delay(tr: Transport, change: float) -> Transport:
 
 
 def to_json(tr: Transport) -> JsonValue:
-    session: list[JsonValue] = [p if isinstance(p, str | int | None) else str(p) for p in tr.session]
+    session: list[JsonValue] = [
+        p if isinstance(p, str | int | None) else str(p) for p in tr.session
+    ]
     return {
         "session": session,
         "state": tr.state,

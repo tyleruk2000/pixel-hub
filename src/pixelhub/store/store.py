@@ -119,9 +119,7 @@ class Store:
         rows = self._query("SELECT key, value FROM app_data WHERE app_id = ?", (app_id,))
         return {row["key"]: row["value"] for row in rows}
 
-    def put_app_data(
-        self, changes: Mapping[str, Mapping[str, str | None]], now: datetime
-    ) -> None:
+    def put_app_data(self, changes: Mapping[str, Mapping[str, str | None]], now: datetime) -> None:
         """Write ``{app_id: {key: json or None to delete}}`` in one transaction."""
         stamp = now.isoformat()
         with self._locked() as conn:

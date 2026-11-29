@@ -28,6 +28,7 @@ from pixelhub.core.devices import DeviceService
 from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
 from pixelhub.core.panel import PanelService
+from pixelhub.core.network import NetworkService, public_address
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
@@ -37,6 +38,8 @@ from pixelhub.engine import ActionUnavailableError, AppServices, Engine, Unsuppo
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
 from pixelhub.integrations.ratelimit import TokenBucket
+from pixelhub.net.address import WILDCARD_HOSTS, PublicAddress, in_container
+from pixelhub.net.settings import NetworkSettings
 from pixelhub.integrations.service import Integrations
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
@@ -80,7 +83,6 @@ SETUP_CODE_FILE = "setup-code"
 ACTION_RATE = 2.0
 ACTION_BURST = 10
 """Per app: app actions from the API, MQTT and buttons share one token bucket."""
-WILDCARD_HOSTS = frozenset({"", "0.0.0.0", "::", "[::]"})  # noqa: S104 - compared, not bound
 
 M = TypeVar("M", bound=BaseModel)
 
@@ -136,12 +138,10 @@ def _stored_config(config: BaseModel) -> dict[str, Any]:
     return config.model_dump(mode="json", exclude_defaults=True)
 
 
-def setup_address(host: str, port: int) -> str:
-    if host in WILDCARD_HOSTS:
-        host = primary_address() or "127.0.0.1"
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
-    return f"{host}:{port}"
+def setup_address(address: PublicAddress, port: int) -> str:
+    """The setup screen's "open in a browser" line: ``host:port``, or in a container
+    (whose own address is unreachable) the port on this device's address."""
+    return address.host_port or f"THIS DEVICE'S IP:{port}"
 
 
 def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], clock: Clock) -> Hub:
@@ -150,8 +150,11 @@ def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], cloc
     try:
         auth = AuthService(store, clock.now)
         system: list[AppPlugin[Any]] = []
+        network = load_setting(store.settings(), "network", NetworkSettings)
         if auth.setup_code is not None:
-            address = setup_address(boot.host, boot.port)
+            address = setup_address(
+                public_address(network, boot, container=in_container()), boot.port
+            )
             system.append(SetupScreenApp(SetupScreenConfig(address=address, code=auth.setup_code)))
             _write_setup_code(boot.data_dir / SETUP_CODE_FILE, auth.setup_code)
             log.warning(
@@ -167,7 +170,9 @@ def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], cloc
         registry = build_registry(
             builtins, plugin_dir=boot.plugin_dir, configs=configs, system=system
         )
-        hub = Hub(boot=boot, store=store, registry=registry, auth=auth, clock=clock)
+        hub = Hub(
+            boot=boot, store=store, registry=registry, auth=auth, clock=clock, network=network
+        )
     except BaseException:
         store.close()
         raise
@@ -193,6 +198,7 @@ class Hub:
         auth: AuthService,
         clock: Clock,
         providers: ProviderManager | None = None,
+        network: NetworkSettings | None = None,
     ) -> None:
         self.boot = boot
         self.store = store
@@ -276,11 +282,13 @@ class Hub:
             )
         )
         self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
+        self.network = NetworkService(store, boot, network or NetworkSettings())
         host = boot.host
         self.discovery = Advertiser(
             boot.port,
             self.devices.server_id,
             primary_address() if host in WILDCARD_HOSTS else host.strip("[]"),
+            url=self.network.address().url,
         )
         self._scheduler_task: asyncio.Task[None] | None = None
         self._commands: set[asyncio.Task[None]] = set()
@@ -541,6 +549,12 @@ class Hub:
             )
         return status
 
+    async def set_network(self, settings: NetworkSettings) -> None:
+        """The public address and flasher link; mDNS advertises the new address."""
+        if await self.network.save(settings):
+            await self.discovery.readvertise(self.network.address().url)
+            self.events.emit("settings.changed", "Network settings saved")
+
     async def set_main_target(self, name: str, group: str) -> None:
         """The main display's name and group (its other settings are the display settings)."""
         target = MainTarget(name=name, group=group)
@@ -675,7 +689,9 @@ class Hub:
         if not bucket.take():
             raise RateLimitedError("too many actions; slow down", bucket.retry_after())
         action = await self.engine.run_action(app_id, action_id, source=source)
-        self.events.emit("app.action", f"{app.manifest.name}: {action.label} ({source})", app=app_id)
+        self.events.emit(
+            "app.action", f"{app.manifest.name}: {action.label} ({source})", app=app_id
+        )
         return action
 
     async def set_app_enabled(self, app_id: str, *, enabled: bool) -> None:
