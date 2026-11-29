@@ -9,10 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from pixelhub.providers import ProviderStatus
-from pixelhub.scheduler import Mode
+from pixelhub.scheduler import AutomationSettings, Mode, Outcome
+from pixelhub.scheduler.solar import Polar
 from pixelhub.sdk import AppManifest, HealthStatus
+from pixelhub.sdk.events import AppEvent, PriorityName
 from pixelhub.sdk.manifest import APP_ID_PATTERN
-from pixelhub.settings import RotationSettings
 
 PROTOCOL_VERSION = 1
 SECRET_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"  # noqa: S105 - a pattern
@@ -132,17 +133,84 @@ class OverrideOut(BaseModel):
     reason: str
 
 
+class ReasonOut(BaseModel):
+    """Why the active app is showing, e.g. "Schedule: Morning" or "Event: Aircraft overhead"."""
+
+    label: str
+    until: datetime | None
+    """When this reason ends by itself, if known."""
+    returns_to: str | None
+    """For interruptions and diagnostics: the app the display goes back to."""
+
+
+class InterruptionOut(BaseModel):
+    source: str
+    kind: str
+    title: str
+    detail: str | None
+    priority: int
+    priority_name: PriorityName
+    trigger: str
+    trigger_name: str
+    app: str
+    """What the display shows for it (``alert`` is the takeover screen)."""
+    arrived: datetime
+    until: datetime
+
+
+class PinOut(BaseModel):
+    app: str
+    until: datetime | None
+
+
 class SchedulerOut(BaseModel):
     active: str
     mode: Mode | Literal["setup"]
+    reason: ReasonOut
     since: datetime
     next_change_at: datetime | None
+    next_app: str | None
+    """What is expected at ``next_change_at``, if known."""
     override: OverrideOut | None
+    interruption: InterruptionOut | None
+    queued: list[InterruptionOut]
+    playlist: str | None
     playlist_index: int | None
+    rule: str | None
+    pin: PinOut | None
+    night: bool
+    brightness: int
+    """What the display runs at now (schedule and night mode applied)."""
+
+
+class SunOut(BaseModel):
+    date: str
+    """The local date, ISO."""
+    sunrise: datetime | None
+    sunset: datetime | None
+    polar: Polar | None
 
 
 class AutomationOut(BaseModel):
-    rotation: RotationSettings
+    settings: AutomationSettings
+    status: SchedulerOut
+    timezone: str
+    """The zone schedules follow (the configured one, else the host's)."""
+    sun: SunOut | None
+    """Today's sunrise and sunset; null until a location is set."""
+
+
+class EventIn(AppEvent):
+    """``POST /api/events``: an event from an integration, or a test."""
+
+    source: str = Field(default="api", pattern=APP_ID_PATTERN, max_length=40)
+
+
+class EventOut(BaseModel):
+    outcome: Outcome
+    """shown, queued, extended (a repeat), debounced, cooldown, quiet (night mode),
+    unmatched (no trigger) or dropped (queue full or no longer relevant)."""
+    trigger: str | None
     status: SchedulerOut
 
 

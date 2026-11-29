@@ -16,9 +16,6 @@ from pixelhub.sdk.types import TimeZoneName
 
 MIN_DISPLAY_SIZE = 8
 MAX_DISPLAY_SIZE = 512
-MIN_DWELL_SECONDS = 5
-MAX_DWELL_SECONDS = 24 * 3600
-MAX_PLAYLIST_ITEMS = 50
 IDLE_APP = "clock"
 """Shown when no enabled app can be shown, so the display is never blank."""
 
@@ -97,26 +94,8 @@ class DataSettings(_Model):
         return {pid: mode == "simulated" for pid, mode in self.providers.items()}
 
 
-class PlaylistItem(_Model):
-    app: str = Field(pattern=APP_ID_PATTERN, max_length=40)
-    duration_s: int | None = Field(
-        default=None,
-        ge=MIN_DWELL_SECONDS,
-        le=MAX_DWELL_SECONDS,
-        description="Seconds on screen; null uses the default dwell",
-    )
-
-
-class RotationSettings(_Model):
-    enabled: bool = False
-    default_dwell_s: int = Field(default=30, ge=MIN_DWELL_SECONDS, le=MAX_DWELL_SECONDS)
-    items: tuple[PlaylistItem, ...] = Field(default=(), max_length=MAX_PLAYLIST_ITEMS)
-
-
-class SelectedApp(_Model):
-    """The app shown when rotation is off (the manual selection)."""
-
-    app: str = Field(default=IDLE_APP, pattern=APP_ID_PATTERN, max_length=40)
+# Playlists, schedules, triggers, night mode and the brightness schedule live in
+# ``pixelhub.scheduler.model`` (the ``automation`` key).
 
 
 # -- LED panel (HUB75) output --------------------------------------------------------------

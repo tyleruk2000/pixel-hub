@@ -20,6 +20,14 @@ FORBIDDEN = {
     "store": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
     "auth": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
     "core": ("pixelhub.api", "fastapi", "starlette", "uvicorn"),
+    "scheduler": (
+        "pixelhub.engine",
+        "pixelhub.api",
+        "pixelhub.store",
+        "pixelhub.render",
+        "pixelhub.core",
+        "pixelhub.displays",
+    ),
     "providers": (
         "pixelhub.engine",
         "pixelhub.api",
@@ -34,7 +42,6 @@ FORBIDDEN = {
     ),
 }
 MODULES = {
-    "scheduler.py": ("pixelhub.engine", "pixelhub.api", "pixelhub.store", "pixelhub.render"),
     "settings.py": ("pixelhub.engine", "pixelhub.api", "pixelhub.store"),
 }
 

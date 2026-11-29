@@ -129,30 +129,37 @@ def test_display_settings_and_validation(client: TestClient) -> None:
     assert hub_of(client).engine.brightness == 30
 
 
-def test_manual_selection_stops_rotation(client: TestClient) -> None:
-    rotation = {
-        "enabled": True,
-        "default_dwell_s": 10,
-        "items": [{"app": "clock"}, {"app": "testpattern"}],
+def rotation(*items: dict[str, Any], dwell: int = 10) -> dict[str, Any]:
+    """Automation settings whose default is one rotating playlist."""
+    return {
+        "playlists": [{"id": "default", "name": "Default", "default_dwell_s": dwell, "items": items}],
+        "default": {"kind": "playlist", "playlist": "default"},
     }
-    assert client.put("/api/automation/rotation", json=rotation).status_code == 200
+
+
+def test_manual_selection_pins_until_resumed(client: TestClient) -> None:
+    body = rotation({"app": "clock"}, {"app": "testpattern"})
+    assert client.put("/api/automation", json=body).status_code == 200
     status = client.post("/api/display/active", json={"app": "testpattern"}).json()
-    assert (status["active"], status["mode"]) == ("testpattern", "manual")
-    assert client.get("/api/automation").json()["rotation"]["enabled"] is False
+    assert (status["active"], status["mode"]) == ("testpattern", "pin")
+    assert status["reason"]["label"] == "Pinned"
+    assert status["pin"] == {"app": "testpattern", "until": None}  # no rules: until resumed
     assert client.post("/api/display/active", json={"app": "nope"}).status_code == 404
+    resumed = client.delete("/api/display/active", headers={"content-type": "application/json"})
+    assert (resumed.json()["mode"], resumed.json()["reason"]["label"]) == (
+        "default",
+        "Default: Default",
+    )
 
 
 def test_rotation_switches_on_schedule(make_boot: Callable[..., BootConfig]) -> None:
     clock = FakeClock()
     with running(make_boot(), clock=clock) as client:
-        rotation = {
-            "enabled": True,
-            "default_dwell_s": 10,
-            "items": [{"app": "clock"}, {"app": "testpattern", "duration_s": 5}],
-        }
-        body = client.put("/api/automation/rotation", json=rotation).json()
-        assert body["status"]["mode"] == "rotation"
-        assert body["status"]["playlist_index"] == 0
+        body = rotation({"app": "clock"}, {"app": "testpattern", "duration_s": 5})
+        response = client.put("/api/automation", json=body).json()
+        assert response["status"]["mode"] == "default"
+        assert response["status"]["playlist_index"] == 0
+        assert response["status"]["next_app"] == "testpattern"
         with client.websocket_connect("/ws/display") as ws:
             assert ws.receive_json()["app"] == "clock"
             client.portal.call(clock.advance, 10)  # type: ignore[union-attr]
@@ -162,12 +169,12 @@ def test_rotation_switches_on_schedule(make_boot: Callable[..., BootConfig]) -> 
             assert '"app":"testpattern"' in message["text"].replace(" ", "")
         client.portal.call(clock.advance, 5)  # type: ignore[union-attr]
         assert client.get("/api/display").json()["active_app"] == "clock"
-        unknown = client.put(
-            "/api/automation/rotation", json={**rotation, "items": [{"app": "nope"}]}
-        )
+        unknown = client.put("/api/automation", json=rotation({"app": "nope"}))
         assert unknown.status_code == 422
-        bad = client.put("/api/automation/rotation", json={**rotation, "default_dwell_s": 1})
+        assert unknown.json()["detail"][0]["loc"] == ["body", "playlists", 0, "items", 0, "app"]
+        bad = client.put("/api/automation", json=rotation({"app": "clock"}, dwell=1))
         assert bad.status_code == 422
+        assert bad.json()["detail"][0]["loc"] == ["body", "playlists", 0, "default_dwell_s"]
 
 
 def test_test_pattern_override_returns(make_boot: Callable[..., BootConfig]) -> None:
@@ -202,5 +209,5 @@ def test_events_are_recorded(client: TestClient) -> None:
     client.post("/api/display/active", json={"app": "testpattern"})
     events: list[dict[str, Any]] = client.get("/api/events").json()
     assert events[0]["kind"] == "app.switched"
-    assert events[0]["message"] == "Showing Test pattern (settings changed)"
+    assert events[0]["message"] == "Showing Test pattern (Pinned)"
     assert any(e["kind"] == "auth" for e in events)

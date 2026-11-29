@@ -166,7 +166,7 @@ def test_oversized_bodies_are_refused(client: TestClient) -> None:
 
 def test_openapi_documents_management_api(client: TestClient) -> None:
     paths = client.get("/api/openapi.json").json()["paths"]
-    for path in ["/api/setup", "/api/apps/{app_id}/config", "/api/automation/rotation"]:
+    for path in ["/api/setup", "/api/apps/{app_id}/config", "/api/automation", "/api/events"]:
         assert path in paths
 
 

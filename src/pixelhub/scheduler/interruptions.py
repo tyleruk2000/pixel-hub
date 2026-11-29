@@ -95,9 +95,7 @@ class Interruptions:
         self._fired: dict[str, datetime] = {}
         self._seen: OrderedDict[str, datetime] = OrderedDict()
 
-    def submit(
-        self, event: AppEvent, triggers: Sequence[EventTrigger], ctx: Context
-    ) -> Submission:
+    def submit(self, event: AppEvent, triggers: Sequence[EventTrigger], ctx: Context) -> Submission:
         trigger = next((t for t in triggers if matches(t, event)), None)
         if trigger is None:
             return Submission("unmatched")
@@ -107,14 +105,9 @@ class Interruptions:
         last_seen = self._remember(key, now)
         if extended is not None:
             return Submission("extended", trigger.id, extended)
-        if not event.critical:
-            if ctx.night and trigger.suppress_at_night:
-                return Submission("quiet", trigger.id)
-            if last_seen is not None and now - last_seen <= timedelta(seconds=trigger.debounce_s):
-                return Submission("debounced", trigger.id)
-            fired = self._fired.get(trigger.id)
-            if fired is not None and now - fired < timedelta(seconds=trigger.cooldown_s):
-                return Submission("cooldown", trigger.id)
+        refused = self._refusal(trigger, event, ctx, last_seen)
+        if refused is not None:
+            return Submission(refused, trigger.id)
         self._fired[trigger.id] = now
         new = Interruption(
             event=event,
@@ -126,7 +119,9 @@ class Interruptions:
             cap=now + timedelta(seconds=trigger.max_hold_s),
         )
         current = self.current
-        if (not ctx.held or event.critical) and (current is None or new.priority > current.priority):
+        if (not ctx.held or event.critical) and (
+            current is None or new.priority > current.priority
+        ):
             if current is not None:
                 self._enqueue(current, now)
             self.current = new
@@ -134,6 +129,21 @@ class Interruptions:
         if self._enqueue(new, now):
             return Submission("queued", trigger.id, new)
         return Submission("dropped", trigger.id)
+
+    def _refusal(
+        self, trigger: EventTrigger, event: AppEvent, ctx: Context, last_seen: datetime | None
+    ) -> Outcome | None:
+        """Why a new (not repeated) event is dropped, if it is."""
+        if event.critical:
+            return None
+        if ctx.night and trigger.suppress_at_night:
+            return "quiet"
+        if last_seen is not None and ctx.now - last_seen <= timedelta(seconds=trigger.debounce_s):
+            return "debounced"
+        fired = self._fired.get(trigger.id)
+        if fired is not None and ctx.now - fired < timedelta(seconds=trigger.cooldown_s):
+            return "cooldown"
+        return None
 
     def advance(self, now: datetime, *, held: bool) -> bool:
         """End what is no longer relevant and start the next; True if ``current`` changed."""
@@ -151,8 +161,10 @@ class Interruptions:
         return ended
 
     def clear(self) -> None:
-        self.current = None
-        self.queue.clear()
+        """Drop every interruption except critical ones (a person chose what to show)."""
+        if self.current is not None and not self.current.event.critical:
+            self.current = None
+        self.queue = [i for i in self.queue if i.event.critical]
 
     def next_deadline(self) -> datetime | None:
         return self.current.until if self.current is not None else None

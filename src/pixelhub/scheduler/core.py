@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, tzinfo
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Any, Literal
 
 from pixelhub.scheduler.brightness import scheduled_brightness
@@ -117,6 +117,15 @@ class Status:
 
 
 @dataclass(frozen=True, slots=True)
+class _View:
+    mode: Mode
+    app: str
+    reason: Reason
+    next_change: datetime | None
+    next_app: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class _Base:
     mode: Mode
     label: str
@@ -150,6 +159,7 @@ class Scheduler:
         self._rotation = Rotation()
         self._covered = False
         self._wake = asyncio.Event()
+        self._wake_deadline: datetime | None = None
         now = clock.now()
         self._since = now
         self._active = idle_app
@@ -176,7 +186,9 @@ class Scheduler:
 
     def pin_boundary(self) -> datetime | None:
         """When a pin made now would end: the next rule or night-mode boundary."""
-        now = self._clock.now()
+        return self._schedule_boundary(self._clock.now())
+
+    def _schedule_boundary(self, now: datetime) -> datetime | None:
         automation, tz = self._plan.automation, self._tz
         edges = [next_boundary(automation.rules, now, tz)]
         if automation.night.enabled:
@@ -209,7 +221,10 @@ class Scheduler:
         automation = self._plan.automation
         now = self._clock.now()
         ctx = Context(
-            now=now, night=self._night_now(now), held=self._override is not None, target=self._target
+            now=now,
+            night=self._night_now(now),
+            held=self._override is not None,
+            target=self._target,
         )
         result = self._events.submit(event, automation.triggers, ctx)
         self._refresh(f"event: {event.title}")
@@ -223,14 +238,15 @@ class Scheduler:
         return True
 
     def dismiss_all(self) -> None:
-        """Drop the current interruption and the queue (a person chose what to show)."""
+        """Drop non-critical interruptions, shown and queued (a person chose what to show).
+        Call ``set_plan`` afterwards."""
         self._events.clear()
 
     async def run(self) -> None:
         """Apply timed switches until cancelled."""
         while True:
             self._wake.clear()
-            await self._sleep(self._wake_at())
+            await self._sleep(self._wake_deadline)
             self._refresh("schedule")
 
     # -- internals -----------------------------------------------------------------------
@@ -238,7 +254,7 @@ class Scheduler:
     @property
     def _tz(self) -> tzinfo:
         tz = self._plan.timezone
-        return tz if tz is not None else self._clock.now().astimezone().tzinfo or _UTC
+        return tz if tz is not None else self._clock.now().astimezone().tzinfo or UTC
 
     async def _sleep(self, deadline: datetime | None) -> None:
         woken = asyncio.ensure_future(self._wake.wait())
@@ -258,7 +274,7 @@ class Scheduler:
         self._status = status
         if status.active != previous:
             self._active, self._since = status.active, now
-            self._status = _replace_since(status, now)
+            self._status = replace(status, since=now)
             log.info("display switched to %s (%s; %s)", status.active, status.reason.label, why)
             if self._on_switch is not None:
                 self._on_switch(status.active, status.reason.label)
@@ -274,53 +290,51 @@ class Scheduler:
         override = self._override
         self._events.advance(now, held=override is not None)
         interruption = self._events.current
-        top: tuple[Mode, str, Reason] | None = None
-        if interruption is not None and (override is None or interruption.event.critical):
-            top = ("event", interruption.app, Reason(f"Event: {interruption.event.title}"))
-        elif override is not None:
-            top = ("override", override.app, Reason(f"Diagnostics: {override.reason}"))
-
         base = self._base(now)
-        covered = top is not None
+        covered = interruption is not None or override is not None
         if self._covered and not covered and base.playlist is not None:
-            if self._rotation.playlist == base.playlist.id:
-                self._rotation.restart_step(_steps(base.playlist), now)
+            self._rotation.resume(base.playlist.id, _steps(base.playlist), now)
         self._covered = covered
         base_app = self._base_app(base, now, visible=not covered)
-        night = self._night_now(now)
-        brightness, brightness_at = self._brightness_now(now, night)
-        rotating = base.playlist is not None and self._rotation.index is not None
-        boundaries = [base.until, self.pin_boundary(), self._plan_pin_until(now)]
+        rotating = (
+            base.playlist is not None
+            and self._rotation.playlist == base.playlist.id
+            and self._rotation.index is not None
+        )
+        boundaries = [base.until, self._schedule_boundary(now), self._plan_pin_until(now)]
         if rotating and not covered:
             boundaries.append(self._rotation.deadline)
 
-        if top is not None:
-            mode, app, reason = top
-            until = interruption.until if mode == "event" and interruption else None
-            if mode == "override" and override is not None:
-                until = override.until
+        if interruption is not None and (override is None or interruption.event.critical):
             queued = self._events.queue
-            following = queued[0].app if queued and mode == "event" else base_app
-            reason = Reason(reason.label, until, base_app)
-            next_change, next_app = until, following
+            view = _View(
+                "event",
+                interruption.app,
+                Reason(f"Event: {interruption.event.title}", interruption.until, base_app),
+                interruption.until,
+                queued[0].app if queued else base_app,
+            )
+        elif override is not None:
+            reason = Reason(f"Diagnostics: {override.reason}", override.until, base_app)
+            view = _View("override", override.app, reason, override.until, base_app)
         else:
-            mode, app = base.mode, base_app
-            reason = Reason(base.label, base.until)
             next_change = min((b for b in boundaries if b is not None), default=None)
             next_app = None
-            if rotating and next_change == self._rotation.deadline and base.playlist is not None:
+            if rotating and base.playlist is not None and next_change == self._rotation.deadline:
                 next_app = self._rotation.following(_steps(base.playlist), self._plan.available)
-        self._wake_deadline = min(
-            (d for d in (next_change, brightness_at, *boundaries) if d is not None and d > now),
-            default=None,
-        )
+            view = _View(base.mode, base_app, Reason(base.label, base.until), next_change, next_app)
+
+        night = self._night_now(now)
+        brightness, brightness_at = self._brightness_now(now, night=night)
+        deadlines = (view.next_change, brightness_at, *boundaries)
+        self._wake_deadline = min((d for d in deadlines if d is not None and d > now), default=None)
         return Status(
-            active=app,
-            mode=mode,
-            reason=reason,
+            active=view.app,
+            mode=view.mode,
+            reason=view.reason,
             since=self._since,
-            next_change_at=next_change,
-            next_app=next_app,
+            next_change_at=view.next_change,
+            next_app=view.next_app,
             override=override,
             interruption=interruption,
             queued=tuple(self._events.queue),
@@ -332,14 +346,12 @@ class Scheduler:
             brightness=brightness,
         )
 
-    def _wake_at(self) -> datetime | None:
-        return self._wake_deadline
-
     def _plan_pin_until(self, now: datetime) -> datetime | None:
         pin = self._plan.pin
         return pin.until if pin is not None and pin.until is not None and pin.until > now else None
 
     def _usable(self, target: PlaylistTarget | AppTarget) -> Playlist | str | None:
+        """The app or playlist a target shows, or None if nothing in it is available."""
         available = self._plan.available
         if isinstance(target, AppTarget):
             return target.app if target.app in available else None
@@ -349,30 +361,38 @@ class Scheduler:
         return playlist
 
     def _base(self, now: datetime) -> _Base:
-        plan, automation, tz = self._plan, self._plan.automation, self._tz
-        available = plan.available
-        if plan.pin is not None and plan.pin.active(now) and plan.pin.app in available:
+        return self._held(now) or self._scheduled(now)
+
+    def _held(self, now: datetime) -> _Base | None:
+        """A pin, else night mode's quiet app."""
+        plan, night = self._plan, self._plan.automation.night
+        if plan.pin is not None and plan.pin.active(now) and plan.pin.app in plan.available:
             return _Base("pin", "Pinned", app=plan.pin.app, until=plan.pin.until)
-        night = automation.night
-        if night.enabled and night.app in available:
-            period = current(_night_periods(night, now, tz), now)
+        if night.enabled and night.app in plan.available:
+            period = current(_night_periods(night, now, self._tz), now)
             if period is not None:
                 return _Base("night", "Night mode", app=night.app, until=period.end)
+        return None
+
+    def _scheduled(self, now: datetime) -> _Base:
+        """The first matching rule, else the default, else idle."""
+        automation = self._plan.automation
         found = matching_rule(
-            automation.rules, now, tz, lambda r: self._usable(r.target) is not None
+            automation.rules, now, self._tz, lambda r: self._usable(r.target) is not None
         )
         if found is not None:
             rule, period = found
-            target = self._usable(rule.target)
+            shown = self._usable(rule.target)
             label = f"Schedule: {rule.name}"
-            if isinstance(target, str):
-                return _Base("schedule", label, app=target, rule=rule, until=period.end)
-            return _Base("schedule", label, playlist=target, rule=rule, until=period.end)
-        default = self._usable(automation.default)
-        if isinstance(default, str):
-            return _Base("default", "Default", app=default)
-        if default is not None:
-            return _Base("default", f"Default: {default.name}", playlist=default)
+        else:
+            rule, period, shown = None, None, self._usable(automation.default)
+            label = f"Default: {shown.name}" if isinstance(shown, Playlist) else "Default"
+        until = period.end if period is not None else None
+        if isinstance(shown, Playlist):
+            return _Base("schedule" if rule else "default", label, None, shown, rule, until)
+        if shown is not None:
+            return _Base("schedule" if rule else "default", label, shown, None, rule, until)
+        available = self._plan.available
         return _Base("idle", "Nothing scheduled", app=available[0] if available else None)
 
     def _base_app(self, base: _Base, now: datetime, *, visible: bool) -> str:
@@ -384,16 +404,13 @@ class Scheduler:
         if visible:
             index = self._rotation.step(base.playlist.id, steps, available, now, self._active)
             return steps[index].app if index is not None else self._idle_app
-        rotation = self._rotation
-        if rotation.playlist == base.playlist.id and rotation.index is not None:
-            return steps[rotation.index].app
-        return next(s.app for s in steps if s.app in available)
+        return self._rotation.peek(base.playlist.id, steps, available)
 
     def _night_now(self, now: datetime) -> bool:
         night = self._plan.automation.night
         return night.enabled and current(_night_periods(night, now, self._tz), now) is not None
 
-    def _brightness_now(self, now: datetime, night: bool) -> tuple[int, datetime | None]:
+    def _brightness_now(self, now: datetime, *, night: bool) -> tuple[int, datetime | None]:
         plan = self._plan
         schedule = plan.automation.brightness
         level, at = plan.brightness, None
@@ -414,12 +431,3 @@ class Scheduler:
             if app in self._plan.available:
                 return app
         return ALERT_APP
-
-
-def _replace_since(status: Status, since: datetime) -> Status:
-    from dataclasses import replace  # noqa: PLC0415
-
-    return replace(status, since=since)
-
-
-from datetime import UTC as _UTC  # noqa: E402

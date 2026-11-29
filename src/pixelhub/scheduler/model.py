@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from pixelhub.sdk.events import EVENT_KIND_PATTERN, PRIORITIES, Priority
 from pixelhub.sdk.manifest import APP_ID_PATTERN
@@ -211,43 +218,51 @@ class AutomationSettings(_Model):
         return next((p for p in self.playlists if p.id == playlist_id), None)
 
 
+class StoredPin(_Model):
+    """A manual "show now" choice (the ``pin`` key); ``app`` null means none."""
+
+    app: AppId | None = None
+    until: AwareDatetime | None = None
+    """The schedule boundary it lasts until; null: until the schedule is resumed."""
+
+
 Loc = list[str | int]
 
 
-def _error(loc: Loc, msg: str) -> dict[str, Any]:
-    return {"loc": ["body", *loc], "msg": msg, "type": "reference"}
-
-
-def _duplicates(ids: list[str], section: str) -> list[dict[str, Any]]:
-    seen: set[str] = set()
-    errors = []
-    for index, item_id in enumerate(ids):
-        if item_id in seen:
-            errors.append(_error([section, index, "id"], f"duplicate id {item_id!r}"))
-        seen.add(item_id)
-    return errors
-
-
 def reference_errors(
-    settings: AutomationSettings, installed: set[str], *, has_location: bool
+    settings: AutomationSettings,
+    installed: set[str],
+    *,
+    has_location: bool,
+    prefix: Loc | None = None,
 ) -> list[dict[str, Any]]:
-    """Field errors (``loc`` from the request body) for ids that point nowhere."""
-    errors = [
-        *_duplicates([p.id for p in settings.playlists], "playlists"),
-        *_duplicates([r.id for r in settings.rules], "rules"),
-        *_duplicates([t.id for t in settings.triggers], "triggers"),
-    ]
+    """Field errors (``loc`` from the request body, under ``prefix``) for duplicate ids
+    and ids that point nowhere."""
+    errors: list[dict[str, Any]] = []
+    base: Loc = ["body", *(prefix or [])]
+
+    def error(loc: Loc, msg: str) -> None:
+        errors.append({"loc": [*base, *loc], "msg": msg, "type": "reference"})
+
+    for section, ids in (
+        ("playlists", [p.id for p in settings.playlists]),
+        ("rules", [r.id for r in settings.rules]),
+        ("triggers", [t.id for t in settings.triggers]),
+    ):
+        for index, item_id in enumerate(ids):
+            if item_id in ids[:index]:
+                error([section, index, "id"], f"duplicate id {item_id!r}")
     playlists = {p.id for p in settings.playlists}
 
     def target(value: PlaylistTarget | AppTarget, loc: Loc) -> None:
         if isinstance(value, PlaylistTarget) and value.playlist not in playlists:
-            errors.append(_error([*loc, "playlist"], f"no playlist {value.playlist!r}"))
+            error([*loc, "playlist"], f"no playlist {value.playlist!r}")
         if isinstance(value, AppTarget) and value.app not in installed:
-            errors.append(_error([*loc, "app"], f"{value.app!r} is not installed"))
+            error([*loc, "app"], f"{value.app!r} is not installed")
 
     def app(value: str | None, loc: Loc) -> None:
         if value is not None and value not in installed:
-            errors.append(_error(loc, f"{value!r} is not installed"))
+            error(loc, f"{value!r} is not installed")
 
     for p, playlist in enumerate(settings.playlists):
         for i, item in enumerate(playlist.items):
@@ -262,10 +277,8 @@ def reference_errors(
     if settings.brightness.enabled and not has_location:
         for b, point in enumerate(settings.brightness.points):
             if point.at != "time":
-                errors.append(
-                    _error(
-                        ["brightness", "points", b, "at"],
-                        "sunrise and sunset need a location (Settings → Location)",
-                    )
+                error(
+                    ["brightness", "points", b, "at"],
+                    "sunrise and sunset need a location (Settings → Location)",
                 )
     return errors

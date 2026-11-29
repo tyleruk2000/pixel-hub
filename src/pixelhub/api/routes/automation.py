@@ -1,0 +1,119 @@
+"""Automation (playlists, schedules, triggers, night mode, brightness) and events.
+
+``POST /api/events`` is the generic entry for integrations and webhooks: it takes
+the same event model apps emit with ``ctx.emit_event``.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from pixelhub.api.deps import HubDep, csrf_guard, require_session
+from pixelhub.api.schemas import (
+    AutomationOut,
+    EventIn,
+    EventOut,
+    InterruptionOut,
+    OverrideOut,
+    PinOut,
+    ReasonOut,
+    SchedulerOut,
+    SunOut,
+)
+from pixelhub.core.hub import SETUP_APP, Hub
+from pixelhub.scheduler import AutomationSettings, Interruption
+from pixelhub.sdk.events import priority_name
+
+router = APIRouter(
+    prefix="/api",
+    tags=["automation"],
+    dependencies=[Depends(require_session), Depends(csrf_guard)],
+)
+
+
+def _interruption(item: Interruption) -> InterruptionOut:
+    event = item.event
+    return InterruptionOut(
+        source=event.source,
+        kind=event.kind,
+        title=event.title,
+        detail=event.detail,
+        priority=event.priority,
+        priority_name=priority_name(event.priority),
+        trigger=item.trigger,
+        trigger_name=item.trigger_name,
+        app=item.app,
+        arrived=item.arrived,
+        until=item.until,
+    )
+
+
+def scheduler_out(hub: Hub) -> SchedulerOut:
+    s = hub.scheduler.status()
+    setup = hub.display.value.app == SETUP_APP
+    reason = s.reason
+    return SchedulerOut(
+        active=hub.display.value.app,
+        mode="setup" if setup else s.mode,
+        reason=ReasonOut(
+            label="First-run setup" if setup else reason.label,
+            until=reason.until,
+            returns_to=reason.returns_to,
+        ),
+        since=s.since,
+        next_change_at=s.next_change_at,
+        next_app=s.next_app,
+        override=OverrideOut(app=s.override.app, until=s.override.until, reason=s.override.reason)
+        if s.override
+        else None,
+        interruption=_interruption(s.interruption) if s.interruption else None,
+        queued=[_interruption(i) for i in s.queued],
+        playlist=s.playlist,
+        playlist_index=s.playlist_index,
+        rule=s.rule,
+        pin=PinOut(app=s.pin.app, until=s.pin.until) if s.pin else None,
+        night=s.night,
+        brightness=s.brightness,
+    )
+
+
+def automation_out(hub: Hub) -> AutomationOut:
+    today = hub.sun_today()
+    sun = None
+    if today is not None:
+        day, times = today
+        sun = SunOut(
+            date=day.isoformat(), sunrise=times.sunrise, sunset=times.sunset, polar=times.polar
+        )
+    return AutomationOut(
+        settings=hub.automation,
+        status=scheduler_out(hub),
+        timezone=str(hub.timezone()),
+        sun=sun,
+    )
+
+
+@router.get("/automation")
+def automation(hub: HubDep) -> AutomationOut:
+    return automation_out(hub)
+
+
+@router.put("/automation")
+async def put_automation(body: AutomationSettings, hub: HubDep) -> AutomationOut:
+    """Replace the automation settings; validated (ids must point somewhere) and applied live."""
+    await hub.set_automation(body)
+    return automation_out(hub)
+
+
+@router.post("/events", tags=["events"])
+def post_event(body: EventIn, hub: HubDep) -> EventOut:
+    """Raise an event as an app would; the triggers decide what happens (see ``outcome``)."""
+    result = hub.app_event(body)
+    return EventOut(outcome=result.outcome, trigger=result.trigger, status=scheduler_out(hub))
+
+
+@router.delete("/events/active", tags=["events"], status_code=status.HTTP_204_NO_CONTENT)
+def dismiss_event(hub: HubDep) -> None:
+    """End the current interruption now (a queued one may follow)."""
+    if not hub.dismiss_event():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no interruption is showing")

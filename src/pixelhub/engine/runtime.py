@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from pixelhub.providers import ProviderKey, ProviderManager, Snapshot, Subscription
     from pixelhub.registry import InstalledApp
     from pixelhub.sdk import DataSubscription, Provider
+    from pixelhub.sdk.events import AppEvent
 
 T = TypeVar("T")
 
@@ -40,12 +41,18 @@ def _no_secrets(_name: str) -> str | None:
     return None
 
 
+def _no_events(_event: AppEvent) -> None:
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class AppServices:
-    """What ``AppContext`` hands to apps: shared data providers and stored credentials."""
+    """What ``AppContext`` hands to apps: shared data providers, stored credentials and
+    the scheduler's event intake."""
 
     providers: ProviderManager | None = None
     secrets: Callable[[str], str | None] = _no_secrets
+    events: Callable[[AppEvent], None] = _no_events
 
 
 class AppStartError(RuntimeError):
@@ -159,6 +166,8 @@ class AppRuntime:
             self._subscribe,
             self._services.secrets,
             self.app.manifest.required_providers,
+            self._services.events,
+            self.app_id,
         )
 
     async def _start(self) -> None:

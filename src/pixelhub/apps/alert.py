@@ -1,0 +1,134 @@
+"""The takeover alert: a large two-line message with a footer detail.
+
+A system app (never listed in the catalogue) shown when an event trigger's action
+is "alert", or when the app it names cannot be shown. It follows the shared frame
+from docs/design-language.md: header with where the alert came from (left) and its
+priority (right), a status rule coloured by priority (blue normal, amber high, red
+critical, grey low), the message as large as two lines allow, and the event's
+detail in the footer (scrolling if long). The hub supplies what to show through
+``feed``, read at every frame, so a new alert never flashes the previous one.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from pixelhub.render import RGB, Align, BitmapFont, Canvas, load_font
+from pixelhub.sdk import AppManifest, AppPlugin, NoConfig, RenderContext
+from pixelhub.sdk.events import PriorityName
+from pixelhub.sdk.screen import (
+    ACCENT,
+    ALERT,
+    CAUTION,
+    LABEL,
+    TEXT,
+    Rect,
+    draw_frame,
+    draw_notice,
+    fit_text,
+)
+
+ALERT_APP_ID = "alert"
+MESSAGE_FONTS = ("9x18B", "7x13B", "6x10", "5x8", "4x6")
+LINE_GAP = 2
+RULES: dict[PriorityName, RGB] = {
+    "low": LABEL,
+    "normal": ACCENT,
+    "high": CAUTION,
+    "critical": ALERT,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class AlertContent:
+    label: str
+    """Where it came from, e.g. the source app's name."""
+    title: str
+    detail: str | None
+    priority: PriorityName
+
+
+def wrap(text: str, font: BitmapFont, width: int, lines: int) -> list[str] | None:
+    """Greedy word wrap into at most ``lines`` lines; None if it does not fit."""
+    out: list[str] = []
+    for word in text.split():
+        if out and font.text_width(f"{out[-1]} {word}") <= width:
+            out[-1] = f"{out[-1]} {word}"
+        elif font.text_width(word) <= width and len(out) < lines:
+            out.append(word)
+        else:
+            return None
+    return out
+
+
+def layout_message(text: str, body: Rect) -> tuple[BitmapFont, list[str]]:
+    """The largest font that fits ``text`` into the body on one or two lines."""
+    for name in MESSAGE_FONTS:
+        font = load_font(name)
+        lines = max(1, min(2, (body.height + LINE_GAP) // (font.line_height + LINE_GAP)))
+        wrapped = wrap(text, font, body.width, lines)
+        if wrapped:
+            return font, wrapped
+    font = load_font(MESSAGE_FONTS[-1])
+    return font, [fit_text(text, font, body.width)]
+
+
+def _no_alert() -> AlertContent | None:
+    return None
+
+
+class AlertApp(AppPlugin[NoConfig]):
+    manifest = AppManifest(
+        id=ALERT_APP_ID,
+        name="Alert",
+        description="Takeover screen for event alerts.",
+        icon="alert",
+        version="1.0.0",
+        author="PixelHub",
+        min_width=16,
+        min_height=8,
+        frame_interval=0.2,
+    )
+
+    def __init__(
+        self, config: NoConfig, feed: Callable[[], AlertContent | None] = _no_alert
+    ) -> None:
+        super().__init__(config)
+        self.feed = feed
+        """Called at every frame; the hub points it at the current interruption."""
+
+    def state(self) -> dict[str, object]:
+        alert = self.feed()
+        if alert is None:
+            return {"alert": None}
+        return {
+            "alert": {
+                "label": alert.label,
+                "title": alert.title,
+                "detail": alert.detail,
+                "priority": alert.priority,
+            }
+        }
+
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        alert = self.feed()
+        rule = RULES[alert.priority] if alert else LABEL
+        body = draw_frame(
+            canvas,
+            ctx,
+            title=(alert.label if alert else "ALERT").upper(),
+            context=alert.priority.upper() if alert else "",
+            context_color=rule if alert and alert.priority in ("high", "critical") else LABEL,
+            rule=rule,
+            footer=(alert.detail or "").upper() if alert else "",
+        )
+        if alert is None:
+            draw_notice(canvas, body, "NO ALERT")
+            return
+        font, lines = layout_message(alert.title.upper(), body)
+        block = len(lines) * font.line_height + (len(lines) - 1) * LINE_GAP
+        y = body.y + max(0, (body.height - block) // 2)
+        for line in lines:
+            canvas.text(body.x + body.width // 2, y, line, font, TEXT, align=Align.CENTER)
+            y += font.line_height + LINE_GAP

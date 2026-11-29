@@ -76,7 +76,14 @@ class Rotation:
         nxt = later[0] if later else None
         return steps[nxt].app if nxt is not None and nxt != self.index else None
 
-    def restart_step(self, steps: Sequence[Step], now: datetime) -> None:
-        """Give the current step its full time again (after an interruption)."""
-        if self.index is not None and self.index < len(steps):
+    def peek(self, playlist: str, steps: Sequence[Step], available: Collection[str]) -> str:
+        """What ``step`` would show, without advancing (while an interruption covers it).
+        Call only when some step is available."""
+        if playlist == self.playlist and self.index is not None and self.index < len(steps):
+            return steps[self.index].app
+        return next(s.app for s in steps if s.app in available)
+
+    def resume(self, playlist: str, steps: Sequence[Step], now: datetime) -> None:
+        """Give the interrupted step its full time again, if that playlist is still on."""
+        if playlist == self.playlist and self.index is not None and self.index < len(steps):
             self.deadline = now + timedelta(seconds=steps[self.index].seconds)

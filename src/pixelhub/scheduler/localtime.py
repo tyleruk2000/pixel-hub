@@ -8,7 +8,11 @@ that jumps from 02:00 to 03:00 happens at 03:30. A wall time that happens twice
 
 from __future__ import annotations
 
+import zoneinfo
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from pathlib import Path
+
+HOST_ZONE_FILE = Path("/etc/localtime")
 
 
 def at_local(day: date, minute: int, tz: tzinfo) -> datetime:
@@ -25,3 +29,13 @@ def days_around(instant: datetime, tz: tzinfo, before: int, after: int) -> list[
     """Local dates from ``before`` days before ``instant`` to ``after`` days after."""
     today = local_date(instant, tz)
     return [today + timedelta(days=offset) for offset in range(-before, after + 1)]
+
+
+def host_zone(now: datetime) -> tzinfo:
+    """The host's zone with its DST rules where readable (``/etc/localtime``), else its
+    current fixed offset."""
+    try:
+        with HOST_ZONE_FILE.open("rb") as fh:
+            return zoneinfo.ZoneInfo.from_file(fh, key="localtime")
+    except (OSError, ValueError):
+        return now.astimezone().tzinfo or UTC

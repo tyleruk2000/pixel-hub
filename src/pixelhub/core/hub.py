@@ -17,12 +17,13 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from pixelhub import __version__
+from pixelhub.apps.alert import AlertApp, AlertContent
 from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.auth import AuthService
 from pixelhub.core.applogs import AppLogs
 from pixelhub.core.backup import AppBackup, Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
-from pixelhub.core.events import EventLog
+from pixelhub.core.events import EventLog, Level
 from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.watch import Watched
@@ -30,22 +31,32 @@ from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
-from pixelhub.scheduler import Override, Plan, Scheduler, Step
-from pixelhub.sdk import Location, Preferences
+from pixelhub.scheduler import (
+    ALERT_APP,
+    AutomationSettings,
+    Override,
+    Pin,
+    Plan,
+    Scheduler,
+    Submission,
+)
+from pixelhub.scheduler.localtime import host_zone
+from pixelhub.scheduler.model import StoredPin, reference_errors
+from pixelhub.scheduler.solar import SunTimes, sun_times
+from pixelhub.sdk import Location, NoConfig, Preferences
+from pixelhub.sdk.events import AppEvent, priority_name
 from pixelhub.settings import (
     IDLE_APP,
     DataSettings,
     DisplaySettings,
     GeneralSettings,
     PanelSettings,
-    RotationSettings,
-    SelectedApp,
 )
 from pixelhub.store import AppRecord, Store
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from datetime import datetime
+    from datetime import date, datetime, tzinfo
     from pathlib import Path
 
     from pixelhub.clock import Clock
@@ -148,14 +159,18 @@ def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], cloc
                 auth.setup_code,
                 boot.data_dir / SETUP_CODE_FILE,
             )
+        alert = AlertApp(NoConfig())
+        system.append(alert)
         configs = {app_id: record.config for app_id, record in store.apps().items()}
         registry = build_registry(
             builtins, plugin_dir=boot.plugin_dir, configs=configs, system=system
         )
-        return Hub(boot=boot, store=store, registry=registry, auth=auth, clock=clock)
+        hub = Hub(boot=boot, store=store, registry=registry, auth=auth, clock=clock)
     except BaseException:
         store.close()
         raise
+    alert.feed = hub.alert_content
+    return hub
 
 
 def _write_setup_code(path: Path, code: str) -> None:
@@ -185,8 +200,8 @@ class Hub:
         stored = store.settings()
         self.display_settings = load_setting(stored, "display", DisplaySettings)
         self.general = load_setting(stored, "general", GeneralSettings)
-        self.rotation = load_setting(stored, "rotation", RotationSettings)
-        self.selected = load_setting(stored, "selected", SelectedApp)
+        self.automation = load_setting(stored, "automation", AutomationSettings)
+        self.pin = load_setting(stored, "pin", StoredPin)
         self.data = load_setting(stored, "data", DataSettings)
         self.providers = providers or ProviderManager(clock=clock)
         self.providers.set_simulation(self.data.simulate, self.data.overrides())
@@ -205,15 +220,20 @@ class Hub:
             brightness=self.display_settings.brightness,
             preferences=preferences_from(self.general),
             on_error=self._app_error,
-            services=AppServices(self.providers, self._secret),
+            services=AppServices(self.providers, self._secret, self._from_app),
         )
         self.scheduler = Scheduler(
-            self._plan(), clock=clock, idle_app=IDLE_APP, on_switch=self._switched
+            self._plan(),
+            clock=clock,
+            idle_app=IDLE_APP,
+            on_switch=self._switched,
+            on_brightness=self._brightness_changed,
         )
+        self.engine.set_brightness(self.scheduler.brightness)
         self.display = Watched(self._display_state())
         self.panel = PanelService(
             load_setting(stored, "panel", PanelSettings),
-            self.display_settings,
+            self._shown_display(),
             engine=self.engine,
             display=self.display,
             events=self.events,
@@ -227,6 +247,7 @@ class Hub:
         self.providers.start()
         self._scheduler_task = spawn(self.scheduler.run(), name="pixelhub-scheduler")
         self.panel.start()
+        await self._run_event_sources()
 
     async def stop(self) -> None:
         if self._scheduler_task is not None:
@@ -249,6 +270,11 @@ class Hub:
             return False
         return True
 
+    def timezone(self) -> tzinfo:
+        """The configured zone, else the host's: schedules and night mode follow it."""
+        zone = preferences_from(self.general).timezone
+        return zone if zone is not None else host_zone(self.clock.now())
+
     def _plan(self) -> Plan:
         width, height = self.display_settings.logical_size
         available = tuple(
@@ -256,14 +282,24 @@ class Hub:
             for app_id in self.registry.apps
             if self.is_enabled(app_id) and self.can_render(app_id, width, height)
         )
-        dwell = self.rotation.default_dwell_s
-        playlist = tuple(Step(i.app, i.duration_s or dwell) for i in self.rotation.items)
-        return Plan(available, self.selected.app, self.rotation.enabled, playlist)
+        pin = Pin(self.pin.app, self.pin.until) if self.pin.app is not None else None
+        return Plan(
+            available,
+            self.automation,
+            timezone=self.timezone(),
+            location=preferences_from(self.general).location,
+            pin=pin,
+            brightness=self.display_settings.brightness,
+        )
+
+    def _shown_display(self) -> DisplaySettings:
+        """The display settings with the brightness the schedule sets now."""
+        return self.display_settings.model_copy(update={"brightness": self.scheduler.brightness})
 
     def _display_state(self) -> DisplayState:
         width, height = self.display_settings.logical_size
         app = SETUP_APP if self.auth.setup_required else self.scheduler.active
-        return DisplayState(app, width, height, self.display_settings.brightness)
+        return DisplayState(app, width, height, self.scheduler.brightness)
 
     def _replan(self) -> None:
         self.scheduler.set_plan(self._plan())
@@ -272,6 +308,11 @@ class Hub:
     def _switched(self, app_id: str, reason: str) -> None:
         name = self.registry.resolve(app_id).manifest.name
         self.events.emit("app.switched", f"Showing {name} ({reason})", app=app_id)
+        self.display.set(self._display_state())
+
+    def _brightness_changed(self, brightness: int) -> None:
+        self.engine.set_brightness(brightness)
+        self.panel.update(self.panel.settings, self._shown_display())
         self.display.set(self._display_state())
 
     def _app_error(self, app_id: str, message: str) -> None:
@@ -349,9 +390,9 @@ class Hub:
         self._check_display(settings, self.panel.settings)
         await self._put("display", settings)
         old, self.display_settings = self.display_settings, settings
-        self.engine.set_brightness(settings.brightness)
-        self.panel.update(self.panel.settings, settings)
         self._replan()
+        self.engine.set_brightness(self.scheduler.brightness)
+        self.panel.update(self.panel.settings, self._shown_display())
         if old != settings:
             self.events.emit(
                 "settings.changed",
@@ -373,9 +414,9 @@ class Hub:
         )
         old = self.panel.settings
         resized, self.display_settings = display != self.display_settings, display
-        self.panel.update(settings, display)
         if resized:
             self._replan()
+        self.panel.update(settings, self._shown_display())
         if old != settings:
             restart = " (restart required)" if self.panel.restart_reasons() else ""
             self.events.emit("settings.changed", f"LED panel settings saved{restart}")
@@ -386,41 +427,103 @@ class Hub:
         moved = settings.location != self.general.location
         self.general = settings
         self.engine.set_preferences(preferences_from(settings))
+        self._replan()  # schedules follow the zone; sunrise and sunset the location
         if moved:  # apps subscribe for a place in start(): let them subscribe again
             await self.engine.restart_running()
         if changed:
             self.events.emit("settings.changed", "Location, time zone and units updated")
 
-    async def set_rotation(self, settings: RotationSettings) -> None:
-        unknown = sorted({i.app for i in settings.items} - set(self.registry.apps))
-        if unknown:
-            raise SettingsError(f"not installed: {', '.join(unknown)}")
-        await self._put("rotation", settings)
-        changed = settings != self.rotation
-        self.rotation = settings
+    async def set_automation(self, settings: AutomationSettings) -> None:
+        """Playlists, schedule rules, event triggers, night mode and the brightness schedule."""
+        errors = reference_errors(
+            settings,
+            set(self.registry.apps),
+            has_location=preferences_from(self.general).location is not None,
+        )
+        if errors:
+            raise ConfigInvalidError(errors)
+        await self._put("automation", settings)
+        changed = settings != self.automation
+        self.automation = settings
         self._replan()
+        await self._run_event_sources()
         if changed:
-            state = "on" if settings.enabled else "off"
-            self.events.emit("settings.changed", f"Rotation {state}, {len(settings.items)} item(s)")
+            self.events.emit(
+                "settings.changed",
+                f"Automation saved: {len(settings.playlists)} playlist(s), "
+                f"{len(settings.rules)} rule(s), {len(settings.triggers)} trigger(s)",
+            )
 
     async def select_app(self, app_id: str) -> None:
-        """Show ``app_id`` now and keep it: rotation stops and any override ends."""
+        """Show ``app_id`` now and keep it until the next schedule boundary ("pin").
+
+        Diagnostics and non-critical interruptions end; later events still interrupt.
+        """
         app = self.registry.get(app_id)
         width, height = self.display_settings.logical_size
         if not self.is_enabled(app_id):
             raise SettingsError(f"{app.manifest.name} is disabled; enable it first")
         if not self.can_render(app_id, width, height):
             raise SettingsError(f"{app.manifest.name} cannot render at {width}x{height}")
-        selected = SelectedApp(app=app_id)
-        rotation = self.rotation.model_copy(update={"enabled": False})
-        await asyncio.to_thread(
-            self.store.replace_configuration,
-            {"selected": selected.model_dump(), "rotation": rotation.model_dump(mode="json")},
-            {},
-        )
-        self.selected, self.rotation = selected, rotation
+        pin = StoredPin(app=app_id, until=self.scheduler.pin_boundary())
+        await self._put("pin", pin)
+        self.pin = pin
         self.scheduler.clear_override()
+        self.scheduler.dismiss_all()
         self._replan()
+
+    async def resume_schedule(self) -> None:
+        """End a pin: the schedule decides again."""
+        await self._put("pin", StoredPin())
+        self.pin = StoredPin()
+        self._replan()
+
+    # -- events --------------------------------------------------------------------------
+
+    def _from_app(self, event: AppEvent) -> None:
+        self.app_event(event)
+
+    def app_event(self, event: AppEvent) -> Submission:
+        """An event from an app (``ctx.emit_event``) or the API: the triggers decide."""
+        result = self.scheduler.submit(event)
+        level: Level = "warning" if event.critical else "info"
+        self.events.emit(
+            "automation",
+            f"{event.source}/{event.kind}: {event.title} ({result.outcome})",
+            level=level,
+            app=event.source if event.source in self.registry.apps else None,
+        )
+        return result
+
+    def dismiss_event(self) -> bool:
+        return self.scheduler.dismiss()
+
+    def sun_today(self) -> tuple[date, SunTimes] | None:
+        """Today's sunrise and sunset at the configured location (None without one)."""
+        location = preferences_from(self.general).location
+        if location is None:
+            return None
+        today = self.clock.now().astimezone(self.timezone()).date()
+        return today, sun_times(today, location.latitude, location.longitude)
+
+    def alert_content(self) -> AlertContent | None:
+        """What the alert screen shows: the current interruption, if it is an alert."""
+        interruption = self.scheduler.status().interruption
+        if interruption is None or interruption.app != ALERT_APP:
+            return None
+        event = interruption.event
+        source = self.registry.apps.get(event.source)
+        label = source.manifest.name if source is not None else event.source
+        return AlertContent(label, event.title, event.detail, priority_name(event.priority))
+
+    async def _run_event_sources(self) -> None:
+        """Apps that enabled triggers listen to run in the background, to notice events."""
+        sources = {
+            t.source
+            for t in self.automation.triggers
+            if t.enabled and t.source is not None and self.is_enabled(t.source)
+        }
+        await self.engine.keep_running(sources)
 
     # -- apps ----------------------------------------------------------------------------
 
@@ -450,6 +553,7 @@ class Hub:
             state = "enabled" if enabled else "disabled"
             self.events.emit("settings.changed", f"{app.manifest.name} {state}", app=app_id)
         self._replan()
+        await self._run_event_sources()
 
     # -- diagnostics ---------------------------------------------------------------------
 
@@ -488,8 +592,7 @@ class Hub:
             panel=self.panel.settings,
             general=self.general,
             data=self.data,
-            rotation=self.rotation,
-            selected=self.selected,
+            automation=self.automation,
             apps={
                 app_id: AppBackup(
                     enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
@@ -529,17 +632,22 @@ class Hub:
             raise SettingsError(
                 f"the backup's display size does not match its LED panel layout {panel.describe()}"
             )
-        unknown = sorted({i.app for i in backup.rotation.items} - set(self.registry.apps))
-        rotation = backup.rotation.model_copy(
-            update={"items": tuple(i for i in backup.rotation.items if i.app not in unknown)}
+        automation = backup.restorable_automation(set(self.registry.apps))
+        reference = reference_errors(
+            automation,
+            set(self.registry.apps),
+            has_location=preferences_from(backup.general).location is not None,
+            prefix=["automation"],
         )
+        if reference:
+            raise ConfigInvalidError(reference)
         settings: dict[str, BaseModel] = {
             "display": backup.display,
             "panel": panel,
             "general": backup.general,
             "data": backup.data,
-            "rotation": rotation,
-            "selected": backup.selected,
+            "automation": automation,
+            "pin": StoredPin(),
         }
         await asyncio.to_thread(
             self.store.replace_configuration,
@@ -547,17 +655,18 @@ class Hub:
             records,
         )
         self.display_settings, self.general = backup.display, backup.general
-        self.rotation, self.selected = rotation, backup.selected
+        self.automation, self.pin = automation, StoredPin()
         for app_id, record in records.items():
             self._enabled[app_id] = record.enabled
             await self.engine.reconfigure(updated[app_id])
-        self.engine.set_brightness(backup.display.brightness)
-        self.panel.update(panel, backup.display)
         self.engine.set_preferences(preferences_from(backup.general))
         self.data = backup.data
         if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
             self.engine.request_render_all()
         self._replan()
+        self.engine.set_brightness(self.scheduler.brightness)
+        self.panel.update(panel, self._shown_display())
+        await self._run_event_sources()
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")
         return RestoreResult(restored_apps=sorted(records), skipped_apps=skipped)

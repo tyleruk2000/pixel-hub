@@ -13,7 +13,16 @@ from pixelhub import __version__
 from pixelhub.api import ws
 from pixelhub.api.frontend import DEFAULT_STATIC_DIR, frontend_router
 from pixelhub.api.limits import BodySizeLimit
-from pixelhub.api.routes import apps, manage, panel, providers, public, session, settings
+from pixelhub.api.routes import (
+    apps,
+    automation,
+    manage,
+    panel,
+    providers,
+    public,
+    session,
+    settings,
+)
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.clock import Clock, FixedClock, SystemClock
 from pixelhub.core.hub import ConfigInvalidError, SettingsError, open_hub
@@ -94,6 +103,7 @@ def create_app(
         session.router,
         apps.router,
         manage.router,
+        automation.router,
         panel.router,
         providers.router,
         settings.router,

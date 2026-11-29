@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
+from collections.abc import Callable
 from typing import TYPE_CHECKING
+
+from pixelhub.store.legacy import automation_from_rotation
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -17,7 +21,29 @@ DB_FILENAME = "pixelhub.db"
 DIR_MODE = 0o700
 FILE_MODE = 0o600
 
-MIGRATIONS: tuple[str, ...] = (
+Migration = str | Callable[[sqlite3.Connection], None]
+"""An SQL script, or a function run inside the migration's transaction (data changes)."""
+
+
+def _automation_from_rotation(conn: sqlite3.Connection) -> None:
+    """2: the single rotation playlist and manual selection become the automation document."""
+    rows = dict(
+        conn.execute("SELECT key, value FROM settings WHERE key IN ('rotation', 'selected')")
+    )
+    if not rows:
+        return  # a new install: the defaults apply
+    old = {key: json.loads(value) for key, value in rows.items()}
+    converted = automation_from_rotation(old.get("rotation"), old.get("selected"))
+    document = json.dumps(converted, separators=(",", ":"), sort_keys=True)
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('automation', ?) "
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (document,),
+    )
+    conn.execute("DELETE FROM settings WHERE key IN ('rotation', 'selected')")
+
+
+MIGRATIONS: tuple[Migration, ...] = (
     # 1: initial schema
     """
     CREATE TABLE settings (
@@ -45,6 +71,7 @@ MIGRATIONS: tuple[str, ...] = (
         expires_at TEXT NOT NULL
     ) WITHOUT ROWID;
     """,
+    _automation_from_rotation,
 )
 """``MIGRATIONS[n]`` upgrades schema version ``n`` to ``n + 1``. Append only; never edit."""
 
@@ -81,7 +108,7 @@ def prepare_data_dir(data_dir: Path) -> Path:
     return db_path
 
 
-def connect(db_path: Path, migrations: Sequence[str] = MIGRATIONS) -> sqlite3.Connection:
+def connect(db_path: Path, migrations: Sequence[Migration] = MIGRATIONS) -> sqlite3.Connection:
     """Open ``db_path`` in WAL mode and bring its schema up to date."""
     try:
         conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
@@ -109,7 +136,7 @@ def schema_version(conn: sqlite3.Connection) -> int:
     return version
 
 
-def migrate(conn: sqlite3.Connection, migrations: Sequence[str]) -> None:
+def migrate(conn: sqlite3.Connection, migrations: Sequence[Migration]) -> None:
     """Apply each pending migration in its own transaction."""
     current = schema_version(conn)
     if current > len(migrations):
@@ -121,8 +148,12 @@ def migrate(conn: sqlite3.Connection, migrations: Sequence[str]) -> None:
         target = version + 1
         conn.execute("BEGIN IMMEDIATE")
         try:
-            for statement in _statements(migrations[version]):
-                conn.execute(statement)
+            step = migrations[version]
+            if isinstance(step, str):
+                for statement in _statements(step):
+                    conn.execute(statement)
+            else:
+                step(conn)
             conn.execute(f"PRAGMA user_version = {target:d}")
         except BaseException:
             conn.execute("ROLLBACK")

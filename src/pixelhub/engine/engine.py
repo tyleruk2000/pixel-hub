@@ -9,13 +9,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
-from pixelhub.engine.runtime import AppRuntime, AppServices, ErrorListener, RenderEnvironment
+from pixelhub.engine.runtime import (
+    AppRuntime,
+    AppServices,
+    AppStartError,
+    ErrorListener,
+    RenderEnvironment,
+)
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
 from pixelhub.sdk import DisplayMode, HealthStatus, Preferences
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Collection
 
     from pixelhub.clock import Clock
     from pixelhub.providers import ProviderKey
@@ -39,6 +45,10 @@ class UnsupportedGeometryError(ValueError):
 class Attachment:
     key: SessionKey
     sink: FrameSink
+
+
+def _background_wake() -> None:
+    """The listener that keeps an app running without a display (nothing to wake)."""
 
 
 class _SlotSink:
@@ -79,6 +89,7 @@ class Engine:
         }
         self._sessions: dict[SessionKey, RenderSession] = {}
         self._stopping: set[asyncio.Task[None]] = set()
+        self._background: set[str] = set()
         self._closed = False
 
     @property
@@ -111,6 +122,20 @@ class Engine:
         for runtime in self._runtimes.values():
             if runtime.running:
                 await runtime.restart()
+
+    async def keep_running(self, app_ids: Collection[str]) -> None:
+        """Run exactly these apps in the background too (start, update loop, no rendering),
+        e.g. so they can watch their data and raise events while another app is shown."""
+        wanted = {a for a in app_ids if a in self._runtimes}
+        for app_id in sorted(self._background - wanted):
+            self._background.discard(app_id)
+            await self._runtimes[app_id].release(_background_wake)
+        for app_id in sorted(wanted - self._background):
+            try:
+                await self._runtimes[app_id].acquire(_background_wake)
+            except AppStartError:
+                continue  # recorded in the app's health; retried when the set changes
+            self._background.add(app_id)
 
     def provider_keys(self, app_id: str) -> tuple[ProviderKey, ...]:
         """Provider keys the app subscribed to in its current or last run."""
@@ -203,4 +228,5 @@ class Engine:
         sessions = list(self._sessions.values())
         self._sessions.clear()
         await asyncio.gather(*(session.stop() for session in sessions), *self._stopping)
+        await self.keep_running(())
         log.info("engine stopped (%d sessions)", len(sessions))

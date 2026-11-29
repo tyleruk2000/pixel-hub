@@ -106,12 +106,29 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
             "/api/apps/clock/config", json={"config": {"color": "ice", "show_seconds": True}}
         )
         client.put("/api/apps/testpattern/enabled", json={"enabled": False})
-        rotation = {
-            "enabled": True,
-            "default_dwell_s": 15,
-            "items": [{"app": "clock", "duration_s": 60}],
+        automation = {
+            "playlists": [
+                {
+                    "id": "default",
+                    "name": "Default",
+                    "default_dwell_s": 15,
+                    "items": [{"app": "clock", "duration_s": 60}],
+                }
+            ],
+            "default": {"kind": "playlist", "playlist": "default"},
+            "rules": [
+                {
+                    "id": "night",
+                    "name": "Night",
+                    "start": "23:00",
+                    "end": "06:30",
+                    "target": {"kind": "app", "app": "clock"},
+                }
+            ],
+            "triggers": [{"id": "alerts", "name": "Alerts", "action": {"kind": "alert"}}],
+            "night": {"enabled": True, "brightness": 10},
         }
-        client.put("/api/automation/rotation", json=rotation)
+        assert client.put("/api/automation", json=automation).status_code == 200
         client.put("/api/settings/secrets/token", json={"value": "never-exported"})
         response = client.get("/api/settings/backup")
         assert response.status_code == 200
@@ -130,7 +147,7 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
 
     with running(make_boot(data_dir=tmp_path / "fresh")) as fresh:
         backup["apps"]["someplugin"] = {"enabled": True, "config": {"x": 1}}
-        backup["rotation"]["items"].append({"app": "someplugin"})
+        backup["automation"]["playlists"][0]["items"].append({"app": "someplugin"})
         result = fresh.post("/api/settings/restore", json=backup)
         assert result.status_code == 200, result.text
         assert result.json() == {
@@ -140,9 +157,11 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
         assert fresh.get("/api/display/settings").json()["rotation"] == 180
         assert fresh.get("/api/settings/general").json()["units"] == "imperial"
         assert fresh.get("/api/apps/testpattern").json()["enabled"] is False
-        assert fresh.get("/api/automation").json()["rotation"]["items"] == [
-            {"app": "clock", "duration_s": 60}
-        ]
+        restored = fresh.get("/api/automation").json()["settings"]
+        assert restored["playlists"][0]["items"] == [{"app": "clock", "duration_s": 60}]
+        assert restored["rules"][0]["id"] == "night"
+        assert restored["triggers"][0]["action"] == {"kind": "alert"}
+        assert restored["night"]["brightness"] == 10
         image = Image.open(io.BytesIO(fresh.get("/api/display/frame.png").content))
         assert image.size == (64, 64)
         assert fresh.get("/api/display/frame.png").content == frame_before
@@ -162,7 +181,8 @@ def test_restore_validates_everything_first(client: TestClient) -> None:
 
     mutations: list[tuple[tuple[str, ...], dict[str, Any]]] = [
         ((), {"format": "something-else"}),
-        ((), {"version": 2}),
+        ((), {"version": 3}),
+        (("automation",), {"rules": [{"id": "x"}]}),
         ((), {"extra": True}),
         (("display",), {"width": 9999}),
         (("apps",), {"../../etc": {"enabled": True, "config": {}}}),
@@ -177,3 +197,36 @@ def test_restore_validates_everything_first(client: TestClient) -> None:
     tiny = json.loads(json.dumps(backup))
     tiny["display"].update(width=16, height=16)
     assert client.post("/api/settings/restore", json=tiny).status_code == 422
+
+
+def test_restore_upgrades_a_version_1_backup(client: TestClient) -> None:
+    """Backups from before Phase 5 carry one rotation playlist and a manual selection."""
+    backup = client.get("/api/settings/backup").json()
+    del backup["automation"]
+    backup["version"] = 1
+    backup["rotation"] = {
+        "enabled": True,
+        "default_dwell_s": 12,
+        "items": [{"app": "clock", "duration_s": None}, {"app": "gone"}],
+    }
+    backup["selected"] = {"app": "weather"}
+    assert client.post("/api/settings/restore", json=backup).status_code == 200
+    settings = client.get("/api/automation").json()["settings"]
+    assert settings["playlists"] == [
+        {
+            "id": "default",
+            "name": "Default",
+            "default_dwell_s": 12,
+            "items": [{"app": "clock", "duration_s": None}],  # "gone" is not installed
+        }
+    ]
+    assert settings["default"] == {"kind": "playlist", "playlist": "default"}
+    assert client.get("/api/settings/backup").json()["version"] == 2
+
+
+def test_restore_reports_automation_references_per_field(client: TestClient) -> None:
+    backup = client.get("/api/settings/backup").json()
+    backup["automation"]["default"] = {"kind": "playlist", "playlist": "missing"}
+    response = client.post("/api/settings/restore", json=backup)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "automation", "default", "playlist"]
