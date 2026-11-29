@@ -82,7 +82,7 @@ class FakeSimConnect:
         self._queue: deque[tuple[int, bytes]] = deque()
         self._text_sent_at = -1e9
         self._last_main: bytes | None = None
-        self._paused: bool | None = None
+        self._filled_at: float | None = None
 
     def _running(self) -> bool:
         t = self.clock()
@@ -123,7 +123,8 @@ class FakeSimConnect:
         return header + body + payload
 
     def get_next_dispatch(self) -> tuple[int, bytes] | None:
-        if self.opened and not self._queue:
+        if self.opened and not self._queue and self.clock() != self._filled_at:
+            self._filled_at = self.clock()  # one simulation frame's worth per tick
             self._fill()
         return self._queue.popleft() if self._queue else None
 
