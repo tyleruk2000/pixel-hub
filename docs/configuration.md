@@ -6,7 +6,8 @@ night mode and the brightness schedule ([automation.md](automation.md)), locatio
 units, API credentials, the admin password — is set in the web UI and stored
 in one SQLite file. There are no configuration files to edit.
 
-The only inputs read at start-up are where to listen and where to keep data.
+Boot inputs choose where to listen, where to keep data and, for the Linux
+HUB75 service, which user runs the process after the driver starts.
 
 ## Boot options
 

@@ -1,25 +1,23 @@
 # Writing plugins
 
-An app is a Python class that draws to a small RGB canvas. PixelHub ships
-built-in apps in `src/pixelhub/apps/` (`clock`, `world_clocks`, `countdown`, `timers`,
-`message`, `sun_moon`, `weather`, `metar`, `aircraft`, `hf-conditions`, `satellites`,
-`animations`, `testpattern`) and loads more from the `plugins` folder in its
-[data directory](configuration.md#the-data-directory). The data apps are the
-reference for apps that use external data: read `weather.py` alongside this
-guide.
+An app is a Python class that renders to an RGB canvas. PixelHub ships
+[built-in apps](../README.md#included-apps) and loads local apps from the
+`plugins` folder in its [data directory](configuration.md#the-data-directory).
+The built-in weather app is an example of provider subscriptions and native
+layouts. [Weather source](../src/pixelhub/apps/weather.py)
 
 > **Plugins are trusted code.** A plugin is ordinary Python, imported into the
 > PixelHub process with the same privileges as the service: it can read and
 > write files, open network connections and run programs. It is **not**
 > sandboxed. Only install plugins you have written or reviewed yourself.
 
-This guide describes the SDK as of Phase 4. The plugin API is new and may
-change before a 1.0 release. **Changed in Phase 4:** `start()` takes an
-`AppContext` argument (`async def start(self, ctx: AppContext) -> None`).
+The plugin API may change before a 1.0 release.
 
 ## The contract
 
-Import from `pixelhub.sdk` only. Other PixelHub modules are internal.
+Use `pixelhub.sdk` for the public plugin contract. The worked sunrise
+example also reuses a built-in provider from `pixelhub.providers`, whose
+implementation can change with PixelHub.
 
 An app subclasses `AppPlugin[ConfigT]` and provides:
 
@@ -28,20 +26,22 @@ An app subclasses `AppPlugin[ConfigT]` and provides:
 | `manifest` | yes | An `AppManifest`: id, name, version and timing (below) |
 | `Config` | no | A Pydantic model for the app's settings. The web UI turns its JSON schema into a form (see [Settings](#settings-and-the-web-ui)). Default: `NoConfig` (no settings) |
 | `render(canvas, ctx)` | yes | Draw the current state. **Synchronous, no I/O.** Use `ctx.now`, never the system clock, so output is deterministic and testable |
-| `async update(ctx)` | no | Fetch or compute data and keep it on `self`. Runs once after `start()`, then every `manifest.refresh_interval` seconds |
-| `state()` | no | A JSON-serialisable view model, served at `GET /api/apps/<id>/state` to logged-in users (and later used by the native dashboard) |
-| `async start(ctx)` / `async stop()` | no | Acquire and release resources when the app gains its first viewer and loses its last. `ctx` is an `AppContext`: subscribe to data providers and read credentials here (see [Data](#data-providers-credentials-and-freshness)) |
-| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)`; shown on the app's card in the UI and in `GET /api/health` |
+| `async start(ctx: AppContext)` / `async stop()` | no | Acquire resources when the first consumer starts using the app and release them when the last leaves. Subscribe to providers and read credentials in `start(ctx)`. [Data providers](#data-providers-credentials-and-freshness) |
+| `async update(ctx: UpdateContext)` | no | Fetch or compute data and keep it on `self`. Runs once after `start(ctx)` and repeats if `manifest.refresh_interval` is set |
+| `state()` | no | Return a JSON-serialisable view model for browser dashboards and the signed-in `GET /api/apps/<id>/state` endpoint |
+| `async on_action(action_id, ctx: AppContext)` | no | Run a named control from `manifest.actions`. [Actions](#actions-buttons-for-your-app) |
+| `on_input(event)` / `next_change(ctx: RenderContext)` | no | Handle device input or report the next expected frame change for e-paper scheduling. [Render profiles and input](#other-displays-render-profiles-and-input) |
+| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)` for the app card and the signed-in health response |
 
 PixelHub validates your settings with `Config` and passes the result to
 `__init__(config)`, available as `self.config`. If you override `__init__`,
 call `super().__init__(config)`.
 
-An app runs only while something displays it. Rendering happens on frame
-boundaries aligned to the wall clock (every `frame_interval` seconds, so a
-one-second clock ticks exactly on the second) or as soon as possible after
-`ctx.request_render()`. A frame is sent to displays only if its pixels
-changed.
+A display session, dashboard feed, automation event trigger or action can
+keep an app running. Rendering happens on frame boundaries aligned to the
+wall clock (every `frame_interval` seconds, so a one-second clock ticks on
+the second) or as soon as possible after `ctx.request_render()`. A frame is
+sent to displays only if its pixels changed.
 
 ### Manifest fields
 
@@ -58,24 +58,26 @@ changed.
 | `min_width`, `min_height` | `8` | Smallest canvas the app supports; smaller requests are refused |
 | `refresh_interval` | `None` | Seconds between `update()` calls; `None` runs it once at start |
 | `frame_interval` | `1.0` | Seconds between frames, from `0.02` (50 fps) to `3600` |
-| `display_modes` | `("matrix",)` | `matrix` renders pixels; `dashboard` is reserved for Phase 5 |
+| `display_modes` | `("matrix",)` | `matrix` enables pixel rendering. Dashboard widgets can read `state()` from any app without the `dashboard` flag |
+| `profiles` | `("matrix",)` | Native layouts. Include `matrix`, plus `eink` or `colour` where implemented |
+| `suits` | `()` | Display technologies recommended in the web UI. An empty value uses the technologies covered by the native profiles |
 | `required_providers` | `()` | Ids of the data providers the app subscribes to; `ctx.subscribe` refuses others. The web UI lists them for simulation switches and status |
+| `actions` | `()` | Up to 16 named controls implemented by `on_action`. [Actions](#actions-buttons-for-your-app) |
 
 ### Drawing
 
-`render` receives a `Canvas` of `ctx.width` × `ctx.height` pixels. Coordinates
-are integers with (0, 0) at the top left; drawing outside the canvas is
-clipped. There is no anti-aliasing or blending, so the same code produces the
-same pixels on every machine and on the LED panel. Colours are `(r, g, b)`
-tuples of 0–255.
+`render` receives a `Canvas` of `ctx.width` × `ctx.height` pixels. Integer
+coordinates start at (0, 0) in the top left. The canvas clips drawing at its
+edges. Colours are `(r, g, b)` tuples of 0–255. Matrix pixel primitives and
+bitmap fonts write exact RGB values without anti-aliasing or blending.
 
 | Method | Draws |
 |---|---|
 | `fill(color)` | The whole canvas |
 | `pixel(x, y, color)` | One pixel |
 | `hline(x, y, length, color)`, `vline(...)` | A line |
-| `rect(x, y, width, height, color, filled=False)` | An outlined or filled rectangle |
-| `text(x, y, text, font, color, align=Align.LEFT, scale=1, spacing=0)` | One line of text; `y` is the top of the line box; returns the advance width |
+| `rect(x, y, width, height, color, *, filled=False)` | An outlined or filled rectangle |
+| `text(x, y, text, font, color, *, align=Align.LEFT, scale=1, spacing=0)` | One line of text; `y` is the top of the line box; returns the advance width |
 | `blit(bitmap, x, y, color, scale=1)` | The set bits of a 1-bit `Bitmap` |
 
 Fonts are bundled BDF bitmap fonts loaded with `load_font(name)` (cached after
@@ -90,9 +92,9 @@ write `"#ffb000"` or a palette name (`amber`, `phosphor`, `ice`, `red`,
 
 ### System-wide preferences
 
-The owner sets location, time zone, units and 12/24-hour clock once, in
-Settings. Both contexts carry them as `ctx.preferences` (a frozen
-`Preferences`), never as globals:
+The owner sets location, time zone, units and 12/24-hour clock in Settings.
+`AppContext`, `UpdateContext` and `RenderContext` carry them as
+`ctx.preferences` (a frozen `Preferences`).
 
 | Attribute | Type | Notes |
 |---|---|---|
@@ -143,14 +145,19 @@ Apps that show external data follow one pattern; the SDK does the shared parts.
    nothing is ever made up. No location configured? Show `SET LOCATION` and
    where to set it, as the weather app does, rather than guessing.
 5. **`state()`** returns the same data as plain JSON, with `simulated`,
-   `fetched_at` and the attribution, for the API and the future dashboard.
+   `fetched_at` and the attribution, for the API and browser dashboards.
 
 | `AppContext` member | Purpose |
 |---|---|
 | `now`, `preferences` | Time and the owner's location, zone, units, clock format |
 | `subscribe(provider, *, render_on_change=True)` | A `DataSubscription[T]`: `.snapshot`, `.status()`, `.key`, `.close()` |
+| `subscribe_source(ref, *, render_on_change=True)` | Subscribe to an owner-configured MQTT topic, Home Assistant entity or custom source |
+| `watch_topics(topic_filter, on_message=None, *, raw=False, maxsize=256)` | Receive an MQTT stream by callback or async iteration. [MQTT streams](#mqtt-streams-every-message-on-a-topic-filter) |
 | `secret(name)` | A stored credential or `None` |
 | `request_render()` | Re-render now |
+| `emit_event(kind, title, ...)` | Notify automation of an app event. [Raising events](#raising-events) |
+| `storage`, `cache` | Persistent JSON state and optional file cache. [Storage](#storage-state-that-survives-restarts) |
+| `source` | `start` for startup or `api`, `mqtt` or `input` for an action |
 
 ### The shared frame
 
@@ -249,6 +256,7 @@ class SunriseApp(AppPlugin[NoConfig]):
             "sunrise": day.sunrise.isoformat() if day and day.sunrise else None,
             "sunset": day.sunset.isoformat() if day and day.sunset else None,
             "simulated": bool(snap and snap.simulated),
+            "fetched_at": snap.fetched_at.isoformat() if snap else None,
             "attribution": ATTRIBUTION,
         }
 
@@ -276,9 +284,10 @@ class SunriseApp(AppPlugin[NoConfig]):
 PLUGIN = SunriseApp
 ```
 
-Test it with `pixelhub.sdk.testing.AppTester` and recorded data (below), and
-run `pixelhub render --app sunrise --simulate --out sun.png` to see it with
-simulated data.
+Test it with `pixelhub.sdk.testing.AppTester` and recorded data (below). After
+saving a location in Settings, run
+`pixelhub render --app sunrise --simulate --out sun.png` with the same data
+directory to see it with simulated data.
 
 ## Example: a countdown
 
@@ -307,6 +316,7 @@ from pixelhub.sdk import (
     UpdateContext,
     load_font,
 )
+from pixelhub.sdk.screen import fit_text
 
 
 class CountdownConfig(BaseModel):
@@ -324,8 +334,8 @@ class CountdownApp(AppPlugin[CountdownConfig]):
         description="Days left until a date.",
         version="0.1.0",
         author="You",
-        min_width=32,
-        min_height=16,
+        min_width=64,
+        min_height=32,
         refresh_interval=60.0,  # update() once a minute
         frame_interval=60.0,  # the picture changes at most once a minute
     )
@@ -353,14 +363,15 @@ class CountdownApp(AppPlugin[CountdownConfig]):
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         # Synchronous, no I/O; use ctx.now, never the system clock.
         days = self._days_left(ctx.now, ctx.preferences)
-        large = canvas.height >= 48  # room for three rows of text
+        large = canvas.width >= 128 and canvas.height >= 48
         label_font = load_font("6x10" if large else "4x6")
         number_font = load_font("10x20" if large else "7x13B")
         color = self.config.color
         dim = (color[0] // 2, color[1] // 2, color[2] // 2)
 
         unit = "DAY" if days == 1 else "DAYS"
-        rows = [(self.config.label, label_font, dim), (str(days), number_font, color)]
+        label = fit_text(self.config.label, label_font, canvas.width)
+        rows = [(label, label_font, dim), (str(days), number_font, color)]
         if large:
             rows.append((unit, label_font, dim))
         gap = 2
@@ -380,7 +391,8 @@ Points to note:
 - `render()` computes from `ctx.now` instead of relying on `update()` having
   run, so the frame is correct even for one-off renders. The date is taken in
   the owner's time zone (`ctx.preferences.localize`).
-- It chooses fonts by canvas height, so it works from 32×16 up.
+- It uses two rows at its 64×32 minimum and adds a unit label when the
+  canvas has room for larger fonts.
 
 ## Raising events
 
@@ -400,12 +412,11 @@ ctx.emit_event(
 )
 ```
 
-The event's source is your app's id. Whether anything happens is up to the
-owner's event triggers (Automation page, see [automation.md](automation.md)):
-they pick which events interrupt, for how long, how often, and whether your
-app or the alert screen is shown. Apps a trigger listens to keep running in the
-background. Emitting is cheap and safe to repeat on every update; invalid
-values raise `pydantic.ValidationError`.
+The event's source is your app's id. The owner's event triggers choose which
+events interrupt, for how long, how often, and whether your app or the alert
+screen is shown. An app remains active in the background while a trigger
+listens to it. Invalid event fields raise `pydantic.ValidationError`.
+[Automation](automation.md)
 
 ## Actions: buttons for your app
 
@@ -459,8 +470,8 @@ fresh `AppContext`: `ctx.source` says where it came from (`api`, `mqtt`,
 `input`), and subscriptions made with it last until the app stops. Raise
 `ActionError("message")` to refuse; the API answers `409` with the message.
 
-Keep what an action changes in `ctx.storage` (below), not in settings: saving
-settings replaces your app instance, and storage carries over.
+Use `ctx.storage` for action state, such as a running timer's timestamp.
+Storage carries over when a settings save replaces your app instance.
 `AppTester.action("start")` runs an action in tests the way PixelHub does.
 
 Removing a settings field later? Old stored configs still contain it, and
@@ -487,14 +498,17 @@ define their own shape; validate it with your own Pydantic model. See
 
 ## MQTT streams: every message on a topic filter
 
-`ctx.subscribe_source(MqttRef(topic))` gives the newest value of one exact topic
-(what a tile needs). For a stream, such as gateway packets on
-`msh/EU_868/2/json/#`, list `"mqtt"` in `required_providers` and watch a filter:
+List `"mqtt"` in `manifest.required_providers` for both subscription types.
+`subscribe_source` gives the newest value of one exact topic. `watch_topics`
+delivers every matching message on a filter, such as gateway packets on
+`msh/EU_868/2/json/#`.
 
 ```python
-from pixelhub.sdk import TopicMessage
+from pixelhub.sdk import AppContext, TopicMessage
+from pixelhub.sdk.sources import MqttRef
 
 async def start(self, ctx: AppContext) -> None:
+    self.temperature = ctx.subscribe_source(MqttRef(topic="sensors/kitchen/temperature"))
     self.watch = ctx.watch_topics("sensors/+/motion", self.on_message)
 
 def on_message(self, message: TopicMessage) -> None:
@@ -502,7 +516,9 @@ def on_message(self, message: TopicMessage) -> None:
 ```
 
 - `+` and `#` work as in MQTT. Every app watching the same filter shares one
-  broker subscription on PixelHub's connection (Settings → MQTT).
+  broker subscription on PixelHub's connection (Settings → MQTT). Callbacks
+  run synchronously on the event loop. Call `ctx.request_render()` when a
+  message changes what the app should show.
 - Without a callback, `ctx.watch_topics(filter, maxsize=256)` queues messages
   for `async for message in watch:`; when the queue is full the oldest is
   dropped (`watch.dropped` counts them).
@@ -545,8 +561,8 @@ async def update(self, ctx: UpdateContext) -> None:
   write a minute. `await ctx.storage.flush()` writes at once, for something
   that must not be lost to a power cut.
 - The same storage object serves every instance of your app, so settings
-  changes keep it. It is **app state, not settings: it is not in backups**
-  (restoring a backup on another machine starts your app without it).
+  changes keep it. Settings backups omit app storage. A restore on another
+  machine starts the app with fresh storage.
 - `ctx.cache` is a directory for larger files (`<data dir>/cache/<app id>`,
   owner-only): `cache.write(name, data)` (atomic), `cache.read(name)`,
   `cache.age(name)` in seconds, `cache.delete(name)`. Names are plain file
@@ -573,11 +589,13 @@ up at once instead of at their next 2-second check.
 
 ## Other displays: render profiles and input
 
-Besides the LED matrix, PixelHub drives e-paper and colour screens
-([devices.md](devices.md)). `render` receives `ctx.profile`: `matrix`
-(always), or `eink`/`colour` if the manifest lists them in `profiles`. Without
-a native layout, your matrix layout is scaled up for those displays, so an app
-works everywhere unchanged. To add one, branch on the profile:
+Besides the LED matrix, PixelHub drives e-paper and colour screens.
+`RenderContext.profile` identifies the layout the server chose. Every app
+declares `matrix` in `manifest.profiles`. Add `eink` or `colour` for native
+layouts on those displays. For a profile you omit, the engine renders the
+matrix layout and scales it. [Devices](devices.md)
+
+Branch on `ctx.profile` to draw a native layout.
 
 ```python
 manifest = AppManifest(..., profiles=(RenderProfile.MATRIX, RenderProfile.EINK),

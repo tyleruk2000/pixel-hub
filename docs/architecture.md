@@ -1,73 +1,70 @@
 # PixelHub architecture
 
-Status: accepted for Phase 2 · Last reviewed: 2026-11-29
-
 PixelHub is a local-first information display platform. One small Python
-process renders interchangeable applications to a HUB75 LED matrix, to a
-browser-based virtual matrix, or to a native web dashboard.
+process renders apps for local HUB75 panels, browser emulators and paired
+network displays. Browser dashboards also consume structured app state.
 
 ## 1. Shape of the system
 
-A modular monolith: one asyncio process, one SQLite file, no
-broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
-(512 MB), so every component must justify its memory.
+A single asyncio process owns app state, display scheduling and network
+services. SQLite persists settings and app storage. The server can run
+directly or in a container and can connect to an external MQTT broker or
+run an optional one in-process. The Raspberry Pi Zero 2 W (512 MB) is the
+baseline target. [Docker](docker.md) · [MQTT](mqtt.md)
 
-```
-            ┌──────────────── data providers (Phase 4) ───────────────┐
-            │ shared cache · timeouts · backoff · freshness stamps    │
-            └───────────────────────────┬─────────────────────────────┘
-                                        │ snapshots (never in render path)
- ┌───────────┐  manifest + config  ┌────▼─────┐   state (JSON-able)
- │ registry  ├────────────────────►│   apps   ├──────────────────────┐
- └───────────┘                     │ (plugins)│                      │
-                                   └────┬─────┘                      │
-                              render(canvas, ctx)                    │
-                                   ┌────▼─────┐   RGB frame    ┌─────▼──────┐
-        scheduler ───────────────►│  engine  ├───────────────►│  adapters  │
-        picks app per display      │ sessions │                │ hub75      │
-                                   └──────────┘                │ virtual(WS)│
-                                                               │ headless   │
- FastAPI: REST (auth) · WebSocket · static UI · hub (applies   │ dashboard  │
- settings live) · SQLite store                                  │            │
-                                                               └────────────┘
+```text
+Registry ── manifest and config ─┐
+Providers ── cached snapshots ──┴─► Apps ── JSON state ──► Dashboard widgets
+                                      │
+                               render(canvas, ctx)
+                                      ▼
+Scheduler ── display assignments ──► Engine ── RGB frames ──► HUB75, browser,
+                                                              network devices,
+                                                              PNG output
 ```
 
 ### Responsibilities
 
 | Module | Responsibility | Must not |
 |---|---|---|
-| `pixelhub.sdk` | Public plugin API: `AppPlugin`, `AppManifest`, `RenderContext`/`UpdateContext` (with `Preferences`), `Canvas`, `HealthStatus`, field types | Import anything from `engine`, `displays`, `api` |
-| `pixelhub.render` | `Canvas` (Pillow `RGB` image, integer coordinates, no anti-aliasing), BDF bitmap fonts, palettes | Do I/O beyond loading bundled assets |
+| `pixelhub.sdk` | Public plugin API: `AppPlugin`, `AppManifest`, `AppContext`/`UpdateContext`/`RenderContext`, provider and MQTT subscriptions, actions, storage and drawing helpers | Import anything from `engine`, `displays`, `api` |
+| `pixelhub.render` | RGB `Canvas`, BDF bitmap fonts, scalable type for native layouts and palettes | Do I/O beyond loading bundled assets |
 | `pixelhub.registry` | Discover and validate built-in and locally installed plugins (`<data_dir>/plugins`); instantiate them with stored configs; hold system screens (setup) apart from the catalogue | Fetch code from the network |
 | `pixelhub.engine` | Render sessions, frame scheduling, change detection, fan-out | Know about HTTP or hardware |
 | `pixelhub.displays` | `DisplayAdapter` implementations; panel orientation (`to_panel`) | Know about apps |
 | `pixelhub.devices` | Display capabilities and profiles, target models, pixel encoders and compression, the device protocol's messages, pairing, per-device link state, the push stream's backpressure, mDNS, the Python virtual device | Import `api`, `core`, `engine` or `displays` |
-| `pixelhub.providers` (Phase 4) | External data with shared caching and freshness | Be called from `render()` |
+| `pixelhub.providers` | External data with shared caching and freshness | Be called from `render()` |
 | `pixelhub.scheduler` | What the main display shows, why, and how bright: playlists, schedule rules, pins, night mode, diagnostics, event interruptions, the brightness schedule and local sunrise/sunset ([automation.md](automation.md)) | Render, persist, import the engine |
 | `pixelhub.config` | Boot options only: host, port, data directory (flags, else `PIXELHUB_*`) | Hold anything editable in the UI |
 | `pixelhub.settings` | Pydantic models of the settings stored in the database | — |
-| `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs, credentials, password hash, sessions | Know about HTTP or the engine |
+| `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs and state, credentials, password hash, sessions, network devices and dashboards | Know about HTTP or the engine |
 | `pixelhub.auth` | scrypt password hashing, setup code, cookie sessions, login backoff | Know about HTTP |
 | `pixelhub.core` | The hub: owns store, registry, engine, scheduler and auth; validates, persists and applies every management change live; events, per-app logs, system figures, backup | Know about HTTP |
+| `pixelhub.dashboards` | Dashboard definitions, display links, app state feeds and access policy | Draw or lay out browser widgets |
 | `pixelhub.api` | FastAPI app factory, REST, WebSocket, session and CSRF checks, static assets | Contain rendering or business logic |
 | `frontend/` | React + TypeScript + Tailwind; emulator, display pages, management UI | Be required at runtime as Node |
 
 ### The app contract
 
-An app is a class with a manifest and three concerns kept apart:
+An app has a manifest, a Pydantic `Config` model and a lifecycle shared by
+its consumers. The engine calls `async start(ctx: AppContext)` when the app
+gains its first consumer and `async stop()` when the last leaves. `AppContext`
+supplies provider subscriptions, credentials, MQTT topic watches, event routing and
+app storage. An app can also receive named controls in
+`async on_action(action_id, ctx: AppContext)` (ADR-17).
 
-1. **Data** — `async update(ctx)` may await providers and stores a small state
-   object. It is driven by the manifest's `refresh_interval`, never by frames.
+1. **Data** — `async update(ctx: UpdateContext)` runs after `start(ctx)` and
+   repeats when the manifest sets `refresh_interval`. It can await I/O and
+   update the app's state. Apps can also receive data through subscriptions.
 2. **State** — `state()` returns a JSON-serialisable view model. The native
    dashboard and the API consume this; so do tests.
-3. **Pixels** — `render(canvas, ctx)` is synchronous, does no I/O, and draws
-   the current state at whatever resolution it is given. `ctx.now` is injected
-   so rendering is deterministic.
+3. **Pixels** — `render(canvas, ctx: RenderContext)` is synchronous and
+   draws the state at the requested size and render profile without I/O.
+   The engine supplies `ctx.now` so rendering is deterministic.
 
-Apps never see an adapter. The same `render()` output goes to the physical
-matrix and the emulator, so the emulator is pixel-identical by construction.
-Dashboard mode does **not** upscale the framebuffer: it renders `state()` with
-real web components.
+The physical matrix and emulator consume the same rendered pixels. A
+dashboard uses React widgets for `state()` and can also embed a pixel preview
+through its App screen widget. [Plugin SDK](plugins.md) · [Dashboards](dashboards.md)
 
 ### Render sessions
 
@@ -79,7 +76,8 @@ for a display's profile or the scaled matrix fallback (ADR-14). A session:
 - sleeps until the next frame boundary (`manifest.frame_interval`, aligned to
   wall-clock) or until the app calls `ctx.request_render()`;
 - renders, compares with the previous frame, and publishes only on change;
-- stops when its last consumer leaves, so idle apps cost nothing.
+- stops when its last consumer leaves. Other sessions, dashboard feeds or
+  automation holds may keep the app itself running.
 
 Fan-out to browser clients uses a per-client queue of size 1 that always holds
 the newest frame: a slow tablet drops frames instead of growing memory.
@@ -111,12 +109,13 @@ compression or diffing until measurements say it is needed.
 
 ## 2. Display adapters
 
-| Adapter | Phase | Notes |
-|---|---|---|
-| Virtual matrix | 1 | WebSocket fan-out to the HTML Canvas emulator |
-| Headless | 1 | Writes PNG; used by golden-image tests and `pixelhub render` |
-| HUB75 | 3 | `rpi-rgb-led-matrix` via `SetImage` + `SwapOnVSync`; optional dependency |
-| Native dashboard | 5 | Streams app `state()`; rendered by React widgets |
+| Output | Notes |
+|---|---|
+| Virtual matrix | WebSocket fan-out to the HTML Canvas emulator |
+| Headless | Writes PNG for `pixelhub render` |
+| HUB75 | Optional `rpi-rgb-led-matrix` driver using `SetImage` and `SwapOnVSync` |
+| Network devices | Display Protocol v1 over HTTP pull or WebSocket push. [Display protocol](display-protocol.md) |
+| Browser dashboard | Streams app `state()` to React widgets. [Dashboards](dashboards.md) |
 
 ## 3. Technology compatibility assessment
 
@@ -126,7 +125,7 @@ Verified against upstream sources on 2026-11-28 unless marked otherwise.
 |---|---|---|
 | Pi Zero 2 W | Supported by `hzeller/rpi-rgb-led-matrix`; slow only with rotation mappers on large displays | Baseline target stands; do rotation in Pillow before `SetImage` if needed |
 | Pi 4 | Supported; needs a higher `--led-slowdown-gpio` | Expose `gpio_slowdown` in the display profile |
-| Pi 5 | Upstream README is contradictory: RP1 support "added" (`--led-rp1-pio`) yet "not officially supported as of 2025/11" | Treat as **experimental** for HUB75. Pi 5 is fully supported for HDMI/browser output. Adafruit Piomatter is a possible second adapter |
+| Pi 5 | Upstream README is contradictory: RP1 support "added" (`--led-rp1-pio`) yet "not officially supported as of 2025/11" | Pi 5 HUB75 output is experimental. HDMI/browser output has no HUB75 driver dependency. Adafruit Piomatter is a possible second adapter |
 | Python bindings | Not on PyPI. `pip install git+https://github.com/hzeller/rpi-rgb-led-matrix`; build moved to scikit-build-core + CMake in Feb 2026; `requires-python >=3.11` | Installer builds it into the venv. Python floor is **3.11** (Raspberry Pi OS Bookworm). 3.13 (Trixie) with the bindings is unverified |
 | Building on Zero 2 W | Source build can exhaust tmpfs/RAM | Installer sets `TMPDIR` to disk, `MAX_JOBS=1`, and adds temporary swap |
 | Bonnet/HAT | `adafruit-hat` mapping; `adafruit-hat-pwm` after the GPIO4–GPIO18 solder mod; 64×64 panels need the address-E pad bridged | Document in the wiring guide |
@@ -141,8 +140,9 @@ source (checked per integration in Phase 4).
 
 ## 4. Decisions
 
-- **ADR-1 Modular monolith, single process.** Fits 512 MB; simple to install
-  and reason about. Revisit only if a driver needs process isolation (see §6).
+- **ADR-1 Modular monolith, single process.** Targets hosts with 512 MB and
+  keeps installation and operation in one service. Revisit if a driver needs
+  process isolation (see §6).
 - **ADR-2 Server-side framebuffer, raw RGB over WebSocket.** One renderer for
   hardware and emulator. Cost: ~25 kB per changed frame at 128×64, acceptable
   on a LAN.
@@ -157,9 +157,11 @@ source (checked per integration in Phase 4).
   an explicit local action.
 - **ADR-6 Frontend built ahead of time.** `vite build` output is packaged into
   the wheel; devices need no Node.js. Build output is not committed.
-- **ADR-7 Everything is configured in the web UI** (revised in Phase 2). Boot
-  inputs are only `--host`, `--port` and `--data-dir` (or `PIXELHUB_HOST`,
-  `PIXELHUB_PORT`, `PIXELHUB_DATA_DIR`), plus `PIXELHUB_FIXED_TIME` for tests.
+- **ADR-7 Application settings are configured in the web UI** (revised in
+  Phase 2). Set the listen address, port and data directory with `--host`,
+  `--port` and `--data-dir` (or `PIXELHUB_HOST`, `PIXELHUB_PORT`,
+  `PIXELHUB_DATA_DIR`). `--user` and `--allow-root` control HUB75 startup
+  privileges. `PIXELHUB_FIXED_TIME` supplies a fixed clock for tests.
   Display geometry, apps and their configs, rotation, location, time zone,
   units and credentials live in one SQLite file in the data directory, are
   validated with Pydantic on save and on load, and are applied live. Bad
@@ -249,10 +251,13 @@ source (checked per integration in Phase 4).
   our own jittered backoff. The optional bundled broker is amqtt (in-process,
   memory only), chosen after an evaluation recorded in [mqtt.md](mqtt.md);
   both are optional extras (`pixelhub[mqtt]`, `pixelhub[broker]`) imported
-  lazily, and installed in the Docker image. Home Assistant uses a small
-  WebSocket client on `wsproto` (already a dependency) through the SSRF guard.
+  lazily, and installed in the Docker image. Apps that need every packet use
+  `ctx.watch_topics()` with a callback or bounded async queue. The MQTT
+  connection shares each topic filter across watches, and the engine closes
+  an app's watches on stop. Home Assistant uses a small WebSocket client on
+  `wsproto` (already a dependency) through the SSRF guard.
   Owner-written mappings use a small parsed extraction language, never `eval`
-  ([custom-sources.md](custom-sources.md)).
+  ([custom-sources.md](custom-sources.md)). [MQTT streams in the SDK](plugins.md#mqtt-streams-every-message-on-a-topic-filter)
 
 - **ADR-17 App actions and per-app storage.** Controls an app offers (Start,
   Pause, Play, speed) are manifest `actions` with an optional `when` state key
@@ -270,7 +275,7 @@ source (checked per integration in Phase 4).
   one transaction a minute after the first change, on app stop and at
   shutdown, so frequent writes cost the SD card one write a minute. `ctx.cache`
   is a capped (32 MiB, oldest first) per-app directory under
-  `<data_dir>/cache`. App state is not configuration and is not in backups.
+  `<data_dir>/cache`. Settings backups omit app storage and cache files.
 - **ADR-18 Optional HTTPS in the same process; HTTP always on.** A second
   uvicorn server serves the same ASGI app over TLS in the same event loop with
   `lifespan="off"` and no signal capture, so it starts, moves port, reloads a
@@ -323,8 +328,7 @@ simulated source for development and tests.
 - **First-run window.** Until setup completes, anyone who can reach the
   service can read the code from the public display stream. The default
   `127.0.0.1` bind limits this to the local machine; LAN installs should
-  complete setup at once. Restricting the code to the physical panel is an
-  option once the HUB75 adapter exists (Phase 3).
+  complete setup at once.
 - No host allow-list is enforced; a DNS-rebinding page cannot use the
   session cookie (it is bound to the real host name), but could read the
   public display stream.
@@ -353,7 +357,7 @@ simulated source for development and tests.
 
 | Risk | Mitigation |
 |---|---|
-| Matrix library is in low-maintenance mode and its Python build changed recently | Adapter isolates it; installer pins a known-good commit; emulator path never needs it |
+| Matrix library is in low-maintenance mode and its Python build changed recently | The installer pins an upstream commit. The emulator has no driver dependency |
 | Pi 5 HUB75 support unsettled | Mark experimental; evaluate Piomatter adapter in Phase 3 |
 | Memory on Zero 2 W (FastAPI + Pillow + providers) | Lazy-import heavy optional modules (e.g. Skyfield); measure on hardware before claiming targets |
 | GPL boundary | Optional dependency, no vendoring, documented |

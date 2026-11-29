@@ -1,0 +1,27 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Local setup and administration, with a live display preview, schema-driven app settings, diagnostics, SQLite persistence, and settings backup and restore.
+- Fullscreen browser matrix and app-specific display pages, PNG rendering from the CLI, optional Raspberry Pi HUB75 output, a Pi installer and Docker deployment.
+- Display Protocol v1 with pairing, pull and push frames, display input, per-device app assignments, a browser emulator and a Python virtual device. Added firmware targets for CrowPanel e-paper and HMI boards and ESP32-S3 HUB75 boards, with a browser flasher project.
+- Matrix, e-paper and colour render profiles, with a scaled matrix fallback for apps without a native layout.
+- Browser dashboards with templates, a page designer, widgets that read app state, and revocable display links.
+- Playlists, time rules, night mode, brightness schedules, and event-driven takeovers with an optional countdown and Stay and Go now controls.
+- Optional built-in HTTPS, a configurable public address, MQTT with an optional bundled broker, Home Assistant, custom data sources and scoped push keys.
+- Clock and utility apps, weather and airport reports, aircraft and track-a-flight views, an airport board, UK rail and TfL, satellite passes, HF conditions, unofficial Formula 1 historical replay, and receive-only APRS, Meshtastic and experimental MeshCore.
+- Sim Bridge with synthetic replay and an iRacing app. The bridge also implements Microsoft Flight Simulator telemetry ingest. A flight simulator display app is pending.
+- Plugin SDK support for provider subscriptions, MQTT topic streams, actions and buffered per-app storage.
+
+### Fixed
+
+- PixelHub starts on macOS without importing Linux-only privilege APIs. Raspberry Pi service identity changes remain Linux-specific.
+- Aircraft T-tail geometry renders consistently across macOS and Linux despite platform trigonometric rounding differences.
+- Sim Bridge's SimConnect loader reports a platform error when the Windows-only DLL is requested elsewhere.
+
+### Verification status
+
+- Raspberry Pi HUB75 output and ESP32 boards await physical verification. Firmware builds, host tests and the virtual device cover the software path.
+- The simulator adapters have fake-source tests and the iRacing path has synthetic replay coverage. Live iRacing and Microsoft Flight Simulator connections await verification.

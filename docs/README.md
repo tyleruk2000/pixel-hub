@@ -1,0 +1,40 @@
+# PixelHub documentation
+
+The [project README](../README.md) has a quick start for macOS, Linux and
+Windows, an app list and the current hardware status.
+
+## Set up and manage PixelHub
+
+- [Configuration](configuration.md) covers first-run setup, the data directory, credentials, and backup and restore.
+- [Docker](docker.md) covers container setup on a home server or NAS.
+- [Raspberry Pi](raspberry-pi.md) covers the native installer, systemd and HUB75 output.
+- [HDMI and touchscreen kiosk](kiosk.md) covers fullscreen browser displays.
+- [HTTPS](https.md) covers built-in TLS and trusting a local certificate.
+- [Troubleshooting](troubleshooting.md) covers startup, displays and data problems.
+
+## Displays and automation
+
+- [Browser dashboards](dashboards.md) covers templates, widgets, the page designer, access and display care.
+- [Network and virtual displays](devices.md) covers pairing, app assignments, emulation and discovery.
+- [Automation](automation.md) covers playlists, time rules, brightness, night mode and event interruptions.
+- [HUB75 hardware](hardware.md) covers the reference build, parts, power and wiring.
+- [ESP32 firmware](firmware.md) covers board targets, builds, tests, flashing and first start. [Board catalogue](../hardware/catalogue/README.md) · [Firmware libraries](firmware-libraries.md)
+- [Display Protocol v1](display-protocol.md) specifies pairing, frames and input. [Schemas and test vectors](../protocol/README.md) · [Universal display design](universal-displays.md)
+
+## Connect data and apps
+
+- [Data sources](data-sources.md) records providers, access requirements, terms and attribution.
+- [MQTT and Home Assistant](mqtt.md) covers brokers, integration and commands.
+- [Custom data and push keys](custom-sources.md) covers HTTP, RSS, files, webhooks, dashboard tiles and the feed ticker.
+- [Amateur and mesh radio](radio.md) covers APRS, Meshtastic and experimental MeshCore.
+- [Sim Bridge](sim-bridge.md) covers the Windows companion, synthetic replay and the telemetry protocol. [iRacing app](iracing.md) · [Flight simulator telemetry](flight-sim.md)
+
+## Develop PixelHub
+
+- [Writing plugins](plugins.md) covers the SDK lifecycle, app actions, storage, MQTT streams and render profiles.
+- [Writing providers](providers.md) covers fetching, simulation, freshness and subscriptions.
+- [Display design language](design-language.md) covers matrix, e-paper and colour layouts.
+- [HTTP API](api.md) covers authentication, management and display and integration endpoints.
+- [Architecture and decisions](architecture.md) covers module boundaries, render sessions and design decisions.
+- [Development](development.md) covers setup, testing, golden images and Beads. [Frontend development](../frontend/README.md) · [Benchmarks](benchmarks.md)
+- [Credits](credits.md) covers artwork, fonts and inspiration. [Changelog](../CHANGELOG.md)

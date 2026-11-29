@@ -2,51 +2,51 @@
 
 **Your world, one pixel at a time.**
 
-PixelHub is a local-first information display platform. One small Python
-service renders interchangeable apps (a clock, world clocks, countdowns,
-kitchen and Pomodoro timers, a message board, sun and moon, animations,
-weather, airport METAR/TAF,
-aircraft overhead (online, no receiver needed, or from your own ADS-B
-receiver), an airport arrivals and departures board, UK rail departures
-(Rail Data Marketplace key), TfL line status and arrivals, satellite passes,
-amateur-radio HF conditions, APRS, Meshtastic and (experimental) MeshCore,
-all receive-only, Formula 1
-(unofficial) with historical race replays, and an iRacing sim dash fed by the
-[PixelHub Sim Bridge](docs/sim-bridge.md) on your gaming PC) to a HUB75 LED matrix
-driven by a Raspberry Pi, mirrors the same frames pixel for pixel in any
-browser on your network, and drives e-paper, LCD and LED screens on the network
-through a small device protocol, each with its own layout or the LED layout
-scaled up. No cloud service and no account.
+PixelHub is a local-first information display platform. One Python service
+runs interchangeable apps and sends their frames to a browser, a HUB75 LED
+matrix wired to a Raspberry Pi, or a paired e-paper, LCD or LED display on
+your network. Apps can draw a layout for each kind of screen. Browser
+dashboards combine app data with widgets you arrange in a page designer. A
+local admin account manages apps, devices and schedules from the web UI.
 
-You do not need any hardware to try it: the virtual matrix runs on a laptop.
+Try the virtual matrix on a laptop with no dedicated display hardware.
 
 ![The virtual 128×64 LED matrix showing the clock](docs/images/matrix-clock.png)
 
 ## Status
 
-PixelHub is early. Phases 1 and 2 are complete and Phase 3 is implemented
-but not yet tried on real hardware; later phases are planned and nothing
-below them should be assumed to exist yet.
+PixelHub is in early development. The browser and virtual devices let you
+try the display software before using a physical panel.
 
-| Phase | Scope | Status |
-|---|---|---|
-| 1 · Foundation | Plugin SDK, render engine, clock and test-pattern apps, read-only API and WebSocket stream, browser LED emulator, CLI, tests and CI | Done |
-| 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
-| 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
-| 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov), HF conditions (NOAA SWPC), aircraft overhead (adsb.lol, local receiver, OpenSky) and satellite passes (CelesTrak, SGP4) apps. F1 still to come | In progress |
-| 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns (announced first, if you like), night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
-| D1 · Universal displays (server) | Display targets (follow main, one app or a playlist), render profiles (matrix, e-paper, colour) with a scaled fallback, pixel encoders, the device protocol with pairing by code, pull and push, a Devices section, a device emulator for any profile and a Python virtual device ([devices](docs/devices.md)) | Implemented; **no firmware yet**, tested against the virtual device |
-| 5 · Later | Native dashboard mode, Home Assistant/MQTT, custom data sources | Planned |
-| 6 · Community | SDK template, plugin registry design, release packaging | Planned |
+| Area | Current status |
+|---|---|
+| Server and management | First-run setup, live previews, app settings and actions, diagnostics, optional HTTPS, and settings backup and restore. [Configuration](docs/configuration.md) · [HTTPS](docs/https.md) |
+| Automation and integrations | Playlists, time and sunrise/sunset rules, brightness, night mode, and event takeovers with optional advance notice. MQTT, Home Assistant, custom data sources and scoped push keys. [Automation](docs/automation.md) · [MQTT](docs/mqtt.md) · [Custom sources](docs/custom-sources.md) |
+| Browser displays | Virtual LED matrix, device emulator, and dashboards with templates, a page designer and revocable display links. [Devices](docs/devices.md) · [Dashboards](docs/dashboards.md) |
+| Raspberry Pi and HUB75 | Optional driver, native installer and systemd units. The driver integration has tests with a stand-in. Physical Pi and panel operation and Pi Zero 2 W performance remain unverified. [Raspberry Pi](docs/raspberry-pi.md) |
+| ESP32 network displays | Display Protocol v1 server and Python virtual device. Firmware targets cover CrowPanel 5.79-inch e-paper, CrowPanel 5-inch HMI and three ESP32-S3 HUB75 configurations. Firmware builds and host tests exist. Physical boards remain unverified. [Firmware](docs/firmware.md) · [Display protocol](docs/display-protocol.md) |
+| Sim Bridge | The Windows companion can send iRacing and Microsoft Flight Simulator telemetry. The iRacing dashboard and synthetic replay are available. Live simulator connections remain unverified, and the flight simulator display app is still pending. [Sim Bridge](docs/sim-bridge.md) · [Flight simulators](docs/flight-sim.md) |
 
-Work is tracked in [Beads](docs/development.md#tracking-work-with-beads)
-(`bd ready` lists what is ready to pick up).
+See the [changelog](CHANGELOG.md) for changes and
+[Beads](docs/development.md#tracking-work-with-beads) for current work.
+
+## Included apps
+
+| Category | Apps |
+|---|---|
+| Time and utilities | Clock, World clocks, Countdown, Timers (including Pomodoro), Message board, Sun & moon |
+| Weather and aviation | Weather, airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
+| Radio and space | HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
+| Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
+| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing. [iRacing setup](docs/iracing.md) |
+| Data and diagnostics | Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
+
+Data apps can use simulated data for previews. Source requirements, limits
+and attribution are recorded in the [data source guide](docs/data-sources.md).
 
 ## Quick start (no hardware)
 
-To run PixelHub in Docker on a NAS or home server instead, see
-[docs/docker.md](docs/docker.md).
-
+To run PixelHub in Docker on a NAS or home server, see the [Docker guide](docs/docker.md).
 
 You need [uv](https://docs.astral.sh/uv/) (it installs a suitable Python for
 you; PixelHub needs Python 3.11 or newer) and, to build the web UI from
@@ -65,19 +65,11 @@ make frontend-build     # builds the UI into src/pixelhub/web/static
 uv run pixelhub run
 ```
 
-### Windows (PowerShell)
+### Windows
 
-`make` is not needed; these are the commands it runs.
-
-```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # if you do not have uv yet
-git clone https://github.com/tyleruk2000/pixel-hub.git
-cd pixel-hub
-uv sync --locked
-npm --prefix frontend ci
-npm --prefix frontend run build
-uv run pixelhub run
-```
+Run PixelHub in Docker or follow the Linux instructions inside WSL. Native
+Windows server startup is currently unsupported because it depends on Unix user APIs. The Sim Bridge
+is a separate Windows application. [Docker guide](docs/docker.md) · [Sim Bridge](docs/sim-bridge.md)
 
 Then open <http://127.0.0.1:8080/>. Stop the service with Ctrl+C. If you
 skipped the frontend build, the service still runs and every page explains how
@@ -104,13 +96,16 @@ headless machine the code is also in `setup-code` in the
 
 | URL | What it shows |
 |---|---|
-| `/` | The management UI (log in required) |
+| `/` | The management UI (login required after setup) |
 | `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app (no login) |
-| `/display/<app>` | The same, for a specific app, e.g. `/display/testpattern` |
+| `/display/<app>` | The virtual matrix for a specific app, such as `/display/testpattern` |
+| `/display/device/<id>` | Emulator for a managed display, with its own app or playlist, layout and orientation |
+| `/display/dashboard` or `/display/dashboard/<id>` | The default dashboard or a specific dashboard. [Access options](docs/dashboards.md#access) |
 
-The display page is meant for a spare monitor, tablet, TV or kiosk browser.
-Every option below is optional, and changes made with the on-screen controls
-are written back into the URL, so a configured view can be bookmarked.
+![The Home dashboard showing clocks, simulated London weather and the sun’s path](docs/images/dashboard-home.png)
+
+The virtual matrix fits a spare monitor, tablet, TV or kiosk browser. Its
+on-screen controls update the URL so you can bookmark your settings.
 
 | Parameter | Values | Default |
 |---|---|---|
@@ -127,99 +122,88 @@ Example kiosk URL: `/display/matrix?controls=0&glow=1`. Displays → Display
 pages in the UI builds these links for you.
 Keyboard: `F` fullscreen, `G` grid, `S` screenshot, `+`/`-` zoom, `0` fit.
 
-The browser receives the server's framebuffer unchanged, so the emulator shows
-exactly what a physical panel will show; the end-to-end tests check this LED
-by LED.
+The virtual matrix receives the server's RGB framebuffer. Browser tests
+check how the emulator displays those pixels.
 
 ### API
 
-The web UI is built on a documented JSON API: see [docs/api.md](docs/api.md)
-(and `/api/docs` on a running instance). Display endpoints
-(`/ws/display`, `/api/display`, `/api/display/frame.png`, `/api/health`)
-are public and read-only; everything else requires logging in.
+The web UI uses the JSON API, with interactive OpenAPI documentation at
+`/api/docs` on a running instance. The display stream and basic display and
+health endpoints are public and read-only. Management requires an admin
+session. Device pairing, push keys, dashboard links and Sim Bridge each
+have dedicated access rules. [HTTP API](docs/api.md)
 
 ## Command line
 
 ```bash
 uv run pixelhub run                              # serve on http://127.0.0.1:8080
 uv run pixelhub run --host 0.0.0.0 --port 9000   # serve your LAN on another port
+uv run pixelhub --data-dir /tmp/pixelhub run     # use a separate data directory
 uv run pixelhub apps                             # list installed apps
 uv run pixelhub render --app clock --out clock.png --at 2026-11-28T09:41:00Z
+uv run pixelhub render --app weather --simulate --out weather.png
 uv run pixelhub reset-password                   # forgot it? restart afterwards
 uv run pixelhub virtual-device --server http://127.0.0.1:8080 --profile eink-792x272
 uv run pixelhub --help                           # every option
 ```
 
-`render` writes one frame of any app, with its saved settings, to a PNG
-without starting a server (`--width`/`--height` render other sizes).
+`render` writes one frame with the app's saved settings to a PNG without
+starting a server. Override the dimensions with `--width` and `--height`.
+Set a location in the web UI before rendering Weather, including in simulation.
 `--data-dir PATH` and `--log-level debug|info|warning|error` go before the
 command name.
 
 ## Configuration
 
-There are no configuration files: settings are made in the web UI and stored
-in a SQLite database in the data directory. The only boot options are the
-listen address, port and data directory, as flags or environment variables:
+Settings are made in the web UI and stored in a SQLite database in the data
+directory. Set the listen address, port and data directory at startup with
+flags or environment variables.
 
 | Flag | Environment | Default |
 |---|---|---|
-| `--host` | `PIXELHUB_HOST` | `127.0.0.1` |
-| `--port` | `PIXELHUB_PORT` | `8080` |
-| `--data-dir` | `PIXELHUB_DATA_DIR` | `~/.local/share/pixelhub` (Linux), `~/Library/Application Support/PixelHub` (macOS), `%LOCALAPPDATA%\PixelHub` (Windows) |
+| `--host` (on `run`) | `PIXELHUB_HOST` | `127.0.0.1` |
+| `--port` (on `run`) | `PIXELHUB_PORT` | `8080` |
+| `--data-dir` (before `run`) | `PIXELHUB_DATA_DIR` | `$XDG_DATA_HOME/pixelhub` or `~/.local/share/pixelhub` (Linux), `~/Library/Application Support/PixelHub` (macOS) |
 
 The service listens on `127.0.0.1` by default. Use `--host 0.0.0.0` to let
 phones and other screens on your network reach it, and complete first-run
-setup straight away. Do not expose PixelHub directly to the internet. See
-[docs/configuration.md](docs/configuration.md) for the data directory,
-credentials, backups and security notes.
+setup straight away. Keep the service on your local network. The full
+startup options include the Pi service user's privilege controls.
+[Configuration](docs/configuration.md)
 
 ## Hardware
 
 The reference build is a Raspberry Pi Zero 2 W, an Adafruit RGB Matrix Bonnet
-and two 64×64 P2.5 panels (128×64 pixels, 320×160 mm). See
-[docs/hardware.md](docs/hardware.md) for the parts list, power and wiring
-notes, and [docs/raspberry-pi.md](docs/raspberry-pi.md) to install PixelHub
-on the Pi (`sudo scripts/install.sh`) and drive the panel. The LED panel code
-and installer are written from the driver's documentation and source and are
-tested against a stand-in for the driver, but have not yet run on a real Pi
-and panel. For an HDMI monitor or touchscreen, see [docs/kiosk.md](docs/kiosk.md).
+and two 64×64 P2.5 panels (128×64 pixels, 320×160 mm). The Pi installer is
+`sudo scripts/install.sh`. [Parts and wiring](docs/hardware.md) ·
+[Raspberry Pi install](docs/raspberry-pi.md) · [HDMI kiosk](docs/kiosk.md)
+
+Network displays pair by code and can follow the main display, a single app
+or a playlist. Try a profile in the device emulator or with the Python
+virtual device before choosing a board. [Devices](docs/devices.md) ·
+[Firmware and browser flasher](docs/firmware.md) · [Board catalogue](hardware/catalogue/README.md)
 
 ## Writing apps
 
 Apps are Python classes with a manifest, a typed config model and a
-`render(canvas, ctx)` method. Local plugins are loaded from the `plugins`
-folder in the data directory, and their settings appear in the web UI as a
-form generated from the config model. See
-[docs/plugins.md](docs/plugins.md) for a complete example. Plugins are trusted
-code and are **not** sandboxed.
+`render(canvas, ctx)` method. PixelHub loads local plugins from the `plugins`
+folder in the data directory and generates their settings forms from the
+config model. Only install plugins you trust to run with the service's
+permissions. [Plugin SDK and examples](docs/plugins.md)
 
 ## Documentation
 
-- [Architecture and decisions](docs/architecture.md)
-- [Configuration and data directory](docs/configuration.md)
-- [Browser dashboards: widgets, the designer, display links](docs/dashboards.md)
-- [HTTP API](docs/api.md)
-- [Optional HTTPS and trusting its certificate](docs/https.md)
-- [Devices: network and virtual displays](docs/devices.md), the [display protocol](docs/display-protocol.md) and the [universal display plan](docs/universal-displays.md)
-- [Docker](docs/docker.md)
-- [Matrix design language](docs/design-language.md)
-- [Writing plugins](docs/plugins.md)
-- [Data providers](docs/providers.md) and [data sources, terms and attribution](docs/data-sources.md)
-- [MQTT, the bundled broker and Home Assistant](docs/mqtt.md)
-- [Custom sources, push keys, dashboard tiles and the feed ticker](docs/custom-sources.md)
-- [Development](docs/development.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Hardware](docs/hardware.md)
-- [Raspberry Pi install and LED panel](docs/raspberry-pi.md)
-- [HDMI and touchscreen kiosk](docs/kiosk.md)
-- [Benchmarks](docs/benchmarks.md)
+Find setup, usage, hardware and contributor guides in the
+[documentation index](docs/README.md).
 
 ## Contributing
 
-Contributions are welcome: bug reports, app ideas, docs and code. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) to get set up (`make check` runs what CI
-runs), and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues
-privately as described in [SECURITY.md](SECURITY.md).
+Contributions are welcome. `make check` runs the backend checks. The
+contributor guide covers setup and the development guide lists frontend and
+end-to-end checks. [Contributing](CONTRIBUTING.md) ·
+[Development](docs/development.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
+Report security issues privately. [Security policy](SECURITY.md)
 
 ## Inspiration
 
@@ -238,3 +222,5 @@ The HUB75 driver PixelHub uses on a Raspberry Pi,
 [rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix), is
 GPL-2.0-or-later. It is an optional dependency that you install separately; it
 is not bundled with or vendored into PixelHub.
+
+ESP32 firmware binaries have board-specific licence terms. [Firmware licensing](firmware/LICENSING.md)
