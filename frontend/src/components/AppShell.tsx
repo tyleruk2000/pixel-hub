@@ -8,6 +8,7 @@ import { Wordmark } from "./Wordmark";
 const NAV: readonly { section: Section; label: string; short: string }[] = [
   { section: "overview", label: "Overview", short: "Overview" },
   { section: "apps", label: "Applications", short: "Apps" },
+  { section: "dashboards", label: "Dashboards", short: "Boards" },
   { section: "displays", label: "Displays", short: "Display" },
   { section: "devices", label: "Devices", short: "Devices" },
   { section: "automation", label: "Automation", short: "Auto" },
@@ -90,7 +91,7 @@ export function AppShell({ section, children }: { readonly section: Section; rea
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-panel-900 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="grid grid-cols-6">
+        <ul className="grid grid-cols-7">
           {NAV.map((item) => {
             const current = item.section === section;
             return (
@@ -99,7 +100,7 @@ export function AppShell({ section, children }: { readonly section: Section; rea
                   href={sectionPath(item.section)}
                   onClick={onLink}
                   aria-current={current ? "page" : undefined}
-                  className={`relative flex h-16 flex-col items-center justify-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.12em] ${
+                  className={`relative flex h-16 flex-col items-center justify-center gap-1 font-mono text-[9px] uppercase tracking-[0.06em] ${
                     current ? "text-amber" : "text-ink-faint"
                   }`}
                 >

@@ -10,8 +10,9 @@ aircraft overhead (online, no receiver needed, or from your own ADS-B
 receiver), an airport arrivals and departures board, UK rail departures
 (Rail Data Marketplace key), TfL line status and arrivals, satellite passes,
 amateur-radio HF conditions, APRS, Meshtastic and (experimental) MeshCore,
-all receive-only, and Formula 1
-(unofficial) with historical race replays) to a HUB75 LED matrix
+all receive-only, Formula 1
+(unofficial) with historical race replays, and an iRacing sim dash fed by the
+[PixelHub Sim Bridge](docs/sim-bridge.md) on your gaming PC) to a HUB75 LED matrix
 driven by a Raspberry Pi, mirrors the same frames pixel for pixel in any
 browser on your network, and drives e-paper, LCD and LED screens on the network
 through a small device protocol, each with its own layout or the LED layout

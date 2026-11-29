@@ -145,3 +145,8 @@ export function pageLayout(page: Page, orientation: Orientation): PageLayout {
 export function orientationFor(width: number, height: number): Orientation {
   return height > width * 1.05 ? "portrait" : "landscape";
 }
+
+/** CSS grid placement for a rectangle. */
+export function gridArea(rect: Rect): { gridColumn: string; gridRow: string } {
+  return { gridColumn: `${rect.x + 1} / span ${rect.w}`, gridRow: `${rect.y + 1} / span ${rect.h}` };
+}

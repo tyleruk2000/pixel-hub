@@ -1,0 +1,73 @@
+name: Sim bridge
+
+# The PixelHub Sim Bridge (bridge/): its tests on Linux and Windows, and a
+# one-file Windows build as an artifact. The Windows build has not been run by
+# the authors yet (see docs/sim-bridge.md, "Verified and unverified").
+
+on:
+  push:
+    paths: ["bridge/**", "protocol/sim-bridge/**", "src/pixelhub/integrations/simbridge/**", ".github/workflows/sim-bridge.yml"]
+  pull_request:
+    paths: ["bridge/**", "protocol/sim-bridge/**", "src/pixelhub/integrations/simbridge/**", ".github/workflows/sim-bridge.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run mypy
+      - run: uv run pytest
+
+  build-windows:
+    name: Windows one-file build
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --locked --extra iracing --group build
+      - name: PyInstaller
+        run: >
+          uv run pyinstaller --onefile --console --name pixelhub-sim-bridge
+          --collect-submodules pixelhub_bridge src/pixelhub_bridge/__main__.py
+      - name: Smoke test
+        run: dist/pixelhub-sim-bridge.exe --version
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pixelhub-sim-bridge-windows
+          path: bridge/dist/pixelhub-sim-bridge.exe
+          if-no-files-found: error

@@ -63,7 +63,7 @@ class _Page:
 def home() -> DashboardBody:
     main = (
         _Page("p1", "Home")
-        .add("clock.digital", "clock", (0, 0, 4, 3), seconds=True)
+        .add("clock.digital", None, (0, 0, 4, 3), seconds=True)
         .add("weather.now", "weather", (4, 0, 5, 3))
         .add("sun.moon", "sun_moon", (9, 0, 3, 3))
         .add("weather.hourly", "weather", (0, 3, 8, 3), title="Next 24 hours")
@@ -74,9 +74,9 @@ def home() -> DashboardBody:
     )
     calm = (
         _Page("p2", "Calm")
-        .add("clock.word", "clock", (0, 0, 7, 8))
-        .add("clock.analog", "clock", (7, 0, 5, 4))
-        .add("weather.now", "weather", (7, 4, 5, 4), variant="compact")
+        .add("clock.word", None, (0, 0, 7, 8))
+        .add("clock.analog", None, (7, 0, 5, 4))
+        .add("weather.now", "weather", (7, 4, 5, 4))
     )
     return DashboardBody(
         name="Home",
@@ -91,7 +91,7 @@ def aviation() -> DashboardBody:
         .add("frame", "aircraft", (0, 0, 7, 5), title="Overhead")
         .add("frame", "airport_board", (7, 0, 5, 5), title="Airport")
         .add("clock.world", None, (0, 5, 4, 3), zones=["UTC", "local"])
-        .add("weather.now", "weather", (4, 5, 4, 3), variant="compact")
+        .add("weather.now", "weather", (4, 5, 4, 3))
         .add("frame", "metar", (8, 5, 4, 3), title="METAR")
     )
     return DashboardBody(name="Aviation", theme="oled", pages=(sky.page(),))
@@ -113,8 +113,8 @@ def race_day() -> DashboardBody:
     race = (
         _Page("p1", "Race")
         .add("frame", "f1", (0, 0, 8, 5), title="Formula 1")
-        .add("clock.digital", "clock", (8, 0, 4, 3))
-        .add("weather.now", "weather", (8, 3, 4, 2), variant="compact")
+        .add("clock.digital", None, (8, 0, 4, 3))
+        .add("weather.now", "weather", (8, 3, 4, 2))
         .add("weather.hourly", "weather", (0, 5, 8, 3), title="Track weather")
         .add("weather.days", "weather", (8, 5, 4, 3))
     )
@@ -124,7 +124,7 @@ def race_day() -> DashboardBody:
 def morning() -> DashboardBody:
     morning_page = (
         _Page("p1", "Morning")
-        .add("clock.digital", "clock", (0, 0, 5, 3), seconds=False)
+        .add("clock.digital", None, (0, 0, 5, 3), seconds=False)
         .add("weather.now", "weather", (5, 0, 4, 3))
         .add("timer", "timers", (9, 0, 3, 3), title="Timer")
         .add("frame", "uk_rail", (0, 3, 7, 5), title="Departures")
@@ -137,7 +137,7 @@ def morning() -> DashboardBody:
 def blank() -> DashboardBody:
     return DashboardBody(
         name="New dashboard",
-        pages=(_Page("p1", "Page 1").add("clock.digital", "clock", (0, 0, 4, 3)).page(),),
+        pages=(_Page("p1", "Page 1").add("clock.digital", None, (0, 0, 4, 3)).page(),),
     )
 
 

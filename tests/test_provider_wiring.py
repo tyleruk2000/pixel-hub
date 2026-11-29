@@ -135,6 +135,7 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
             "openf1",
             "openf1-cars",
             "openf1-live",
+            "sim-bridge",
             "aerodatabox",
             "raildata-ldb",
             "tfl-status",

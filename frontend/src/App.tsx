@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClient } from "./api/client";
 import { endpoints } from "./api/endpoints";
 import type { SessionInfo } from "./api/types";
@@ -23,8 +23,19 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SetupPage } from "./pages/SetupPage";
 
 /** Display pages are public and chrome-less; everything else is the management UI. */
+const DashboardEntry = lazy(() => import("./dashboard/entry").then((m) => ({ default: m.DashboardEntry })));
+const DashboardsPage = lazy(() => import("./pages/DashboardsPage").then((m) => ({ default: m.DashboardsPage })));
+const DashboardEditorPage = lazy(() => import("./pages/DashboardEditorPage").then((m) => ({ default: m.DashboardEditorPage })));
+
 export function App() {
   const route = matchRoute(usePathname());
+  if (route.page === "dashboard") {
+    return (
+      <Suspense fallback={null}>
+        <DashboardEntry key={window.location.href} />
+      </Suspense>
+    );
+  }
   if (route.page === "device") return <DeviceEmulatorPage source={{ target: route.target }} />;
   if (route.page === "display") {
     const preview = emulatorQuery(window.location.search);
@@ -93,6 +104,11 @@ function Management({ route }: { readonly route: Extract<Route, { page: "manage"
       <AppShell section={route.section}>
         {route.section === "overview" && <OverviewPage />}
         {route.section === "apps" && (route.app ? <AppDetailPage appId={route.app} /> : <AppsPage />)}
+        {route.section === "dashboards" && (
+          <Suspense fallback={<Loading label="Loading dashboards" />}>
+            {route.dashboard ? <DashboardEditorPage key={route.dashboard} dashboardId={route.dashboard} /> : <DashboardsPage />}
+          </Suspense>
+        )}
         {route.section === "displays" && <DisplaysPage />}
         {route.section === "devices" &&
           (route.target ? <DeviceDetailPage key={route.target} targetId={route.target} /> : <DevicesPage />)}

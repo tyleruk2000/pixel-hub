@@ -1,0 +1,27 @@
+/** Management endpoints for dashboards (signed in). */
+
+import type { ApiClient } from "../api/client";
+import type { DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, LinkCreated } from "./model";
+
+const enc = encodeURIComponent;
+
+export function dashboardApi(client: ApiClient) {
+  return {
+    list: () => client.get<DashboardSummary[]>("/api/dashboards"),
+    templates: () => client.get<DashboardTemplate[]>("/api/dashboards/templates"),
+    get: (id: string) => client.get<DashboardDetail>(`/api/dashboards/${enc(id)}`),
+    fromTemplate: (template: string, name?: string) =>
+      client.request<DashboardDetail>("POST", "/api/dashboards", { template, name: name ?? null }),
+    importBody: (dashboard: DashboardBody) => client.request<DashboardDetail>("POST", "/api/dashboards", { dashboard }),
+    publish: (id: string, body: DashboardBody) => client.request<DashboardDetail>("PUT", `/api/dashboards/${enc(id)}`, body),
+    saveDraft: (id: string, body: DashboardBody) => client.request<DashboardDetail>("PUT", `/api/dashboards/${enc(id)}/draft`, body),
+    discardDraft: (id: string) => client.request<DashboardDetail>("DELETE", `/api/dashboards/${enc(id)}/draft`),
+    duplicate: (id: string) => client.request<DashboardDetail>("POST", `/api/dashboards/${enc(id)}/duplicate`, {}),
+    remove: (id: string) => client.request<undefined>("DELETE", `/api/dashboards/${enc(id)}`),
+    order: (ids: readonly string[]) => client.request<DashboardSummary[]>("PUT", "/api/dashboards/order", { ids }),
+    createLink: (id: string, control: boolean) => client.request<LinkCreated>("POST", `/api/dashboards/${enc(id)}/link`, { control }),
+    revokeLink: (id: string) => client.request<undefined>("DELETE", `/api/dashboards/${enc(id)}/link`),
+  };
+}
+
+export type DashboardApi = ReturnType<typeof dashboardApi>;

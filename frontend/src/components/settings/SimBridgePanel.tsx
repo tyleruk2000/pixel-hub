@@ -133,24 +133,26 @@ function BridgeRow({ bridge, onRevoke }: { readonly bridge: Bridge; readonly onR
   const summary = bridgeSummary(bridge);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
         <div className="truncate text-sm text-ink">{bridge.name}</div>
-        <div className="truncate text-xs text-ink-faint">
+        <div className="break-words text-xs text-ink-faint">
           {summary.detail}
           {bridge.bridge_version ? ` · bridge ${bridge.bridge_version}` : ""}
           {bridge.transport ? ` · ${bridge.transport}` : ""}
         </div>
         {bridge.sims.length > 0 && (
-          <div className="truncate text-xs text-ink-faint">
+          <div className="break-words text-xs text-ink-faint">
             {bridge.sims.map((s) => `${simName(s.sim)}: ${s.running ? "running" : "closed"}`).join(" · ")}
             {bridge.dropped + bridge.invalid > 0 ? ` · ${bridge.dropped} dropped, ${bridge.invalid} invalid` : ""}
           </div>
         )}
       </div>
-      <StatusTag status={summary.tone}>{summary.label}</StatusTag>
-      <Button size="sm" variant="danger" onClick={onRevoke}>
-        Revoke
-      </Button>
+      <div className="ml-auto flex items-center gap-3 sm:ml-0">
+        <StatusTag status={summary.tone}>{summary.label}</StatusTag>
+        <Button size="sm" variant="danger" onClick={onRevoke}>
+          Revoke
+        </Button>
+      </div>
     </li>
   );
 }

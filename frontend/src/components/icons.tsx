@@ -8,6 +8,8 @@ const PATHS: Record<Section, string> = {
   overview: "M3 5h18v11H3z M3 13h18 M9 20h6 M12 16v4",
   // Four modules.
   apps: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  // A screen divided into widget cells.
+  dashboards: "M2 4h20v16H2z M2 11h12 M14 4v16 M8 11v9",
   // An LED panel with pixel rows.
   displays: "M2 6h20v12H2z M5 9h1 M8 9h1 M11 9h1 M14 9h1 M17 9h1 M5 12h1 M8 12h1 M11 12h1 M14 12h1 M17 12h1 M5 15h1 M8 15h1 M11 15h1 M14 15h1 M17 15h1",
   // A tablet and a small screen: displays on the network.

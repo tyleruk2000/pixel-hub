@@ -137,12 +137,12 @@ export class DashboardSocket {
   private watchdog: number | null = null;
   private closed = false;
   private sources: readonly string[];
+  private readonly url: string;
+  private readonly onChange: (snapshot: StreamSnapshot) => void;
 
-  constructor(
-    private readonly url: string,
-    private readonly onChange: (snapshot: StreamSnapshot) => void,
-    sources: readonly string[] = [],
-  ) {
+  constructor(url: string, onChange: (snapshot: StreamSnapshot) => void, sources: readonly string[] = []) {
+    this.url = url;
+    this.onChange = onChange;
     this.sources = sources;
     this.connect();
   }

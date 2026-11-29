@@ -236,6 +236,20 @@ shown once.
 | `POST /api/notify` | `{title, detail?, kind = "notify", priority?, hold_s?, dedupe_key?, clear?}` (or `text/plain` as the title); a push key's token with *may raise notifications* | Raises `push`/`<kind>`: `{outcome}`. `403` without the scope, `422`, `429` |
 | `POST /api/goto/{app}` | a push key's token with *may change what the display shows* (off by default) | Like `POST /api/display/active`: `{status: "shown", app}`. `403` without the scope, `404` unknown app, `422` disabled or too large, `429` |
 
+## Sim bridge
+
+Management (session and CSRF like everything above); the bridge's own endpoints
+take only a bridge token. See [sim-bridge.md](sim-bridge.md).
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/sim-bridge` | | `{protocol, ingest_path, max_tokens, bridges: [{id, name, created_at, connected, transport, address, bridge_version, last_message_at, last_message_age_s, accepted, dropped, invalid, last_error, sims: [{sim, running, version, last_message_at}]}]}` |
+| `POST /api/sim-bridge/tokens` | `{name}` | `201 {bridge, token}`: the token is shown once. `409` past 8 tokens |
+| `DELETE /api/sim-bridge/tokens/{id}` | `{}` | `204`; the bridge's sockets close (4001). `404` unknown |
+| `GET /api/bridge/v1/info` *(public)* | | `{server: "pixelhub", version, protocol, max_message_bytes, max_batch, rates}` |
+| `WS /api/bridge/v1/stream` | `Authorization: Bearer phsb1_…` on the upgrade | `401`/`429`/`409` before upgrading; then a `welcome` and one JSON message per text frame from the bridge |
+| `POST /api/bridge/v1/messages` | `{messages: [...]}` (1–32, 256 KB); bearer token | `{accepted, dropped, invalid, errors}`; `401`, `413`, `415`, `422` |
+
 ## Diagnostics
 
 | Method and path | Body | Result |

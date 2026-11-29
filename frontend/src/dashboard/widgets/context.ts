@@ -43,9 +43,13 @@ export interface WidgetProps {
   readonly meta: SourceMeta | undefined;
 }
 
-export function option<T extends string | number | boolean>(options: Options, key: string, fallback: T): T {
+/** An option of the fallback's type, else the fallback. */
+export function option(options: Options, key: string, fallback: string): string;
+export function option(options: Options, key: string, fallback: number): number;
+export function option(options: Options, key: string, fallback: boolean): boolean;
+export function option(options: Options, key: string, fallback: string | number | boolean): string | number | boolean {
   const value = options[key];
-  return typeof value === typeof fallback ? (value as T) : fallback;
+  return typeof value === typeof fallback ? (value as string | number | boolean) : fallback;
 }
 
 export function stringList(options: Options, key: string): string[] {

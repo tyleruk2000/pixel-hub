@@ -426,3 +426,17 @@ export function age(seconds: number): string {
   if (s < 86_400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86_400)}d`;
 }
+
+// -- app frames ---------------------------------------------------------------------------
+
+const FRAME_MAX_AREA = 640 * 400;
+const FRAME_STEP = 16;
+
+/** Server-side render size for an app frame in a box: 16-pixel steps, area capped. */
+export function frameRenderSize(width: number, height: number): { w: number; h: number } | null {
+  if (width < 64 || height < 32) return null;
+  const scale = Math.min(1, Math.sqrt(FRAME_MAX_AREA / (width * height)));
+  const w = Math.max(128, Math.round((width * scale) / FRAME_STEP) * FRAME_STEP);
+  const h = Math.max(64, Math.round((height * scale) / FRAME_STEP) * FRAME_STEP);
+  return { w, h };
+}
