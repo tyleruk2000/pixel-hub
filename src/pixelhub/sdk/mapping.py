@@ -1,0 +1,69 @@
+"""World maps for high-resolution pages: an equirectangular projection and a land layer.
+
+PixelHub has no vector coastlines; ``land_mask`` upscales a coarse 1-bit land
+bitmap smoothly (bicubic, then a threshold), which gives rounded, honest-looking
+continents at any size without pretending to more detail than the source has.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import TYPE_CHECKING
+
+from PIL import Image, ImageChops, ImageFilter
+
+from pixelhub.sdk.vector import Pattern, pattern_mask
+
+if TYPE_CHECKING:
+    from pixelhub.render import RGB, Bitmap, Canvas
+    from pixelhub.sdk.screen import Rect
+    from pixelhub.sdk.vector import Point
+
+
+@dataclass(frozen=True, slots=True)
+class Equirect:
+    """Longitude -180..180 across ``rect``, latitude ``top``..``bottom`` down it."""
+
+    rect: Rect
+    top: float
+    bottom: float
+
+    def xy(self, latitude: float, longitude: float) -> Point:
+        lon = (longitude + 180.0) % 360.0 - 180.0
+        x = self.rect.x + (lon + 180.0) / 360.0 * self.rect.width
+        y = self.rect.y + (self.top - latitude) / (self.top - self.bottom) * self.rect.height
+        return x, y
+
+    @classmethod
+    def fit(cls, rect: Rect, centre_latitude: float = 5.0) -> Equirect:
+        """Square degrees: the latitude span follows from the width (centred as given)."""
+        half = 180.0 * rect.height / rect.width
+        return cls(rect, centre_latitude + half, centre_latitude - half)
+
+
+@lru_cache(maxsize=8)
+def land_mask(land: Bitmap, width: int, height: int) -> Image.Image:
+    """``land`` (white = land) smoothly scaled to ``width`` x ``height``, 1-bit (L 0/255)."""
+    source = land.mask(1).convert("L")
+    soft = source.resize((width, height), Image.Resampling.BICUBIC)
+    soft = soft.filter(ImageFilter.GaussianBlur(max(0.5, width / source.width / 3)))
+    return soft.point(lambda v: 255 if v >= 128 else 0)  # noqa: PLR2004
+
+
+def draw_land(
+    canvas: Canvas, rect: Rect, land: Bitmap, colour: RGB, *, pattern: Pattern | None = None
+) -> None:
+    """Paint the land of ``land`` (covering ``rect``) in ``colour``; paper uses ``pattern``."""
+    mask = land_mask(land, rect.width, rect.height)
+    if pattern is not None:
+        mask = ImageChops.multiply(
+            mask, pattern_mask(pattern, rect.width, rect.height, (rect.x, rect.y))
+        )
+    canvas.image.paste(colour, (rect.x, rect.y), mask)
+
+
+def land_outline(land: Bitmap, width: int, height: int) -> Image.Image:
+    """The coastline of the scaled land as a 1-px mask (for paper's outlined continents)."""
+    mask = land_mask(land, width, height)
+    return mask.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 0 else 0)

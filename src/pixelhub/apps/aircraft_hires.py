@@ -7,6 +7,7 @@ page changes when something visible changes, not on every position report.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -145,7 +146,7 @@ def sentence(text: str) -> str:
             words.append(word.lower())
         else:
             words.append(word.capitalize())
-    out = " ".join(words)
+    out = re.sub(r"(\d)(km|nm|ft|m)\b", r"\1 \2", " ".join(words))
     return out[:1].upper() + out[1:]
 
 

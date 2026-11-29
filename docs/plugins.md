@@ -437,6 +437,50 @@ change (sleeping e-paper wakes then; the clock returns the next minute), and
 buttons; return True to re-render. See `pixelhub/apps/clock.py` and
 `clock_hires.py` for a complete example.
 
+### High-resolution helpers
+
+Native layouts should not re-implement the basics. The SDK has a style system
+for both looks ([design language](design-language.md#high-resolution-design-language)):
+
+```python
+from pixelhub.sdk.hires import Metrics, draw_text, style_for
+from pixelhub.sdk.page import draw_page, draw_page_data_notice, next_minute
+from pixelhub.sdk.panels import stack, value_tile
+
+def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+    if ctx.profile is RenderProfile.MATRIX:
+        ...  # the LED layout
+        return
+    style = style_for(ctx)                 # paper or the colour instrument panel
+    data = Freshness.of(self._sub, ctx.now)
+    body = draw_page(canvas, ctx, style, title="Garden", context="Sensors",
+                     footer="Local sensors", data=data, updated=fetched_at)
+    if draw_page_data_notice(canvas, style, body, data):
+        return
+    m = Metrics.of(canvas.width, canvas.height)   # type scale and spacing for this size
+    left, right = stack(body, [1.0, 1.0], gap=m.gap, vertical=m.tall)
+    value_tile(canvas, style, left, "Soil", "41", unit="%")
+    value_tile(canvas, style, right, "Air", "18.5", unit="°C")
+
+def next_change(self, ctx: RenderContext) -> datetime | None:
+    return next_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
+```
+
+| Module | Main helpers |
+|---|---|
+| `sdk.hires` | `Style.paper()`/`Style.colour()`/`style_for(ctx)`, `style.tone(...)`, `style.signal(rgb)`; `Metrics.of(w, h)` (`em`, `margin`, `gap`, `title`, `label`, `small`, `tall`, `wide`, `label_for(style)`); `draw_text(canvas, style, x, y, text, size=, color=, weight=, align=, tracking=)` (``y`` is the baseline), `draw_label`, `draw_fitted(..., width=, size=, min_size=)` (shrink, then ellipsis), `fit_size`, `ellipsize`, `wrap`, `cap` |
+| `sdk.page` | `draw_page`, `draw_page_notice`, `draw_page_data_notice`, `section_label`, `chip`, `clock_text`, `updated_text`, `next_minute`, `next_boundary`, `quantise`, `burn_in_offset`, `apply_burn_in_shift` |
+| `sdk.panels` | `stack(rect, [px or share, ...], gap=, vertical=)`, `grid`, `panel`, `value_tile`, `table(canvas, style, rect, [HCol(...)], rows, size=)` with `HCell(text, emphasis)`, `big_number` |
+| `sdk.charts` | `line_chart`, `bar_chart`, `gauge(..., fraction=)`, `compass_rose`, `Polar.fit(rect)` + `polar_grid`, `Scale` |
+| `sdk.vector` | `Pen(canvas, style, rect)`: anti-aliased on colour (4x supersampled), 1-bit on paper: `line`, `dashed`, `polygon`, `circle`, `arc`, `rect`, `shaded` (gradient fill); `Pattern` fills; `polar`, `mix`, `vertical_gradient` |
+| `sdk.icons` | `draw_icon(canvas, style, IconName.RAIN, x, y, size=)`, `moon_outline` |
+| `sdk.labels` | `place_labels(requests, bounds, gap=, obstacles=)`: greedy, deterministic, no overlaps |
+| `sdk.flaps` | `draw_flaps(canvas, style, rect, text, cells=, board=, key=, now=)`: returns True while flipping (call `ctx.request_render()`) |
+| `sdk.mapping` | `Equirect`, `draw_land`, `land_outline`, `land_mask` |
+
+`AppTester.render(w, h, profile=RenderProfile.EINK)` renders a native layout in
+tests, and `AppTester.render_context(...)` gives the context for `next_change`.
+
 ## Loading a plugin
 
 Put the file (or package) in `<data dir>/plugins/` and restart PixelHub;

@@ -209,13 +209,17 @@ async def test_http_json_headers_secrets_and_ssrf() -> None:
 
 async def test_http_json_size_and_content_type_caps() -> None:
     def big(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=b"[" + b"1," * 200_000 + b"1]", headers={"content-type": "application/json"})
+        return httpx.Response(
+            200,
+            content=b"[" + b"1," * 200_000 + b"1]",
+            headers={"content-type": "application/json"},
+        )
 
     def text(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"hi", headers={"content-type": "text/html"})
 
     source = HttpSource(id="x", name="X", url="https://api.example/")
-    for handler, error in ((big, "exceeds"), (text, "content type")):
+    for handler, error in ((big, "limit is 256000"), (text, "content type")):
         provider = HttpJson(
             source, {}, transport=httpx.MockTransport(handler), resolver=resolver_for("8.8.8.8")
         )
@@ -227,7 +231,9 @@ async def test_http_json_size_and_content_type_caps() -> None:
 
 
 def hook(token_hash: str, **extra: object) -> WebhookSource:
-    return WebhookSource.model_validate({"id": "door", "name": "Door", "token_hash": token_hash, **extra})
+    return WebhookSource.model_validate(
+        {"id": "door", "name": "Door", "token_hash": token_hash, **extra}
+    )
 
 
 def test_webhook_auth_limits_and_listeners() -> None:

@@ -304,6 +304,7 @@ class CountdownApp(AppPlugin[CountdownConfig]):
             title=hires.label_text(current),
             context=f"{index + 1} of {len(readings)}" if len(readings) > 1 and not paper else "",
             footer=f"{current.target.at:%Z}".strip(),
+            updated=self._as_of(ctx) if paper else None,
         )
         hires.draw(
             canvas,
@@ -315,13 +316,22 @@ class CountdownApp(AppPlugin[CountdownConfig]):
             colour=self.config.color,
         )
 
+    def _as_of(self, ctx: RenderContext) -> datetime:
+        """Paper's ``Updated`` stamp: the minute, or the local day when only days show."""
+        if self.config.display == "days":
+            local = ctx.preferences.localize(ctx.now)
+            return local.replace(hour=0, minute=0, second=0, microsecond=0)
+        return ctx.now.replace(second=0, microsecond=0)
+
     def next_change(self, ctx: RenderContext) -> datetime | None:
         """Paper: the next minute (or local midnight when only days are shown)."""
         if ctx.profile is not RenderProfile.EINK:
             return None
         if self.config.display == "days":
             local = ctx.preferences.localize(ctx.now)
-            midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            midnight = (local + timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
             return midnight.astimezone(ctx.now.tzinfo)
         return next_minute(ctx.now)
 

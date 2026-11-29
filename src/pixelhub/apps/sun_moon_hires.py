@@ -68,8 +68,22 @@ def draw(canvas: Canvas, style: Style, body: Rect, sky: SkyToday) -> None:
         sun, moon = stack(body, [0.62, 0.38], gap=m.gap * 2)
     else:
         sun, moon = stack(body, [0.64, 0.36], gap=m.gap * 2, vertical=False)
-    _sun(canvas, style, panel(canvas, style, sun, title="Sun") if not style.eink else _section(canvas, style, sun, "Sun"), sky)
-    _moon(canvas, style, panel(canvas, style, moon, title="Moon") if not style.eink else _section(canvas, style, moon, "Moon"), sky)
+    _sun(
+        canvas,
+        style,
+        panel(canvas, style, sun, title="Sun")
+        if not style.eink
+        else _section(canvas, style, sun, "Sun"),
+        sky,
+    )
+    _moon(
+        canvas,
+        style,
+        panel(canvas, style, moon, title="Moon")
+        if not style.eink
+        else _section(canvas, style, moon, "Moon"),
+        sky,
+    )
     if style.eink and not m.tall:
         canvas.vline(moon.x - m.gap, body.y, body.height, style.text)
 
@@ -120,7 +134,10 @@ def _curve(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
     local = sky.ctx.preferences.localize(sky.at)
     start = local.replace(hour=0, minute=0, second=0, microsecond=0)
     lat, lon = sky.location.latitude, sky.location.longitude
-    values = [solar_elevation(start + timedelta(days=1) * (i / SAMPLES), lat, lon) for i in range(SAMPLES + 1)]
+    values = [
+        solar_elevation(start + timedelta(days=1) * (i / SAMPLES), lat, lon)
+        for i in range(SAMPLES + 1)
+    ]
     top = max(10.0, max(values) + 5)
     bottom = -18.0
     label = m.label_for(style) if style.eink else m.small
@@ -137,13 +154,37 @@ def _curve(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
         if style.eink:
             pen.rect(below, fill=style.text, pattern=Pattern.DOTS)
         else:
-            pen.shaded([(plot.x, horizon), (plot.right, horizon), (plot.right, plot.bottom), (plot.x, plot.bottom)], mix(style.panel, NIGHT_SKY, 0.9), style.panel)
-            day = [(points[0][0], horizon), *[(x, min(y, horizon)) for x, y in points], (points[-1][0], horizon)]
+            pen.shaded(
+                [
+                    (plot.x, horizon),
+                    (plot.right, horizon),
+                    (plot.right, plot.bottom),
+                    (plot.x, plot.bottom),
+                ],
+                mix(style.panel, NIGHT_SKY, 0.9),
+                style.panel,
+            )
+            day = [
+                (points[0][0], horizon),
+                *[(x, min(y, horizon)) for x, y in points],
+                (points[-1][0], horizon),
+            ]
             pen.shaded(day, mix(style.panel, DAY_SKY, 0.55), mix(style.panel, DAY_SKY, 0.12))
-        pen.line([(plot.x, horizon), (plot.right, horizon)], style.text if style.eink else style.muted, 1.5)
+        pen.line(
+            [(plot.x, horizon), (plot.right, horizon)],
+            style.text if style.eink else style.muted,
+            1.5,
+        )
         for hour in (6, 12, 18):
             x = plot.x + hour / 24 * (plot.width - 1)
-            pen.dashed((x, plot.y), (x, plot.bottom), style.text if style.eink else style.faint, width=1, dash=2, gap=4)
+            pen.dashed(
+                (x, plot.y),
+                (x, plot.bottom),
+                style.text if style.eink else style.faint,
+                width=1,
+                dash=2,
+                gap=4,
+            )
         pen.line(points, style.text if style.eink else SUN, 2.5 if style.eink else 2.0)
         now_i = (local - start).total_seconds() / 86400 * SAMPLES
         sx, sy = xy(now_i, solar_elevation(sky.at, lat, lon))
@@ -168,10 +209,16 @@ def _moon(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
     moon = sky.moon
     text_h = cap(round(m.em * 1.2)) + 3 * (cap(m.em) + m.gap) + m.gap
     side = rect.width > rect.height * 1.25
-    r = (min(rect.height, rect.width * 0.45) if side else min(rect.width, rect.height - text_h)) / 2 - 2
+    r = (
+        min(rect.height, rect.width * 0.45) if side else min(rect.width, rect.height - text_h)
+    ) / 2 - 2
     cx = rect.x + r + 1 if side else rect.x + rect.width / 2
     cy = rect.y + rect.height / 2 if side else rect.y + r + 1
-    with Pen(canvas, style, Rect(round(cx - r - 2), round(cy - r - 2), round(2 * r + 5), round(2 * r + 5))) as pen:
+    with Pen(
+        canvas,
+        style,
+        Rect(round(cx - r - 2), round(cy - r - 2), round(2 * r + 5), round(2 * r + 5)),
+    ) as pen:
         shape = moon_outline((cx, cy), r, moon.illumination, waxing=moon.waxing)
         if style.eink:
             pen.circle(cx, cy, r, fill=style.text, pattern=Pattern.CROSS)
@@ -187,7 +234,17 @@ def _moon(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
     y += cap(big)
     align = Align.LEFT if side else Align.CENTER
     tx = x if side else rect.x + rect.width // 2
-    draw_fitted(canvas, style, tx, y, moon.name.capitalize(), width=width, size=big, weight="semibold", align=align)
+    draw_fitted(
+        canvas,
+        style,
+        tx,
+        y,
+        moon.name.capitalize(),
+        width=width,
+        size=big,
+        weight="semibold",
+        align=align,
+    )
     lines = [
         f"{round(moon.illumination * 100)}% lit · {'waxing' if moon.waxing else 'waning'}",
         f"Full {_date(moon.next_full, sky.ctx)}",
@@ -195,7 +252,9 @@ def _moon(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
     ]
     for line in lines:
         y += m.gap + cap(m.em)
-        draw_fitted(canvas, style, tx, y, line, width=width, size=m.em, color=style.muted, align=align)
+        draw_fitted(
+            canvas, style, tx, y, line, width=width, size=m.em, color=style.muted, align=align
+        )
 
 
 def _date(at: datetime, ctx: RenderContext) -> str:

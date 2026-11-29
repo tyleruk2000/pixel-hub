@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
+from pixelhub.apps.tiles_presets import Preset, presets
 from pixelhub.core.hub import Hub
 from pixelhub.integrations.custom.webhooks import WebhookStore
 from pixelhub.integrations.homeassistant.service import EntityInfo, HaStatus
@@ -313,6 +314,15 @@ async def new_token(source_id: SourceId, hub: HubDep) -> TokenOut:
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     return TokenOut(token=token, webhook_path=f"/api/hooks/{source_id}")
+
+
+# -- tile presets ------------------------------------------------------------------------
+
+
+@router.get("/presets")
+def tile_presets(hub: HubDep) -> list[Preset]:
+    """Pages the tile editor can start from (Victron topics use the stored portal id)."""
+    return presets(hub.integrations.mqtt_settings.victron_portal_id)
 
 
 # -- previews ----------------------------------------------------------------------------

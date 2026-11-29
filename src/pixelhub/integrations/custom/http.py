@@ -92,7 +92,7 @@ class HttpJson(Provider["JsonValue"]):
     async def fetch(self, client: httpx.AsyncClient) -> JsonValue:
         del client  # user-supplied URLs never use the shared provider client
         async with guarded_client(
-            allow_private=self.allow_private, inner=self._transport
+            allow_private=self.allow_private, inner=self._transport, resolver=self._resolver
         ) as guarded:
             guarded.headers.update(self.headers)
             value: JsonValue = await fetch_json(guarded, self.url, max_bytes=MAX_BYTES)

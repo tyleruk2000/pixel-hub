@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import logging
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ from pixelhub.integrations.custom.webhooks import (
     new_token,
 )
 from pixelhub.integrations.homeassistant.service import HaEntity, HomeAssistant
+from pixelhub.integrations.mqtt.bridge import DisplayPort, StateBridge
 from pixelhub.integrations.mqtt.broker import BundledBroker, new_password
 from pixelhub.integrations.mqtt.client import Endpoint, MqttClient, ProbeResult, probe
 from pixelhub.integrations.mqtt.provider import MqttTopic
@@ -111,6 +113,8 @@ class Integrations:
         self.ha_settings = load(stored, "homeassistant", HomeAssistantSettings)
         self.custom = load(stored, "custom_sources", CustomSources)
         self.mqtt = MqttClient(now=now)
+        self.bridge = StateBridge(self.mqtt, server_id)
+        self._display: DisplayPort | None = None
         self.broker = BundledBroker(lambda: store.secret(BROKER_PASSWORD))
         self.webhooks = WebhookStore(now)
         self.webhooks.on_delivery = self._webhook_event
@@ -120,6 +124,10 @@ class Integrations:
         self._keepalive: asyncio.Task[None] | None = None
 
     # -- lifecycle -----------------------------------------------------------------------
+
+    def attach_display(self, port: DisplayPort) -> None:
+        """How the state bridge reads and controls the main display (set by the hub)."""
+        self._display = port
 
     async def start(self) -> None:
         self.webhooks.configure(self._hooks())
@@ -241,6 +249,7 @@ class Integrations:
         if endpoint != self.mqtt.endpoint:
             await self.mqtt.stop(final=self._offline() if endpoint is None else None)
             await self.mqtt.configure(endpoint)
+        self.bridge.configure(settings, self._display)
         await self._stop_keepalive()
         if settings.enabled and settings.victron_portal_id:
             self._keepalive = asyncio.create_task(
@@ -254,8 +263,10 @@ class Integrations:
         endpoint = self.endpoint(settings.model_copy(update={"enabled": True}))
         if endpoint is None:
             return ProbeResult(ok=False, message="nothing to connect to", elapsed_ms=0)
+        # Its own client id: reusing the live one would make the broker drop that session.
+        endpoint = dataclasses.replace(endpoint, client_id=f"{endpoint.client_id}-test", will=None)
         if password is not None and not settings.use_bundled_broker:
-            endpoint = Endpoint(**{**endpoint.__dict__, "password": password, "will": None})
+            endpoint = dataclasses.replace(endpoint, password=password)
         return await probe(endpoint)
 
     async def _victron_keepalive(self, portal_id: str) -> None:

@@ -272,7 +272,7 @@ def test_aircraft_view_maths() -> None:
     assert max(ys) <= 190.1
     assert sentence("CLIMBING THROUGH 4,100 FT") == "Climbing through 4,100 ft"
     assert sentence("TO NEW YORK") == "To New York"
-    assert sentence("2.4KM NE") == "2.4km NE"
+    assert sentence("2.4KM NE") == "2.4 km NE"
     rows = pack([Field("Flight", "BAW117", 8), Field("To", "NEW YORK", 12)], 12)
     assert len(rows) == 2
     assert all(sum(n for _, n in row) + len(row) - 1 == 12 for row in rows)

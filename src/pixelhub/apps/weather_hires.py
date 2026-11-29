@@ -510,7 +510,7 @@ def draw_colour(canvas: Canvas, style: Style, body: Rect, wx: Wx) -> None:
         _panel(canvas, style, now, None, block=draw_now, wx=wx)
         _panel(canvas, style, hours, "Next 24 hours", block=draw_hours, wx=wx)
         _panel(canvas, style, days, "5 days", block=draw_days, wx=wx)
-        if extra.width < m.em * 24:  # too narrow for two instruments: say it in words
+        if extra.width < m.em * 18:  # too narrow for two instruments: say it in words
             _panel(canvas, style, extra, "Wind and sun", block=_words, wx=wx)
             return
         wind, sun = stack(extra, [0.5, 0.5], gap=g, vertical=False)

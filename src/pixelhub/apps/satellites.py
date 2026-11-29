@@ -8,12 +8,14 @@ footer shows their age). Passes need the location from Settings; the map does no
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps import satellites_hires as hires
 from pixelhub.apps.orbit import Observer
 from pixelhub.apps.passes import Pass, position_at
 from pixelhub.apps.satellite_catalog import CATALOG, Satellite, SatelliteKey, custom
@@ -48,12 +50,21 @@ from pixelhub.sdk import (
     DataSubscription,
     Freshness,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_data_notice,
     draw_frame,
     draw_notice,
     frame_layout,
     load_font,
+)
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+    next_minute,
 )
 from pixelhub.sdk.screen import ACCENT, CAUTION, GOOD, LABEL, TEXT, fit_text
 from pixelhub.sdk.widgets import MISSING, draw_table, page_index
@@ -188,6 +199,8 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         min_height=32,
         frame_interval=1.0,
         refresh_interval=30.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd"),
         required_providers=(CelestrakElements.id,),
         attribution=ATTRIBUTION,
         attribution_url=ATTRIBUTION_URL,
@@ -335,6 +348,50 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         return pages
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is RenderProfile.MATRIX:
+            self._render_matrix(canvas, ctx)
+        else:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """Map, next pass and the list on one page (``satellites_hires``)."""
+        style = style_for(ctx)
+        paper = ctx.profile is RenderProfile.EINK
+        # Paper counts down in minutes: draw it as of the minute.
+        at = ctx.now.replace(second=0, microsecond=0) if paper else ctx.now
+        hctx = dataclasses.replace(ctx, now=at)
+        data = Freshness.of(self._sub, ctx.now)
+        snapshot = self._sub.snapshot if self._sub is not None else None
+        body = draw_page(
+            canvas,
+            hctx,
+            style,
+            title="Satellites",
+            context=ctx.preferences.location.name if ctx.preferences.location else "",
+            footer="Orbital elements: CelesTrak",
+            data=data,
+            updated=snapshot.fetched_at if snapshot else None,
+        )
+        if not self._tracked:
+            draw_page_notice(canvas, style, body, "Add a satellite", ["In this app's settings"])
+            return
+        if not data.has_data or self._forecast is None:
+            if not draw_page_data_notice(canvas, style, body, data):
+                draw_page_notice(canvas, style, body, "Computing orbits")
+            return
+        elements = {e.norad_id: e for e in self._elements()}
+        names = {s.norad_id: _short(s, elements.get(s.norad_id)) for s in self._tracked}
+        home = (self._observer.latitude, self._observer.longitude) if self._observer else None
+        first = self._tracked[0]
+        view = hires.SatView(hctx, self._forecast, names, home, names[first.norad_id], paper)
+        hires.draw(canvas, style, body, view)
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next minute (the countdown is in minutes)."""
+        return next_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
+
+    def _render_matrix(self, canvas: Canvas, ctx: RenderContext) -> None:
         if not self._tracked:
             body = draw_frame(canvas, ctx, title="SATELLITES", rule=CAUTION)
             draw_notice(canvas, body, "ADD A SATELLITE", ["IN THIS APP'S SETTINGS"])

@@ -34,6 +34,7 @@ from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryS
 from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
+from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
 from pixelhub.integrations.service import Integrations
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
@@ -61,7 +62,7 @@ from pixelhub.settings import (
 from pixelhub.store import AppRecord, Store, TargetRecord
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Coroutine, Iterable
     from datetime import date, datetime, tzinfo
     from pathlib import Path
 
@@ -256,6 +257,15 @@ class Hub:
             emit=self._from_app,
             sources_changed=self.engine.restart_running,
         )
+        self.integrations.attach_display(
+            DisplayPort(
+                info=self._display_info,
+                show=self.select_app,
+                set_brightness=self._set_brightness,
+                raise_event=lambda event: self.app_event(event).outcome,
+                spawn=self._background,
+            )
+        )
         self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
         host = boot.host
         self.discovery = Advertiser(
@@ -264,6 +274,7 @@ class Hub:
             primary_address() if host in WILDCARD_HOSTS else host.strip("[]"),
         )
         self._scheduler_task: asyncio.Task[None] | None = None
+        self._commands: set[asyncio.Task[None]] = set()
 
     # -- lifecycle -----------------------------------------------------------------------
 
@@ -351,11 +362,35 @@ class Hub:
         name = self.registry.resolve(app_id).manifest.name
         self.events.emit("app.switched", f"Showing {name} ({reason})", app=app_id)
         self.display.set(self._display_state())
+        self.integrations.bridge.display_changed()
+
+    def _display_info(self) -> DisplayInfo:
+        """For the MQTT state bridge and Home Assistant discovery."""
+        return DisplayInfo(
+            self.display.value.app, self.scheduler.brightness, self._plan().available
+        )
+
+    async def _set_brightness(self, brightness: int) -> None:
+        await self.set_display(self.display_settings.model_copy(update={"brightness": brightness}))
+
+    def _background(self, coro: Coroutine[Any, Any, None]) -> None:
+        """Run a command from an integration; failures are logged, not raised."""
+
+        async def guarded() -> None:
+            try:
+                await coro
+            except SettingsError as exc:
+                log.warning("integration command refused: %s", exc)
+
+        task = spawn(guarded(), name="pixelhub-command")
+        self._commands.add(task)
+        task.add_done_callback(self._commands.discard)
 
     def _brightness_changed(self, brightness: int) -> None:
         self.engine.set_brightness(brightness)
         self.panel.update(self.panel.settings, self._shown_display())
         self.display.set(self._display_state())
+        self.integrations.bridge.display_changed()
 
     def _app_error(self, app_id: str, message: str) -> None:
         self.events.emit("app.error", message, level="error", app=app_id)
@@ -550,6 +585,7 @@ class Hub:
     def app_event(self, event: AppEvent) -> Submission:
         """An event from an app (``ctx.emit_event``) or the API: the triggers decide."""
         result = self.scheduler.submit(event)
+        self.integrations.bridge.event_raised(event, result.outcome)
         level: Level = "warning" if event.critical else "info"
         self.events.emit(
             "automation",
@@ -619,6 +655,7 @@ class Hub:
         self._replan()
         self.targets.poke_all()
         await self._run_event_sources()
+        self.integrations.bridge.display_changed()  # the app list Home Assistant offers
 
     # -- diagnostics ---------------------------------------------------------------------
 

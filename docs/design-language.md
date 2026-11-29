@@ -80,3 +80,122 @@ Applied to the aircraft and airport apps, and worth keeping in mind elsewhere:
   `+3` overflow marker in a corner, adds information without taking a row.
 - **Drop what has gone.** Landed or unseen items leave the screen promptly, and
   an outage shows the stale-data frame, never a frozen card.
+
+# High-resolution design language
+
+E-paper and colour (LCD, AMOLED) screens get native layouts drawn with scalable
+type, not the matrix screens scaled up. Two styles share one set of SDK helpers
+(`pixelhub.sdk.hires`, `page`, `panels`, `charts`, `vector`, `icons`, `labels`,
+`flaps`, `mapping`), so an app writes one layout function and lets the `Style`
+decide how it looks. Layouts measure the canvas (`Metrics`: a type scale and
+spacing from the canvas area; `tall` and `wide` from its shape) and never test
+for a display model.
+
+## E-paper: ink on paper
+
+- **Black ink on white paper.** No greys unless the display reports grey levels
+  (`Style.paper(grey=True)`), and then sparingly. Every pixel is 0 or 255, so
+  the MONO1 encoder has nothing to threshold away (tests assert this).
+- **Type does the work.** IBM Plex Sans, crisp 1-bit; nothing below 13 px, and
+  semibold below 18 px (regular strokes break up at small sizes). Hierarchy
+  comes from size and weight: one large reading, a few medium lines, small
+  letter-spaced labels.
+- **Generous margins, hairline rules.** A 2 px rule under the header, 1 px rules
+  between table rows and sections. No panels or fills.
+- **Tints are patterns.** Where a screen would use a tint, paper uses a tested
+  1-bit `Pattern`: `DOTS` (sky, areas under curves, water), `GRID`, `DIAGONAL`
+  (land, hills, hatched shapes), `CROSS` (a dark tint), `CHECKER` (bars).
+  Patterns are phased to the canvas, so neighbouring fills tile.
+- **Icons are bold line art** (`sdk.icons`): outlines knocked out of solid
+  shapes, strokes at least 1.5 px.
+- **Emphasis without colour.** Caution is semibold; an alert or a cancellation
+  is an inverse block; a cancelled service is struck through.
+- **Nothing moves.** No animation, scrolling, blinking or rotating pages: paper
+  shows the most important item (the nearest aircraft, the first station).
+- **Refresh-aware.** Every refresh flashes the panel. Apps implement
+  `next_change` (the next minute for clocks and boards, the next data update or
+  hour for weather, 10-minute steps for the sun) and draw nothing that changes
+  sooner: positions are taken per minute, numbers are rounded (`quantise`,
+  altitudes to 100 ft, speeds to 10 kt, distances to 0.5 km), countdowns round
+  up to whole minutes. A frame that has not changed is not sent again.
+- **Every page says how old it is.** Paper keeps its last image when the server
+  has gone, so the footer always reads `Updated 14:05` (the data's fetch time,
+  or the time the page was computed), and stale data adds an inverse
+  `STALE 2H` block.
+
+## Colour: the instrument panel
+
+- **True black** background (AMOLED-safe), near-black panels with hairline
+  borders and radius 2–4 px, the web UI's tokens (`ink #d9ddd5`, `ink-dim`,
+  `hairline #262d30`).
+- **Restrained signals.** Amber (accent, caution), green (good), red (alert),
+  violet (simulated). One block of identity colour per page (an airline swatch,
+  a flight category); everything else neutral.
+- **Technical typography.** Anti-aliased Plex Sans; small upper-case labels with
+  letter spacing over large semibold readings.
+- **Real charts.** Anti-aliased lines with soft gradient areas, rounded bars,
+  arc gauges, compass roses, polar plots, maps.
+- **Touch.** Apps with several items step through them with `on_input`
+  `next`/`previous`; timed rotation continues from there.
+- **Gentle motion only** where it carries meaning: the radar sweep, a split-flap
+  flip when a value changes (deterministic from `ctx.now`, at most 15 distinct
+  frames a second, settled within half a second).
+- **AMOLED care.** `apply_burn_in_shift` moves the finished frame by one pixel
+  through nine positions, once a minute, on OLED and AMOLED displays; large
+  bright areas (a daytime sky) are dimmed there.
+
+## Page furniture
+
+`draw_page(canvas, ctx, style, title=, context=, footer=, data=, updated=,
+status=)` draws, in either style:
+
+```
+┌────────────────────────────────────────────────────────┐
+│ Title (semibold)                     context (muted)   │  narrow pages: context below
+│ ▬▬▬━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━│  colour: accent bar + hairline
+│                                                        │  paper: a solid 2 px rule
+│                        body                            │
+│                                                        │
+│────────────────────────────────────────────────────────│
+│ footer (source, attribution)   Updated 14:05 [STALE][SIM]│
+└────────────────────────────────────────────────────────┘
+```
+
+Empty states use `draw_page_notice` (a calm sentence, never a blank page) and
+`draw_page_data_notice` (`Waiting for data`, `No data · Retrying`).
+
+## Building blocks
+
+| Helper | Use |
+|---|---|
+| `stack`, `grid` | Responsive splits: fixed pixels and shares |
+| `panel` | A card (colour) or a titled section (paper) |
+| `value_tile` | Label, a large value with its unit, one line beneath |
+| `table` | Banded (colour) or ruled (paper) rows with emphasis per cell |
+| `line_chart`, `bar_chart`, `gauge`, `compass_rose`, `Polar` + `polar_grid` | Charts and instruments |
+| `draw_icon` | Weather, sunrise/sunset and wind icons in both styles |
+| `place_labels` | Labels for many points without overlaps (radar, maps) |
+| `draw_flaps` + `FlapBoard` | Split-flap rows that flip on change |
+| `Equirect`, `draw_land` | World maps from the coarse bundled land bitmap, smoothly scaled |
+
+## Native pages
+
+| App | Pages |
+|---|---|
+| Clock | Large time and date |
+| Weather | Now, the next 24 hours, five days, wind and sun on one page (paper: a calm typographic page) |
+| Aircraft | `view`: `card`, `radar`, `route`, `split_flap`, `sky`; small radar and route views on the matrix too |
+| Airport board | `view`: `board` (arrivals and departures side by side) or `runway` (the runway in use, finals and departures) |
+| UK rail | A full station board: departures, the next train with its calling points, the disruption notice |
+| Sun & moon, HF conditions, Satellites, Countdown | One page each |
+
+Other apps keep the integer-scaled matrix fallback.
+
+## Original artwork only
+
+Aircraft illustrations are PixelHub's own generic shapes by type family
+(narrowbody, widebody, regional jet, turboprop, business jet, helicopter, light
+single), with a neutral fuselage and the tail fin and engine cowls tinted with
+the airline's accent swatch. No logos, no livery patterns, no copied layouts or
+branding from commercial products. Skies, icons, maps and boards are drawn from
+Pillow primitives in this repository.

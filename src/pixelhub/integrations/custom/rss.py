@@ -95,12 +95,14 @@ def parse_xml(data: bytes) -> _Node:
             root.append(node)
         stack.append(node)
 
-    def end(_name: str) -> None:
-        stack.pop()
-
     def data_(text: str) -> None:
         if stack and sum(map(len, stack[-1].text)) < MAX_TEXT:
             stack[-1].text.append(text)
+
+    def end(_name: str) -> None:
+        node = stack.pop()
+        if stack and node.text:  # mixed content: a child's text joins its parent's
+            data_(node.value())
 
     parser.StartElementHandler = start
     parser.EndElementHandler = end

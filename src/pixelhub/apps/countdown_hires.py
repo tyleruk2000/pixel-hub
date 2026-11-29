@@ -20,6 +20,7 @@ from pixelhub.sdk.screen import Rect
 if TYPE_CHECKING:
     from pixelhub.apps.countdown import Reading
     from pixelhub.render import RGB, Canvas
+    from pixelhub.sdk.panels import Cell
 
 Group = tuple[str, str]
 
@@ -75,13 +76,25 @@ def draw(
         hero, rest = stack(body, [1.0, list_h], gap=m.gap * 2)
     _hero(canvas, style, hero, current, days_only=days_only, colour=colour)
     if rest is not None:
-        inner = panel(canvas, style, rest, title="Also counting") if not style.eink else _section(canvas, style, rest)
-        rows = [
+        inner = (
+            panel(canvas, style, rest, title="Also counting")
+            if not style.eink
+            else _section(canvas, style, rest)
+        )
+        rows: list[list[Cell]] = [
             [label_text(r), f"{r.target.at:%a %d %b}", HCell(_short(r), "strong")]
             for r in others[:3]
         ]
         size = m.label_for(style) if style.eink else m.em
-        table(canvas, style, inner, [HCol(1.0), HCol(1.0), HCol(1.0, Align.RIGHT)], rows, size=size, header=False)
+        table(
+            canvas,
+            style,
+            inner,
+            [HCol(1.0), HCol(1.0), HCol(1.0, Align.RIGHT)],
+            rows,
+            size=size,
+            header=False,
+        )
 
 
 def _section(canvas: Canvas, style: Style, rect: Rect) -> Rect:
@@ -97,14 +110,34 @@ def _short(r: Reading) -> str:
     return f"{days} {word} ago" if r.phase == "after" else f"in {days} {word}"
 
 
-def _hero(canvas: Canvas, style: Style, rect: Rect, reading: Reading, *, days_only: bool, colour: RGB) -> None:
+def _hero(
+    canvas: Canvas, style: Style, rect: Rect, reading: Reading, *, days_only: bool, colour: RGB
+) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     label = m.label_for(style) if style.eink else m.small
-    ink = style.signal(colour) if reading.phase == "before" else style.muted if not style.eink else style.text
+    ink = (
+        style.signal(colour)
+        if reading.phase == "before"
+        else style.muted
+        if not style.eink
+        else style.text
+    )
     if reading.phase == "today":
-        size = fit_size("Today", rect.width, max_size=400, max_cap=round(rect.height * 0.6), weight="semibold")
+        size = fit_size(
+            "Today", rect.width, max_size=400, max_cap=round(rect.height * 0.6), weight="semibold"
+        )
         y = rect.y + (rect.height + cap(size)) // 2
-        draw_text(canvas, style, rect.x + rect.width // 2, y, "Today", size=size, color=style.good if not style.eink else style.text, weight="semibold", align=Align.CENTER)
+        draw_text(
+            canvas,
+            style,
+            rect.x + rect.width // 2,
+            y,
+            "Today",
+            size=size,
+            color=style.good if not style.eink else style.text,
+            weight="semibold",
+            align=Align.CENTER,
+        )
         return
     parts = groups(reading, days_only=days_only, seconds=not style.eink)
     gap = m.gap * 3
@@ -120,20 +153,59 @@ def _hero(canvas: Canvas, style: Style, rect: Rect, reading: Reading, *, days_on
     block_h = head_h + rows * row_h + (rows - 1) * gap
     y = rect.y + max(0, (rect.height - when_h - block_h) // 2)
     if reading.phase == "after":
-        draw_label(canvas, style, rect.x + rect.width // 2, y + cap(label), "Since", size=label, align=Align.CENTER)
+        draw_label(
+            canvas,
+            style,
+            rect.x + rect.width // 2,
+            y + cap(label),
+            "Since",
+            size=label,
+            align=Align.CENTER,
+        )
         y += head_h
     for r in range(rows):
         line = parts[r * columns : (r + 1) * columns]
         widths = [
-            max(canvas.scaled_text_width(n, size, weight="semibold"), canvas.scaled_text_width(u, label))
+            max(
+                canvas.scaled_text_width(n, size, weight="semibold"),
+                canvas.scaled_text_width(u, label),
+            )
             for n, u in line
         ]
         total = sum(widths) + gap * (len(line) - 1)
         x = rect.x + (rect.width - total) // 2
         for (number, unit), w in zip(line, widths, strict=True):
             cx = x + w // 2
-            draw_text(canvas, style, cx, y + cap(size), number, size=size, color=ink, weight="semibold", align=Align.CENTER)
-            draw_label(canvas, style, cx, y + cap(size) + m.gap + cap(label), unit, size=label, align=Align.CENTER)
+            draw_text(
+                canvas,
+                style,
+                cx,
+                y + cap(size),
+                number,
+                size=size,
+                color=ink,
+                weight="semibold",
+                align=Align.CENTER,
+            )
+            draw_label(
+                canvas,
+                style,
+                cx,
+                y + cap(size) + m.gap + cap(label),
+                unit,
+                size=label,
+                align=Align.CENTER,
+            )
             x += w + gap
         y += row_h + gap
-    draw_fitted(canvas, style, rect.x + rect.width // 2, rect.bottom - m.gap, when_text(reading), width=rect.width, size=m.em, color=style.muted, align=Align.CENTER)
+    draw_fitted(
+        canvas,
+        style,
+        rect.x + rect.width // 2,
+        rect.bottom - m.gap,
+        when_text(reading),
+        width=rect.width,
+        size=m.em,
+        color=style.muted,
+        align=Align.CENTER,
+    )

@@ -21,7 +21,7 @@ from pixelhub.sdk.vector import Pattern, Pen
 
 if TYPE_CHECKING:
     from pixelhub.render import RGB, Canvas
-    from pixelhub.sdk.panels import Emphasis
+    from pixelhub.sdk.panels import Cell, Emphasis
 
 LEVEL_WORDS = ("Poor", "Fair", "Good")
 LEVEL_EMPHASIS: tuple[Emphasis, ...] = ("alert", "caution", "good")
@@ -82,9 +82,27 @@ def _gauges(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
         cx, cy = cell.x + cell.width / 2, cell.y + radius + 2
         lo, hi = r.span
         fraction = None if r.value is None else max(0.0, min(1.0, (r.value - lo) / (hi - lo)))
-        gauge(canvas, style, cx, cy, radius, fraction=fraction, color=r.colour, width=max(4.0, radius / 5))
+        gauge(
+            canvas,
+            style,
+            cx,
+            cy,
+            radius,
+            fraction=fraction,
+            color=r.colour,
+            width=max(4.0, radius / 5),
+        )
         size = max(label, round(radius * 0.55))
-        draw_text(canvas, style, round(cx), round(cy + cap(size) / 2), r.text, size=size, weight="semibold", align=Align.CENTER)
+        draw_text(
+            canvas,
+            style,
+            round(cx),
+            round(cy + cap(size) / 2),
+            r.text,
+            size=size,
+            weight="semibold",
+            align=Align.CENTER,
+        )
         below = min(cell.bottom, round(cy + radius * 0.85 + m.gap + cap(label)))
         draw_label(canvas, style, round(cx), below, r.label, size=label, align=Align.CENTER)
     x = chips.x
@@ -103,9 +121,25 @@ def _gauges(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
         ink = style.background if active else (style.text if style.eink else colour)
         draw_text(canvas, style, x + pad, base, text, size=label, color=ink, weight="semibold")
         x += w + m.gap
-    words = " · ".join(t for t in (view.geomagnetic.capitalize() if view.geomagnetic else None, f"X-ray {view.xray}" if view.xray else None) if t)
+    words = " · ".join(
+        t
+        for t in (
+            view.geomagnetic.capitalize() if view.geomagnetic else None,
+            f"X-ray {view.xray}" if view.xray else None,
+        )
+        if t
+    )
     if words and x < chips.right - m.em * 3:
-        draw_fitted(canvas, style, x + m.gap, base, words, width=chips.right - x - m.gap, size=label, color=style.muted)
+        draw_fitted(
+            canvas,
+            style,
+            x + m.gap,
+            base,
+            words,
+            width=chips.right - x - m.gap,
+            size=label,
+            color=style.muted,
+        )
 
 
 def _bands(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
@@ -115,10 +149,22 @@ def _bands(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
     size = max(m.label_for(style), min(size, int(row_h / 1.6)))
     day_title = "Day · now" if view.daytime is True else "Day"
     night_title = "Night · now" if view.daytime is False else "Night"
-    rows = []
+    rows: list[list[Cell]] = []
     for band, day, night in view.bands:
         rows.append([f"{band} m", _level(day), _level(night)])
-    table(canvas, style, rect, [HCol(1.0, title="Band"), HCol(1.0, Align.CENTER, day_title), HCol(1.0, Align.CENTER, night_title)], rows, size=size, row_height=max(round(size * 1.3), min(round(size * 1.75), row_h)))
+    table(
+        canvas,
+        style,
+        rect,
+        [
+            HCol(1.0, title="Band"),
+            HCol(1.0, Align.CENTER, day_title),
+            HCol(1.0, Align.CENTER, night_title),
+        ],
+        rows,
+        size=size,
+        row_height=max(round(size * 1.3), min(round(size * 1.75), row_h)),
+    )
 
 
 def _level(level: int | None) -> HCell:
@@ -134,16 +180,45 @@ def _kp(canvas: Canvas, style: Style, rect: Rect, view: HfView) -> None:
     with Pen(canvas, style, plot.inset(-2, -2)) as pen:
         for level in (5, 9):
             y = plot.bottom - 1 - level / 9 * (plot.height - 1)
-            pen.dashed((plot.x, y), (plot.right, y), style.text if style.eink else style.faint, width=1, dash=2, gap=4)
-        pen.line([(plot.x, plot.bottom), (plot.right, plot.bottom)], style.text if style.eink else style.muted, 1)
+            pen.dashed(
+                (plot.x, y),
+                (plot.right, y),
+                style.text if style.eink else style.faint,
+                width=1,
+                dash=2,
+                gap=4,
+            )
+        pen.line(
+            [(plot.x, plot.bottom), (plot.right, plot.bottom)],
+            style.text if style.eink else style.muted,
+            1,
+        )
     values = [kp for kp, _ in view.kp_history]
     if values:
         slot = Rect(plot.x, plot.y, plot.width, plot.height)
         for i, (kp, colour) in enumerate(view.kp_history):
-            one = [None] * len(values)
+            one: list[float | None] = [None] * len(values)
             one[i] = kp
             pattern = Pattern.CHECKER if kp < 5 else Pattern.SOLID  # noqa: PLR2004
             bar_chart(canvas, style, slot, one, hi=9.0, color=colour, gap=0.25, pattern=pattern)
-    draw_text(canvas, style, plot.x, rect.bottom, "−24 h", size=label, color=style.muted)
-    draw_text(canvas, style, plot.right, rect.bottom, "now", size=label, color=style.muted, align=Align.RIGHT)
-    draw_text(canvas, style, plot.x + plot.width // 2, rect.bottom, "storm ≥ 5", size=label, color=style.muted, align=Align.CENTER)
+    draw_text(canvas, style, plot.x, rect.bottom, "\u221224 h", size=label, color=style.muted)
+    draw_text(
+        canvas,
+        style,
+        plot.right,
+        rect.bottom,
+        "now",
+        size=label,
+        color=style.muted,
+        align=Align.RIGHT,
+    )
+    draw_text(
+        canvas,
+        style,
+        plot.x + plot.width // 2,
+        rect.bottom,
+        "storm ≥ 5",
+        size=label,
+        color=style.muted,
+        align=Align.CENTER,
+    )

@@ -1,6 +1,7 @@
 /** One typed function per API endpoint. */
 
 import { ApiClient } from "./client";
+import { integrationEndpoints } from "./integrations";
 import type {
   AppInfo,
   Automation,
@@ -111,6 +112,7 @@ export function endpoints(client: ApiClient) {
     discovery: () => client.get<Discovery>("/api/settings/discovery"),
     putDiscovery: (mdns: boolean) => client.request<Discovery>("PUT", "/api/settings/discovery", { mdns }),
     rejectDevice: (pairingId: string) => client.request<undefined>("DELETE", `/api/devices/pending/${enc(pairingId)}`),
+    ...integrationEndpoints(client),
   };
 }
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from pathlib import PurePosixPath
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -22,7 +21,7 @@ MQTT_PASSWORD = "mqtt.password"  # noqa: S105 - a credential name, not a value
 BROKER_PASSWORD = "mqtt.broker.password"  # noqa: S105
 HA_TOKEN = "homeassistant.token"  # noqa: S105
 
-HOST_PATTERN = r"^[A-Za-z0-9]([A-Za-z0-9.:_-]{0,252})$"
+HOST_PATTERN = r"^[A-Za-z0-9:]([A-Za-z0-9.:_-]{0,252})$"
 SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,31}$"
 SECRET_REF_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"  # noqa: S105 - a pattern
 MAX_CA_PEM = 16_384
@@ -258,7 +257,7 @@ class FileSource(_Source):
     def _relative(cls, value: str) -> str:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*", value):
             raise ValueError("a relative path of letters, digits, '.', '_', '-' and '/'")
-        if any(part in ("..", ".") for part in PurePosixPath(value).parts):
+        if any(part in ("..", ".") for part in value.split("/")):
             raise ValueError("'.' and '..' are not allowed in the path")
         return value
 

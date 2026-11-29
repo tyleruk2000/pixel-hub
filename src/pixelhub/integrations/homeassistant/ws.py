@@ -109,6 +109,7 @@ class WebSocket:
 
     async def recv(self) -> JsonValue:
         """The next text message, parsed as JSON."""
+        await self._handle_events()  # data that arrived with an earlier read
         while not self._pending:
             if self.closed:
                 raise WebSocketClosedError("the connection is closed")
