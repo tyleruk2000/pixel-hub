@@ -104,13 +104,12 @@ class SimConnectApi(Protocol):
 def find_dll(configured: str | None = None) -> Path | None:
     """SimConnect.dll from the configured path, ``PIXELHUB_SIMCONNECT_DLL``, the MSFS SDK
     environment variables, or the SDK's default install folders."""
-    candidates: list[Path] = []
-    for value in (configured, os.environ.get(DLL_ENV)):
-        if value:
-            candidates.append(Path(value))
-    for env in SDK_ENVS:
-        if root := os.environ.get(env):
-            candidates.append(Path(root) / "SimConnect SDK" / "lib" / "SimConnect.dll")
+    candidates = [Path(v) for v in (configured, os.environ.get(DLL_ENV)) if v]
+    candidates += [
+        Path(root) / "SimConnect SDK" / "lib" / "SimConnect.dll"
+        for env in SDK_ENVS
+        if (root := os.environ.get(env))
+    ]
     candidates.extend(Path(p) for p in DEFAULT_DLLS)
     return next((p for p in candidates if p.is_file()), None)
 

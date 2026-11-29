@@ -23,7 +23,7 @@ FLIGHT = ShortHop()
 
 
 def test_pack_and_unpack_round_trip() -> None:
-    values = {d.key: (7 if d.datatype == sc.INT32 else 1.5) for d in MAIN_DATUMS}
+    values: dict[str, object] = {d.key: (7 if d.datatype == sc.INT32 else 1.5) for d in MAIN_DATUMS}
     values |= {d.key: "EGJB" for d in TEXT_DATUMS}
     assert sc.decode(sc.encode(values, MAIN_DATUMS), 0, MAIN_DATUMS) == {
         d.key: values[d.key] for d in MAIN_DATUMS

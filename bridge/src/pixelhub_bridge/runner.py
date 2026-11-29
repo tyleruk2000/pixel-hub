@@ -56,8 +56,9 @@ class Runner:
                     self.attached = source
                     self._throttle.forget(source.sim)
                     break
-        source = self.attached
-        if source is not None:
+        attached = self.attached
+        if attached is not None:
+            source = attached
             try:
                 read = source.read(now)
                 self.reads += 1

@@ -47,7 +47,7 @@ def test_invalid_markers_become_none() -> None:
 
 
 def test_tyres_only_in_the_stall_outer_first() -> None:
-    values = {"PlayerCarInPitStall": True}
+    values: dict[str, object] = {"PlayerCarInPitStall": True}
     for corner in ("LF", "RF", "LR", "RR"):
         for i, side in enumerate("LMR"):
             values[f"{corner}wear{side}"] = 0.5 + i / 10

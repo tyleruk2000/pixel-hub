@@ -24,7 +24,7 @@ import bisect
 import math
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Any
+from typing import Any, ClassVar
 
 # -- iRacing -------------------------------------------------------------------------
 
@@ -202,7 +202,7 @@ class RaceStint:
     def _simulate(self) -> None:
         p = _Player()
         best: float | None = 80.92
-        best_trace: list[float] | None = self._reference(best)
+        best_trace: list[float] | None = self._reference(80.92)
         incidents = 0
         while True:
             lap = int(p.dist) + 1
@@ -391,7 +391,7 @@ class RaceStint:
         for idx in range(n):
             if idx not in cars:
                 continue
-            dist, lap_s, on_pit, o = cars[idx]
+            dist, lap_s, on_pit, opponent = cars[idx]
             arrays["CarIdxPosition"][idx] = position[idx]
             arrays["CarIdxClassPosition"][idx] = class_pos[idx]
             arrays["CarIdxLap"][idx] = int(dist) + 1
@@ -399,8 +399,8 @@ class RaceStint:
             arrays["CarIdxF2Time"][idx] = (leader - dist) * lap_s
             arrays["CarIdxEstTime"][idx] = (dist % 1.0) * lap_s
             jitter = ((idx * 31 + int(dist)) % 9) * 0.07
-            arrays["CarIdxLastLapTime"][idx] = (f["last"] or -1.0) if o is None else lap_s + jitter
-            arrays["CarIdxBestLapTime"][idx] = (f["best"] or -1.0) if o is None else lap_s - 0.21
+            arrays["CarIdxLastLapTime"][idx] = (f["last"] or -1.0) if opponent is None else lap_s + jitter
+            arrays["CarIdxBestLapTime"][idx] = (f["best"] or -1.0) if opponent is None else lap_s - 0.21
             arrays["CarIdxOnPitRoad"][idx] = on_pit
             arrays["CarIdxTrackSurface"][idx] = 2 if on_pit else 3
         laps_done = int(f["dist"])
@@ -649,7 +649,7 @@ class ShortHop:
     def running(self, t: float) -> bool:
         return 0 <= t < self._track[-1][0]
 
-    def _fly(self) -> None:  # noqa: PLR0915 - one flight, phase by phase
+    def _fly(self) -> None:
         t, gs, vs = 0.0, 0.0, 0.0
         alt = ELEV_DEP
         fuel = 1450.0
@@ -699,7 +699,7 @@ class ShortHop:
                     target_gs = 130.0 if remaining < 4 else (165.0 if remaining < 9 else 200.0)
                 gs += max(-1.2 * self.dt, min(1.0 * self.dt, target_gs - gs))
                 d += gs * KT * self.dt
-                lat, lon, track, leg = self.air.at(d)
+                lat, lon, track, _leg = self.air.at(d)
                 hdg += max(-3 * self.dt, min(3 * self.dt, ((track - hdg + 540) % 360) - 180))
                 hdg %= 360
                 glide = ELEV_ARR + GLIDE_FT_PER_NM * remaining
@@ -876,7 +876,7 @@ class ShortHop:
     _shutdown_at: float = 0.0
 
     def _mark(self, name: str, t: float, after: float) -> float:
-        marks = self.__dict__.setdefault("_marks", {})
+        marks: dict[str, float] = self.__dict__.setdefault("_marks", {})
         return marks.setdefault(name, t + after)
 
     def _phase_time(self, name: str, t: float, hold: float) -> float:
@@ -898,7 +898,7 @@ class ShortHop:
         i = max(0, bisect.bisect_right(self._times, t) - 1)
         return dict(self._track[i][1])
 
-    TEXT = {
+    TEXT: ClassVar[dict[str, str]] = {
         "title": "ATR 72-600 Pixel Air",
         "atc_id": "G-PHUB",
         "atc_model": "AT76",

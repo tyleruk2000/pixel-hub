@@ -218,6 +218,7 @@ class TouchdownDetector:
         if self._on_ground is False and on_ground and now - self._touchdown_at > self.bounce_s:
             self._touchdown_at = now
             fps = fast.get("touchdown_fps")
+            fpm: float | None = None
             if isinstance(fps, (int, float)) and fps != 0:
                 fpm = -abs(fps) * 60.0
             else:
@@ -230,14 +231,18 @@ class TouchdownDetector:
                 "lat": fast.get("lat"),
                 "lon": fast.get("lon"),
             }
-        elif self._on_ground is True and not on_ground and now - self._touchdown_at > self.bounce_s:
-            if float(fast.get("ias_kt") or 0.0) >= self.takeoff_kt:
-                event = {
-                    "type": "takeoff",
-                    "ias_kt": round(float(fast.get("ias_kt") or 0.0), 1),
-                    "lat": fast.get("lat"),
-                    "lon": fast.get("lon"),
-                }
+        elif (
+            self._on_ground is True
+            and not on_ground
+            and now - self._touchdown_at > self.bounce_s
+            and float(fast.get("ias_kt") or 0.0) >= self.takeoff_kt
+        ):
+            event = {
+                "type": "takeoff",
+                "ias_kt": round(float(fast.get("ias_kt") or 0.0), 1),
+                "lat": fast.get("lat"),
+                "lon": fast.get("lon"),
+            }
         if not on_ground and isinstance(vs, (int, float)):
             self._last_vs = float(vs)
             self._peak_g = 1.0

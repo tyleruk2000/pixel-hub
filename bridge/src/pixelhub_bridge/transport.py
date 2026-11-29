@@ -167,7 +167,7 @@ class Transport:
 
     def _backoff(self, attempt: int) -> float:
         delay = min(BACKOFF_BASE_S * 2 ** max(0, attempt - 1), BACKOFF_MAX_S)
-        return delay * (0.5 + self._rng() / 2)
+        return float(delay * (0.5 + self._rng() / 2))
 
     async def _sleep(self, seconds: float) -> None:
         with contextlib.suppress(TimeoutError):

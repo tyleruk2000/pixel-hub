@@ -30,7 +30,13 @@ from pixelhub.scheduler.brightness import scheduled_brightness
 from pixelhub.scheduler.interruptions import Context, Interruption, Interruptions, Submission
 from pixelhub.scheduler.model import AppTarget, AutomationSettings, Playlist, ShowAppAction
 from pixelhub.scheduler.rotation import Rotation, Step
-from pixelhub.scheduler.timetable import current, matching_rule, next_boundary, next_edge
+from pixelhub.scheduler.timetable import (
+    current,
+    matching_rule,
+    next_boundary,
+    next_edge,
+    periods,
+)
 from pixelhub.scheduler.timetable import night_periods as _night_periods
 
 if TYPE_CHECKING:
@@ -106,6 +112,8 @@ class Status:
     override: Override | None
     interruption: Interruption | None
     queued: tuple[Interruption, ...]
+    pending: Interruption | None
+    """A takeover being announced on the current screen (``starts_at`` says when)."""
     playlist: str | None
     """The playlist in rotation (shown or underneath an interruption)."""
     playlist_index: int | None
@@ -148,12 +156,15 @@ class Scheduler:
         idle_app: str,
         on_switch: Callable[[str, str], None] | None = None,
         on_brightness: Callable[[int], None] | None = None,
+        on_announce: Callable[[], None] | None = None,
     ) -> None:
         self._plan = plan
         self._clock = clock
         self._idle_app = idle_app
         self._on_switch = on_switch
         self._on_brightness = on_brightness
+        self._on_announce = on_announce
+        self._announcing = False
         self._override: Override | None = None
         self._events = Interruptions()
         self._rotation = Rotation()
@@ -225,10 +236,26 @@ class Scheduler:
             night=self._night_now(now),
             held=self._override is not None,
             target=self._target,
+            in_window=lambda trigger: self._in_window(trigger, now),
+            min_gap_s=automation.takeovers.min_gap_s,
         )
         result = self._events.submit(event, automation.triggers, ctx)
         self._refresh(f"event: {event.title}")
         return result
+
+    def stay(self) -> Interruption | None:
+        """Cancel the takeover being announced: the current screen stays."""
+        cancelled = self._events.stay()
+        if cancelled is not None:
+            self._refresh("takeover cancelled (stay)")
+        return cancelled
+
+    def go_now(self) -> Interruption | None:
+        """Show the takeover being announced at once."""
+        started = self._events.go()
+        if started is not None:
+            self._refresh("takeover started (go now)")
+        return started
 
     def dismiss(self) -> bool:
         """End the current interruption early (the next queued one may follow)."""
@@ -278,6 +305,10 @@ class Scheduler:
             log.info("display switched to %s (%s; %s)", status.active, status.reason.label, why)
             if self._on_switch is not None:
                 self._on_switch(status.active, status.reason.label)
+        announcing = status.pending is not None
+        if (announcing or self._announcing) and self._on_announce is not None:
+            self._on_announce()
+        self._announcing = announcing
         if status.brightness != self._brightness:
             self._brightness = status.brightness
             if self._on_brightness is not None:
@@ -288,8 +319,10 @@ class Scheduler:
         if self._override is not None and now >= self._override.until:
             self._override = None
         override = self._override
-        self._events.advance(now, held=override is not None)
+        gap = self._plan.automation.takeovers.min_gap_s
+        self._events.advance(now, held=override is not None, min_gap_s=gap)
         interruption = self._events.current
+        pending = self._events.pending
         base = self._base(now)
         covered = interruption is not None or override is not None
         if self._covered and not covered and base.playlist is not None:
@@ -322,11 +355,17 @@ class Scheduler:
             next_app = None
             if rotating and base.playlist is not None and next_change == self._rotation.deadline:
                 next_app = self._rotation.following(_steps(base.playlist), self._plan.available)
+            if pending is not None and pending.starts_at is not None:
+                next_change, next_app = pending.starts_at, pending.app
             view = _View(base.mode, base_app, Reason(base.label, base.until), next_change, next_app)
 
         night = self._night_now(now)
         brightness, brightness_at = self._brightness_now(now, night=night)
-        deadlines = (view.next_change, brightness_at, *boundaries)
+        tick = None
+        if pending is not None:  # the announcement counts down on screen once a second
+            tick = now.replace(microsecond=0) + timedelta(seconds=1)
+        events_at = self._events.next_deadline(gap)
+        deadlines = (view.next_change, brightness_at, tick, events_at, *boundaries)
         self._wake_deadline = min((d for d in deadlines if d is not None and d > now), default=None)
         return Status(
             active=view.app,
@@ -338,6 +377,7 @@ class Scheduler:
             override=override,
             interruption=interruption,
             queued=tuple(self._events.queue),
+            pending=pending,
             playlist=base.playlist.id if base.playlist is not None else None,
             playlist_index=self._rotation.index if rotating else None,
             rule=base.rule.id if base.rule is not None else None,
@@ -424,6 +464,13 @@ class Scheduler:
             edge = next_edge(_night_periods(plan.automation.night, now, self._tz), now)
             at = min((d for d in (at, edge) if d is not None), default=None)
         return level, at
+
+    def _in_window(self, trigger: EventTrigger, now: datetime) -> bool:
+        """The trigger's days and hours (local time) contain ``now``."""
+        if not trigger.windowed:
+            return True
+        start, end = trigger.active_from or "00:00", trigger.active_until or "00:00"
+        return current(periods(trigger.days, start, end, now, self._tz), now) is not None
 
     def _target(self, trigger: EventTrigger, event: AppEvent) -> str:
         if isinstance(trigger.action, ShowAppAction):

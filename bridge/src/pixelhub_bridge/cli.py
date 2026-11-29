@@ -101,7 +101,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     start = time.monotonic()
 
     def clock() -> float:
-        return (time.monotonic() - start) * args.speed
+        return float((time.monotonic() - start) * args.speed)
 
     if args.stdout:
         while True:
