@@ -15,15 +15,18 @@ test("a schedule rule, a test event, the takeover and the return", async ({ page
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Automation" })).toBeVisible();
   const why = page.getByRole("status", { name: "What the display shows and why" });
+  // The management spec chose the clock by hand: that pin outranks the schedule.
+  await expect(why).toContainText("Pinned");
+  await why.getByRole("button", { name: "Resume schedule" }).click();
   await expect(why).toContainText("Default");
 
   // A rule: every day 09:00–10:00, show the test pattern.
   await page.getByRole("button", { name: "+ Add rule" }).click();
-  await page.getByLabel("Name").first().fill("Test hour");
-  await page.getByLabel("Shows").selectOption({ label: "Test pattern" });
+  await page.getByLabel("Name", { exact: true }).first().fill("Test hour");
+  await page.getByLabel("Shows", { exact: true }).selectOption({ label: "Test pattern" });
   await page.getByRole("button", { name: "Every day", exact: true }).click();
-  await page.getByLabel("From").first().fill("09:00");
-  await page.getByLabel("Until").first().fill("10:00");
+  await page.getByLabel("From", { exact: true }).first().fill("09:00");
+  await page.getByLabel("Until", { exact: true }).first().fill("10:00");
   await page.getByRole("button", { name: "Save and apply" }).click();
   await expect(page.getByText("Saved and applied.")).toBeVisible();
   await expect(why).toContainText("Schedule: Test hour");
@@ -32,12 +35,12 @@ test("a schedule rule, a test event, the takeover and the return", async ({ page
 
   // A trigger that puts any event on the alert screen.
   await page.getByRole("button", { name: "+ Add trigger" }).click();
-  await page.getByLabel("Then show").selectOption("alert");
+  await page.getByLabel("Then show", { exact: true }).selectOption("alert");
   await page.getByRole("button", { name: "Save and apply" }).click();
   await expect(page.getByText("Saved and applied.")).toBeVisible();
 
   // The test event takes over the display, and the page says why.
-  await page.getByLabel("Title").fill("E2E alert");
+  await page.getByLabel("Title", { exact: true }).fill("E2E alert");
   await page.getByRole("button", { name: "Send event" }).click();
   await expect(page.getByText(/shown · On the display now/)).toBeVisible();
   await expect.poll(() => activeApp(page)).toBe("alert");

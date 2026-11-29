@@ -433,15 +433,15 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         in_pass = p.rise <= now <= p.set
         compact = frame_layout(canvas.width, canvas.height).compact
         tle, tle_color = self._tle_footer(e, now, data)
-        footer = tle if tle_color == CAUTION or not sat.radio else f"{_radio(sat)}  {tle}"
+        footer = _radio(sat) or f"NORAD {sat.norad_id}"
         body = draw_frame(
             canvas,
             ctx,
             title=_short(sat, e),
-            context="IN PASS" if in_pass else f"{local(p.rise):%a}".upper() + " PASS",
+            context=tle,
             rule=GOOD if in_pass else (VISIBLE if p.visible else ACCENT),
             footer=footer,
-            footer_color=tle_color,
+            context_color=tle_color,
             data=data,
         )
         tiny, small = load_font("4x6"), load_font("5x8")
@@ -525,7 +525,7 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
                     Cell(f"{round(p.max_elevation)}°", color),
                 ]
             )
-        widths = [26, 22, 0] if compact else [40, 46, 0]
+        widths = [24, 20, 0] if compact else [40, 46, 0]
         columns = [
             Column(w, a) for w, a in zip(widths, (Align.LEFT, Align.LEFT, Align.RIGHT), strict=True)
         ]
