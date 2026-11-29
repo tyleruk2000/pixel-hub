@@ -3,9 +3,9 @@
 **Your world, one pixel at a time.**
 
 PixelHub is a local-first information display platform. One small Python
-service renders interchangeable apps (a clock, weather, airport METAR/TAF
-and amateur-radio HF conditions today; aircraft overhead, satellite passes
-and more on the roadmap) to a HUB75 LED matrix
+service renders interchangeable apps (a clock, weather, airport METAR/TAF,
+amateur-radio HF conditions and Formula 1 (unofficial) with historical race
+replays today; aircraft overhead, satellite passes and more on the roadmap) to a HUB75 LED matrix
 driven by a Raspberry Pi, and mirrors the same frames pixel for pixel in any
 browser on your network. No cloud service and no account.
 

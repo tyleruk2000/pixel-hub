@@ -1,0 +1,73 @@
+id: adafruit-matrixportal-s3
+manufacturer: Adafruit
+model: Matrix Portal S3
+sku: "5778"
+hardware_revision: unknown
+product_url: https://www.adafruit.com/product/5778
+status: planned
+processor:
+  soc: ESP32-S3
+  module: unknown
+  cpu: Xtensa LX7 dual core
+flash: 8 MB
+psram: "2 MB (type not stated by Adafruit)"
+display:
+  technology: led_matrix
+  resolution: "unknown"
+  controller: HUB75 panel (plugs directly onto the panel's 2x8 input header)
+  colour: rgb
+  interface: "HUB75, level shifting on board (Adafruit product page)"
+  pixel_format: RGB565
+  notes:
+    - "Address E jumper: bridge to HUB75 pin 8 (default, Adafruit 64x64 panels) or pin 16 for other panels."
+touch: null
+buttons:
+  - "UP (Arduino 6) and DOWN (Arduino 7), no pull-ups (pressing pulls low); RESET; BOOT"
+gpio_mapping:
+  source: "ESP32-HUB75-MatrixPanel-DMA README, translated from Adafruit Protomatter examples"
+  schematic: unknown
+  pins:
+    r1: 42
+    g1: 41
+    b1: 40
+    r2: 38
+    g2: 39
+    b2: 37
+    a: 45
+    b: 36
+    c: 48
+    d: 35
+    e: 21
+    lat: 47
+    oe: 14
+    clk: 2
+usb:
+  interface: "Native ESP32-S3 USB on USB-C"
+  download_mode: "Hold BOOT while pressing RESET for the ROM bootloader (Adafruit pinouts page); RESET twice enters Adafruit's UF2 bootloader"
+power: "USB-C only for input; the 5 V screw terminals are outputs to the panel. 3.3 V regulator 500 mA peak."
+battery_support: none
+firmware_target:
+  platformio_env: matrixportal-s3-hub75
+  state: planned
+  transport: push
+required_libraries:
+  - name: ESP32 HUB75 LED MATRIX PANEL DMA Display
+    platformio: "mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display"
+    version_seen: "3.1.3"
+    licence: MIT
+    purpose: HUB75 refresh by DMA
+flashing:
+  - "Native USB: Web Serial flashers see the ESP32-S3 USB-Serial/JTAG (or the UF2/TinyUSB CDC of the Adafruit bootloader); use the ROM bootloader for esptool."
+known_limitations:
+  - "The HUB75 DMA library's README warns that the MatrixPortal S3 can have Wi-Fi radio problems with the library and does not recommend it when Wi-Fi is needed. PixelHub needs Wi-Fi, so this board is not a first target."
+  - "2 MB PSRAM: SPIRAM_DMA_BUFFER needs octal PSRAM, so DMA buffers stay in internal SRAM (65,536 bytes for 128x64 at 8-bit depth, double that with double buffering)."
+  - "LIS3DH accelerometer is at I2C 0x19, not the Adafruit library default 0x18."
+evidence:
+  - url: https://www.adafruit.com/product/5778
+    supports: "8 MB flash, 2 MB PSRAM, level shifting handled, address E jumper default pin 8"
+  - url: https://learn.adafruit.com/adafruit-matrixportal-s3/pinouts
+    supports: "E jumper pin 8/16, buttons and pull-ups, power terminals as outputs, USB-C input, 3.3 V 500 mA, LIS3DH 0x19, BOOT+RESET"
+  - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA
+    revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
+    supports: "MatrixPortal S3 pin map and the Wi-Fi warning (README, Important Hardware Notes)"
+last_verified: "2026-11-29"

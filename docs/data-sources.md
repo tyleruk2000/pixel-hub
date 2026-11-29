@@ -11,6 +11,9 @@ relying on them commercially. PixelHub sends a generic `User-Agent`
 | [Open-Meteo forecast API](https://open-meteo.com/en/docs) `api.open-meteo.com/v1/forecast` | Weather (`open-meteo`) | None | Free for **non-commercial** use only; paid plans for commercial use | < 600/min, 5 000/h, 10 000/day, 300 000/month per IP | Data CC BY 4.0: show "Weather data by Open-Meteo.com" with a link next to the data | 2026-11-29 | No severe-weather alerts are offered, so none are shown. PixelHub polls every 15 min per location (~96 calls/day) |
 | [AviationWeather.gov Data API](https://aviationweather.gov/data/api/) `aviationweather.gov/api/data/metar`, `/taf` | Airport weather (`aviationweather`) | None | Free | 100 requests/min; asks for a custom User-Agent and requests "limited in scope and frequency"; `204` means no data | NWS information is public domain; credit the source, do not imply NWS endorsement | 2026-11-29 | One request per product covers all stations (up to 10); polled every 5 min. Not for flight planning |
 | [NOAA SWPC services](https://www.swpc.noaa.gov/content/data-access) `services.swpc.noaa.gov` | HF conditions (`noaa-swpc`) | None | Free | None published | Public domain (NOAA); credit NOAA SWPC, do not imply endorsement | 2026-11-29 | Four small JSON products per refresh, every 15 min |
+| [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) `api.jolpi.ca/ergast/f1` (Ergast-compatible) | Formula 1 (`jolpica`) | None | Free for **non-commercial** use | Anonymous: 4 requests/s burst, 500/hour sustained ("will decrease in the future") | Data CC BY-NC-SA 4.0; credit Jolpica. No uptime or correctness guarantee | 2026-11-29 | Schedule with every session time, driver and constructor standings, last result: 4 requests an hour |
+| [OpenF1](https://openf1.org/) `api.openf1.org/v1` historical | Formula 1 (`openf1`, `openf1-cars`) | None | Free ("Community"), 2023 onwards | 3 requests/s, 30/minute | For personal, educational, non-commercial fan use; credit not required (a link is appreciated). Unofficial | 2026-11-29 | Fetched once per replayed session (~13 requests); car locations ~46 more. Paced at one request per 2.2 s |
+| OpenF1 **live** (REST, during sessions) | Formula 1 live timing (`openf1-live`), optional | OpenF1 username and password (OAuth2 token) | **Paid**: OpenF1 "Sponsor" subscription (EUR 9.90/month at the time of checking) | 6 requests/s, 60/minute | As above | 2026-11-29 (docs only) | **Live timing requires a paid OpenF1 subscription; everything else is free.** Implemented from the documentation and tested with mocked responses only: **unverified against the real paid service** |
 
 ## Open-Meteo
 
@@ -131,6 +134,104 @@ separately. Rules, per band group:
 
 If a location is set, the current column (day or night, by solar elevation at
 that location) is underlined.
+
+## Formula 1 (unofficial)
+
+The Formula 1 app is **unofficial**: it is not associated with Formula 1
+companies or the FIA. It shows no logos, only plain team names, three-letter
+driver codes and team colours (from OpenF1's `team_colour`; for Jolpica data,
+a small table in `apps/f1/palette.py` with the same values). The country flags
+are PixelHub's own 12×8 pixel art.
+
+### Jolpica F1 (season)
+
+```
+GET https://api.jolpi.ca/ergast/f1/current.json                       schedule
+GET https://api.jolpi.ca/ergast/f1/current/driverstandings.json
+GET https://api.jolpi.ca/ergast/f1/current/constructorstandings.json
+GET https://api.jolpi.ca/ergast/f1/current/last/results.json
+```
+
+Each race carries `date`/`time` (UTC) and blocks `FirstPractice`,
+`SecondPractice`, `ThirdPractice`, `SprintQualifying`, `Sprint`, `Qualifying`
+with their own `date`/`time`; sprint weekends have FP1, SQ, Sprint, Quali and
+Race. Rate limits and terms are from the project's `docs/rate_limits.md` and
+`TERMS.md` (non-commercial use, data CC BY-NC-SA 4.0, possible blocking for
+abuse). Polled hourly. Jolpica gives session start times only, so "ON NOW"
+assumes typical lengths (60 min, sprint qualifying 45, race 120).
+
+### OpenF1 (historical sessions, free)
+
+```
+GET /v1/sessions?year=2026&session_name=Race          the season's races (is_cancelled marks dropped rounds)
+GET /v1/sessions?meeting_key=1300&session_name=Sprint
+GET /v1/meetings?meeting_key=1300                     meeting_name
+GET /v1/race_control?session_key=11420                flags, safety car, penalties
+GET /v1/intervals?session_key=11420&date>=...&date<...   30-minute windows (a race is ~3 MB)
+GET /v1/drivers | position | laps | stints | pit | session_result ?session_key=11420
+GET /v1/location?session_key=11420&date>=...&date<...    car x/y, ~3.7 Hz, 2-minute windows
+```
+
+- An empty result is `404 {"detail": "No results found."}`; PixelHub treats it
+  as an empty list. Filters such as `date>=` are sent as written.
+- A round number maps to the n-th non-cancelled `Race` session of the year
+  (2026: Bahrain and Saudi Arabia are cancelled, so Las Vegas is round 21, as
+  in Jolpica). "Latest" is the last race that ended at least an hour ago.
+- `intervals` values are seconds, `null`, or text such as `"+1 LAP"`.
+- **Measured for a replayed race** (2026 Las Vegas GP, 50 laps): timing is 13
+  requests and 3.6 MB of JSON (decoded) and keeps 2.3 MB in memory; car
+  locations are 46 requests and 60 MB of JSON, resampled while streaming to
+  one point per car per second (540 kB kept). Peak Python allocation while
+  fetching either stays near 23 MB, because each window is parsed, resampled
+  and dropped before the next. A replay holds the cache entry for 12 hours;
+  changing the sync delay, speed or pause state never refetches. Fetching car
+  locations takes a few minutes at OpenF1's free rate limit; turn **Cars on
+  the replay map** off to skip it.
+
+### OpenF1 live timing (paid, optional)
+
+**Live timing requires a paid OpenF1 subscription; everything else is free.**
+OpenF1 documents (openf1.org/auth.html) an OAuth2 password grant: `POST
+https://api.openf1.org/token` with form fields `username` and `password`
+returns `{"access_token", "expires_in": "3600", "token_type": "bearer"}`;
+requests then send `Authorization: Bearer <token>`. Data counts as live from
+30 minutes before a session until 30 minutes after it. PixelHub reads the
+login from Settings → API credentials as `openf1_username` and
+`openf1_password`, renews the token before it expires, and polls the current
+session (`session_key=latest`) every 10 s with 6 requests, asking only for
+records newer than the last poll. A missing login shows `NO LOGIN` on the
+matrix; a rejected one (HTTP 400/401/403) shows `LOGIN REJECTED` and marks the
+app degraded. MQTT/WebSocket streaming is not used. This mode was written from
+OpenF1's documentation and tested against mocked responses; it has **not**
+been run against the paid service, and car dots are not drawn in live mode.
+
+### Circuit outlines
+
+`scripts/build_f1_data.py` derives one outline per circuit of the season from
+OpenF1 car locations over the fastest complete lap of the latest race there
+(falling back to earlier races when a session has no location data, as the
+2026 Monaco race does), splits it at that lap's measured sector times,
+simplifies each sector with Ramer–Douglas–Peucker (tolerance 0.5 % of the
+circuit's size, 20–60 points per circuit) and stores them with the raw-to-map
+transform in `apps/f1/data/circuits.json` (14 kB), credited to OpenF1. Replay
+cars use the same transform. OpenF1's terms allow personal, non-commercial
+use and need no credit; PixelHub credits it anyway. Neither source gives
+circuit length, so none is shown; lap counts come from the session result.
+
+### Simulated data
+
+The simulated session is the real 2026 Las Vegas Grand Prix from OpenF1
+(`providers/f1/data/session_sim.json.gz`, 279 kB: full timing, race control
+and car locations thinned to one point per 4 s), labelled `SIM`. The simulated
+season is the Jolpica 2026 season recorded on 2026-11-29, moved by whole weeks
+so that a race weekend is always coming up. Simulated live timing loops the
+bundled race in real time.
+
+### Alternatives
+
+[FastF1](https://github.com/theOehrly/Fast-F1) offers richer timing and
+telemetry for offline analysis, but needs pandas and large caches; it is not
+used on the device.
 
 ## Simulation
 
