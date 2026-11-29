@@ -276,6 +276,9 @@ between patch releases.
 | `pixelhub.providers.openmeteo` | `OpenMeteoForecast(lat, lon)` (`open-meteo`) | `Forecast`: `current`, 24 `hourly`, 6 `daily` | 15 min / 1 h |
 | `pixelhub.providers.aviationweather` | `AviationWeatherReports(stations, with_taf=True)` (`aviationweather`) | `StationReports`: `metars`, `tafs`, `metar(icao)`, `taf(icao)` | 5 min / 30 min |
 | `pixelhub.providers.swpc` | `SpaceWeatherProvider()` (`noaa-swpc`) | `SpaceWeather`: SFI, Kp (+24 h history), A, R/S/G, X-ray, flare | 15 min / 1 h |
+| `pixelhub.providers.adsb` | `AdsbLolTraffic(lat, lon, radius_nm, api_key=, poll=, routes=)` (`adsb-lol`), `ReceiverTraffic(url, lat, lon, radius_nm)` (`adsb-receiver`), `AdsbExchangeTraffic(..., api_key=)` (`adsbexchange`, paid) | `Traffic`: `aircraft`, `observed_at`, `routes` | 4 min (3 min floor without a key) / 12 min; receiver 5 s / 1 min; ADSBx 30 s / 3 min |
+| `pixelhub.providers.opensky` | `OpenSkyTraffic(lat, lon, radius_nm, client_id=, client_secret=)` (`opensky`) | `Traffic` | 5 min anonymous, 1 min with credentials |
+| `pixelhub.providers.celestrak` | `CelestrakElements(norad_ids)` (`celestrak`) | `ElementSet`: OMM `elements`, `missing` ids | 8 h / 2 days |
 
 Each module also exports its parsing functions (`parse_forecast_json`,
 `parse_metar_json`, `parse_taf_json`, `parse_payloads`), the simulated source

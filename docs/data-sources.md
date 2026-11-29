@@ -14,6 +14,12 @@ relying on them commercially. PixelHub sends a generic `User-Agent`
 | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) `api.jolpi.ca/ergast/f1` (Ergast-compatible) | Formula 1 (`jolpica`) | None | Free for **non-commercial** use | Anonymous: 4 requests/s burst, 500/hour sustained ("will decrease in the future") | Data CC BY-NC-SA 4.0; credit Jolpica. No uptime or correctness guarantee | 2026-11-29 | Schedule with every session time, driver and constructor standings, last result: 4 requests an hour |
 | [OpenF1](https://openf1.org/) `api.openf1.org/v1` historical | Formula 1 (`openf1`, `openf1-cars`) | None | Free ("Community"), 2023 onwards | 3 requests/s, 30/minute | For personal, educational, non-commercial fan use; credit not required (a link is appreciated). Unofficial | 2026-11-29 | Fetched once per replayed session (~13 requests); car locations ~46 more. Paced at one request per 2.2 s |
 | OpenF1 **live** (REST, during sessions) | Formula 1 live timing (`openf1-live`), optional | OpenF1 username and password (OAuth2 token) | **Paid**: OpenF1 "Sponsor" subscription (EUR 9.90/month at the time of checking) | 6 requests/s, 60/minute | As above | 2026-11-29 (docs only) | **Live timing requires a paid OpenF1 subscription; everything else is free.** Implemented from the documentation and tested with mocked responses only: **unverified against the real paid service** |
+| [adsb.lol API](https://api.adsb.lol/docs) `api.adsb.lol/v2/point/{lat}/{lon}/{radius_nm}` | Aircraft overhead, **default** source (`adsb-lol`) | None; optional free key `adsb_lol_api_key` (`x-api-key`) | Free | No key: **500 requests/day per IP** (fixed 24 h bucket; `x-ratelimit-limit: 500, 500;w=86400` seen live); keyed: 500 (anonymous key), 1 000 (ad hoc), 7 200 (feeders) a day; `429` with `Retry-After` when over | ODbL 1.0 for the API and all data: credit adsb.lol; derived databases must stay ODbL | 2026-11-29 | Polled every 4 min by default, never more often than every 3 min without a key; asks for 3x the display radius (max 250 nm) for the "farther out" count |
+| Local receiver: readsb / dump1090-fa / tar1090 `…/data/aircraft.json` | Aircraft overhead, `receiver` source (`adsb-receiver`) | None (your LAN) | Your hardware | Polled every 5 s | Your own data | 2026-11-29 (format from readsb's README-json.md; no receiver was available, see below) | Fetched through the SSRF guard with the explicit LAN opt-in; works with no internet |
+| [OpenSky Network REST](https://openskynetwork.github.io/opensky-api/rest.html) `opensky-network.org/api/states/all` | Aircraft overhead, optional (`opensky`) | OAuth2 client credentials only (`opensky_client_id`, `opensky_client_secret`); anonymous allowed | Free for non-commercial use | Credits per day: anonymous 400, account 4 000, active feeder 8 000; a box ≤ 25 sq° costs 1 | OpenSky terms: non-commercial research and private use; credit The OpenSky Network | 2026-11-29 (docs only) | **The API and auth hosts were unreachable from the verification environment**: implemented from the documentation, tested with mocked responses and a documented-shape sample. Every 5 min anonymous, every 1 min with credentials |
+| [ADS-B Exchange API](https://www.adsbexchange.com/version-2-api/) `gateway.adsbexchange.com/api/aircraft/v2/lat/…/lon/…/dist/…` | Aircraft overhead, optional (`adsbexchange`) | `x-api-key` (`adsbexchange_api_key`) | **Paid**: requires an ADS-B Exchange subscription | Per plan | Per the subscription agreement | 2026-11-29 (OpenAPI document; `403` without a key) | **Requires a paid subscription.** Same readsb v2 format as adsb.lol; **unverified against the real paid service** |
+| [adsbdb.com](https://www.adsbdb.com/) `api.adsbdb.com/v0/callsign/{callsign}` | Aircraft routes, optional (off by default) | None | Free | Server-side limiter: 512 requests/min soft, 1 024 hard (from its source code) | Code MIT. Route data by David Taylor and Jim Mason: "may not be copied, published, or incorporated into other databases without explicit permission" | 2026-11-29 | At most 3 lookups per refresh, nearest airline callsigns only; kept in memory (6 h), never stored or exported |
+| [CelesTrak GP data](https://celestrak.org/NORAD/documentation/gp-data-formats.php) `celestrak.org/NORAD/elements/gp.php?CATNR=…&FORMAT=json` | Satellite passes (`celestrak`) | None | Free | Data refresh every 2 h; do not download the same data more often; >1 000 error answers (403/404/301) a day puts an address in the firewall | No licence statement on the GP pages; credit CelesTrak (elements originate from US Space Force / Space-Track) | 2026-11-29 | One request per satellite every 8 h, 5 min minimum back-off after any failure; positions are computed locally with SGP4 |
 
 ## Open-Meteo
 
@@ -232,6 +238,135 @@ bundled race in real time.
 [FastF1](https://github.com/theOehrly/Fast-F1) offers richer timing and
 telemetry for offline analysis, but needs pandas and large caches; it is not
 used on the device.
+
+## Aircraft overhead
+
+The app works out of the box with **no hardware**: the default source is
+adsb.lol over the internet. Sources, chosen in the app's settings:
+
+| Setting | Source | Needs |
+|---|---|---|
+| `online` (default) | adsb.lol, free | Internet. Optional free key `adsb_lol_api_key` for a higher quota |
+| `receiver` | Your own readsb, dump1090-fa or tar1090 | Its `aircraft.json` URL on your network; works offline |
+| `opensky` | OpenSky Network, free for non-commercial use | Optional credentials `opensky_client_id` / `opensky_client_secret` |
+| `adsbexchange-paid` | ADS-B Exchange | **A paid subscription** and its key `adsbexchange_api_key` |
+
+Credentials go under Settings → API credentials.
+
+**adsb.lol.** `GET https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}`, radius
+in nautical miles (0–250). The answer is readsb's "v2" JSON:
+`{"ac": [...], "now": <Unix ms>, "total", "ctime", "ptime", "msg"}`; each
+aircraft has `hex` and, when known, `flight` (callsign, space-padded), `r`
+(registration), `t` (ICAO type), `category` (ADS-B emitter category: `A1`
+light … `A5` heavy, `A7` rotorcraft), `lat`/`lon`, `alt_baro` (feet, or the
+string `"ground"`), `alt_geom`, `gs` (knots), `track`, `baro_rate`/`geom_rate`
+(ft/min), `squawk`, `emergency`, `dbFlags` (bit 0: military), `seen_pos`
+(seconds since the position), `dst`/`dir`. The OpenAPI document
+(`api.adsb.lol/api/openapi.json`) states the quotas in the table above and
+ODbL 1.0 for "the API as well as all data". PixelHub credits adsb.lol in the
+app's attribution, its `state()` and the footer (`ADSB.LOL`). The free
+`/api/0/routeset` endpoint answered `201` with an empty body when tried, so it
+is not used.
+
+**Local receiver.** readsb's `aircraft.json` (README-json.md) is
+`{"now": <Unix s>, "messages", "aircraft": [...]}` with the same per-aircraft
+keys; older dump1090 builds use `altitude`, `speed` and `vert_rate`, which are
+read too. No receiver was reachable during development, so the test fixture is
+the real adsb.lol aircraft objects in the documented receiver envelope. The URL
+is fetched with `netguard.guarded_client(allow_private=True)`: LAN and loopback
+addresses are allowed, cloud-metadata and multicast addresses are not.
+`application/json`, `text/json` and `text/plain` answers are accepted.
+
+**OpenSky.** `GET https://opensky-network.org/api/states/all?lamin&lomin&lamax&lomax&extended=1`;
+the answer is `{"time": <Unix s>, "states": [[icao24, callsign, country,
+time_position, last_contact, lon, lat, baro_altitude_m, on_ground,
+velocity_ms, true_track, vertical_rate_ms, sensors, geo_altitude_m, squawk,
+spi, position_source, category], ...]}`. Authentication is OAuth2 client
+credentials only (basic auth is no longer accepted): a token from
+`auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token`
+lasts 30 minutes and is renewed after any failed request. OpenSky's data is for
+non-commercial use (their terms page could not be fetched from the
+verification environment; re-check before relying on it).
+
+**ADS-B Exchange (paid).** Listed by ADS-B Exchange as enterprise access;
+`GET https://gateway.adsbexchange.com/api/aircraft/v2/lat/{lat}/lon/{lon}/dist/{nm}`
+with `x-api-key` and gzip, answering in the readsb v2 format. Implemented from
+the published OpenAPI document only and **not verified against the paid
+service**; without a key the gateway answers `403`.
+
+**Routes (optional, off by default).** With *show routes* on, the nearest
+airline callsigns (three new lookups per refresh at most) are looked up at
+`api.adsbdb.com/v0/callsign/{CALLSIGN}`, which answers origin and destination
+airports with names, codes and coordinates (`404 {"response": "unknown
+callsign"}` otherwise). Callsign routes are schedules, not flight plans, so a
+route is shown only if flying via the aircraft's position is at most 25 % (+60
+km) longer than the direct route; the progress bar is the fraction flown along
+that path. The route data's owners forbid copying it into other databases, so
+answers live in memory for 6 hours and are never stored or exported.
+
+**Airline names** come from a table of about 160 ICAO airline designators
+hand-curated by PixelHub (designators are facts; no database was copied).
+OpenFlights' airline list was not used, to avoid ODbL share-alike on the
+bundled table. Unknown designators show `--`.
+
+**Units.** Distances and the radius follow the unit setting (km, or nautical
+miles with imperial units); altitude in metres or feet; ground speed is always
+knots (aviation convention). Distance and bearing are great-circle values from
+the configured location (haversine, mean Earth radius 6 371.0088 km).
+
+**Event.** With *notify* on, each aircraft entering the notify radius raises
+one `aircraft.overhead` event (dedupe key `aircraft:<hex>`), re-armed after it
+has been out of the radius for 10 minutes.
+
+## Satellite passes
+
+**Elements.** One request per tracked satellite:
+`GET https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=json`
+answers a one-element list of OMM fields (`OBJECT_NAME`, `OBJECT_ID`, `EPOCH`
+in UTC without zone, `MEAN_MOTION` rev/day, `ECCENTRICITY`, `INCLINATION`,
+`RA_OF_ASC_NODE`, `ARG_OF_PERICENTER`, `MEAN_ANOMALY` in degrees, `BSTAR`,
+`MEAN_MOTION_DOT`, `MEAN_MOTION_DDOT`, `NORAD_CAT_ID`, `ELEMENT_SET_NO`,
+`REV_AT_EPOCH`). An unknown number answers `404` `No GP data found`, shown as a
+missing satellite. JSON is used instead of TLE because CelesTrak recommends
+formats without the five-digit catalogue number limit. CelesTrak's FAQ
+(updated 2026-03-26) says data are refreshed every 2 hours, asks clients not
+to download more often, and firewalls addresses that keep getting 403/404
+answers; PixelHub refreshes every 8 hours and backs off for at least 5 minutes
+after a failure. The provider cache serves the last elements while offline,
+but the SDK has no app data directory yet, so after a restart without internet
+the app waits for its first fetch.
+
+**Propagation.** The `sgp4` package (MIT; C accelerator where available,
+pure Python otherwise), imported lazily. Rise, peak and set are found with an
+adaptive scan (30 s near the horizon, up to 10 minutes when far below it),
+bisection to 1 s and a golden-section search for the peak, in a worker thread
+from `update()`, recomputed only when the earliest pass ends or the elements
+change (the map track every 20 minutes). TEME is rotated to Earth-fixed axes
+with IAU-82 GMST; the observer is a WGS-84 point at sea level. A pass is
+**visible** when the satellite is sunlit (outside a cylindrical Earth shadow),
+at least 5° up, while the Sun is below −6° (civil twilight) at the observer.
+The Sun is the Astronomical Almanac's low-precision series.
+
+**Accuracy.** Cross-checked against Skyfield 1.55 with the JPL DE421
+ephemeris (dev-only, not a dependency): 152 passes of ISS, Hubble, SO-50 and
+AO-7 over London, Sydney and Denver for 48 hours agreed to within 1 s for rise
+and set, 0.4 s for the peak, 0.003° in maximum elevation and 0.13° in rise
+azimuth; every visibility flag matched; sub-satellite points agreed to 0.0004°
+and the Sun's elevation to 0.003°. Predictions are only as good as the
+elements: LEO errors grow to minutes after a week, so the header shows the
+elements' age (`TLE 22H`, amber `TLE 6D OLD` after 3 days).
+
+**Radio frequencies** in the curated list are the main amateur channels the
+SatNOGS DB (`db.satnogs.org/api/transmitters`, Libre Space Foundation) lists
+as active, checked 2026-11-29 and bundled with credit; the DB's data licence
+could not be confirmed on the live site during verification.
+
+**Simulation** uses real elements recorded from CelesTrak on 2026-11-29 for
+the curated satellites (bundled), so passes are reproducible offline; the
+header shows the recording's epoch date (`TLE 28 NOV`) with the `SIM` tag.
+
+**Event.** With *notify* on, each pass raises one `satellite.pass` event
+*notify minutes* before it rises (dedupe key `satellite:<norad>:<rise>`).
 
 ## Simulation
 

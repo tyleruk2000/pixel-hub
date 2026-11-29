@@ -4,8 +4,9 @@
 
 PixelHub is a local-first information display platform. One small Python
 service renders interchangeable apps (a clock, weather, airport METAR/TAF,
-amateur-radio HF conditions and Formula 1 (unofficial) with historical race
-replays today; aircraft overhead, satellite passes and more on the roadmap) to a HUB75 LED matrix
+aircraft overhead (online, no receiver needed, or from your own ADS-B
+receiver), satellite passes, amateur-radio HF conditions and Formula 1
+(unofficial) with historical race replays) to a HUB75 LED matrix
 driven by a Raspberry Pi, and mirrors the same frames pixel for pixel in any
 browser on your network. No cloud service and no account.
 
@@ -24,7 +25,7 @@ below them should be assumed to exist yet.
 | 1 · Foundation | Plugin SDK, render engine, clock and test-pattern apps, read-only API and WebSocket stream, browser LED emulator, CLI, tests and CI | Done |
 | 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
-| 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov) and HF conditions (NOAA SWPC) apps. Aircraft, F1 and satellite passes still to come | In progress |
+| 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov), HF conditions (NOAA SWPC), aircraft overhead (adsb.lol, local receiver, OpenSky) and satellite passes (CelesTrak, SGP4) apps. F1 still to come | In progress |
 | 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns, night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
 | 5 · Later | Native dashboard mode, multiple displays, Home Assistant/MQTT, custom data sources | Planned |
 | 6 · Community | SDK template, plugin registry design, release packaging | Planned |

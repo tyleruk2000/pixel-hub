@@ -1,8 +1,9 @@
 """The curated satellites offered in the satellite app's settings.
 
 Frequencies (MHz) are each satellite's main amateur-radio channel as listed active in
-the SatNOGS DB (db.satnogs.org/api/transmitters, CC BY-SA 4.0), checked 2026-11-29.
-Satellites change mode or fall silent; the SatNOGS entry is the reference.
+the SatNOGS DB (db.satnogs.org/api/transmitters, credited to the SatNOGS project of
+the Libre Space Foundation), checked 2026-11-29. Satellites change mode or fall
+silent; the SatNOGS entry is the reference.
 """
 
 from __future__ import annotations

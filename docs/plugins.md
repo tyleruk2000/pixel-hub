@@ -1,8 +1,8 @@
 # Writing plugins
 
 An app is a Python class that draws to a small RGB canvas. PixelHub ships
-built-in apps in `src/pixelhub/apps/` (`clock`, `weather`, `metar`,
-`hf-conditions`, `testpattern`) and loads more from the `plugins` folder in its
+built-in apps in `src/pixelhub/apps/` (`clock`, `weather`, `metar`, `aircraft`,
+`hf-conditions`, `satellites`, `testpattern`) and loads more from the `plugins` folder in its
 [data directory](configuration.md#the-data-directory). The data apps are the
 reference for apps that use external data: read `weather.py` alongside this
 guide.
