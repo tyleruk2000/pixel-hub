@@ -89,9 +89,8 @@ chosen to fit the farthest). One native page for e-paper and colour.
 
 **Source: your MQTT broker.** Configure Settings → MQTT, then on the gateway
 node (the one connected to your broker) enable the MQTT module with **JSON
-output enabled** ("JSON enabled" in the MQTT module settings; also "Encryption
-enabled" off for the channels you want readable, and uplink enabled on those
-channels). The firmware then publishes every uplinked packet to
+output enabled** ("JSON enabled" in the MQTT module settings) and uplink
+enabled on the channels you want to see. The firmware then publishes every uplinked packet to
 `<root>/2/json/<channel name>/<gateway id>` (root `msh/<REGION>`, e.g.
 `msh/EU_868`); PKI direct messages go to `…/2/json/PKI/<gateway>`. Set the app's
 `root_topic` to the same root and optionally list channels. JSON is not

@@ -11,9 +11,9 @@ from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.hfconditions import HfConditionsApp
-from pixelhub.apps.message import MessageApp
 from pixelhub.apps.meshcore import MeshCoreApp
 from pixelhub.apps.meshtastic import MeshtasticApp
+from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.sun_moon import SunMoonApp
