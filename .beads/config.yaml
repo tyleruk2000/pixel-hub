@@ -75,3 +75,7 @@ sync:
     remote: "git+https://github.com/tyleruk2000/pixel-hub"
 export:
     auto: true
+
+export.git-add: false
+
+sync.remote: "git+https://github.com/tyleruk2000/pixel-hub"
