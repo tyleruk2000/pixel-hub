@@ -1,22 +1,16 @@
-"""The timers' state machine: what is running, across settings saves.
+"""The timers' state machine: start, pause, reset and next phase as pure functions.
 
-There is no app-actions API yet, so a timer is controlled from its settings form:
-the ``command`` field says what the owner wants (``stop``, ``start``, ``pause``,
-``restart``). Saving settings replaces the app instance, so, as the F1 replay
-transport does, the state lives in a small process-wide table keyed by app id and
-``reconcile`` turns the previous state and the new settings into the next state.
-A command applies once per saved instance (``token``): the engine restarting the same
-instance when it rotates back on screen changes nothing.
+The app's actions (``AppPlugin.on_action``) apply them and keep the result in the
+app's storage, so a timer survives settings saves and restarts of PixelHub.
 
-* ``stop``: back to the start (the first phase, full time), not running;
 * ``start``: running; resumes a paused timer, begins a Pomodoro phase that is
   waiting, restarts a finished kitchen timer; a running one carries on;
 * ``pause``: frozen where it is;
-* ``restart``: from the start, running, every time the settings are saved.
+* ``reset``: back to the start (the first phase, full time), not running;
+* ``next_phase`` (Pomodoro): on to the next phase, running if the timer was.
 
 Time is wall-clock: a running timer is an anchor (when its phase started, shifted by
-pauses), so it keeps time while it is not on screen. The table is in memory: a
-restart of PixelHub forgets it and applies the saved command afresh.
+pauses), so it keeps time while it is not on screen and while PixelHub is stopped.
 """
 
 from __future__ import annotations
@@ -26,12 +20,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
-Command = Literal["stop", "start", "pause", "restart"]
+from pydantic import JsonValue
+
 Mode = Literal["timer", "pomodoro"]
 PhaseKind = Literal["timer", "work", "short", "long"]
 Status = Literal["stopped", "running", "paused", "waiting", "finished"]
 """``waiting``: a Pomodoro phase ended without auto-advance; ``finished``: the kitchen
 timer reached zero."""
+STATUSES: frozenset[str] = frozenset({"stopped", "running", "paused", "waiting", "finished"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,8 +67,6 @@ class Plan:
 
 @dataclass(frozen=True, slots=True)
 class TimerState:
-    token: int
-    """The app instance that last applied its command."""
     mode: Mode
     status: Status
     phase: int
@@ -106,8 +100,8 @@ class View:
         return min(1.0, self.elapsed / self.length) if self.length > 0 else 1.0
 
 
-def initial(plan: Plan, token: int) -> TimerState:
-    return TimerState(token, plan.mode, "stopped", 0, 0.0)
+def initial(plan: Plan) -> TimerState:
+    return TimerState(plan.mode, "stopped", 0, 0.0)
 
 
 def view(state: TimerState, plan: Plan, now: datetime) -> View:
@@ -128,36 +122,68 @@ def view(state: TimerState, plan: Plan, now: datetime) -> View:
     return View("running", phase, plan.kind(phase), length, elapsed, ends_at)
 
 
-def reconcile(
-    previous: TimerState | None, plan: Plan, command: Command, token: int, now: datetime
-) -> TimerState:
-    """The state after an instance with ``command`` and ``plan`` takes over at ``now``."""
-    if previous is not None and previous.token == token:
-        return previous
-    fresh = initial(plan, token)
-    if command == "stop":
-        return fresh
-    if command == "restart" or previous is None or previous.mode != plan.mode:
-        return replace(fresh, status="paused") if command == "pause" else _start(fresh, now)
-    here = view(previous, plan, now)
-    if command == "pause":
-        keep = here.status in {"waiting", "finished"}
-        return replace(
-            fresh, phase=here.phase, elapsed=here.elapsed, status=here.status if keep else "paused"
-        )
-    return _resume(previous, here, fresh, now)
-
-
-def _resume(previous: TimerState, here: View, fresh: TimerState, now: datetime) -> TimerState:
-    """``start`` applied to ``previous`` (which is ``here`` now)."""
+def start(state: TimerState, plan: Plan, now: datetime) -> TimerState:
+    here = view(state, plan, now)
     if here.status == "running":
-        return replace(previous, token=fresh.token)
-    if here.status == "finished":
-        return _start(fresh, now)
+        return state
+    if here.status in {"stopped", "finished"}:
+        return _run(initial(plan), now)
     if here.status == "waiting":
-        return _start(replace(fresh, phase=here.phase + 1), now)
-    held = replace(fresh, phase=here.phase, elapsed=here.elapsed)
+        return _run(replace(initial(plan), phase=here.phase + 1), now)
+    held = replace(initial(plan), phase=here.phase, elapsed=here.elapsed)
     return replace(held, status="running", anchor=now - timedelta(seconds=here.elapsed))
+
+
+def pause(state: TimerState, plan: Plan, now: datetime) -> TimerState:
+    here = view(state, plan, now)
+    if here.status != "running":
+        return state
+    return replace(initial(plan), status="paused", phase=here.phase, elapsed=here.elapsed)
+
+
+def next_phase(state: TimerState, plan: Plan, now: datetime) -> TimerState:
+    """Skip to the next Pomodoro phase: running if the timer was, else paused at its start."""
+    here = view(state, plan, now)
+    following = replace(initial(plan), phase=here.phase + 1)
+    if here.status in {"running", "waiting"}:
+        return _run(following, now)
+    return replace(following, status="paused")
+
+
+def adopt(state: TimerState | None, plan: Plan) -> TimerState:
+    """The stored state under (possibly changed) settings: another mode starts afresh."""
+    return state if state is not None and state.mode == plan.mode else initial(plan)
+
+
+def to_json(state: TimerState) -> JsonValue:
+    return {
+        "mode": state.mode,
+        "status": state.status,
+        "phase": state.phase,
+        "elapsed": state.elapsed,
+        "anchor": state.anchor.isoformat() if state.anchor else None,
+    }
+
+
+def from_json(raw: object) -> TimerState | None:
+    """A stored state, or None if it is missing or from an incompatible version."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        anchor = raw.get("anchor")
+        state = TimerState(
+            raw["mode"],
+            raw["status"],
+            int(raw["phase"]),
+            float(raw["elapsed"]),
+            datetime.fromisoformat(anchor) if isinstance(anchor, str) else None,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    valid = state.mode in {"timer", "pomodoro"} and state.status in STATUSES
+    if not valid or (state.status == "running") != (state.anchor is not None):
+        return None
+    return state
 
 
 def _advance(plan: Plan, phase: int, start: datetime, now: datetime) -> tuple[int, datetime]:
@@ -180,7 +206,7 @@ def _advance(plan: Plan, phase: int, start: datetime, now: datetime) -> tuple[in
     return walk(phase, start, to_boundary=False)
 
 
-def _start(state: TimerState, now: datetime) -> TimerState:
+def _run(state: TimerState, now: datetime) -> TimerState:
     return replace(state, status="running", elapsed=0.0, anchor=now)
 
 
@@ -200,30 +226,3 @@ def phase_ends(
             return
         phase += 1
         end += timedelta(seconds=plan.length(phase))
-
-
-_STATES: dict[str, TimerState] = {}
-_CHECKED: dict[str, datetime] = {}
-"""Per app: up to when phase ends have been announced."""
-
-
-def load(app_id: str) -> TimerState | None:
-    return _STATES.get(app_id)
-
-
-def save(app_id: str, state: TimerState) -> None:
-    _STATES[app_id] = state
-
-
-def checked(app_id: str) -> datetime | None:
-    return _CHECKED.get(app_id)
-
-
-def mark_checked(app_id: str, at: datetime) -> None:
-    _CHECKED[app_id] = at
-
-
-def forget(app_id: str) -> None:
-    """Drop all state (tests)."""
-    _STATES.pop(app_id, None)
-    _CHECKED.pop(app_id, None)

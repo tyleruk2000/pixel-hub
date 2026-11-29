@@ -13,7 +13,14 @@ import pytest
 from pixelhub.apps.aircraft import AircraftApp, AircraftConfig
 from pixelhub.apps.aircraft_flap import Field, pack
 from pixelhub.apps.aircraft_hires import sentence
-from pixelhub.apps.aircraft_profiles import Family, family_for, sprite
+from pixelhub.apps.aircraft_profiles import (
+    BASE,
+    Family,
+    family_for,
+    fit_length,
+    profile_for,
+    render,
+)
 from pixelhub.apps.aircraft_radar import ring_steps
 from pixelhub.apps.aircraft_route import Projection, great_circle
 from pixelhub.apps.weather import WeatherApp, WeatherConfig
@@ -273,7 +280,7 @@ def test_aircraft_view_maths() -> None:
     assert sentence("CLIMBING THROUGH 4,100 FT") == "Climbing through 4,100 ft"
     assert sentence("TO NEW YORK") == "To New York"
     assert sentence("2.4KM NE") == "2.4 km NE"
-    rows = pack([Field("Flight", "BAW117", 8), Field("To", "NEW YORK", 12)], 12)
+    rows = pack([Field("Flight", "BAW117", 6), Field("To", "NEW YORK", 12)], 12)
     assert len(rows) == 2
     assert all(sum(n for _, n in row) + len(row) - 1 <= 12 for row in rows)
     assert rows[0][0][1] == 6  # sized to the text, not stretched
@@ -300,11 +307,25 @@ def test_aircraft_families(type_code: str | None, category: str | None, family: 
 
 
 @pytest.mark.parametrize("family", list(Family))
-def test_sprites_are_original_shapes_in_both_looks(tmp_path: Path, family: Family) -> None:
-    colour = sprite(family, 240, (230, 40, 70), paper=False)
-    paper = sprite(family, 240, (0, 0, 0), paper=True)
+def test_profiles_are_drawn_in_both_looks(family: Family) -> None:
+    p = BASE[family]
+    colour = render(p, 240, (230, 40, 70), paper=False)
+    paper = render(p, 240, None, paper=True)
     assert colour.size == paper.size
     assert colour.getbbox() is not None
     assert set(paper.getchannel("A").get_flattened_data()) <= {0, 255}  # crisp on paper
-    assert sprite(family, 240, (230, 40, 70), paper=False, facing_right=False).size == colour.size
-    del tmp_path
+    assert render(p, 240, None, paper=False, facing_right=False).size == colour.size
+    length = fit_length(p, 300, 80)
+    assert render(p, length, None, paper=False).width <= 300 + 2
+
+
+def test_profiles_follow_the_type() -> None:
+    def plane(code: str, category: str = "A3") -> Aircraft:
+        return Aircraft(hex="abc123", latitude=0, longitude=0, type_code=code, category=category)
+
+    a319, a321 = profile_for(plane("A319")), profile_for(plane("A321"))
+    assert a321.length_m > a319.length_m
+    assert a321.d < a319.d  # same diameter, longer fuselage: slimmer in proportion
+    assert profile_for(plane("B744", "A5")).pods == 2
+    assert profile_for(plane("CRJ9")).engines == "rear"
+    assert profile_for(plane("E190")).engines == "wing"  # E-jets hang theirs under the wing

@@ -15,3 +15,11 @@ class ConfigInvalidError(ValueError):
     def __init__(self, errors: list[dict[str, Any]]) -> None:
         super().__init__("invalid configuration")
         self.errors = errors
+
+
+class RateLimitedError(RuntimeError):
+    """Too many requests of one kind; try again after ``retry_after`` seconds."""
+
+    def __init__(self, message: str, retry_after: float) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after

@@ -1,16 +1,29 @@
-"""The app catalogue: config, enable/disable, logs and state."""
+"""The app catalogue: config, enable/disable, actions, logs and state."""
 
 from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
-from pixelhub.api.schemas import AppConfigIn, AppEnabledIn, AppOut, AppStateOut
+from pixelhub.api.schemas import (
+    ActionOut,
+    ActionResultOut,
+    AppConfigIn,
+    AppEnabledIn,
+    AppOut,
+    AppStateOut,
+)
 from pixelhub.core.applogs import LogLine
+from pixelhub.core.errors import RateLimitedError
 from pixelhub.core.hub import Hub
+from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
 from pixelhub.registry import BUILTIN_SOURCE, InstalledApp, UnknownAppError
+from pixelhub.sdk import ActionError
+from pixelhub.sdk.actions import ACTION_ID_PATTERN
 
 log = logging.getLogger(__name__)
 router = APIRouter(
@@ -35,7 +48,15 @@ def app_out(hub: Hub, app: InstalledApp) -> AppOut:
         active=state.app == app_id,
         renderable=hub.can_render(app_id, state.width, state.height),
         providers=hub.app_provider_statuses(app_id),
+        actions=actions_out(hub, app_id),
     )
+
+
+def actions_out(hub: Hub, app_id: str) -> list[ActionOut]:
+    return [
+        ActionOut(id=a.id, label=a.label, icon=a.icon, input=a.input, available=available)
+        for a, available in hub.engine.actions(app_id)
+    ]
 
 
 def _get(hub: Hub, app_id: str) -> InstalledApp:
@@ -67,6 +88,35 @@ async def put_enabled(app_id: str, body: AppEnabledIn, hub: HubDep) -> AppOut:
     _get(hub, app_id)
     await hub.set_app_enabled(app_id, enabled=body.enabled)
     return app_out(hub, hub.app(app_id))
+
+
+ActionId = Annotated[str, Path(pattern=ACTION_ID_PATTERN, max_length=40)]
+
+
+@router.post("/{app_id}/actions/{action_id}")
+async def run_action(app_id: str, action_id: ActionId, hub: HubDep) -> ActionResultOut:
+    """Run an app action (starting the app meanwhile if nothing shows it). ``404`` unknown
+    action, ``409`` not offered now or refused by the app, ``429`` too many."""
+    _get(hub, app_id)
+    try:
+        await hub.run_action(app_id, action_id)
+    except UnknownActionError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except (ActionUnavailableError, ActionError, AppStartError) as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except RateLimitedError as exc:
+        retry = str(max(1, round(exc.retry_after)))
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, str(exc), headers={"Retry-After": retry}
+        ) from exc
+    state = app_state(app_id, hub)
+    return ActionResultOut(
+        app=app_id,
+        action=action_id,
+        running=state.running,
+        state=state.state,
+        actions=actions_out(hub, app_id),
+    )
 
 
 @router.get("/{app_id}/logs")

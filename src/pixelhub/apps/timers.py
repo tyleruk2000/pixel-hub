@@ -1,21 +1,25 @@
-"""Timers: a kitchen timer and a Pomodoro timer, controlled from the settings form.
+"""Timers: a kitchen timer and a Pomodoro timer, controlled by app actions.
 
-See ``timer_state`` for how the ``command`` field drives the state across saves.
+Start, pause, reset and next phase are buttons in the web UI (and on the Overview
+while the app shows), ``POST /api/apps/timers/actions/<id>``, the MQTT ``set/action``
+command, and a display's select (start/pause) and next inputs. The state machine is
+``timer_state``; the state is kept in the app's storage, so it survives restarts.
 """
 
 from __future__ import annotations
 
-import itertools
 from datetime import datetime, timedelta
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pixelhub.apps import timer_state as ts
 from pixelhub.apps.hero import Group, draw_hero, draw_word
 from pixelhub.render.color import AMBER, ICE, scale
 from pixelhub.sdk import (
     RGB,
+    ActionError,
+    AppAction,
     AppCategory,
     AppContext,
     AppManifest,
@@ -27,6 +31,7 @@ from pixelhub.sdk import (
     RenderContext,
     UpdateContext,
     draw_frame,
+    drop_fields,
     frame_layout,
 )
 from pixelhub.sdk.screen import CAUTION, FAINT, GOOD, LABEL, STALE, TEXT
@@ -51,19 +56,12 @@ STATUS_WORDS: dict[ts.Status, str] = {
     "finished": "DONE",
 }
 DIM = 0.4
-
-_tokens = itertools.count(1)
+STORAGE_KEY = "timer"
 
 
 class TimersConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    command: ts.Command = Field(
-        default="stop",
-        description="Save to apply. start: run or resume (begins the next Pomodoro phase, "
-        "restarts a finished timer); pause: freeze; stop: reset; restart: from the "
-        "beginning on every save.",
-    )
     mode: ts.Mode = Field(default="timer", description="Kitchen timer or Pomodoro")
     label: str = Field(default="TIMER", max_length=12, description="Header of the kitchen timer")
     timer_minutes: float = Field(default=10, ge=0.25, le=1440, description="Kitchen timer length")
@@ -75,6 +73,12 @@ class TimersConfig(BaseModel):
         default=True, description="Start the next Pomodoro phase by itself; off: wait for start"
     )
     color: ColorValue = Field(default=TEXT, description="Digit colour")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data: Any) -> Any:  # noqa: ANN401 - raw stored JSON
+        """Before app actions the timer was driven by a ``command`` field."""
+        return drop_fields(data, "command")
 
     def plan(self) -> ts.Plan:
         return ts.Plan(
@@ -107,10 +111,11 @@ class TimersApp(AppPlugin[TimersConfig]):
     manifest = AppManifest(
         id=APP_ID,
         name="Timers",
-        description="Kitchen timer and Pomodoro, controlled from these settings: choose a "
-        "command and save. A start/stop button on the display and in the UI arrives with the "
-        "planned app-actions API. Raises 'timer.finished' and 'pomodoro.phase': add an event "
-        "trigger with this app as source to flash the display (it also keeps the app running).",
+        description="Kitchen timer and Pomodoro with start, pause, reset and next-phase "
+        "buttons (here, on the Overview, over MQTT, and select/next on a touch display). "
+        "Keeps time across restarts. Raises 'timer.finished' and 'pomodoro.phase': add an "
+        "event trigger with this app as source to flash the display (it also keeps the app "
+        "running).",
         version="1.0.0",
         author="PixelHub",
         category=AppCategory.UTILITIES,
@@ -119,36 +124,56 @@ class TimersApp(AppPlugin[TimersConfig]):
         min_height=16,
         refresh_interval=1.0,
         frame_interval=1.0,
+        actions=(
+            AppAction(id="start", label="Start", icon="play", when="can_start", input="select"),
+            AppAction(id="pause", label="Pause", icon="pause", when="can_pause", input="select"),
+            AppAction(id="reset", label="Reset", icon="reset", when="can_reset"),
+            AppAction(id="next", label="Next phase", icon="next", when="can_skip", input="next"),
+        ),
     )
     Config = TimersConfig
 
     def __init__(self, config: TimersConfig) -> None:
         super().__init__(config)
-        self._token = next(_tokens)
         self._plan = config.plan()
         self._ctx: AppContext | None = None
+        self._timer = ts.initial(self._plan)
+        self._checked: datetime | None = None
+        """Up to when phase ends have been announced."""
         self._state: dict[str, Any] = {}
-
-    def _current(self, now: datetime) -> ts.TimerState:
-        """The stored state, with this instance's command applied (without storing it)."""
-        return ts.reconcile(ts.load(APP_ID), self._plan, self.config.command, self._token, now)
 
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx
-        ts.save(APP_ID, self._current(ctx.now))
+        self._timer = ts.adopt(ts.from_json(ctx.storage.get(STORAGE_KEY)), self._plan)
+        self._refresh(ctx.now)
 
     async def stop(self) -> None:
         self._ctx = None
 
+    async def on_action(self, action_id: str, ctx: AppContext) -> None:
+        transition = {
+            "start": ts.start,
+            "pause": ts.pause,
+            "reset": lambda _state, plan, _now: ts.initial(plan),
+            "next": ts.next_phase,
+        }.get(action_id)
+        if transition is None or (action_id == "next" and self.config.mode != "pomodoro"):
+            raise ActionError(f"no timer action {action_id!r}")
+        self._timer = transition(self._timer, self._plan, ctx.now)
+        self._checked = ctx.now  # phases skipped by the action are not announced
+        ctx.storage.set(STORAGE_KEY, ts.to_json(self._timer))
+        self._refresh(ctx.now)
+
     async def update(self, ctx: UpdateContext) -> None:
-        state = self._current(ctx.now)
-        ts.save(APP_ID, state)
-        since = ts.checked(APP_ID) or ctx.now
-        for phase, end in ts.phase_ends(state, self._plan, since, ctx.now):
+        since = self._checked or ctx.now
+        for phase, end in ts.phase_ends(self._timer, self._plan, since, ctx.now):
             if ctx.now - end <= ANNOUNCE_GRACE:
                 self._announce(phase, end)
-        ts.mark_checked(APP_ID, ctx.now)
-        v = ts.view(state, self._plan, ctx.now)
+        self._checked = ctx.now
+        self._refresh(ctx.now)
+
+    def _refresh(self, now: datetime) -> None:
+        v = ts.view(self._timer, self._plan, now)
         self._state = {
             "mode": self.config.mode,
             "status": v.status,
@@ -157,7 +182,10 @@ class TimersApp(AppPlugin[TimersConfig]):
             "remaining_s": round(v.remaining),
             "length_s": round(v.length),
             "ends_at": v.ends_at.isoformat() if v.ends_at else None,
-            "command": self.config.command,
+            "can_start": v.status != "running",
+            "can_pause": v.status == "running",
+            "can_reset": v.status != "stopped",
+            "can_skip": self.config.mode == "pomodoro",
         }
 
     def _announce(self, phase: int, end: datetime) -> None:
@@ -186,7 +214,7 @@ class TimersApp(AppPlugin[TimersConfig]):
         return dict(self._state)
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
-        v = ts.view(self._current(ctx.now), self._plan, ctx.now)
+        v = ts.view(self._timer, self._plan, ctx.now)
         pomodoro = self.config.mode == "pomodoro"
         compact = frame_layout(canvas.width, canvas.height).compact
         title = PHASE_NAMES[v.kind] if pomodoro else self.config.label.upper() or "TIMER"
@@ -253,7 +281,7 @@ class TimersApp(AppPlugin[TimersConfig]):
             return f"START FOR {PHASE_NAMES[plan.kind(v.phase + 1)]}"
         if v.status == "stopped":
             what = f"{_mmss(v.length)} {'FOCUS' if plan.mode == 'pomodoro' else 'TIMER'}"
-            return f"{what} - SET START TO RUN"
+            return f"{what} - PRESS START"
         if v.status == "paused":
             return f"PAUSED - {_mmss(v.remaining)} LEFT"
         ends = preferences.localize(v.ends_at) if v.ends_at else None

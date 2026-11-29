@@ -56,6 +56,8 @@ from pixelhub.providers.f1.openf1 import (
 from pixelhub.providers.f1.recording import CarPositions, Recording
 from pixelhub.sdk import (
     RGB,
+    ActionError,
+    AppAction,
     AppCategory,
     AppContext,
     AppManifest,
@@ -77,6 +79,7 @@ from pixelhub.sdk.screen import ACCENT, CAUTION, LABEL
 from pixelhub.sdk.widgets import page_index
 
 APP_ID = "f1"
+STORAGE_KEY = "transport"
 LIVE_BEFORE = timedelta(minutes=30)
 LIVE_AFTER = timedelta(minutes=30)
 """Live timing is shown from this long before a session until this long after it."""
@@ -115,6 +118,18 @@ class F1App(AppPlugin[F1Config]):
         required_providers=(JolpicaSeason.id, OpenF1Session.id, OpenF1Cars.id, OpenF1Live.id),
         attribution=ATTRIBUTION,
         attribution_url=openf1.ATTRIBUTION_URL,
+        actions=(
+            AppAction(id="play", label="Play replay", icon="play", when="can_play", input="select"),
+            AppAction(id="pause", label="Pause", icon="pause", when="can_pause", input="select"),
+            AppAction(id="restart", label="Restart", icon="reset", when="replaying"),
+            AppAction(id="stop", label="Stop replay", icon="stop", when="replaying"),
+            AppAction(id="slower", label="Slower", icon="minus", when="can_slow"),
+            AppAction(id="faster", label="Faster", icon="plus", when="can_speed_up"),
+            AppAction(id="delay_down_10", label="Sync -10 s", when="replaying"),
+            AppAction(id="delay_down_1", label="Sync -1 s", when="replaying"),
+            AppAction(id="delay_up_1", label="Sync +1 s", when="replaying"),
+            AppAction(id="delay_up_10", label="Sync +10 s", when="replaying"),
+        ),
     )
     Config = F1Config
 
@@ -130,6 +145,7 @@ class F1App(AppPlugin[F1Config]):
         self._now: datetime | None = None
         """When ``update`` last ran: ``state()`` has no clock of its own."""
         self._announced: set[str] = set()
+        self._tr = transport.stopped(config.spec.params)
 
     # -- lifecycle -----------------------------------------------------------------------
 
@@ -138,19 +154,58 @@ class F1App(AppPlugin[F1Config]):
         self._now = ctx.now
         cfg = self.config
         self._season = ctx.subscribe(JolpicaSeason())
-        if cfg.playback != "stopped":
-            self._session = ctx.subscribe(OpenF1Session(cfg.spec))
-            if cfg.car_dots and cfg.map_every > 0:
-                self._cars = ctx.subscribe(OpenF1Cars(cfg.spec))
+        stored = transport.from_json(ctx.storage.get(STORAGE_KEY))
+        self._tr = transport.adopt(stored, cfg.spec.params)
+        if self._tr.state != "stopped":
+            self._subscribe_session(ctx)
         if cfg.live_timing:
             username, password = ctx.secret(SECRET_USERNAME), ctx.secret(SECRET_PASSWORD)
             if username and password:
                 self._live = ctx.subscribe(OpenF1Live(username, password))
             else:
                 self._live_problem = "NO LOGIN"
-        transport.save(
-            APP_ID, transport.reconcile(transport.load(APP_ID), cfg, self._rec(), ctx.now)
-        )
+
+    def _subscribe_session(self, ctx: AppContext) -> None:
+        cfg = self.config
+        if self._session is None:
+            self._session = ctx.subscribe(OpenF1Session(cfg.spec))
+        if self._cars is None and cfg.car_dots and cfg.map_every > 0:
+            self._cars = ctx.subscribe(OpenF1Cars(cfg.spec))
+
+    async def on_action(self, action_id: str, ctx: AppContext) -> None:
+        tr, rec, now = self._tr, self._rec(), ctx.now
+        steps = {"slower": -1, "faster": 1}
+        delays = {"delay_down_10": -10, "delay_down_1": -1, "delay_up_1": 1, "delay_up_10": 10}
+        moves = {
+            "play": transport.play,
+            "pause": transport.pause,
+            "restart": transport.restart,
+            "stop": transport.stop,
+        }
+        if action_id in moves:
+            tr = moves[action_id](tr, rec, now)
+        elif action_id in steps:
+            tr = transport.with_speed(tr, steps[action_id], rec, now)
+        elif action_id in delays:
+            tr = transport.with_delay(tr, delays[action_id])
+        else:
+            raise ActionError(f"no replay action {action_id!r}")
+        if tr.state != "stopped":
+            self._subscribe_session(ctx)
+            if self._rec() is not None:
+                tr = tr.anchor(now)
+        else:  # no more downloads for a replay nobody watches
+            for sub in (self._session, self._cars):
+                if sub is not None:
+                    sub.close()
+            self._session = self._cars = None
+        self._set_transport(tr, ctx)
+
+    def _set_transport(self, tr: transport.Transport, ctx: AppContext | None) -> None:
+        self._tr = tr
+        storage = ctx.storage if ctx is not None else None
+        if storage is not None:
+            storage.set(STORAGE_KEY, transport.to_json(tr))
 
     async def stop(self) -> None:
         for sub in (self._season, self._session, self._cars, self._live):
@@ -162,10 +217,8 @@ class F1App(AppPlugin[F1Config]):
     async def update(self, ctx: UpdateContext) -> None:
         """Anchor a pending replay once its data is in, and raise events."""
         self._now = ctx.now
-        rec = self._rec()
-        tr = transport.load(APP_ID)
-        if rec is not None and tr is not None:
-            transport.save(APP_ID, tr.anchor(ctx.now))
+        if self._rec() is not None and self._tr.pending:
+            self._set_transport(self._tr.anchor(ctx.now), self._ctx)
         self._session_events(ctx.now)
         board = self._board(ctx.now)
         if board is None:
@@ -243,8 +296,8 @@ class F1App(AppPlugin[F1Config]):
         live = self._live_rec(now)
         if live is not None:
             return live, live.offset(now)
-        rec, tr = self._rec(), transport.load(APP_ID)
-        if rec is None or tr is None or self.config.playback == "stopped":
+        rec, tr = self._rec(), self._tr
+        if rec is None or tr.state == "stopped":
             return None
         return rec, tr.position(rec, now)
 
@@ -265,12 +318,20 @@ class F1App(AppPlugin[F1Config]):
         if season is not None:
             base["season"] = season_state(season.value, season.simulated, season.fetched_at)
         board = self._board(now) if now is not None else None
-        tr = transport.load(APP_ID)
+        tr = self._tr
+        index = transport.SPEEDS.index(tr.speed) if tr.speed in transport.SPEEDS else 0
         base["playback"] = {
-            "state": self.config.playback,
-            "speed": self.config.speed,
-            "delay_s": self.config.delay_s,
-            "pending": tr is not None and tr.state == "playing" and tr.anchor_wall is None,
+            "state": tr.state,
+            "speed": tr.speed,
+            "delay_s": tr.delay,
+            "pending": tr.pending,
+        }
+        base |= {
+            "replaying": tr.state != "stopped",
+            "can_play": tr.state != "playing",
+            "can_pause": tr.state == "playing",
+            "can_slow": tr.state != "stopped" and index > 0,
+            "can_speed_up": tr.state != "stopped" and index < len(transport.SPEEDS) - 1,
         }
         if board is not None:
             rec, t = board
@@ -310,7 +371,7 @@ class F1App(AppPlugin[F1Config]):
             )
             draw_notice(canvas, body, problem, detail, color=CAUTION)
             return
-        if self._live_rec(ctx.now) is not None or self.config.playback != "stopped":
+        if self._live_rec(ctx.now) is not None or self._tr.state != "stopped":
             self._render_race(canvas, ctx, compact=compact)
             return
         self._render_season(canvas, ctx, compact=compact)
@@ -324,13 +385,13 @@ class F1App(AppPlugin[F1Config]):
         board = self._board(ctx.now)
         if board is None:
             body = draw_frame(
-                canvas, ctx, title="F1 REPLAY", context=self.config.playback.upper(), data=data
+                canvas, ctx, title="F1 REPLAY", context=self._tr.state.upper(), data=data
             )
             draw_data_notice(canvas, body, data)
             return
         rec, t = board
-        tr = transport.load(APP_ID)
-        speed = 1.0 if live is not None or tr is None else tr.speed
+        tr = self._tr
+        speed = 1.0 if live is not None else tr.speed
         now = moment(rec, t, card_window=CARD_SECONDS * speed)
         outline = outline_for(circuit_key=rec.session.circuit_key)
         mode = "LIVE" if live is not None else self._mode_label(tr)
@@ -341,8 +402,8 @@ class F1App(AppPlugin[F1Config]):
         if compact:  # the lap matters most; the SIM tag may take the context's place
             title, context = lap_text(now), mode
         footer, footer_color = ticker(now, rec)
-        pending = tr is not None and tr.state == "playing" and tr.anchor_wall is None
-        if live is None and tr is not None and (wait := tr.starts_in(ctx.now)) > 0:
+        pending = tr.pending
+        if live is None and (wait := tr.starts_in(ctx.now)) > 0:
             footer, footer_color = f"SYNC DELAY: DATA IN {wait:.0f}S", LABEL
         elif pending:
             footer, footer_color = "STARTING", LABEL
@@ -402,8 +463,8 @@ class F1App(AppPlugin[F1Config]):
             return ["board"]
         return ["board"] * every + ["map"]
 
-    def _mode_label(self, tr: transport.Transport | None) -> str:
-        if tr is None or tr.state == "paused":
+    def _mode_label(self, tr: transport.Transport) -> str:
+        if tr.state == "paused":
             return "PAUSED"
         return "REPLAY" if tr.speed == 1 else f"{tr.speed:g}X"
 

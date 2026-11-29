@@ -193,9 +193,16 @@ Other apps keep the integer-scaled matrix fallback.
 
 ## Original artwork only
 
-Aircraft illustrations are PixelHub's own generic shapes by type family
-(narrowbody, widebody, regional jet, turboprop, business jet, helicopter, light
-single), with a neutral fuselage and the tail fin and engine cowls tinted with
-the airline's accent swatch. No logos, no livery patterns, no copied layouts or
+Aircraft are PixelHub's own side elevations, in the manner of fleet charts and
+technical profile art: level drawings with restrained proportions from published
+dimensions (length by ICAO type, fuselage fineness, fin, wing and engine
+placement), built from smooth curves. Colour: a white-to-light-grey fuselage
+with soft shading, hairline edges, a thin window line, and the airline accent at
+reduced saturation on the fin and a thin cheatline only (neutral grey-blue for
+unknown operators). Paper: a hairline technical drawing with sparse hatching on
+fin and nacelles. In the sky view they share one scale from their real lengths,
+pitch only by their actual climb angle and are placed by altitude, with small
+captions on hairline leaders. No logos, no livery patterns, no copied layouts or
 branding from commercial products. Skies, icons, maps and boards are drawn from
-Pillow primitives in this repository.
+Pillow primitives in this repository; see [credits.md](credits.md) for the
+bundled third-party material and the options that were considered.

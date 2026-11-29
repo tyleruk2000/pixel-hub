@@ -88,6 +88,15 @@ class PasswordChangeIn(_In):
 # -- apps --------------------------------------------------------------------------------
 
 
+class ActionOut(BaseModel):
+    id: str
+    label: str
+    icon: str | None
+    input: str | None
+    available: bool
+    """Offered now (the app's ``when`` state is true)."""
+
+
 class AppOut(BaseModel):
     id: str
     manifest: AppManifest
@@ -104,12 +113,22 @@ class AppOut(BaseModel):
     """Fits the display's current (upright) size."""
     providers: list[ProviderStatus] = []
     """Data providers the app used in its current or last run."""
+    actions: list[ActionOut] = []
+    """The app's controls (``manifest.actions``) and which are offered now."""
 
 
 class AppStateOut(BaseModel):
     app: str
     running: bool
     state: dict[str, Any]
+
+
+class ActionResultOut(BaseModel):
+    app: str
+    action: str
+    running: bool
+    state: dict[str, Any]
+    actions: list[ActionOut]
 
 
 class AppConfigIn(_In):

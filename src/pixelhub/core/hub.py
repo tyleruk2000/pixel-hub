@@ -20,11 +20,12 @@ from pixelhub import __version__
 from pixelhub.apps.alert import AlertApp, AlertContent
 from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.auth import AuthService
+from pixelhub.core.appdata import AppData
 from pixelhub.core.applogs import AppLogs
 from pixelhub.core.backup import AppBackup, Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
 from pixelhub.core.devices import DeviceService
-from pixelhub.core.errors import ConfigInvalidError, SettingsError
+from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
 from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
@@ -32,9 +33,10 @@ from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
 from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryStatus
 from pixelhub.devices.targets import MainTarget
-from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
+from pixelhub.engine import ActionUnavailableError, AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
+from pixelhub.integrations.ratelimit import TokenBucket
 from pixelhub.integrations.service import Integrations
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
@@ -50,7 +52,7 @@ from pixelhub.scheduler import (
 from pixelhub.scheduler.localtime import host_zone
 from pixelhub.scheduler.model import StoredPin, reference_errors
 from pixelhub.scheduler.solar import SunTimes, sun_times
-from pixelhub.sdk import Location, NoConfig, Preferences
+from pixelhub.sdk import ActionError, Location, NoConfig, Preferences
 from pixelhub.sdk.events import AppEvent, priority_name
 from pixelhub.settings import (
     IDLE_APP,
@@ -68,13 +70,16 @@ if TYPE_CHECKING:
 
     from pixelhub.clock import Clock
     from pixelhub.config import BootConfig
-    from pixelhub.sdk import AppPlugin
+    from pixelhub.sdk import AppAction, AppPlugin
 
 log = logging.getLogger(__name__)
 
 SETUP_APP = "setup"
 TEST_PATTERN_APP = "testpattern"
 SETUP_CODE_FILE = "setup-code"
+ACTION_RATE = 2.0
+ACTION_BURST = 10
+"""Per app: app actions from the API, MQTT and buttons share one token bucket."""
 WILDCARD_HOSTS = frozenset({"", "0.0.0.0", "::", "[::]"})  # noqa: S104 - compared, not bound
 
 M = TypeVar("M", bound=BaseModel)
@@ -211,6 +216,7 @@ class Hub:
         self.app_logs = AppLogs(lambda: {a.manifest.id: a.module for a in registry.apps.values()})
         self.clients = DisplayClients()
         self.system = SystemMonitor(boot.data_dir)
+        self.app_data = AppData(store, boot.data_dir, clock.now)
         self.engine = Engine(
             registry,
             clock=clock,
@@ -222,6 +228,8 @@ class Hub:
                 self._secret,
                 self._from_app,
                 sources=lambda ref: self.integrations.resolve(ref),  # noqa: PLW0108 - built below
+                storage=self.app_data.storage,
+                cache=self.app_data.cache,
             ),
         )
         self.scheduler = Scheduler(
@@ -264,6 +272,7 @@ class Hub:
                 set_brightness=self._set_brightness,
                 raise_event=lambda event: self.app_event(event).outcome,
                 spawn=self._background,
+                run_action=self._remote_action,
             )
         )
         self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
@@ -275,6 +284,7 @@ class Hub:
         )
         self._scheduler_task: asyncio.Task[None] | None = None
         self._commands: set[asyncio.Task[None]] = set()
+        self._action_buckets: dict[str, TokenBucket] = {}
 
     # -- lifecycle -----------------------------------------------------------------------
 
@@ -297,6 +307,7 @@ class Hub:
         await self.targets.stop()
         await self.panel.stop()
         await self.engine.shutdown()
+        await self.app_data.close()
         await self.integrations.stop()
         await self.providers.aclose()
         logging.getLogger().removeHandler(self.app_logs)
@@ -385,6 +396,13 @@ class Hub:
         task = spawn(guarded(), name="pixelhub-command")
         self._commands.add(task)
         task.add_done_callback(self._commands.discard)
+
+    async def _remote_action(self, app_id: str, action_id: str) -> None:
+        """An app action from MQTT: refusals are logged, never raised."""
+        try:
+            await self.run_action(app_id, action_id, source="mqtt")
+        except (LookupError, RuntimeError, ActionError) as exc:
+            log.warning("MQTT action %s/%s refused: %s", app_id, action_id, exc)
 
     def _brightness_changed(self, brightness: int) -> None:
         self.engine.set_brightness(brightness)
@@ -643,6 +661,22 @@ class Hub:
         await self.engine.reconfigure(updated)
         self.events.emit("settings.changed", f"{app.manifest.name} settings saved", app=app_id)
         return updated
+
+    async def run_action(self, app_id: str, action_id: str, *, source: str = "api") -> AppAction:
+        """Run an app action (``POST /api/apps/{id}/actions/{action}``, MQTT ``set/action``).
+
+        Raises ``UnknownActionError``, ``ActionUnavailableError``, ``RateLimitedError``,
+        ``AppStartError`` or the app's ``ActionError``.
+        """
+        app = self.registry.get(app_id)
+        if not self.is_enabled(app_id):
+            raise ActionUnavailableError(f"{app.manifest.name} is disabled; enable it first")
+        bucket = self._action_buckets.setdefault(app_id, TokenBucket(ACTION_RATE, ACTION_BURST))
+        if not bucket.take():
+            raise RateLimitedError("too many actions; slow down", bucket.retry_after())
+        action = await self.engine.run_action(app_id, action_id, source=source)
+        self.events.emit("app.action", f"{app.manifest.name}: {action.label} ({source})", app=app_id)
+        return action
 
     async def set_app_enabled(self, app_id: str, *, enabled: bool) -> None:
         app = self.registry.get(app_id)

@@ -13,6 +13,7 @@ source), ``None`` (no data yet) or an ``Exception`` (no data, the fetch failed).
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -28,9 +29,11 @@ from pixelhub.providers import (
     describe_error,
 )
 from pixelhub.render import Canvas
+from pixelhub.sdk.actions import ActionError
 from pixelhub.sdk.context import AppContext, Preferences, RenderContext, UpdateContext
 from pixelhub.sdk.plugin import AppPlugin
 from pixelhub.sdk.profiles import RenderProfile
+from pixelhub.sdk.storage import AppCache, AppStorage
 
 if TYPE_CHECKING:
     from pixelhub.devices.capabilities import DisplayCapabilities
@@ -120,6 +123,9 @@ class AppTester:
     secrets: Mapping[str, str] = field(default_factory=dict)
     subscriptions: dict[str, StaticSubscription[Any]] = field(default_factory=dict)
     render_requests: int = 0
+    storage: AppStorage = field(default_factory=AppStorage)
+    """``ctx.storage``, kept across ``stop``/``start`` as PixelHub keeps it across restarts."""
+    cache: AppCache | None = None
 
     def _request_render(self) -> None:
         self.render_requests += 1
@@ -140,7 +146,18 @@ class AppTester:
             self._subscribe,
             self.secrets.get,
             self.app.manifest.required_providers,
+            storage=self.storage,
+            cache=self.cache,
         )
+
+    async def action(self, action_id: str) -> None:
+        """Run an action as the engine does: it must be declared and offered now."""
+        action = self.app.manifest.action(action_id)
+        if action is None:
+            raise LookupError(f"{self.app.manifest.id} declares no action {action_id!r}")
+        if not action.available(self.app.state()):
+            raise ActionError(f"{action.label} is not available now")
+        await self.app.on_action(action_id, dataclasses.replace(self.context(), source="api"))
 
     async def start(self) -> None:
         """``start(ctx)`` then one ``update`` (as the engine does)."""

@@ -141,12 +141,12 @@ def test_labels_never_overlap_and_stay_inside() -> None:
     ],
 )
 def test_patterns_are_one_bit_and_tile(pattern: Pattern, share: float) -> None:
-    mask = pattern_mask(pattern, 64, 64, (0, 0))
+    mask = pattern_mask(pattern, 48, 48, (0, 0))
     values = list(mask.get_flattened_data())
     assert set(values) <= {0, 255}
     assert values.count(255) / len(values) == pytest.approx(share)
-    shifted = pattern_mask(pattern, 64, 64, (3, 1))
-    assert shifted.crop((0, 0, 60, 62)).tobytes() == mask.crop((3, 1, 63, 63)).tobytes()
+    shifted = pattern_mask(pattern, 48, 48, (3, 1))
+    assert shifted.crop((0, 0, 44, 46)).tobytes() == mask.crop((3, 1, 47, 47)).tobytes()
 
 
 def test_pen_on_paper_draws_only_ink_and_paper() -> None:

@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pixelhub.providers.f1.openf1 import FIRST_YEAR, SessionSpec
+from pixelhub.sdk import drop_fields
 
 Screen = Literal["countdown", "timetable", "drivers", "constructors", "result", "map"]
 SCREENS: tuple[Screen, ...] = ("countdown", "timetable", "drivers", "constructors", "result", "map")
-Playback = Literal["stopped", "playing", "paused"]
-Speed = Literal[1, 2, 5, 10, 20, 60]
 
 
 def _all_screens() -> list[Screen]:
@@ -31,29 +30,18 @@ class F1Config(BaseModel):
     standings_rows: int = Field(
         default=10, ge=5, le=30, description="How many drivers and teams the standings list."
     )
-    playback: Playback = Field(
-        default="stopped",
-        description="Historical replay (free OpenF1 data). 'paused' loads the session first, "
-        "so 'playing' can start in step with a recording; 'stopped' then 'playing' restarts.",
-    )
     replay_season: int | None = Field(
         default=None,
         ge=FIRST_YEAR,
         le=2100,
-        description=f"Season to replay ({FIRST_YEAR} onwards). Empty: the latest completed race.",
+        description=f"Season to replay ({FIRST_YEAR} onwards; free OpenF1 data). Empty: the "
+        "latest completed race. Play, pause, speed and the broadcast sync delay are the app's "
+        "buttons; changing the session stops a replay.",
     )
     replay_round: int | None = Field(
         default=None, ge=1, le=30, description="Round to replay. Empty: that season's last one."
     )
     replay_session: Literal["race", "sprint"] = Field(default="race")
-    speed: Speed = Field(default=1, description="Playback speed (times real time).")
-    delay_s: int = Field(
-        default=0,
-        ge=-600,
-        le=3600,
-        description="Broadcast sync: seconds the data lags (positive) or leads (negative) "
-        "playback, to line it up with a TV recording. Changing it does not reload anything.",
-    )
     gap: Literal["interval", "leader"] = Field(
         default="interval", description="Leaderboard gap: to the car ahead, or to the leader."
     )
@@ -88,6 +76,12 @@ class F1Config(BaseModel):
         description="Raise an 'f1.session_start' event this many minutes before each session "
         "(for Automation triggers; 0: off).",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data: Any) -> Any:  # noqa: ANN401 - raw stored JSON
+        """Playback, speed and delay were settings before they became app actions."""
+        return drop_fields(data, "playback", "speed", "delay_s")
 
     @model_validator(mode="after")
     def _round_needs_season(self) -> F1Config:

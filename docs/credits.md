@@ -1,0 +1,47 @@
+# Credits and artwork
+
+What PixelHub draws with, where it came from, and under which licence.
+
+## Bundled third-party material
+
+| What | Where in the repo | Source | Licence |
+|---|---|---|---|
+| IBM Plex Sans (Regular, SemiBold) | `src/pixelhub/render/fonts/IBMPlexSans-*.ttf` | IBM Plex project | SIL Open Font License 1.1 (`IBMPlexSans-OFL.txt`) |
+| Bitmap fonts (`tom-thumb`, X11 misc-fixed) | `src/pixelhub/render/fonts/*.bdf` | See `src/pixelhub/render/fonts/README.md` | Public domain; tom-thumb MIT / CC0 / CC-BY 3.0 |
+| World land mask (124×46, 62×24) | `src/pixelhub/apps/world_map.py` | Rasterised by PixelHub from Natural Earth 1:50m land polygons | Public domain |
+
+## PixelHub's own artwork
+
+These are drawn in this repository from Pillow primitives and are covered by
+the project's licence:
+
+- **Aircraft side elevations** (`apps/aircraft_profiles.py`): generic profiles by
+  type family, built from smooth curves with proportions from published
+  dimensions (overall lengths, fuselage fineness, fin height, engine placement).
+  Dimensions are plain facts; no drawing, three-view or livery was traced or
+  copied. The fin and cheatline take the airline's accent swatch (a plain
+  colour); there are no logos and no livery patterns.
+- **Top-view silhouettes and arrows** for the LED matrix (`apps/aircraft_art.py`).
+- **Weather, sun and wind icons** (`sdk/icons.py`), both the paper line art and
+  the flat colour versions.
+- **Skies, maps, charts, boards** (`apps/aircraft_scene.py`, `sdk/charts.py`,
+  `sdk/flaps.py`, `sdk/mapping.py`).
+
+## Options considered and not adopted (2026-11-29)
+
+- **Openly licensed aircraft drawings.** Searches found side-view silhouettes on
+  aggregator sites labelled CC0 (freesvg.org) whose original source and author
+  could not be verified, silhouettes under CC BY-SA (Wikimedia/Vikidia) and a set
+  under CC BY-NC-SA (plane-watch `pw-silhouettes`). None met the bar
+  (verified public domain, CC0 or CC-BY, generic rather than type-exact), so the
+  drawings stay PixelHub's own.
+- **Icon families.** Meteocons (MIT) was evaluated for weather icons; its styles
+  rely on gradients and animation and would need a full SVG renderer to look
+  right. The bundled icons were redrawn flatter and more muted instead. Lucide
+  (ISC), Tabler (MIT) and Phosphor (MIT) remain good candidates if line icons
+  are wanted later: bundle only the paths used, with their licence notices.
+- **Rasterisers.** Pillow with 4× supersampling (`sdk.vector.Pen`) gives clean
+  anti-aliased curves on colour screens and exact 1-bit output on paper, with no
+  new runtime dependency on a Raspberry Pi Zero 2 W. `skia-python` (BSD) has no
+  armv7 wheels and is large; `cairosvg` needs the cairo system library (LGPL);
+  `aggdraw` and `resvg` bindings add native builds for little gain here.

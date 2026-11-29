@@ -11,6 +11,7 @@ Under ``<base>/<instance>`` (default ``pixelhub/main``):
 | ``set/app`` | in (commands) | an app id: show it now (a pin, as "Show now") |
 | ``set/brightness`` | in (commands) | 0-100 |
 | ``set/event`` | in (commands) | JSON like ``POST /api/events`` |
+| ``set/action`` | in (commands) | ``<app>/<action>``, e.g. ``timers/start`` (app actions) |
 | ``notify`` | in (commands) | plain text: raised as an event with that title |
 
 Commands are off unless the owner turns them on, are validated exactly as the
@@ -72,6 +73,8 @@ class DisplayPort:
     raise_event: Callable[[AppEvent], str]
     """Returns the outcome (shown, queued, cooldown...)."""
     spawn: Callable[[Coroutine[Any, Any, None]], None]
+    run_action: Callable[[str, str], Coroutine[Any, Any, None]] | None = None
+    """Runs an app action; failures are the hub's to log."""
 
 
 def discovery_payload(settings: MqttSettings, server_id: str, info: DisplayInfo) -> dict[str, Any]:
@@ -174,6 +177,7 @@ class StateBridge:
                 (f"{prefix}/set/app", self._set_app),
                 (f"{prefix}/set/brightness", self._set_brightness),
                 (f"{prefix}/set/event", self._set_event),
+                (f"{prefix}/set/action", self._set_action),
                 (f"{prefix}/notify", self._notify),
             ):
                 self._watches.append(self._client.watch(topic, handler, replay=False))
@@ -293,6 +297,18 @@ class StateBridge:
             log.warning("MQTT command: invalid event: %s", exc)
             return
         port.raise_event(event)
+
+    def _set_action(self, message: Message) -> None:
+        port = self._allow(message)
+        if port is None or port.run_action is None:
+            return
+        value = message.value if isinstance(message.value, str) else ""
+        app, _, action = value.strip().partition("/")
+        if not app or not action or app not in port.info().apps:
+            self.rejected += 1
+            log.warning("MQTT command: set/action wants <enabled app>/<action>, not %r", value)
+            return
+        port.spawn(port.run_action(app, action))
 
     def _notify(self, message: Message) -> None:
         port = self._allow(message)

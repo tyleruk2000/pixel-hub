@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 EventKind = Literal[
     "app.switched",
     "app.error",
+    "app.action",
     "display.connected",
     "display.disconnected",
     "settings.changed",
