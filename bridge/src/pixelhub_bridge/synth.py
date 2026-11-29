@@ -280,9 +280,12 @@ class RaceStint:
 
     # -- sampling ------------------------------------------------------------------------
 
+    @cached_property
+    def _times(self) -> list[float]:
+        return [f[0] for f in self._frames]
+
     def _frame(self, t: float) -> dict[str, Any]:
-        times = [f[0] for f in self._frames]
-        i = max(0, bisect.bisect_right(times, t) - 1)
+        i = max(0, bisect.bisect_right(self._times, t) - 1)
         return self._frames[i][1]
 
     def running(self, t: float) -> bool:
@@ -660,9 +663,12 @@ class ShortHop:
                 return i + 1
         return len(AIR) - 1
 
+    @cached_property
+    def _times(self) -> list[float]:
+        return [s[0] for s in self._track]
+
     def simvars(self, t: float) -> dict[str, Any]:
-        times = [s[0] for s in self._track]
-        i = max(0, bisect.bisect_right(times, t) - 1)
+        i = max(0, bisect.bisect_right(self._times, t) - 1)
         return dict(self._track[i][1])
 
     TEXT = {
