@@ -8,6 +8,7 @@ from pixelhub.apps.animations import AnimationsApp
 from pixelhub.apps.clock import ClockApp
 from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.f1 import F1App
+from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
@@ -15,6 +16,7 @@ from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.sun_moon import SunMoonApp
 from pixelhub.apps.testpattern import TestPatternApp
 from pixelhub.apps.tfl import TflApp
+from pixelhub.apps.tiles import TilesApp
 from pixelhub.apps.timers import TimersApp
 from pixelhub.apps.uk_rail import UkRailApp
 from pixelhub.apps.weather import WeatherApp
@@ -29,6 +31,8 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     MessageApp,
     SunMoonApp,
     WeatherApp,
+    TilesApp,
+    FeedApp,
     MetarApp,
     AircraftApp,
     AirportBoardApp,

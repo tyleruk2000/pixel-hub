@@ -236,3 +236,44 @@ board.
   specifies EN as enable and brightness input for 20 kHz–1 MHz PWM. The
   original PDF was not read; the firmware uses 25 kHz and has an on/off
   fallback flag.
+
+## Findings from the HUB75 boards and the web flasher (2026-11-29)
+
+- **ESP32-HUB75-MatrixPanel-DMA** is published in the PlatformIO registry
+  as `mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display` (not
+  `mrcodetastic/...`). Versions 3.1.3 and 3.1.1 were days old on the check
+  date; the firmware pins **3.1.0** (2026-10-10), whose `library.properties`
+  lists `esp32,esp32s2,esp32s3` and whose `LICENSE.txt` is MIT. It builds
+  with Arduino core 2.0.17 and `-DNO_GFX` (no Adafruit GFX).
+- In 3.1.0, `HUB75_I2S_CFG::clk_speed` defines `HZ_10M = 8000000` and
+  `HZ_15M = 16000000`; panel options go through the `HUB75_I2S_CFG`
+  constructor (width, height, chain, pins, `shift_driver`, `line_driver`,
+  double buffer, clock, latch blanking (0 = auto), clock phase, minimum
+  refresh, colour depth). Line decoders such as SM5266P moved to a separate
+  `line_driver` enum. Its ESP32-S3 default pins (`esp32s3-default-pins.hpp`)
+  match the catalogue, with E = -1 (PixelHub sets 9).
+- **Flash mode for merged images:** PlatformIO maps the octal memory types
+  (`opi_opi`, `opi_qspi`) to esptool `--flash_mode dout`; the firmware's
+  `merge_bin.py` now follows the platform and only replaces qio/qout by dio.
+- **MatrixPortal S3** board definition (`adafruit_matrixportal_esp32s3`)
+  adds Adafruit's `tinyuf2.bin` at 0x410000 and `ARDUINO_USB_CDC_ON_BOOT=1`;
+  the PixelHub env uses `default_8MB.csv` and drops the tinyuf2 image.
+- **Original ESP32** (Trinity): the PixelHub firmware does not link without shrinking
+  its RAM use: `dram0_0_seg` overflows by 55,936 bytes with the current buffers.
+- **ESP Web Tools 10.5.2** (npm, 2026-11-12, Apache-2.0; integrity
+  `sha512-i5qsHv1b…` pinned in `build_flasher_site.py`) depends on
+  esptool-js `^0.7.0` and `@improv-wifi/serial-sdk` 3.0.0. The button treats
+  a browser as supported when `navigator.serial` or `navigator.usb` exists
+  (WebUSB is used on Android) and as allowed when `isSecureContext`; slots
+  `activate`, `unsupported`, `not-allowed`. Manifest part paths are resolved
+  against the manifest URL. Options seen in the dialog code:
+  `new_install_prompt_erase`, `new_install_skip_erase`,
+  `new_install_improv_wait_time` (default 10 s after a fresh install).
+- **Improv Wi-Fi serial** framing per `@improv-wifi/serial-sdk` 3.0.0
+  (Apache-2.0): checksum = sum of all bytes before it & 0xFF; the client ends
+  packets with `\n` and discards a line on `\n` before a full 9-byte header;
+  RPC result data is `[command, total_len, (len, bytes)…]`. The protocol has
+  no field for anything but SSID and password.
+- **Pages actions** current majors (tags checked 2026-11-29):
+  `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`,
+  `actions/deploy-pages@v5`.

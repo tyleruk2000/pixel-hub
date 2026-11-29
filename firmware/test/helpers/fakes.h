@@ -72,6 +72,18 @@ struct FakeDisplay : DisplayDriver {
     return true;
   }
   FramebufferView framebuffer() override { return view; }
+  std::vector<PixelFormat> formats;  // extra formats set_pixel_format accepts
+  bool set_pixel_format(PixelFormat f) override {
+    if (f == view.format) return true;
+    bool ok = false;
+    for (PixelFormat a : formats) ok |= a == f;
+    if (!ok) return false;
+    view.format = f;
+    fb.assign(static_cast<size_t>(payload_size(f, view.width, view.height)), 0x00);
+    view.data = fb.data();
+    view.size = fb.size();
+    return true;
+  }
   bool supports_partial() const override { return partial; }
   bool present(RefreshMode m) override {
     if (fail_present) return false;

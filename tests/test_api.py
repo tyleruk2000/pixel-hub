@@ -57,6 +57,8 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
                 "message",
                 "sun_moon",
                 "weather",
+                "tiles",
+                "feed",
                 "metar",
                 "aircraft",
                 "airport_board",

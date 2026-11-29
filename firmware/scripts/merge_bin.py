@@ -20,6 +20,12 @@ def merge_bin(source, target, env):  # noqa: ARG001
     for offset, image in env.get("FLASH_EXTRA_IMAGES", []):
         parts += [env.subst(offset), env.subst(image)]
     parts += [env.subst("$ESP32_APP_OFFSET"), app]
+    # Follow the platform's own esptool flash mode (dout for octal flash),
+    # but use dio instead of qio/qout for merged images, as ESP Web Tools
+    # advises; the ROM re-reads the real mode from the bootloader header.
+    mode = env.subst("${__get_board_flash_mode(__env__)}") or "dio"
+    if mode in ("qio", "qout"):
+        mode = "dio"
     esptool = os.path.join(env.PioPlatform().get_package_dir("tool-esptoolpy") or "", "esptool.py")
     cmd = [
         env.subst("$PYTHONEXE"),
@@ -29,10 +35,8 @@ def merge_bin(source, target, env):  # noqa: ARG001
         "merge_bin",
         "-o",
         out,
-        # dio for merged images, as ESP Web Tools advises; the ROM bootloader
-        # re-reads the real mode from the second-stage bootloader header.
         "--flash_mode",
-        "dio",
+        mode,
         "--flash_size",
         flash_size,
     ] + parts

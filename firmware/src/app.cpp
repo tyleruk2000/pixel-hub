@@ -299,7 +299,12 @@ void awake_wait(uint32_t seconds) {
 
 enum class PushExit : uint8_t { Unpaired, SwitchToPull };
 
-uint8_t g_window[32768];  // deflate dictionary for region updates that are not whole rows
+#ifndef PIXELHUB_DEFLATE_WINDOW_BITS
+#define PIXELHUB_DEFLATE_WINDOW_BITS 15
+#endif
+// Deflate dictionary for region updates that are not whole rows; must match
+// capabilities.transport.deflate_window_bits.
+uint8_t g_window[1u << PIXELHUB_DEFLATE_WINDOW_BITS];
 EspWsClient g_ws;
 
 void erase_token() {
@@ -470,6 +475,7 @@ void run() {
   screens().set_orientation(g_settings.has_config ? g_settings.config.orientation : 0);
   ap_name(g_ap_name, sizeof g_ap_name);
   fill_caps();
+  screens().set_led_style(g_caps.technology == Technology::LedMatrix);
   apply_brightness();
   queue_wake_buttons(reason);
 

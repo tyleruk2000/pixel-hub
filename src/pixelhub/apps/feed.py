@@ -1,0 +1,198 @@
+"""Feed ticker: headlines from an RSS/Atom custom source, or text from any custom
+source, as pages (one headline at a time) or a scrolling ticker, with the source
+name in the header."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+
+from pixelhub.apps.tiles_screens import wrap
+from pixelhub.sdk import (
+    AppCategory,
+    AppContext,
+    AppManifest,
+    AppPlugin,
+    Canvas,
+    DataSubscription,
+    Freshness,
+    RenderContext,
+    draw_data_notice,
+    draw_frame,
+    draw_notice,
+    frame_layout,
+    load_font,
+)
+from pixelhub.sdk.extract import check_expression, compile_expression, display_text
+from pixelhub.sdk.screen import CAUTION, LABEL, TEXT, Rect, draw_ticker
+from pixelhub.sdk.sources import (
+    CUSTOM_FILE,
+    CUSTOM_HTTP,
+    CUSTOM_RSS,
+    SOURCE_ID_PATTERN,
+    WEBHOOK,
+    CustomSourceRef,
+)
+from pixelhub.sdk.widgets import page_index
+
+MAX_ITEMS = 30
+SEPARATOR = "   •   "
+
+
+class FeedConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str = Field(
+        default="",
+        max_length=32,
+        description="Id of a custom source (Settings → Custom sources): an RSS/Atom feed, "
+        "or any source with text",
+        json_schema_extra={"x-pixelhub-source": "custom"},
+    )
+    label: str = Field(default="", max_length=16, description="Header; empty uses the feed title")
+    expression: str = Field(
+        default="",
+        max_length=256,
+        description="For non-feed sources: which text to show (e.g. 'message')",
+    )
+    mode: Literal["paged", "scroll"] = "paged"
+    page_seconds: int = Field(default=8, ge=3, le=120, description="Seconds per headline")
+    max_items: int = Field(default=10, ge=1, le=MAX_ITEMS)
+
+    @field_validator("source")
+    @classmethod
+    def _source(cls, value: str) -> str:
+        if value and not re.fullmatch(SOURCE_ID_PATTERN, value):
+            raise ValueError("a custom source id")
+        return value
+
+    @field_validator("expression")
+    @classmethod
+    def _expression(cls, value: str) -> str:
+        return check_expression(value)
+
+
+def headlines(value: JsonValue, expression: str, limit: int) -> tuple[str, list[str]]:
+    """(feed title, headlines) from a feed document, a list, or text."""
+    if isinstance(value, dict) and not expression:
+        raw_items = value.get("items")
+        if isinstance(raw_items, list):
+            title = value.get("title")
+            items: list[str] = []
+            for item in raw_items:
+                headline = item.get("title") if isinstance(item, dict) else None
+                if isinstance(headline, str) and headline:
+                    items.append(headline)
+            return (title if isinstance(title, str) else ""), items[:limit]
+    result = compile_expression(expression).apply(value)
+    if isinstance(result, list):
+        texts = [t for t in (display_text(r) for r in result) if t]
+        return "", texts[:limit]
+    text = display_text(result)
+    return "", [text] if text else []
+
+
+class FeedApp(AppPlugin[FeedConfig]):
+    manifest = AppManifest(
+        id="feed",
+        name="Feed ticker",
+        description="Headlines from an RSS or Atom feed, or text from your own source, "
+        "page by page or as a scrolling ticker.",
+        icon="feed",
+        icon_art=(
+            "#......",
+            ".##....",
+            "...#...",
+            "##..#..",
+            "..#..#.",
+            "#..#.#.",
+            "##.#.#.",
+        ),
+        category=AppCategory.OTHER,
+        version="1.0.0",
+        author="PixelHub",
+        min_width=64,
+        min_height=32,
+        frame_interval=0.1,
+        required_providers=(CUSTOM_RSS, CUSTOM_HTTP, CUSTOM_FILE, WEBHOOK),
+    )
+    Config = FeedConfig
+
+    def __init__(self, config: FeedConfig) -> None:
+        super().__init__(config)
+        self._feed: DataSubscription[JsonValue] | None = None
+        self._error: str | None = None
+
+    async def start(self, ctx: AppContext) -> None:
+        self._error = None
+        if not self.config.source:
+            return
+        try:
+            self._feed = ctx.subscribe_source(CustomSourceRef(source=self.config.source))
+        except LookupError as exc:
+            self._error = str(exc)
+
+    async def stop(self) -> None:
+        if self._feed is not None:
+            self._feed.close()
+            self._feed = None
+
+    def _items(self) -> tuple[str, list[str]]:
+        snapshot = self._feed.snapshot if self._feed is not None else None
+        if snapshot is None:
+            return "", []
+        return headlines(snapshot.value, self.config.expression, self.config.max_items)
+
+    def state(self) -> dict[str, Any]:
+        title, items = self._items()
+        return {"title": self.config.label or title, "items": items, "mode": self.config.mode}
+
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if not self.config.source or self._error:
+            body = draw_frame(canvas, ctx, title="FEED", rule=CAUTION)
+            detail = ["CHOOSE A SOURCE", "IN THE WEB UI"] if not self._error else ["SOURCE MISSING"]
+            draw_notice(canvas, body, "NO FEED", detail)
+            return
+        data = Freshness.of(self._feed, ctx.now)
+        title, items = self._items()
+        label = (self.config.label or title or self.config.source).upper()
+        if not items:
+            body = draw_frame(canvas, ctx, title=label, data=data)
+            if not draw_data_notice(canvas, body, data):
+                draw_notice(canvas, body, "NOTHING NEW", [], color=LABEL)
+            return
+        if self.config.mode == "scroll":
+            self._scroll(canvas, ctx, label, items, data)
+            return
+        index = page_index(ctx.now, self.config.page_seconds, len(items))
+        body = draw_frame(canvas, ctx, title=label, context=f"{index + 1}/{len(items)}", data=data)
+        compact = frame_layout(canvas.width, canvas.height).compact
+        font = load_font("4x6" if compact else "5x8")
+        lines = max(1, body.height // (font.line_height + 1))
+        wrapped = wrap(items[index].upper(), font, body.width, lines)
+        y = body.y + max(0, (body.height - len(wrapped) * (font.line_height + 1)) // 2)
+        for line in wrapped:
+            canvas.text(body.x, y, line, font, TEXT)
+            y += font.line_height + 1
+
+    def _scroll(
+        self, canvas: Canvas, ctx: RenderContext, label: str, items: list[str], data: Freshness
+    ) -> None:
+        body = draw_frame(canvas, ctx, title=label, data=data)
+        font = load_font("6x10" if body.height >= 10 else "4x6")  # noqa: PLR2004
+        line = SEPARATOR.join(item.upper() for item in items)
+        y = body.y + (body.height - font.line_height) // 2
+        draw_ticker(
+            canvas,
+            Rect(body.x, y, body.width, font.line_height),
+            line,
+            font,
+            TEXT,
+            now=ctx.now,
+            speed=20,
+        )
+
+
+PLUGIN = FeedApp

@@ -51,6 +51,8 @@ def test_list_and_get_apps(client: TestClient) -> None:
         "message",
         "sun_moon",
         "weather",
+        "tiles",
+        "feed",
         "metar",
         "aircraft",
         "airport_board",
@@ -108,6 +110,8 @@ def test_enable_disable(client: TestClient) -> None:
     for app in (
         "clock",
         "weather",
+        "tiles",
+        "feed",
         "metar",
         "aircraft",
         "airport_board",

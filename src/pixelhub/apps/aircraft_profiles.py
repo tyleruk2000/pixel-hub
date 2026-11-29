@@ -45,12 +45,30 @@ class Family(StrEnum):
 
 
 _FAMILY_CODES: tuple[tuple[Family, str], ...] = (
-    (Family.WIDEBODY, r"^(A3[3-5]\d|A38\d|B7[4-8]\w|B78X|MD11|DC10|IL96|C17|A400|K35R|BLCF|A3ST|E3TF)$"),
-    (Family.REGIONAL, r"^(CRJ\w|E1[3-9]\d|E[2-9]\dE?\d?|E75[LS]|E17\d|E19\d|E290|E295|RJ\d\d|BCS[13]|F70|F100|SU95)$"),
-    (Family.TURBOPROP, r"^(AT[4-7]\w|DH8\w|SF34|JS\d\d|B190|D328|SW4|C130|C30J|P180|BE20|BE30|PC12|C208|DHC6|L410)$"),
-    (Family.BIZJET, r"^(C25\w|C5\d\w|C6\d\w|C68A|C700|GLF\w|GL5T|GL6T|GL7T|GLEX|F2TH|F900|FA[5-8]X|LJ\d\d|CL30|CL35|CL60|E50P|E55P|H25B|PRM1|HDJT|PC24)$"),
-    (Family.HELICOPTER, r"^(EC\d\d|H1[3-9]\d|H160|AS\d\d|A1[0-9]\d|AW\d+|B06|B407|B429|B412|R22|R44|R66|S76|S92|H60|H47|NH90|EH10)$"),
-    (Family.LIGHT, r"^(C1[5-9]\d|C2[0-1]\d|PA\d\d\w?|SR2\d|DA[24]\d|P28\w|BE3\d|M20\w|TB\d\d|DR40|RV\d+)$"),
+    (
+        Family.WIDEBODY,
+        r"^(A3[3-5]\d|A38\d|B7[4-8]\w|B78X|MD11|DC10|IL96|C17|A400|K35R|BLCF|A3ST|E3TF)$",
+    ),
+    (
+        Family.REGIONAL,
+        r"^(CRJ\w|E1[3-9]\d|E[2-9]\dE?\d?|E75[LS]|E17\d|E19\d|E290|E295|RJ\d\d|BCS[13]|F70|F100|SU95)$",
+    ),
+    (
+        Family.TURBOPROP,
+        r"^(AT[4-7]\w|DH8\w|SF34|JS\d\d|B190|D328|SW4|C130|C30J|P180|BE20|BE30|PC12|C208|DHC6|L410)$",
+    ),
+    (
+        Family.BIZJET,
+        r"^(C25\w|C5\d\w|C6\d\w|C68A|C700|GLF\w|GL5T|GL6T|GL7T|GLEX|F2TH|F900|FA[5-8]X|LJ\d\d|CL30|CL35|CL60|E50P|E55P|H25B|PRM1|HDJT|PC24)$",
+    ),
+    (
+        Family.HELICOPTER,
+        r"^(EC\d\d|H1[3-9]\d|H160|AS\d\d|A1[0-9]\d|AW\d+|B06|B407|B429|B412|R22|R44|R66|S76|S92|H60|H47|NH90|EH10)$",
+    ),
+    (
+        Family.LIGHT,
+        r"^(C1[5-9]\d|C2[0-1]\d|PA\d\d\w?|SR2\d|DA[24]\d|P28\w|BE3\d|M20\w|TB\d\d|DR40|RV\d+)$",
+    ),
 )
 _COMPILED = tuple((family, re.compile(pattern)) for family, pattern in _FAMILY_CODES)
 
@@ -116,19 +134,46 @@ class _Sprite:
     def pt(self, u: float, v: float) -> tuple[float, float]:
         return u * self.w, v * self.w
 
-    def poly(self, points: list[tuple[float, float]], fill: RGB, outline: RGB | None = None, width: float = 1.5) -> None:
+    def poly(
+        self,
+        points: list[tuple[float, float]],
+        fill: RGB,
+        outline: RGB | None = None,
+        width: float = 1.5,
+    ) -> None:
         pts = [self.pt(u, v) for u, v in points]
         self.draw.polygon(pts, fill=(*fill, 255))
         if outline is not None:
-            self.draw.line([*pts, pts[0]], fill=(*outline, 255), width=max(1, round(width * self.ss)), joint="curve")
+            self.draw.line(
+                [*pts, pts[0]],
+                fill=(*outline, 255),
+                width=max(1, round(width * self.ss)),
+                joint="curve",
+            )
 
-    def ellipse(self, box: tuple[float, float, float, float], fill: RGB | None, outline: RGB | None = None, width: float = 1.5) -> None:
+    def ellipse(
+        self,
+        box: tuple[float, float, float, float],
+        fill: RGB | None,
+        outline: RGB | None = None,
+        width: float = 1.5,
+    ) -> None:
         x0, y0 = self.pt(box[0], box[1])
         x1, y1 = self.pt(box[2], box[3])
-        self.draw.ellipse((x0, y0, x1, y1), fill=None if fill is None else (*fill, 255), outline=None if outline is None else (*outline, 255), width=max(1, round(width * self.ss)))
+        self.draw.ellipse(
+            (x0, y0, x1, y1),
+            fill=None if fill is None else (*fill, 255),
+            outline=None if outline is None else (*outline, 255),
+            width=max(1, round(width * self.ss)),
+        )
 
     def line(self, points: list[tuple[float, float]], color: RGB, width: float) -> None:
-        self.draw.line([self.pt(u, v) for u, v in points], fill=(*color, 255), width=max(1, round(width * self.ss)), joint="curve")
+        self.draw.line(
+            [self.pt(u, v) for u, v in points],
+            fill=(*color, 255),
+            width=max(1, round(width * self.ss)),
+            joint="curve",
+        )
 
     def hatch(self, points: list[tuple[float, float]], pattern: Pattern) -> None:
         """Paper: ink ``pattern`` inside the polygon (sprites are drawn at 1x on paper)."""
@@ -161,7 +206,9 @@ def _fuselage(build: Build, cy: float) -> list[tuple[float, float]]:
     pts = [(x0, top - d * 0.05), (tail_x, top), (nose_x, top)]
     for k in range(1, 9):  # the nose: a quarter ellipse down to the chin
         t = k / 8
-        pts.append((nose_x + build.nose * (1 - (1 - t) ** 2.2) ** 0.5 * 1.0, top + d * 0.62 * t ** 1.4))
+        pts.append(
+            (nose_x + build.nose * (1 - (1 - t) ** 2.2) ** 0.5 * 1.0, top + d * 0.62 * t**1.4)
+        )
     pts += [
         (x1 - build.nose * 0.2, bottom - d * 0.12),
         (nose_x, bottom),
@@ -180,7 +227,12 @@ def _jet(s: _Sprite, build: Build, look: _Look) -> None:
     x0 = 0.04
     fin_h = d * build.fin
     # the far wing and stabiliser first (behind the fuselage)
-    fin = [(x0 + build.tail * 0.55, top + d * 0.05), (x0 + build.tail * 0.12, top - fin_h), (x0 + build.tail * 0.02 - 0.01, top - fin_h), (x0, top + d * 0.1)]
+    fin = [
+        (x0 + build.tail * 0.55, top + d * 0.05),
+        (x0 + build.tail * 0.12, top - fin_h),
+        (x0 + build.tail * 0.02 - 0.01, top - fin_h),
+        (x0, top + d * 0.1),
+    ]
     if look.paper:
         s.poly(fin, PAPER, INK, 2)
         s.hatch(fin, Pattern.DIAGONAL)
@@ -188,7 +240,12 @@ def _jet(s: _Sprite, build: Build, look: _Look) -> None:
     else:
         s.poly(fin, look.accent)
     stab_y = top - fin_h + d * 0.08 if build.t_tail else cy - d * 0.05
-    stab = [(x0 + 0.01, stab_y), (x0 + build.tail * 0.75, stab_y + d * 0.02), (x0 + build.tail * 0.8, stab_y + d * 0.12), (x0 + 0.02, stab_y + d * 0.13)]
+    stab = [
+        (x0 + 0.01, stab_y),
+        (x0 + build.tail * 0.75, stab_y + d * 0.02),
+        (x0 + build.tail * 0.8, stab_y + d * 0.12),
+        (x0 + 0.02, stab_y + d * 0.13),
+    ]
     body = _fuselage(build, cy)
     s.poly(body, look.skin, look.edge, 2)
     if not look.paper:  # belly shade
@@ -203,15 +260,33 @@ def _jet(s: _Sprite, build: Build, look: _Look) -> None:
     if build.wing == "high":  # a slab on the cabin roof, seen edge-on
         wy = top - d * 0.02
         span = (0.42, 0.66) if build.engines == "nose" else (0.4, 0.62)
-        wing = [(span[0], wy - d * 0.16), (span[1], wy - d * 0.2), (span[1] + 0.01, wy - d * 0.06), (span[0], wy)]
+        wing = [
+            (span[0], wy - d * 0.16),
+            (span[1], wy - d * 0.2),
+            (span[1] + 0.01, wy - d * 0.06),
+            (span[0], wy),
+        ]
         s.poly(wing, look.skin if not look.paper else PAPER, look.edge or METAL, 2)
         if build.engines == "nose":  # strut
             s.line([(0.55, wy - d * 0.05), (0.62, cy + d * 0.3)], INK if look.paper else METAL, 1.5)
     else:
-        wing = [(wing_root + 0.12, wy - d * 0.06), (wing_root - 0.16, wy + d * 0.2), (wing_root - 0.2, wy + d * 0.22), (wing_root - 0.02, wy + d * 0.04)]
+        wing = [
+            (wing_root + 0.12, wy - d * 0.06),
+            (wing_root - 0.16, wy + d * 0.2),
+            (wing_root - 0.2, wy + d * 0.22),
+            (wing_root - 0.02, wy + d * 0.04),
+        ]
         s.poly(wing, METAL if not look.paper else PAPER, look.edge, 2)
     # windows and cockpit
     _windows(s, build, cy, look)
+    _engines(s, build, look, cy, wy)
+
+
+def _engines(s: _Sprite, build: Build, look: _Look, cy: float, wy: float) -> None:
+    """Under-wing pods, rear pods, a turboprop nacelle with its disc, or a nose propeller."""
+    d = build.depth
+    top = cy - d / 2
+    x0, wing_root = 0.04, 0.5
     if build.engines == "wing":
         for i in reversed(range(build.pods)):
             ex = wing_root + 0.06 - i * 0.14
@@ -233,7 +308,10 @@ def _jet(s: _Sprite, build: Build, look: _Look) -> None:
 
 def _windows(s: _Sprite, build: Build, cy: float, look: _Look) -> None:
     d = build.depth
-    start, end = 0.04 + build.tail + (0.22 if build.engines == "rear" else 0.02), 0.97 - build.nose - 0.01
+    start, end = (
+        0.04 + build.tail + (0.22 if build.engines == "rear" else 0.02),
+        0.97 - build.nose - 0.01,
+    )
     wy = cy - d * 0.12
     r = d * 0.07
     ink = INK if look.paper else WINDOW
@@ -244,14 +322,26 @@ def _windows(s: _Sprite, build: Build, cy: float, look: _Look) -> None:
             s.ellipse((u - r * 0.6, wy - r, u + r * 0.6, wy + r), ink)
     # cockpit: a dark band near the nose
     nose_x = 0.97 - build.nose
-    shield = [(nose_x + build.nose * 0.15, wy - d * 0.12), (nose_x + build.nose * 0.62, wy - d * 0.02), (nose_x + build.nose * 0.6, wy + d * 0.1), (nose_x + build.nose * 0.12, wy + d * 0.1)]
+    shield = [
+        (nose_x + build.nose * 0.15, wy - d * 0.12),
+        (nose_x + build.nose * 0.62, wy - d * 0.02),
+        (nose_x + build.nose * 0.6, wy + d * 0.1),
+        (nose_x + build.nose * 0.12, wy + d * 0.1),
+    ]
     s.poly(shield, ink)
 
 
 def _pod(s: _Sprite, box: tuple[float, float, float, float], look: _Look) -> None:
     x0, y0, x1, y1 = box
     h = y1 - y0
-    shape = [(x0, y0 + h * 0.22), (x0 + (x1 - x0) * 0.25, y0), (x1, y0), (x1, y1), (x0 + (x1 - x0) * 0.25, y1), (x0, y1 - h * 0.22)]
+    shape = [
+        (x0, y0 + h * 0.22),
+        (x0 + (x1 - x0) * 0.25, y0),
+        (x1, y0),
+        (x1, y1),
+        (x0 + (x1 - x0) * 0.25, y1),
+        (x0, y1 - h * 0.22),
+    ]
     if look.paper:
         s.poly(shape, PAPER, INK, 2)
         s.hatch(shape, Pattern.DIAGONAL)
@@ -259,7 +349,9 @@ def _pod(s: _Sprite, box: tuple[float, float, float, float], look: _Look) -> Non
         s.line([(x1 - (x1 - x0) * 0.12, y0), (x1 - (x1 - x0) * 0.12, y1)], INK, 2)
     else:
         s.poly(shape, look.accent)
-        s.poly([(x1 - (x1 - x0) * 0.14, y0), (x1, y0), (x1, y1), (x1 - (x1 - x0) * 0.14, y1)], METAL)
+        s.poly(
+            [(x1 - (x1 - x0) * 0.14, y0), (x1, y0), (x1, y1), (x1 - (x1 - x0) * 0.14, y1)], METAL
+        )
 
 
 def _prop(s: _Sprite, cx: float, cy: float, h: float, look: _Look) -> None:
@@ -279,12 +371,17 @@ def _helicopter(s: _Sprite, look: _Look) -> None:
         s.hatch(fin, Pattern.DIAGONAL)
     else:
         s.poly(fin, look.accent)
-    s.ellipse((0.03, cy - 0.11, 0.13, cy - 0.01), None, INK if look.paper else METAL, 1.5)  # tail rotor disc
+    s.ellipse(
+        (0.03, cy - 0.11, 0.13, cy - 0.01), None, INK if look.paper else METAL, 1.5
+    )  # tail rotor disc
     cabin = (0.42, cy - 0.12, 0.92, cy + 0.1)
     s.ellipse(cabin, skin, edge, 2)
     if not look.paper:
         s.ellipse((0.44, cy - 0.02, 0.9, cy + 0.1), BELLY)
-        s.poly([(0.55, cy - 0.11), (0.75, cy - 0.12), (0.75, cy - 0.07), (0.55, cy - 0.05)], look.accent)
+        s.poly(
+            [(0.55, cy - 0.11), (0.75, cy - 0.12), (0.75, cy - 0.07), (0.55, cy - 0.05)],
+            look.accent,
+        )
     s.ellipse((0.74, cy - 0.09, 0.9, cy + 0.02), INK if look.paper else WINDOW)  # canopy
     s.line([(0.66, cy - 0.12), (0.66, cy - 0.17)], INK if look.paper else METAL, 2.5)  # mast
     s.line([(0.2, cy - 0.175), (1.0, cy - 0.165)], INK if look.paper else METAL, 2.5)  # blades
@@ -294,7 +391,9 @@ def _helicopter(s: _Sprite, look: _Look) -> None:
 
 
 @lru_cache(maxsize=64)
-def sprite(family: Family, width: int, accent: RGB, *, paper: bool, facing_right: bool = True) -> Image.Image:
+def sprite(
+    family: Family, width: int, accent: RGB, *, paper: bool, facing_right: bool = True
+) -> Image.Image:
     """The ``family`` illustration ``width`` pixels wide (RGBA, ``ASPECT`` tall)."""
     ss = 1 if paper else SUPERSAMPLE
     s = _Sprite(width, ss)

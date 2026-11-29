@@ -16,6 +16,8 @@ from pixelhub.api.limits import BodySizeLimit
 from pixelhub.api.routes import (
     apps,
     automation,
+    hooks,
+    integrations,
     manage,
     panel,
     providers,
@@ -116,6 +118,8 @@ def create_app(
         panel.router,
         providers.router,
         settings.router,
+        integrations.router,
+        hooks.router,
         targets.router,
         device.router,
     ):

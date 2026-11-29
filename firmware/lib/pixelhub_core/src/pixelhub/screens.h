@@ -17,6 +17,9 @@ class Canvas {
   Canvas(const FramebufferView& fb, uint16_t orientation);
   int width() const { return uw_; }   // upright size
   int height() const { return uh_; }
+  // LED style: light ink on a dark background (an all-white LED matrix is
+  // glaring and draws the most current). Swaps what clear()/pixel() paint.
+  void set_inverted(bool inv) { inv_ = inv; }
   void clear(bool white = true);
   void pixel(int x, int y, bool black);
   void fill_rect(int x, int y, int w, int h, bool black);
@@ -34,6 +37,7 @@ class Canvas {
   FramebufferView fb_;
   uint16_t orient_;
   int uw_, uh_;
+  bool inv_ = false;
 };
 
 // Upright rectangle -> native rectangle for a W×H native panel.
@@ -46,6 +50,10 @@ class Screens : public LocalUi {
   Screens(DisplayDriver& d, uint8_t* patch_buf, size_t patch_size)
       : display_(d), patch_(patch_buf), patch_size_(patch_size) {}
   void set_orientation(uint16_t o) { orientation_ = (o % 90 == 0 && o < 360) ? o : 0; }
+  // Light on dark (LED matrices). Small screens (< 120 px high upright) get
+  // compact layouts automatically, and the offline notice becomes a corner
+  // marker so the last frame stays visible.
+  void set_led_style(bool on) { led_ = on; }
 
   void show_provisioning(const char* ap_name, const char* ap_ip) override;
   void show_pairing_code(const char* code, const char* server) override;
@@ -58,11 +66,15 @@ class Screens : public LocalUi {
 
  private:
   void finish();
+  Canvas canvas();
+  bool compact() const;
+  void show_offline_marker();
   DisplayDriver& display_;
   uint8_t* patch_;
   size_t patch_size_;
   uint16_t orientation_ = 0;
   uint32_t shown_ = 0;
+  bool led_ = false;
 };
 
 // Word-wraps `text` into lines of at most `max_chars`; calls back per line.

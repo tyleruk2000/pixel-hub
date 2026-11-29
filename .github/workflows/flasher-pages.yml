@@ -1,0 +1,72 @@
+name: Web flasher (GitHub Pages)
+
+# Builds every board's firmware, assembles the static ESP Web Tools flasher
+# (firmware/scripts/build_flasher_site.py) and publishes it to GitHub Pages.
+# Pages must first be enabled by the repository owner:
+# Settings → Pages → Source: "GitHub Actions".
+on:
+  push:
+    tags:
+      - "v*"
+      - "firmware-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flasher-pages
+  cancel-in-progress: false
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+
+jobs:
+  build:
+    name: Build firmware and site
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-pages-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: uv tool install "platformio==${PLATFORMIO_VERSION}"
+      - name: Host tests
+        working-directory: firmware
+        run: pio test -e native
+      - name: Build all board images
+        working-directory: firmware
+        run: |
+          for env in crowpanel-579-epaper crowpanel-50-hmi esp32s3-hub75 esp32s3-hub75-octal matrixportal-s3-hub75; do
+            pio run -e "$env"
+          done
+      - name: Assemble flasher site
+        run: uv run --no-project --with pyyaml python firmware/scripts/build_flasher_site.py --out firmware/dist/flasher
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: firmware/dist/flasher
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

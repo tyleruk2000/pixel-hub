@@ -11,6 +11,8 @@ A summary for users and contributors, not legal advice.
 | `src/app.cpp`, `src/main.cpp`, `src/board.h` | MIT |
 | `src/boards/crowpanel_579_epaper/` | MIT as written, but it links GxEPD2 (GPL-3.0): see below |
 | `src/boards/crowpanel_50_hmi/` | MIT (links LovyanGFX, MIT AND BSD-2-Clause) |
+| `src/boards/hub75/` | MIT (links ESP32-HUB75-MatrixPanel-DMA, MIT) |
+| `web-flasher/`, `scripts/build_flasher_site.py` | MIT; the assembled site vendors ESP Web Tools (Apache-2.0) |
 | `test/`, `scripts/` | MIT |
 
 The 5×7 font in `pixelhub_core/src/pixelhub/font5x7.cpp` was typed in for
@@ -29,7 +31,8 @@ PlatformIO package pinned to an exact version in `platformio.ini`.
 | WiFiManager (`tzapu/WiFiManager`) | 2.0.17 | MIT | all ESP32 builds |
 | GxEPD2 (`zinggjm/GxEPD2`) | 1.6.9 | **GPL-3.0** | `crowpanel-579-epaper` only |
 | LovyanGFX (`lovyan03/LovyanGFX`) | 1.3.0 | MIT AND BSD-2-Clause (`library.json`; `license.txt`: FreeBSD for LovyanGFX, plus the MIT/BSD notices of the Adafruit_ILI9341, Adafruit_GFX and TFT_eSPI code it derives from) | `crowpanel-50-hmi` only |
-| `esp_websocket_client` (ESP-IDF 4.4, inside the Arduino core) | as bundled | Apache-2.0 | `crowpanel-50-hmi` |
+| `esp_websocket_client` (ESP-IDF 4.4, inside the Arduino core) | as bundled | Apache-2.0 | push boards (`crowpanel-50-hmi`, HUB75 envs) |
+| ESP32-HUB75-MatrixPanel-DMA (registry `mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display`) | 3.1.0 | MIT (`LICENSE.txt`) | `esp32s3-hub75`, `esp32s3-hub75-octal`, `matrixportal-s3-hub75`; built with `NO_GFX`, so Adafruit GFX is not linked |
 | miniz `tinfl` | chip ROM | (ROM code; not linked from source) | ESP32-S3 builds call the ROM copy |
 | miniz 3.0.2 (`richgel999/miniz`) | 3.0.2 | MIT | host tests only, never in firmware |
 | Unity (`throwtheswitch/Unity`) | 2.6.1 | MIT | host tests only |
@@ -72,3 +75,20 @@ binary (checked with `nm` on the build). The binary is therefore PixelHub
 Arduino core (LGPL-2.1, Apache-2.0 ESP-IDF). Ship the BSD/MIT notices from
 LovyanGFX's `license.txt` with it; the LGPL part is satisfied by this public
 source. No GPL code is linked.
+
+## HUB75 binaries are MIT-compatible
+
+The three HUB75 envs link ESP32-HUB75-MatrixPanel-DMA 3.1.0 (MIT, its
+`LICENSE.txt`) built with `NO_GFX`, plus the MIT libraries and the
+LGPL-2.1/Apache-2.0 Arduino core above: no GPL code. Ship the library's MIT
+notice with the binary.
+
+## Web flasher
+
+The flasher page and its build script are MIT. The assembled site
+(`firmware/dist/flasher/`, GitHub Pages) also contains ESP Web Tools 10.5.2
+(Apache-2.0; it bundles esptool-js, Apache-2.0, and other npm packages under
+their own licences), copied unchanged from the npm tarball with its
+`LICENSE`, and the firmware images with their licence files (see
+`licenses/` on the site). The e-paper image there is GPL-3.0 as described
+above; the page links the source commit it was built from.

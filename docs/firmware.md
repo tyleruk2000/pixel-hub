@@ -1,9 +1,10 @@
 # Display firmware (ESP32)
 
 > **Status: compiles and passes host tests; not yet verified on hardware.**
-> The `crowpanel-579-epaper` and `crowpanel-50-hmi` builds link and their
-> logic is unit-tested on a PC against the protocol vectors, but nobody has
-> run either on a CrowPanel yet. Pin assignments, panel timings and power
+> All five board builds (`crowpanel-579-epaper`, `crowpanel-50-hmi`,
+> `esp32s3-hub75`, `esp32s3-hub75-octal`, `matrixportal-s3-hub75`) link and
+> their logic is unit-tested on a PC against the protocol vectors, but nobody
+> has run any of them on a board yet. Pin assignments, panel timings and power
 > handling, button wake, partial refresh after deep sleep, backlight PWM,
 > touch and the WebSocket client come from the boards' documentation and the
 > libraries' source, not from a test on the board. Both catalogue entries
@@ -18,6 +19,10 @@ server. One binary per board.
 |---|---|---|---|
 | [Elecrow CrowPanel 5.79" e-paper](../hardware/catalogue/elecrow-crowpanel-579-epaper.yaml) (DIS08792E) | `crowpanel-579-epaper` | pull | compiles, host-tested |
 | [Elecrow CrowPanel 5.0" HMI](../hardware/catalogue/elecrow-crowpanel-50-hmi.yaml) (DIS07050H, V1.0–V3.0) | `crowpanel-50-hmi` | push (pull fallback) | compiles, host-tested |
+| [ESP32-S3-DevKitC-1-N16R8 + HUB75 wiring](../hardware/catalogue/generic-esp32-s3-devkitc-hub75.yaml) | `esp32s3-hub75` | push (pull fallback) | compiles, host-tested |
+| [Waveshare ESP32-S3-RGB-Matrix](../hardware/catalogue/waveshare-esp32-s3-rgb-matrix.yaml), DevKitC-1-N32R16V | `esp32s3-hub75-octal` | push (pull fallback) | compiles, host-tested |
+| [Adafruit MatrixPortal S3](../hardware/catalogue/adafruit-matrixportal-s3.yaml) | `matrixportal-s3-hub75` | push (pull fallback) | compiles, host-tested; library warns about Wi-Fi on this board |
+| [Brian Lough ESP32 Trinity](../hardware/catalogue/brian-lough-esp32-trinity.yaml) (original ESP32) | — | — | planned: does not fit the ESP32's RAM (see HUB75 section) |
 
 ## Layout
 
@@ -53,6 +58,7 @@ uv tool install platformio==6.2.0     # or: pipx install platformio==6.2.0
 cd firmware
 pio run -e crowpanel-579-epaper       # firmware.bin and crowpanel-579-epaper.merged.bin
 pio run -e crowpanel-50-hmi           # firmware.bin and crowpanel-50-hmi.merged.bin
+pio run -e esp32s3-hub75              # likewise for the HUB75 envs
 pio test -e native                    # host tests with ASan/UBSan
 uv run --no-project --with jsonschema python scripts/validate_json_out.py
 ```
@@ -65,13 +71,13 @@ MB into `~/.platformio`). Versions are pinned: `platformio/espressif32`
 Build output as of this version (`pio run`, release mode). Static numbers
 only; heap and PSRAM use at run time have not been measured.
 
-| | `crowpanel-579-epaper` | `crowpanel-50-hmi` |
-|---|---:|---:|
-| Static RAM (`.dram0.data` + `.bss`), of 327,680 B | 156,676 B | 208,720 B |
-| Flash (app), of app slot | 982,909 B of 3,342,336 (`default_8MB.csv`) | 1,195,105 B of 3,145,728 (`huge_app.csv`, no OTA) |
-| Merged image | 1,188,160 B | 1,261,088 B |
-| RTC memory kept through deep sleep | 2,656 B | 2,656 B (unused: no deep sleep) |
-| PSRAM | none | 768,000 B framebuffer, allocated once by LovyanGFX's `Bus_RGB` at start |
+| Env | Static RAM (of 327,680 B) | Flash (app) / app slot | Merged image | Other |
+|---|---:|---:|---:|---|
+| `crowpanel-579-epaper` | 156,940 B | 986,333 / 3,342,336 B | 1,052,320 B | 2,656 B RTC kept in deep sleep |
+| `crowpanel-50-hmi` | 208,984 B | 1,198,709 / 3,145,728 B (`huge_app`, no OTA) | 1,264,688 B | 768,000 B PSRAM framebuffer (LovyanGFX, at start) |
+| `esp32s3-hub75` | 180,072 B | 1,124,457 / 6,553,600 B | 1,190,432 B | 65,536 B HUB75 DMA buffer at start (internal RAM; 131,072 B double-buffered) |
+| `esp32s3-hub75-octal` | 180,404 B | 1,126,229 / 6,553,600 B | 1,192,208 B | as above |
+| `matrixportal-s3-hub75` | 191,828 B | 1,134,645 / 3,342,336 B | 1,200,624 B | as above |
 
 Biggest static buffers: e-paper framebuffer 26,928 B; JSON arena 24 KiB;
 JSON body scratch 16 KiB; `tinfl` state about 11 KB; on the LCD also the
@@ -130,8 +136,14 @@ copies to drift. They cover:
   backoff reset, dead-connection timeout), and the screens and orientation
   mapping.
 
-69 tests in four suites (`test_codec`, `test_json`, `test_logic`,
-`test_push`). They do not test the ESP32 glue (`pixelhub_platform`, the
+76 tests in five suites (`test_codec`, `test_json`, `test_logic`,
+`test_push`, `test_improv`). The push suite also covers switching the
+framebuffer to the server's `pixel_format` (RGB888 on HUB75) and the compact
+light-on-dark screens with the offline corner marker on 128×64; the Improv
+suite checks the device side against a C++ copy of the client logic in
+`@improv-wifi/serial-sdk` 3.0.0 (what ESP Web Tools uses), including log
+text before packets, bad checksums, oversize fields and 200,000 random
+bytes. They do not test the ESP32 glue (`pixelhub_platform`, the
 board profiles): Wi-Fi, NVS, mDNS, HTTPClient, the WebSocket client,
 GxEPD2, LovyanGFX, GT911, PWM and sleep only run on a board.
 
@@ -167,7 +179,10 @@ for the constraints (HTTPS page, Chrome/Edge/Firefox desktop).
 
 ## First start
 
-1. **Provisioning.** With no Wi-Fi stored, the panel shows
+1. **Provisioning.** Right after flashing from the [web flasher](#flash-from-your-browser)
+   the installer can send your Wi-Fi straight to the board (Improv Wi-Fi
+   over the USB serial line, answered while the board is in setup mode);
+   otherwise use the setup network: with no Wi-Fi stored, the panel shows
    "1. Join Wi-Fi PixelHub-XXXX / 2. Open http://192.168.4.1" (XXXX from
    the board's MAC). Join that open network with a phone; the captive portal
    opens (or browse to `http://192.168.4.1`). Choose your Wi-Fi, enter the
@@ -367,6 +382,114 @@ factory reset. There is no on-screen feedback during the hold.
 **Not done:** no local brightness gesture; status `rssi`/heap only (no
 battery); https; OTA.
 
+## HUB75 LED matrices
+
+**Boards and envs.** `esp32s3-hub75` is a hand-wired ESP32-S3-DevKitC-1-N16R8
+(quad flash) with the library's default ESP32-S3 pins and E = 9;
+`esp32s3-hub75-octal` is the same wiring for octal-flash modules
+(ESP32-S3-WROOM-2-N32R16V: the Waveshare ESP32-S3-RGB-Matrix, which uses
+exactly these pins, and the DevKitC-1-N32R16V), defaulting to the FM6126A
+driver and clock phase false as in Waveshare's example;
+`matrixportal-s3-hub75` uses the Adafruit MatrixPortal S3's fixed pinout.
+The HUB75 library's README warns that **the MatrixPortal S3 can have Wi-Fi
+radio problems with this library and is not recommended when Wi-Fi is
+needed**; PixelHub needs Wi-Fi, so prefer the other boards. Flashing the
+MatrixPortal this way also replaces Adafruit's UF2 bootloader layout.
+
+**Panels.** The reference is 128×64 = two chained 64×64 1/32-scan P2.5
+panels (the Raspberry Pi reference build's panels), which need the E address
+line. Geometry and panel options are build flags, because the protocol's
+config has no place for them ([PROTOCOL-NOTES](../firmware/PROTOCOL-NOTES.md)
+N20):
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `PIXELHUB_HUB75_PANEL_W`, `_PANEL_H`, `_CHAIN` | 64, 64, 2 | One panel's size and how many are chained |
+| `PIXELHUB_HUB75_DRIVER` | 0 (2 on the octal env) | Shift driver: 0 SHIFTREG, 1 FM6124, 2 FM6126A, 3 ICN2038S, 4 MBI5124, 5 DP3246 |
+| `PIXELHUB_HUB75_LINE_DRIVER` | 0 | Row decoder (library `line_driver`, 0 = TYPE138) |
+| `PIXELHUB_HUB75_CLKPHASE` | 1 (0 on the octal env) | Clock phase |
+| `PIXELHUB_HUB75_I2S_HZ` | 8000000 | Output clock in Hz, passed through (in library 3.1.0 `HZ_10M` is 8 MHz and `HZ_15M` 16 MHz) |
+| `PIXELHUB_HUB75_DOUBLE_BUFFER` | 0 | Double buffering; falls back to single if the DMA memory is not there |
+| `PIXELHUB_HUB75_LATCH_BLANKING` | 0 (auto) | Latch blanking; library picks 4, or 8 above 10 MHz |
+| `PIXELHUB_HUB75_MIN_REFRESH` | 60 | Minimum panel refresh rate (Hz) |
+| `PIXELHUB_HUB75_R1` … `_CLK` | library ESP32-S3 defaults, E = 9 | Pins |
+
+Example: `PLATFORMIO_BUILD_FLAGS="-DPIXELHUB_HUB75_CHAIN=1" pio run -e esp32s3-hub75`.
+
+**Decode path.** The library holds the image as DMA bitplanes, not as a
+pixel framebuffer, so frames are decoded into a small scratch framebuffer in
+internal RAM in the format the server chose (`pixel_formats` advertises
+RGB888 first, then RGB565; 24,576 or 16,384 bytes for 128×64), and each
+changed rectangle is copied into the library pixel by pixel
+(`drawPixelRGB888`; 8,192 calls for a full 128×64 frame, not timed on
+hardware). Region updates are blitted as rectangles; with double buffering
+each frame redraws the whole scratch into the back buffer and flips. The
+board declares `deflate_window_bits` 12, so deflate into partial regions
+needs only a 4 KiB window.
+
+**Memory.** At the library's default 8-bit colour depth, 128×64 needs
+65,536 bytes of DMA buffer in internal RAM (131,072 double-buffered). With
+about 180 KB of static RAM used by the firmware, Wi-Fi and the WebSocket
+client, double buffering is not expected to fit, so it is off by default and
+the firmware falls back to single buffering if `begin()` fails. Not measured.
+
+**Brightness** uses the library's `setBrightness8` (output-enable duty) for
+`brightness` and `set_brightness`. Local screens are light text on black, in
+compact layouts for 64 px of height; offline, the last frame stays and a 4×4
+red marker appears in the top-right corner while the brightness drops to a
+third.
+
+**Local actions.** Hold BOOT (GPIO0) right after power-on: 5 s opens the
+Wi-Fi portal, 15 s does a factory reset.
+
+**Power.** HUB75 panels draw amps at 5 V: give them their own 5 V supply
+sized for the panels (see [hardware.md, Power](hardware.md#power)); never power panels from
+the dev board's USB port. Share ground between the supply and the board.
+
+**ESP32 Trinity (original ESP32).** Tried and left out: the link fails with
+`dram0_0_seg` overflowed by 55,936 bytes on core 2.0.17, and even with
+smaller buffers the 65,536-byte DMA buffer plus Wi-Fi would not fit the
+remaining heap.
+
+## Flash from your browser
+
+`firmware/web-flasher/` is a static installer page built on ESP Web Tools
+10.5.2 (Apache-2.0; esptool-js underneath). `firmware/scripts/build_flasher_site.py`
+assembles it into `firmware/dist/flasher/`: one card per board from
+`hardware/catalogue/*.yaml` (name, MCU, display, status, warnings derived
+from the catalogue, download-mode notes), and for every board whose image is
+built, an ESP Web Tools manifest pointing at its merged image at offset 0.
+ESP Web Tools is vendored from the npm tarball after an sha512 check, so the
+page loads nothing from a CDN.
+
+```sh
+cd firmware && pio run -e crowpanel-579-epaper   # build the boards you want listed
+cd .. && uv run --no-project --with pyyaml python firmware/scripts/build_flasher_site.py
+python3 -m http.server 8000 --directory firmware/dist/flasher   # http://localhost:8000 is a secure context
+node firmware/scripts/check_flasher_site.cjs                    # Playwright smoke test (needs playwright)
+```
+
+- **Browsers:** Chrome or Edge on a desktop computer (Web Serial). The page
+  must be served over `https://` or from `localhost`. Safari and iOS cannot
+  flash.
+- **Download mode:** the CrowPanels' CH340C switches automatically; native-USB
+  boards (Waveshare, MatrixPortal, DevKitC native port) may need BOOT held
+  while pressing RESET. Each card says what its board needs.
+- **Wi-Fi from the page:** after installing, ESP Web Tools asks the board
+  over Improv Wi-Fi serial for its state and offers a Wi-Fi form. The
+  firmware answers while it is in setup mode (no Wi-Fi stored, or the portal
+  opened by a long press), alongside the captive portal; manifests allow 20 s
+  for the board to boot. Improv carries only the network name and password:
+  the PixelHub address still comes from mDNS or the captive portal.
+- **Publishing:** `.github/workflows/flasher-pages.yml` builds all boards,
+  assembles the site and deploys it to GitHub Pages on `v*`/`firmware-v*`
+  tags or a manual run. The repository owner must first enable Pages
+  (Settings → Pages → Source: GitHub Actions). Once enabled, the page will
+  be at `https://<owner>.github.io/<repo>/`; it is not live yet.
+- **Not tested:** actually flashing a board from the page (no serial device
+  was available). The page, manifests, binaries and the unsupported-browser
+  paths were checked in Chromium with Playwright.
+
 ## Adding a board
 
 1. Add the catalogue entry (`hardware/catalogue/<id>.yaml`) with sources.
@@ -378,7 +501,8 @@ battery); https; OTA.
 
 ## Licensing
 
-The firmware source is MIT. The `crowpanel-579-epaper` binary links GxEPD2
+The firmware source is MIT. The HUB75 binaries link ESP32-HUB75-MatrixPanel-DMA
+(MIT) and stay MIT plus the LGPL/Apache Arduino core. The `crowpanel-579-epaper` binary links GxEPD2
 (GPL-3.0) and is therefore distributed under GPL-3.0, with this repository as
 its complete source. The `crowpanel-50-hmi` binary links LovyanGFX
 (MIT/BSD-2-Clause) and no GPL code, so it stays MIT plus the LGPL/Apache

@@ -214,8 +214,8 @@ def draw_text(
     x: int,
     y: int,
     text: str,
-    size: int,
     *,
+    size: int,
     color: RGB | None = None,
     weight: Weight = "regular",
     align: Align = Align.LEFT,
@@ -228,7 +228,9 @@ def draw_text(
     weight = weight_for(style, size, weight)
     ink = style.text if color is None else color
     if not tracking:
-        return canvas.scaled_text(x, y, text, size, ink, weight=weight, align=align, crisp=style.crisp)
+        return canvas.scaled_text(
+            x, y, text, size, ink, weight=weight, align=align, crisp=style.crisp
+        )
     total = width_of(text, size, weight, tracking)
     pen = x - (total // 2 if align is Align.CENTER else total if align is Align.RIGHT else 0)
     step = round(tracking * size)
@@ -244,8 +246,8 @@ def draw_label(
     x: int,
     y: int,
     text: str,
-    size: int,
     *,
+    size: int,
     color: RGB | None = None,
     align: Align = Align.LEFT,
 ) -> int:
@@ -256,7 +258,7 @@ def draw_label(
         x,
         y,
         text.upper(),
-        size,
+        size=size,
         color=style.muted if color is None else color,
         weight="semibold",
         align=align,
@@ -306,8 +308,8 @@ def draw_fitted(
     x: int,
     y: int,
     text: str,
-    width: int,
     *,
+    width: int,
     size: int,
     min_size: int | None = None,
     color: RGB | None = None,
@@ -319,7 +321,7 @@ def draw_fitted(
     floor = min_size or (EINK_MIN_TEXT if style.eink else COLOUR_MIN_TEXT)
     used = fit_size(text, width, max_size=size, min_size=min(floor, size), weight=weight)
     shown = ellipsize(text, used, width, weight_for(style, used, weight))
-    draw_text(canvas, style, x, y, shown, used, color=color, weight=weight, align=align)
+    draw_text(canvas, style, x, y, shown, size=used, color=color, weight=weight, align=align)
     return used
 
 

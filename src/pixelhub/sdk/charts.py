@@ -127,8 +127,8 @@ def gauge(
     cx: float,
     cy: float,
     r: float,
-    fraction: float | None,
     *,
+    fraction: float | None,
     color: RGB | None = None,
     width: float | None = None,
     sweep: float = 240.0,
@@ -137,15 +137,22 @@ def gauge(
     up to ``fraction``. ``None`` draws the track only."""
     w = width or max(3.0, r / 6)
     start = -sweep / 2
-    with Pen(canvas, style, Rect(int(cx - r - w), int(cy - r - w), int(2 * (r + w)) + 2, int(2 * (r + w)) + 2)) as pen:
+    with Pen(
+        canvas,
+        style,
+        Rect(int(cx - r - w), int(cy - r - w), int(2 * (r + w)) + 2, int(2 * (r + w)) + 2),
+    ) as pen:
         if style.eink:
-            pen.arc(cx, cy, r, start + 360, start + sweep + 360, style.text, 1.0)
-            pen.arc(cx, cy, r - w + 1, start + 360, start + sweep + 360, style.text, 1.0)
+            pen.arc(cx, cy, r, start + 360, start + sweep + 360, color=style.text, width=1.0)
+            pen.arc(
+                cx, cy, r - w + 1, start + 360, start + sweep + 360, color=style.text, width=1.0
+            )
         else:
-            pen.arc(cx, cy, r - w / 2, start + 360, start + sweep + 360, style.faint, w)
+            pen.arc(cx, cy, r - w / 2, start + 360, start + sweep + 360, color=style.faint, width=w)
         if fraction is not None and fraction > 0:
             end = start + sweep * max(0.0, min(1.0, fraction))
-            pen.arc(cx, cy, r - w / 2, start + 360, end + 360, color or style.accent if not style.eink else style.text, w)
+            ink = style.text if style.eink else color or style.accent
+            pen.arc(cx, cy, r - w / 2, start + 360, end + 360, color=ink, width=w)
 
 
 def compass_rose(
@@ -165,10 +172,20 @@ def compass_rose(
     box = Rect(int(cx - r - 2), int(cy - r - 2), int(2 * r) + 5, int(2 * r) + 5)
     ink = color or style.accent
     with Pen(canvas, style, box) as pen:
-        pen.circle(cx, cy, r, outline=style.border if not style.eink else style.text, width=1.0 if not style.eink else 1.5)
+        pen.circle(
+            cx,
+            cy,
+            r,
+            outline=style.border if not style.eink else style.text,
+            width=1.0 if not style.eink else 1.5,
+        )
         for deg in range(0, 360, 30):
             inner = r * (0.82 if deg % 90 == 0 else 0.9)
-            pen.line([polar(cx, cy, inner, deg), polar(cx, cy, r, deg)], style.muted, 1.0 if deg % 90 else 1.5)
+            pen.line(
+                [polar(cx, cy, inner, deg), polar(cx, cy, r, deg)],
+                style.muted,
+                1.0 if deg % 90 else 1.5,
+            )
         if direction_from is not None:
             to = direction_from + 180.0
             tip = polar(cx, cy, r * 0.62, to)
@@ -177,7 +194,9 @@ def compass_rose(
             right = polar(*tip, r * 0.3, to - 155)
             pen.line([tail, tip], ink, max(2.0, r / 14))
             pen.polygon([tip, left, right], fill=ink)
-            pen.circle(*tail, max(2.0, r / 12), fill=style.background, outline=ink, width=max(1.5, r / 24))
+            pen.circle(
+                *tail, max(2.0, r / 12), fill=style.background, outline=ink, width=max(1.5, r / 24)
+            )
     if labels:
         size = max(m.label_for(style) if style.eink else m.small, round(r * 0.2))
         if r < size * 2.2:
@@ -186,7 +205,16 @@ def compass_rose(
             x, y = polar(cx, cy, r * 0.62, i * 90)
             if direction_from is not None:
                 continue
-            draw_text(canvas, style, round(x), round(y + cap(size) / 2), name, size, color=style.muted, align=Align.CENTER)
+            draw_text(
+                canvas,
+                style,
+                round(x),
+                round(y + cap(size) / 2),
+                name,
+                size=size,
+                color=style.muted,
+                align=Align.CENTER,
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +247,12 @@ def polar_grid(
     """Range rings at ``(fraction, label)``, spokes, and a north marker. Labels sit on the
     rings at the lower right, out of the way of north."""
     m = Metrics.of(canvas.width, canvas.height)
-    box = Rect(int(plot.cx - plot.r - 3), int(plot.cy - plot.r - 3), int(2 * plot.r) + 7, int(2 * plot.r) + 7)
+    box = Rect(
+        int(plot.cx - plot.r - 3),
+        int(plot.cy - plot.r - 3),
+        int(2 * plot.r) + 7,
+        int(2 * plot.r) + 7,
+    )
     ring_ink = style.text if style.eink else style.border
     with Pen(canvas, style, box) as pen:
         if fill and not style.eink:
@@ -232,11 +265,24 @@ def polar_grid(
                 pen.line([plot.xy(bearing, 0.04), plot.xy(bearing, 1.0)], ring_ink, 1.0)
         for fraction, _ in rings:
             outer = math.isclose(fraction, 1.0)
-            pen.circle(plot.cx, plot.cy, plot.r * fraction, outline=style.text if style.eink and outer else ring_ink if outer or not style.eink else ring_ink, width=1.5 if outer else 1.0)
+            pen.circle(
+                plot.cx,
+                plot.cy,
+                plot.r * fraction,
+                outline=ring_ink,
+                width=1.5 if outer else 1.0,
+            )
         if north:
             top = plot.xy(0, 1.0)
             s = max(5.0, plot.r / 14)
-            pen.polygon([(top[0], top[1] - s * 1.6), (top[0] - s, top[1] + s * 0.2), (top[0] + s, top[1] + s * 0.2)], fill=style.text if style.eink else style.muted)
+            pen.polygon(
+                [
+                    (top[0], top[1] - s * 1.6),
+                    (top[0] - s, top[1] + s * 0.2),
+                    (top[0] + s, top[1] + s * 0.2),
+                ],
+                fill=style.text if style.eink else style.muted,
+            )
     size = m.label_for(style) if style.eink else m.small
     last = -1.0
     for fraction, label in sorted(rings):
@@ -244,8 +290,18 @@ def polar_grid(
             continue
         last = fraction
         x, y = plot.xy(160, fraction)
-        draw_text(canvas, style, round(x) + 3, round(y) + cap(size) + 2, label, size, color=style.muted)
+        draw_text(
+            canvas,
+            style,
+            round(x) + 3,
+            round(y) + cap(size) + 2,
+            label,
+            size=size,
+            color=style.muted,
+        )
     if north:
         x, y = plot.xy(0, 1.0)
         nx = round(x) + round(max(5.0, plot.r / 14)) + 4
-        draw_label(canvas, style, nx, round(y) + cap(size) // 2 - 2, "N", size, color=style.text)
+        draw_label(
+            canvas, style, nx, round(y) + cap(size) // 2 - 2, "N", size=size, color=style.text
+        )

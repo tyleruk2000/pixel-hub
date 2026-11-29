@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 MAX_CONNECTIONS = 32
+SHUTDOWN_TIMEOUT = 5.0
 RATE_WINDOW = 10
 
 
@@ -135,8 +136,10 @@ class BundledBroker:
     async def stop(self) -> None:
         broker, self._broker = self._broker, None
         if broker is not None:
+            _drop_connections(broker)
             try:
-                await broker.shutdown()
+                async with asyncio.timeout(SHUTDOWN_TIMEOUT):
+                    await broker.shutdown()
             except Exception:
                 log.exception("bundled MQTT broker did not shut down cleanly")
         BundledBroker._instances.pop(self._token, None)
@@ -178,6 +181,20 @@ class BundledBroker:
         now = int(time.monotonic())
         total = sum(count for second, count in self._rate if now - RATE_WINDOW <= second < now)
         return round(total / RATE_WINDOW, 1)
+
+
+def _drop_connections(broker: Any) -> None:  # noqa: ANN401 - amqtt is untyped
+    """Stop listening and drop client connections first. Since Python 3.12
+    ``Server.wait_closed`` waits for every open connection, and amqtt's shutdown can
+    otherwise wait forever on a client that keeps its socket open."""
+    for server in getattr(broker, "_servers", {}).values():
+        instance = getattr(server, "instance", None)
+        if instance is None:
+            continue
+        instance.close()
+        abort = getattr(instance, "abort_clients", None)
+        if abort is not None:
+            abort()
 
 
 def _plugin_base() -> type[Any]:

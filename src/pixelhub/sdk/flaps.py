@@ -143,7 +143,7 @@ def draw_flaps(
     used = cells * w + (cells - 1) * g
     x = rect.x + (rect.width - used) // 2
     if style.eink:
-        _paper_cells(canvas, style, x, rect.y, w, h, g, text)
+        _paper_cells(canvas, style, Rect(x, rect.y, w, h), g, text)
         return False
     for frame in frames:
         canvas.image.paste(_cell_image(frame, w, h), (x, rect.y))
@@ -157,16 +157,30 @@ def _glyph_size(w: int, h: int) -> int:
     return max(6, min(by_height, by_width))
 
 
-def _paper_cells(canvas: Canvas, style: Style, x: int, y: int, w: int, h: int, g: int, text: str) -> None:
+def _paper_cells(canvas: Canvas, style: Style, cell: Rect, g: int, text: str) -> None:
+    x, y, w, h = cell.x, cell.y, cell.width, cell.height
     size = _glyph_size(w, h)
     with Pen(canvas, style, Rect(x, y, (w + g) * len(text), h)) as pen:
         for i in range(len(text)):
-            pen.rect(Rect(x + i * (w + g), y, w, h), outline=style.text, width=1.5, radius=max(1, w // 8))
+            pen.rect(
+                Rect(x + i * (w + g), y, w, h), outline=style.text, width=1.5, radius=max(1, w // 8)
+            )
     for i, ch in enumerate(text):
         cx = x + i * (w + g)
-        canvas.hline(cx + 1, y + h // 2, w - 2, style.text)
+        notch = max(2, w // 6)  # the hinge as notches: a full line would read as struck out
+        canvas.hline(cx, y + h // 2, notch, style.text)
+        canvas.hline(cx + w - notch, y + h // 2, notch, style.text)
         if ch.strip():
-            draw_text(canvas, style, cx + w // 2, y + (h + round(size * CAP_HEIGHT)) // 2, ch, size, weight="semibold", align=Align.CENTER)
+            draw_text(
+                canvas,
+                style,
+                cx + w // 2,
+                y + (h + round(size * CAP_HEIGHT)) // 2,
+                ch,
+                size=size,
+                weight="semibold",
+                align=Align.CENTER,
+            )
 
 
 @lru_cache(maxsize=512)
@@ -178,7 +192,17 @@ def _settled(ch: str, w: int, h: int) -> Image.Image:
         pen.rect(Rect(0, h // 2, w, h - h // 2), fill=FLAP_BOTTOM, radius=max(1, w // 10))
     size = _glyph_size(w, h)
     if ch.strip():
-        draw_text(cell, style, w // 2, (h + round(size * CAP_HEIGHT)) // 2, ch, size, color=FLAP_INK, weight="semibold", align=Align.CENTER)
+        draw_text(
+            cell,
+            style,
+            w // 2,
+            (h + round(size * CAP_HEIGHT)) // 2,
+            ch,
+            size=size,
+            color=FLAP_INK,
+            weight="semibold",
+            align=Align.CENTER,
+        )
     cell.hline(0, h // 2, w, (0, 0, 0))
     if h > 30:  # noqa: PLR2004
         cell.hline(0, h // 2 - 1, w, (0, 0, 0))

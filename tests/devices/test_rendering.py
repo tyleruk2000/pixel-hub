@@ -9,6 +9,7 @@ import pytest
 from PIL import Image
 
 from pixelhub.apps.clock import ClockApp, ClockConfig
+from pixelhub.apps.message import MessageApp, MessageConfig
 from pixelhub.apps.weather import WeatherApp, WeatherConfig
 from pixelhub.engine import DisplayView, convert_matrix_image, fallback_canvas
 from pixelhub.engine.views import plan_view
@@ -110,9 +111,11 @@ async def _matrix(
 
 @pytest.mark.parametrize(("name", "view"), [("eink_792x272", EINK), ("lcd_800x480", LCD)])
 async def test_weather_fallback_goldens(tmp_path: Path, name: str, view: DisplayView) -> None:
+    """Weather's matrix layout through the fallback, as an app without native layouts
+    (weather has its own now; see test_hires_apps)."""
     plan = plan_view(
         view,
-        WeatherApp.manifest.profiles,
+        (RenderProfile.MATRIX,),
         (WeatherApp.manifest.min_width, WeatherApp.manifest.min_height),
     )
     data = {"open-meteo": snapshot(forecast(), NOW - timedelta(minutes=5))}
@@ -170,7 +173,7 @@ def test_manifest_requires_the_matrix_profile() -> None:
 
 async def test_engine_attach_view_shares_the_matrix_session() -> None:
     clock = FakeClock()
-    engine = make_engine(ClockApp(ClockConfig()), WeatherApp(WeatherConfig()), clock=clock)
+    engine = make_engine(ClockApp(ClockConfig()), MessageApp(MessageConfig()), clock=clock)
     paper, matrix = RecordingSink(), RecordingSink()
     first = engine.attach_view("clock", EINK, paper)
     second = engine.attach("clock", 128, 64, matrix)
@@ -179,7 +182,7 @@ async def test_engine_attach_view_shares_the_matrix_session() -> None:
     assert first.key.width == 792
     assert paper.frames[-1].width == 792
     fallback_sink = RecordingSink()
-    fallback = engine.attach_view("weather", LCD, fallback_sink)
+    fallback = engine.attach_view("message", LCD, fallback_sink)
     await settle()
     assert (fallback.key.width, fallback.key.height, fallback.key.profile) == (
         133,

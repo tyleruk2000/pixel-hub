@@ -13,6 +13,7 @@ not involved (Pen never draws grey there), but 1 px diagonals look thin.
 
 from __future__ import annotations
 
+import itertools
 import math
 from enum import StrEnum
 from functools import cache
@@ -150,7 +151,9 @@ class Pen:
         t = 0.0
         while t < length:
             end = min(length, t + dash)
-            self.line([(a[0] + ux * t, a[1] + uy * t), (a[0] + ux * end, a[1] + uy * end)], color, width)
+            self.line(
+                [(a[0] + ux * t, a[1] + uy * t), (a[0] + ux * end, a[1] + uy * end)], color, width
+            )
             t += dash + gap
 
     def polygon(
@@ -204,6 +207,7 @@ class Pen:
         r: float,
         start: float,
         end: float,
+        *,
         color: RGB,
         width: float = 1.0,
     ) -> None:
@@ -289,7 +293,7 @@ def vertical_gradient(canvas: Canvas, rect: Rect, stops: Sequence[tuple[float, R
 def _blend_stops(stops: Sequence[tuple[float, RGB]], t: float) -> RGB:
     if t <= stops[0][0]:
         return stops[0][1]
-    for (p0, c0), (p1, c1) in zip(stops, stops[1:], strict=False):
+    for (p0, c0), (p1, c1) in itertools.pairwise(stops):
         if t <= p1:
             f = 0.0 if p1 == p0 else (t - p0) / (p1 - p0)
             return mix(c0, c1, f)

@@ -34,6 +34,7 @@ from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryS
 from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
+from pixelhub.integrations.service import Integrations
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
 from pixelhub.scheduler import (
@@ -215,7 +216,12 @@ class Hub:
             brightness=self.display_settings.brightness,
             preferences=preferences_from(self.general),
             on_error=self._app_error,
-            services=AppServices(self.providers, self._secret, self._from_app),
+            services=AppServices(
+                self.providers,
+                self._secret,
+                self._from_app,
+                sources=lambda ref: self.integrations.resolve(ref),  # noqa: PLW0108 - built below
+            ),
         )
         self.scheduler = Scheduler(
             self._plan(),
@@ -242,6 +248,14 @@ class Hub:
             zone=self._zone,
         )
         self.devices.load()
+        self.integrations = Integrations(
+            store=store,
+            now=clock.now,
+            data_dir=boot.data_dir,
+            server_id=self.devices.server_id,
+            emit=self._from_app,
+            sources_changed=self.engine.restart_running,
+        )
         self.discovery_settings = load_setting(stored, "discovery", DiscoverySettings)
         host = boot.host
         self.discovery = Advertiser(
@@ -256,6 +270,7 @@ class Hub:
     async def start(self) -> None:
         logging.getLogger().addHandler(self.app_logs)
         self.providers.start()
+        await self.integrations.start()
         self._scheduler_task = spawn(self.scheduler.run(), name="pixelhub-scheduler")
         self.panel.start()
         self.targets.start()
@@ -271,6 +286,7 @@ class Hub:
         await self.targets.stop()
         await self.panel.stop()
         await self.engine.shutdown()
+        await self.integrations.stop()
         await self.providers.aclose()
         logging.getLogger().removeHandler(self.app_logs)
         self.store.close()
@@ -622,12 +638,14 @@ class Hub:
     async def set_secret(self, name: str, value: str) -> None:
         await asyncio.to_thread(self.store.put_secret, name, value, self.clock.now())
         self.events.emit("settings.changed", f"Credential {name} set")
+        await self.integrations.secrets_changed()
         await self.engine.restart_running()  # apps read credentials in start()
 
     async def delete_secret(self, name: str) -> bool:
         deleted = await asyncio.to_thread(self.store.delete_secret, name)
         if deleted:
             self.events.emit("settings.changed", f"Credential {name} cleared")
+            await self.integrations.secrets_changed()
             await self.engine.restart_running()
         return deleted
 

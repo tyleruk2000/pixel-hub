@@ -45,6 +45,9 @@ class DisplayDriver {
   // present() (wake from deep sleep), so a partial refresh is possible.
   virtual bool begin(bool panel_retained) = 0;
   virtual FramebufferView framebuffer() = 0;
+  // Switch the framebuffer to another advertised format (config.pixel_format).
+  // Drivers with one format accept only that one.
+  virtual bool set_pixel_format(PixelFormat f) { return f == framebuffer().format; }
   virtual bool supports_partial() const = 0;
   // Show the whole framebuffer.
   virtual bool present(RefreshMode mode) = 0;

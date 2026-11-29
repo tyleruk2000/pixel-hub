@@ -58,6 +58,7 @@ required_libraries:
 flashing:
   - "Author suggests selecting \"Wemos D1 Mini ESP32\" in the Arduino IDE and 115200 upload speed if uploads fail."
 known_limitations:
+  - "Tried as a PixelHub env on 2026-11-29 (original ESP32, Arduino core 2.0.17): the link fails with dram0_0_seg overflowed by 55,936 bytes, and even with smaller buffers the 65,536-byte HUB75 DMA buffer plus Wi-Fi would not fit the remaining heap. No firmware env; stays planned."
   - "Original ESP32: DMA buffers must be in internal SRAM (about 200 KB free per the library README), and there is no PSRAM; 128x64 at 8-bit depth needs 65,536 bytes, 131,072 double-buffered, leaving little for Wi-Fi and frame decoding."
   - "Not an ESP32-S3 board; would need its own firmware build."
 evidence:

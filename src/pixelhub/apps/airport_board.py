@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps import airport_hires as hires
 from pixelhub.apps.airport_screens import (
     Kind,
     Row,
@@ -70,6 +71,7 @@ from pixelhub.sdk import (
     HealthStatus,
     Rect,
     RenderContext,
+    RenderProfile,
     Snapshot,
     UpdateContext,
     draw_data_notice,
@@ -78,6 +80,14 @@ from pixelhub.sdk import (
     format_age,
     frame_layout,
     load_font,
+)
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+    next_minute,
 )
 from pixelhub.sdk.screen import ACCENT, CAUTION, FAINT, GOOD
 from pixelhub.sdk.widgets import draw_table, page_index
@@ -119,6 +129,12 @@ class AirportBoardConfig(BaseModel):
     )
     show: Literal["both", "arrivals", "departures"] = Field(
         default="both", description="Which boards take turns."
+    )
+    view: Literal["board", "runway"] = Field(
+        default="board",
+        description="E-paper and colour screens: board (arrivals and departures side by "
+        "side, departures-hall style) or runway (the runway in use with the aircraft on "
+        "final and climbing out, from live positions).",
     )
     live_source: LiveSource = Field(
         default="online",
@@ -266,6 +282,8 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
         min_height=32,
         frame_interval=1.0,
         refresh_interval=10.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd"),
         required_providers=(AdsbLolTraffic.id, ReceiverTraffic.id, AeroDataBoxFids.id),
         attribution="Live traffic: adsb.lol (ODbL); schedules, if on: AeroDataBox; airports: "
         "OurAirports",
@@ -489,6 +507,10 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         self._units = self.config.units or ctx.preferences.units
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         code = self.field.code
         if self._problem is not None:
             body = draw_frame(canvas, ctx, title="AIRPORT", context=code, rule=CAUTION)
@@ -620,6 +642,71 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
         compact = frame_layout(canvas.width, canvas.height).compact
         message = "NO TRAFFIC" if compact else "NO INBOUND TRAFFIC"
         draw_notice(canvas, body, message, [ground, last_text])
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """The ``view`` for e-paper and colour screens (``airport_hires``)."""
+        style = style_for(ctx)
+        title = hires.page_title(self.field)
+        if self._problem is not None:
+            body = draw_page(canvas, ctx, style, title=title)
+            draw_page_notice(canvas, style, body, self._problem[0].capitalize(), self._problem[1])
+            return
+        runway = self.config.view == "runway" and self._live is not None
+        sub = self._schedule if self.scheduled and not runway else self._live
+        data = Freshness.of(sub, ctx.now)
+        # Paper changes at most once a minute: positions as of the minute.
+        at = (
+            ctx.now.replace(second=0, microsecond=0)
+            if ctx.profile is RenderProfile.EINK
+            else ctx.now
+        )
+        seen = self.board(at)
+        board = seen[0] if seen else None
+        snap = sub.snapshot if sub is not None else None
+        source = (
+            "AeroDataBox"
+            if sub is self._schedule
+            else SOURCE_LABELS[self.config.live_source].lower()
+        )
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=title,
+            context=hires.page_context(self.field),
+            footer=f"Live positions: {source}" if sub is self._live else f"Schedule: {source}",
+            data=data,
+            updated=snap.fetched_at if snap else None,
+        )
+        if self._schedule is not None and _key_rejected(data.error):
+            draw_page_notice(
+                canvas, style, body, "Key rejected", ["aerodatabox_api_key", "Check your plan"]
+            )
+            return
+        if not data.has_data:
+            draw_page_data_notice(canvas, style, body, data)
+            return
+        flights = {k: self.flights(k, at) for k in ("arrivals", "departures")}
+        field = hires.Field(
+            self.field,
+            self._units,
+            board,
+            flights["arrivals"],
+            flights["departures"],
+            self.scheduled and not runway,
+            self.hints(board, flights["arrivals"]),
+        )
+        if runway:
+            hires.draw_runway(canvas, style, body, field)
+        else:
+            kinds: list[Kind] = (
+                ["arrivals", "departures"] if self.config.show == "both" else [self.config.show]
+            )
+            hires.draw_board(canvas, style, body, field, kinds)
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next minute (positions are taken per minute)."""
+        return next_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
 
 
 def _movement_json(m: Movement) -> dict[str, Any]:

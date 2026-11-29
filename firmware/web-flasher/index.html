@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PixelHub Flasher</title>
+    <meta name="description" content="Install PixelHub display firmware on supported ESP32-S3 boards from the browser." />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wordmark">PIXELHUB</div>
+      <div class="label-engraved">Display firmware · browser installer</div>
+    </header>
+
+    <main>
+      <section class="panel notice" id="status-banner" hidden>
+        <div class="label-engraved signal-red">Browser</div>
+        <p id="status-text"></p>
+      </section>
+
+      <section class="panel intro">
+        <p>
+          Plug the display board into this computer with a USB data cable, pick it below and press
+          <strong>Install</strong>. The browser asks which serial port to use, then writes the
+          firmware. Nothing is sent to a server: the firmware files come from this page.
+        </p>
+        <p class="dim">
+          No board here has been confirmed on real hardware yet: the firmware compiles and passes
+          its host tests. Badges show the catalogue status
+          (<span class="badge badge-amber">experimental</span> = a reference board being built for,
+          <span class="badge badge-faint">planned</span> = researched only).
+          Firmware <span id="fw-version" class="mono">…</span>.
+        </p>
+      </section>
+
+      <section>
+        <h2 class="label-engraved section-title">Boards</h2>
+        <div id="boards" class="cards" aria-live="polite"></div>
+        <p id="boards-error" class="panel signal-red" hidden></p>
+      </section>
+
+      <section class="panel" id="next">
+        <h2 class="label-engraved section-title">After installing</h2>
+        <ol class="steps">
+          <li>
+            The installer may offer to set up Wi-Fi straight away (Improv). If it does, enter your
+            Wi-Fi there and skip to step 3.
+          </li>
+          <li>
+            Otherwise the display shows <span class="mono">PixelHub-XXXX</span>. Join that Wi-Fi
+            network with a phone or laptop; a setup page opens (or go to
+            <span class="mono">http://192.168.4.1</span>). Enter your Wi-Fi and, if PixelHub is not
+            found automatically, its address such as
+            <span class="mono">http://192.168.1.20:8080</span>.
+          </li>
+          <li>The display finds the PixelHub server and shows a pairing code such as <span class="mono">K7Q-M4R</span>.</li>
+          <li>In PixelHub open <strong>Devices</strong>, type the code, name the display and approve it.</li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <h2 class="label-engraved section-title">Browser and drivers</h2>
+        <ul class="plain">
+          <li>
+            Needs a browser with Web Serial: Chrome or Edge on a desktop computer. The page must be
+            opened over <span class="mono">https://</span> or on <span class="mono">localhost</span>.
+            Safari and iOS cannot flash boards.
+          </li>
+          <li>
+            Boards with a <strong>CH340</strong> USB bridge (CrowPanels) need the CH340 driver on
+            some systems: recent macOS and Linux include one; on Windows install it from the chip
+            maker (WCH) if no COM port appears. Boards with native USB need no driver.
+          </li>
+          <li>No port listed at all? Try another cable: many USB-C cables carry power only.</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h2 class="label-engraved section-title">Without the browser</h2>
+        <p>Download the board's merged image (link on each card) and write it at offset 0:</p>
+        <pre class="mono code">pip install esptool
+esptool.py --chip esp32s3 --baud 460800 write_flash 0x0 &lt;board&gt;.merged.bin</pre>
+        <p class="dim">
+          Put native-USB boards into download mode first (hold BOOT, press and release RESET, release
+          BOOT). Source, build instructions and licences:
+          <a id="source-link" href="#">PixelHub repository</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer dim">
+      <span>PixelHub firmware is MIT; the CrowPanel 5.79" e-paper image is GPL-3.0 (it links GxEPD2).</span>
+      <a href="licenses/">Licences</a>
+    </footer>
+  </body>
+</html>

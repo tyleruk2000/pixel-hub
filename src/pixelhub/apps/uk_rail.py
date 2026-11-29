@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps import uk_rail_hires as hires
 from pixelhub.apps.uk_rail_screens import (
     COMPACT_ROW,
     ROW,
@@ -53,12 +54,22 @@ from pixelhub.sdk import (
     DataSubscription,
     Freshness,
     HealthStatus,
+    InputEvent,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_data_notice,
     draw_frame,
     draw_notice,
     frame_layout,
+)
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+    next_minute,
 )
 from pixelhub.sdk.screen import ACCENT, ALERT, CAUTION, GOOD
 from pixelhub.sdk.widgets import page_index
@@ -197,6 +208,8 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         min_height=32,
         frame_interval=0.1,
         refresh_interval=15.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd"),
         required_providers=(RailDataBoard.id,),
         attribution="Powered by National Rail Enquiries (Darwin, via the Rail Data Marketplace)",
         attribution_url=ATTRIBUTION_URL,
@@ -210,6 +223,8 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         self._problem: tuple[str, list[str]] | None = None
         self._now: datetime | None = None
         self._notified: set[str] = set()
+        self._step = 0
+        """Stations stepped by touch or buttons (``on_input``)."""
 
     async def start(self, ctx: AppContext) -> None:
         c = self.config
@@ -361,6 +376,13 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         return pages
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is RenderProfile.MATRIX:
+            self._render_matrix(canvas, ctx)
+        else:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+
+    def _render_matrix(self, canvas: Canvas, ctx: RenderContext) -> None:
         if self._problem is not None:
             body = draw_frame(canvas, ctx, title="NATIONAL RAIL", rule=CAUTION)
             draw_notice(canvas, body, self._problem[0], self._problem[1])
@@ -432,6 +454,59 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         per_page = max(1, body.height // (COMPACT_ROW if compact else ROW))
         sub_page = page_index(ctx.now, max(1, c.page_seconds // 2), -(-len(services) // per_page))
         draw_board(canvas, body, services, compact=compact, page=sub_page)
+
+    # -- other displays ----------------------------------------------------------------
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """A full station board (``uk_rail_hires``); stations take turns on screens, paper
+        shows the first."""
+        style = style_for(ctx)
+        if self._problem is not None:
+            body = draw_page(canvas, ctx, style, title="National Rail")
+            draw_page_notice(canvas, style, body, self._problem[0].capitalize(), self._problem[1])
+            return
+        paper = ctx.profile is RenderProfile.EINK
+        count = len(self._subs)
+        index = 0
+        if not paper and count > 1:
+            index = (page_index(ctx.now, self.config.page_seconds * 2, count) + self._step) % count
+        sub = self._subs[index]
+        data = Freshness.of(sub, ctx.now)
+        snap = sub.snapshot
+        board = snap.value if snap is not None else None
+        kind = "Arrivals" if self.config.board == "arrivals" else "Departures"
+        context = kind if paper else f"{kind} · {hires.clock(ctx.now)}"
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=hires.page_title(board) if board else self.config.stations[index],
+            context=context,
+            footer=hires.ATTRIBUTION_LINE,
+            data=data,
+            updated=snap.fetched_at if snap else None,
+        )
+        if _key_rejected(data.error):
+            draw_page_notice(
+                canvas, style, body, "Key rejected", ["Check rdm_ldb_api_key and the base URL"]
+            )
+        elif board is None:
+            draw_page_data_notice(canvas, style, body, data)
+        else:
+            hires.draw_board(
+                canvas, style, body, board, services=self.services(board, ctx.now), now=ctx.now
+            )
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next minute (trains leave the board on the minute)."""
+        return next_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
+
+    def on_input(self, event: InputEvent) -> bool:
+        """Next and previous step through the stations on touch screens."""
+        if event.action in {"next", "previous"} and len(self._subs) > 1:
+            self._step += 1 if event.action == "next" else -1
+            return True
+        return False
 
 
 PLUGIN = UkRailApp

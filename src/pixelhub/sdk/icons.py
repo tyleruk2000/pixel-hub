@@ -7,6 +7,7 @@ drawn in a square ``size`` pixels wide with its top-left at (x, y).
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -75,7 +76,9 @@ class _Icon:
         self.pen.circle(cx, cy, rr, fill=st.text if st.eink else MOON)
         self.pen.circle(cx + rr * 0.55, cy - rr * 0.35, rr * 0.88, fill=st.panel)
 
-    def cloud(self, du: float = 0.0, dv: float = 0.0, k: float = 1.0, *, dark: bool = False) -> None:
+    def cloud(
+        self, du: float = 0.0, dv: float = 0.0, k: float = 1.0, *, dark: bool = False
+    ) -> None:
         """A cloud in the lower part of the square (optionally shifted and scaled)."""
         circles = ((0.36, 0.55, 0.17), (0.57, 0.45, 0.22), (0.76, 0.58, 0.14))
         base = (0.16, 0.55, 0.9, 0.78)
@@ -87,7 +90,12 @@ class _Icon:
                 self.pen.circle(cx, cy, r * k * self.s + grow, fill=color)
             x0, y0 = self.p(du + base[0] * k, dv + base[1] * k)
             x1, y1 = self.p(du + base[2] * k, dv + base[3] * k)
-            rect = Rect(round(x0 - grow), round(y0 - grow), round(x1 - x0 + 2 * grow), round(y1 - y0 + 2 * grow))
+            rect = Rect(
+                round(x0 - grow),
+                round(y0 - grow),
+                round(x1 - x0 + 2 * grow),
+                round(y1 - y0 + 2 * grow),
+            )
             self.pen.rect(rect, fill=color, radius=(y1 - y0) / 2 + grow)
 
         if st.eink:
@@ -101,7 +109,11 @@ class _Icon:
         for i in range(count):
             u = 0.3 + i * 0.2
             if kind == "rain":
-                self.pen.line([self.p(u + 0.04, 0.82), self.p(u - 0.04, 0.97)], st.text if st.eink else RAIN, self.stroke)
+                self.pen.line(
+                    [self.p(u + 0.04, 0.82), self.p(u - 0.04, 0.97)],
+                    st.text if st.eink else RAIN,
+                    self.stroke,
+                )
             elif kind == "drizzle":
                 cx, cy = self.p(u, 0.9 + (i % 2) * 0.05)
                 self.pen.dot(cx, cy, self.stroke * 0.8, st.text if st.eink else RAIN)
@@ -110,32 +122,56 @@ class _Icon:
                 arm = self.s * 0.05
                 ink = st.text if st.eink else SNOW
                 for deg in (0, 60, 120):
-                    self.pen.line([polar(cx, cy, arm, deg), polar(cx, cy, arm, deg + 180)], ink, max(1.2, self.stroke * 0.7))
+                    self.pen.line(
+                        [polar(cx, cy, arm, deg), polar(cx, cy, arm, deg + 180)],
+                        ink,
+                        max(1.2, self.stroke * 0.7),
+                    )
 
     def bolt(self) -> None:
-        pts = [(0.56, 0.7), (0.44, 0.88), (0.53, 0.88), (0.46, 1.0), (0.64, 0.82), (0.55, 0.82), (0.62, 0.7)]
+        pts = [
+            (0.56, 0.7),
+            (0.44, 0.88),
+            (0.53, 0.88),
+            (0.46, 1.0),
+            (0.64, 0.82),
+            (0.55, 0.82),
+            (0.62, 0.7),
+        ]
         st = self.style
         self.pen.polygon([self.p(u, v) for u, v in pts], fill=st.text if st.eink else BOLT)
 
     def bars(self, rows: tuple[tuple[float, float, float], ...]) -> None:
         st = self.style
         for u0, u1, v in rows:
-            self.pen.line([self.p(u0, v), self.p(u1, v)], st.text if st.eink else CLOUD, self.stroke)
+            self.pen.line(
+                [self.p(u0, v), self.p(u1, v)], st.text if st.eink else CLOUD, self.stroke
+            )
 
     def horizon(self, *, rising: bool) -> None:
         st = self.style
         ink = st.text if st.eink else SUN
         cx, cy = self.p(0.5, 0.66)
         r = self.s * 0.2
-        self.pen.arc(cx, cy, r, 270, 450, ink, self.stroke * 1.2)
+        self.pen.arc(cx, cy, r, 270, 450, color=ink, width=self.stroke * 1.2)
         for deg in (-60, -30, 0, 30, 60):
-            self.pen.line([polar(cx, cy, r * 1.4, deg), polar(cx, cy, r * 1.85, deg)], ink, self.stroke)
-        self.pen.line([self.p(0.08, 0.66), self.p(0.92, 0.66)], st.text if st.eink else st.muted, self.stroke)
+            self.pen.line(
+                [polar(cx, cy, r * 1.4, deg), polar(cx, cy, r * 1.85, deg)], ink, self.stroke
+            )
+        self.pen.line(
+            [self.p(0.08, 0.66), self.p(0.92, 0.66)], st.text if st.eink else st.muted, self.stroke
+        )
         tip = 0.74 if rising else 0.94
         tail = 0.94 if rising else 0.74
-        self.pen.line([self.p(0.5, tail), self.p(0.5, tip)], st.text if st.eink else st.muted, self.stroke)
+        self.pen.line(
+            [self.p(0.5, tail), self.p(0.5, tip)], st.text if st.eink else st.muted, self.stroke
+        )
         d = 0.07 if rising else -0.07
-        self.pen.line([self.p(0.42, tip + d), self.p(0.5, tip), self.p(0.58, tip + d)], st.text if st.eink else st.muted, self.stroke)
+        self.pen.line(
+            [self.p(0.42, tip + d), self.p(0.5, tip), self.p(0.58, tip + d)],
+            st.text if st.eink else st.muted,
+            self.stroke,
+        )
 
 
 def _sun(i: _Icon) -> None:
@@ -184,7 +220,7 @@ def _wind(i: _Icon) -> None:
     for v, length in ((0.38, 0.62), (0.54, 0.78), (0.7, 0.5)):
         i.pen.line([i.p(0.12, v), i.p(0.12 + length, v)], ink, i.stroke)
         cx, cy = i.p(0.12 + length, v - 0.08)
-        i.pen.arc(cx, cy, i.s * 0.08, 90, 270, ink, i.stroke)
+        i.pen.arc(cx, cy, i.s * 0.08, 90, 270, color=ink, width=i.stroke)
 
 
 _DRAW: dict[IconName, Callable[[_Icon], None]] = {
@@ -204,8 +240,26 @@ _DRAW: dict[IconName, Callable[[_Icon], None]] = {
 }
 
 
-def draw_icon(canvas: Canvas, style: Style, name: IconName, x: int, y: int, size: int) -> None:
+def draw_icon(canvas: Canvas, style: Style, name: IconName, x: int, y: int, *, size: int) -> None:
     """Draw icon ``name`` in the ``size`` square at (x, y)."""
     pad = max(2, size // 8)
     with Pen(canvas, style, Rect(x - pad, y - pad, size + 2 * pad, size + 2 * pad)) as pen:
         _DRAW[name](_Icon(pen, x, y, size))
+
+
+def moon_outline(
+    centre: tuple[float, float], r: float, lit: float, *, waxing: bool
+) -> list[tuple[float, float]]:
+    """The lit part of the moon: the bright limb and the terminator (an ellipse)."""
+    x, y = centre
+    side = 1 if waxing else -1
+    bulge = 1 - 2 * lit
+    limb = [
+        (x + side * r * math.sin(math.radians(t)), y - r * math.cos(math.radians(t)))
+        for t in range(0, 181, 10)
+    ]
+    term = [
+        (x + side * bulge * r * math.sin(math.radians(t)), y - r * math.cos(math.radians(t)))
+        for t in range(180, -1, -10)
+    ]
+    return limb + term

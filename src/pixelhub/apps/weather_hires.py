@@ -42,15 +42,36 @@ from pixelhub.sdk.screen import Rect
 from pixelhub.sdk.vector import Pattern, Pen
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pixelhub.render import RGB, Canvas
     from pixelhub.sdk.context import RenderContext
+
+    Block = Callable[[Canvas, Style, Rect, "Wx"], None]
 
 HOURS = 24
 DAYS = 5
 WARM: RGB = (255, 150, 60)
 COOL: RGB = (110, 180, 255)
 RAIN: RGB = (96, 160, 255)
-COMPASS16 = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+COMPASS16 = (
+    "N",
+    "NNE",
+    "NE",
+    "ENE",
+    "E",
+    "ESE",
+    "SE",
+    "SSE",
+    "S",
+    "SSW",
+    "SW",
+    "WSW",
+    "W",
+    "WNW",
+    "NW",
+    "NNW",
+)
 
 ICONS: dict[Icon, IconName] = {
     Icon.CLEAR_DAY: IconName.SUN,
@@ -134,7 +155,7 @@ def draw_now(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     icon = min(top_h, rect.width // 3)
     name = icon_name(c.code, is_day=c.is_day)
     if name is not None:
-        draw_icon(canvas, style, name, rect.x, rect.y + (top_h - icon) // 2, icon)
+        draw_icon(canvas, style, name, rect.x, rect.y + (top_h - icon) // 2, size=icon)
     temp = wx.temp(c.temperature_c)
     tx = rect.x + icon + m.gap
     size = fit_size(temp, rect.right - tx, max_size=400, max_cap=top_h, weight="semibold")
@@ -142,14 +163,25 @@ def draw_now(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     ink = style.text
     if not style.eink and c.temperature_c is not None:
         ink = WARM if c.temperature_c >= 25 else COOL if c.temperature_c <= 0 else style.text  # noqa: PLR2004
-    draw_text(canvas, style, tx, base, temp, size, color=ink, weight="semibold")
+    draw_text(canvas, style, tx, base, temp, size=size, color=ink, weight="semibold")
     y = rect.y + top_h + m.gap + cap(line)
-    draw_fitted(canvas, style, rect.x, y, sentence(condition_text(c.code)), rect.width, size=round(line * 1.15), weight="semibold")
+    draw_fitted(
+        canvas,
+        style,
+        rect.x,
+        y,
+        sentence(condition_text(c.code)),
+        width=rect.width,
+        size=round(line * 1.15),
+        weight="semibold",
+    )
     y += cap(line) + m.gap + m.gap // 2
     parts = [f"Feels {wx.temp(c.apparent_c)}"]
     if today is not None:
         parts.append(f"H {wx.temp(today.max_c)}  L {wx.temp(today.min_c)}")
-    draw_fitted(canvas, style, rect.x, y, "   ".join(parts), rect.width, size=line, color=style.muted)
+    draw_fitted(
+        canvas, style, rect.x, y, "   ".join(parts), width=rect.width, size=line, color=style.muted
+    )
 
 
 def draw_hours(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
@@ -157,12 +189,25 @@ def draw_hours(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     points = upcoming(wx.forecast.hourly, wx.ctx.now)[:HOURS]
     if len(points) < 2:  # noqa: PLR2004
-        draw_text(canvas, style, rect.x, rect.y + cap(m.em), "No hourly forecast", m.em, color=style.muted)
+        draw_text(
+            canvas,
+            style,
+            rect.x,
+            rect.y + cap(m.em),
+            "No hourly forecast",
+            size=m.em,
+            color=style.muted,
+        )
         return
     label = m.label_for(style) if style.eink else m.small
-    every = label_step(rect.width / len(points), max(width_of("Now", label), width_of("-10°", label, "semibold")) + m.gap)
+    every = label_step(
+        rect.width / len(points),
+        max(width_of("Now", label), width_of("-10°", label, "semibold")) + m.gap,
+    )
     hours_h = cap(label) + m.gap
-    plot = Rect(rect.x, rect.y + cap(label) + m.gap, rect.width, rect.height - hours_h - cap(label) - m.gap)
+    plot = Rect(
+        rect.x, rect.y + cap(label) + m.gap, rect.width, rect.height - hours_h - cap(label) - m.gap
+    )
     rain_h = max(6, plot.height // 4)
     rain = Rect(plot.x, plot.bottom - rain_h, plot.width, rain_h)
     if not style.eink:
@@ -192,9 +237,18 @@ def draw_hours(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
         align = Align.LEFT if i == 0 else Align.CENTER
         if p.temperature_c is not None:
             y = round(scale.y(p.temperature_c)) - m.gap // 2
-            draw_text(canvas, style, x, y, wx.temp(p.temperature_c), label, align=align, weight="semibold")
+            draw_text(
+                canvas,
+                style,
+                x,
+                y,
+                wx.temp(p.temperature_c),
+                size=label,
+                align=align,
+                weight="semibold",
+            )
         text = "Now" if i == 0 else wx.hour(p.time)
-        draw_text(canvas, style, x, rect.bottom, text, label, color=style.muted, align=align)
+        draw_text(canvas, style, x, rect.bottom, text, size=label, color=style.muted, align=align)
 
 
 def label_step(pitch: float, needed: float) -> int:
@@ -226,14 +280,46 @@ def draw_days(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
         top = rect.y + i * row_h
         base = top + (row_h + cap(size)) // 2
         name = "Today" if d.day == today else d.day.strftime("%a")
-        draw_text(canvas, style, rect.x, base, name, size, weight="semibold" if d.day == today else "regular")
+        draw_text(
+            canvas,
+            style,
+            rect.x,
+            base,
+            name,
+            size=size,
+            weight="semibold" if d.day == today else "regular",
+        )
         glyph = icon_name(d.code)
         if glyph is not None:
-            draw_icon(canvas, style, glyph, rect.x + name_w, top + (row_h - icon) // 2, icon)
-        draw_text(canvas, style, bar_x0 - m.gap // 2, base, wx.temp(d.min_c), size, color=style.muted, align=Align.RIGHT)
-        draw_text(canvas, style, rect.right, base, wx.temp(d.max_c), size, weight="semibold", align=Align.RIGHT)
+            draw_icon(canvas, style, glyph, rect.x + name_w, top + (row_h - icon) // 2, size=icon)
+        draw_text(
+            canvas,
+            style,
+            bar_x0 - m.gap // 2,
+            base,
+            wx.temp(d.min_c),
+            size=size,
+            color=style.muted,
+            align=Align.RIGHT,
+        )
+        draw_text(
+            canvas,
+            style,
+            rect.right,
+            base,
+            wx.temp(d.max_c),
+            size=size,
+            weight="semibold",
+            align=Align.RIGHT,
+        )
         if bar_x1 - bar_x0 > m.em and d.min_c is not None and d.max_c is not None:
-            _range_bar(canvas, style, (bar_x0 + m.gap // 2, bar_x1), base - cap(size) // 2, (lo, hi), (d.min_c, d.max_c))
+            _range_bar(
+                canvas,
+                style,
+                ((bar_x0 + m.gap // 2, bar_x1), base - cap(size) // 2),
+                (lo, hi),
+                (d.min_c, d.max_c),
+            )
         if style.eink and i < len(days) - 1:
             canvas.hline(rect.x, top + row_h - 1, rect.width, style.text)
 
@@ -241,11 +327,11 @@ def draw_days(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
 def _range_bar(
     canvas: Canvas,
     style: Style,
-    span_x: tuple[int, int],
-    y: int,
+    at: tuple[tuple[int, int], int],
     span: tuple[float, float],
     value: tuple[float, float],
 ) -> None:
+    span_x, y = at
     x0, x1 = span_x
     lo, hi = span
     width = x1 - x0
@@ -273,14 +359,28 @@ def _day_columns(canvas: Canvas, style: Style, rect: Rect, wx: Wx, days: list[Da
         cx = col.x + col.width // 2
         y = col.y + cap(size)
         name = "Today" if d.day == today else d.day.strftime("%a")
-        draw_text(canvas, style, cx, y, name, size, color=style.muted, align=Align.CENTER, weight="semibold")
+        draw_text(
+            canvas,
+            style,
+            cx,
+            y,
+            name,
+            size=size,
+            color=style.muted,
+            align=Align.CENTER,
+            weight="semibold",
+        )
         glyph = icon_name(d.code)
         if glyph is not None:
-            draw_icon(canvas, style, glyph, cx - icon // 2, y + m.gap // 2, icon)
+            draw_icon(canvas, style, glyph, cx - icon // 2, y + m.gap // 2, size=icon)
         y += m.gap + icon + cap(big)
-        draw_text(canvas, style, cx, y, wx.temp(d.max_c), big, align=Align.CENTER, weight="semibold")
+        draw_text(
+            canvas, style, cx, y, wx.temp(d.max_c), size=big, align=Align.CENTER, weight="semibold"
+        )
         y += m.gap // 2 + cap(big)
-        draw_text(canvas, style, cx, y, wx.temp(d.min_c), big, color=style.muted, align=Align.CENTER)
+        draw_text(
+            canvas, style, cx, y, wx.temp(d.min_c), size=big, color=style.muted, align=Align.CENTER
+        )
 
 
 def draw_wind(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
@@ -289,7 +389,9 @@ def draw_wind(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     c = wx.forecast.current
     side = rect.width > rect.height * 1.6
     text_h = round(m.em * 1.4 * 0.7) + 2 * m.gap + cap(m.label_for(style))
-    r = (min(rect.height, rect.width // 2) if side else min(rect.width, rect.height - text_h)) / 2 - 2
+    r = (
+        min(rect.height, rect.width // 2) if side else min(rect.width, rect.height - text_h)
+    ) / 2 - 2
     cx = rect.x + r + 1 if side else rect.x + rect.width / 2
     cy = rect.y + rect.height / 2 if side else rect.y + r + 1
     calm = c.wind_kmh is not None and c.wind_kmh < 1
@@ -299,20 +401,52 @@ def draw_wind(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     size = round(m.em * 1.4)
     y = round(cy - m.gap // 2) if side else round(cy + r + m.gap + cap(size))
     speed = "Calm" if calm else wx.wind(c.wind_kmh)
-    used = draw_text(canvas, style, tx, y, speed, size, weight="semibold") if side else 0
+    used = draw_text(canvas, style, tx, y, speed, size=size, weight="semibold") if side else 0
     if not side:
         line = speed if calm else f"{speed} {wx.wind_unit} {compass16(c.wind_direction)}"
-        draw_fitted(canvas, style, rect.x + rect.width // 2, y, line, rect.width, size=size, weight="semibold", align=Align.CENTER)
+        draw_fitted(
+            canvas,
+            style,
+            rect.x + rect.width // 2,
+            y,
+            line,
+            width=rect.width,
+            size=size,
+            weight="semibold",
+            align=Align.CENTER,
+        )
     elif not calm:
-        draw_text(canvas, style, tx + used + m.gap // 3, y, wx.wind_unit, m.label_for(style), color=style.muted)
+        draw_text(
+            canvas,
+            style,
+            tx + used + m.gap // 3,
+            y,
+            wx.wind_unit,
+            size=m.label_for(style),
+            color=style.muted,
+        )
     gust = f"Gusts {wx.wind(c.gust_kmh)}" if c.gust_kmh is not None else ""
-    direction = f"from {compass16(c.wind_direction)}" if side and not calm and c.wind_direction is not None else ""
+    direction = (
+        f"from {compass16(c.wind_direction)}"
+        if side and not calm and c.wind_direction is not None
+        else ""
+    )
     detail = "  ".join(t for t in (direction, gust) if t)
     if detail:
         y2 = y + m.gap + cap(m.label_for(style)) + (0 if side else m.gap // 2)
         align = Align.LEFT if side else Align.CENTER
         x = tx if side else rect.x + rect.width // 2
-        draw_fitted(canvas, style, x, y2, detail, width, size=m.label_for(style), color=style.muted, align=align)
+        draw_fitted(
+            canvas,
+            style,
+            x,
+            y2,
+            detail,
+            width=width,
+            size=m.label_for(style),
+            color=style.muted,
+            align=align,
+        )
 
 
 def draw_sun(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
@@ -330,13 +464,21 @@ def draw_sun(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
     label = m.label_for(style) if style.eink else m.small
     for (glyph, name, at), cell in zip(items, cells, strict=True):
         icon = min(cell.height, cell.width // 3, round(m.em * 2.2))
-        draw_icon(canvas, style, glyph, cell.x, cell.y + (cell.height - icon) // 2, icon)
+        draw_icon(canvas, style, glyph, cell.x, cell.y + (cell.height - icon) // 2, size=icon)
         x = cell.x + icon + m.gap
         size = fit_size("00:00 pm", cell.right - x, max_size=round(m.em * 1.3), weight="semibold")
         block = cap(label) + m.gap // 2 + cap(size)
         y = cell.y + (cell.height - block) // 2 + cap(label)
-        draw_label(canvas, style, x, y, name, label)
-        draw_text(canvas, style, x, y + m.gap // 2 + cap(size), wx.clock(at) if at else "--", size, weight="semibold")
+        draw_label(canvas, style, x, y, name, size=label)
+        draw_text(
+            canvas,
+            style,
+            x,
+            y + m.gap // 2 + cap(size),
+            wx.clock(at) if at else "--",
+            size=size,
+            weight="semibold",
+        )
 
 
 def sun_line(wx: Wx) -> str:
@@ -365,29 +507,31 @@ def draw_colour(canvas: Canvas, style: Style, body: Rect, wx: Wx) -> None:
     g = m.gap
     if m.tall:
         now, hours, days, extra = stack(body, [0.27, 0.25, 0.3, 0.18], gap=g)
-        _panel(canvas, style, now, None, draw_now, wx)
-        _panel(canvas, style, hours, "Next 24 hours", draw_hours, wx)
-        _panel(canvas, style, days, "5 days", draw_days, wx)
+        _panel(canvas, style, now, None, block=draw_now, wx=wx)
+        _panel(canvas, style, hours, "Next 24 hours", block=draw_hours, wx=wx)
+        _panel(canvas, style, days, "5 days", block=draw_days, wx=wx)
         if extra.width < m.em * 24:  # too narrow for two instruments: say it in words
-            _panel(canvas, style, extra, "Wind and sun", _words, wx)
+            _panel(canvas, style, extra, "Wind and sun", block=_words, wx=wx)
             return
         wind, sun = stack(extra, [0.5, 0.5], gap=g, vertical=False)
-        _panel(canvas, style, wind, "Wind", draw_wind, wx)
-        _panel(canvas, style, sun, "Sun", draw_sun, wx)
+        _panel(canvas, style, wind, "Wind", block=draw_wind, wx=wx)
+        _panel(canvas, style, sun, "Sun", block=draw_sun, wx=wx)
         return
     top, bottom = stack(body, [0.5, 0.5], gap=g)
     now, wind, sun = stack(top, [0.48, 0.28, 0.24], gap=g, vertical=False)
     hours, days = stack(bottom, [0.55, 0.45], gap=g, vertical=False)
-    _panel(canvas, style, now, None, draw_now, wx)
-    _panel(canvas, style, wind, "Wind", draw_wind, wx)
-    _panel(canvas, style, sun, "Sun", draw_sun, wx)
-    _panel(canvas, style, hours, "Next 24 hours", draw_hours, wx)
-    _panel(canvas, style, days, "5 days", draw_days, wx)
+    _panel(canvas, style, now, None, block=draw_now, wx=wx)
+    _panel(canvas, style, wind, "Wind", block=draw_wind, wx=wx)
+    _panel(canvas, style, sun, "Sun", block=draw_sun, wx=wx)
+    _panel(canvas, style, hours, "Next 24 hours", block=draw_hours, wx=wx)
+    _panel(canvas, style, days, "5 days", block=draw_days, wx=wx)
 
 
-def _panel(canvas: Canvas, style: Style, rect: Rect, title: str | None, block: object, wx: Wx) -> None:
+def _panel(
+    canvas: Canvas, style: Style, rect: Rect, title: str | None, *, block: Block, wx: Wx
+) -> None:
     inner = panel(canvas, style, rect, title=title)
-    block(canvas, style, inner, wx)  # type: ignore[operator]
+    block(canvas, style, inner, wx)
 
 
 def draw_paper(canvas: Canvas, style: Style, body: Rect, wx: Wx) -> None:
@@ -395,18 +539,20 @@ def draw_paper(canvas: Canvas, style: Style, body: Rect, wx: Wx) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     g = m.gap * 2
     if m.tall:
-        now, words, hours, days = stack(body, [0.27, int(cap(m.label_for(style)) * 2 + m.gap * 3), 0.3, 0.43], gap=g)
+        now, words, hours, days = stack(
+            body, [0.27, int(cap(m.label_for(style)) * 2 + m.gap * 3), 0.3, 0.43], gap=g
+        )
         draw_now(canvas, style, now, wx)
         _words(canvas, style, words, wx)
-        _section(canvas, style, hours, "Next 24 hours", draw_hours, wx)
-        _section(canvas, style, days, "Next days", draw_days, wx)
+        _section(canvas, style, hours, "Next 24 hours", block=draw_hours, wx=wx)
+        _section(canvas, style, days, "Next days", block=draw_days, wx=wx)
         return
     now, hours, days = stack(body, [0.34, 0.33, 0.33], gap=g, vertical=False)
     upper, words = stack(now, [1.0, int(cap(m.label_for(style)) * 2 + m.gap * 2)], gap=m.gap)
     draw_now(canvas, style, upper, wx)
     _words(canvas, style, words, wx)
-    _section(canvas, style, hours, "Next 24 hours", draw_hours, wx)
-    _section(canvas, style, days, "Next days", draw_days, wx)
+    _section(canvas, style, hours, "Next 24 hours", block=draw_hours, wx=wx)
+    _section(canvas, style, days, "Next days", block=draw_days, wx=wx)
     for x in (hours.x - g // 2, days.x - g // 2):
         canvas.vline(x, body.y, body.height, style.text)
 
@@ -419,13 +565,13 @@ def _words(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
         for line in wrap(text, size, rect.width, weight_for(style, size, "regular")):
             if y > rect.bottom:
                 return
-            draw_text(canvas, style, rect.x, y, line, size)
+            draw_text(canvas, style, rect.x, y, line, size=size)
             y += cap(size) + m.gap
 
 
-def _section(canvas: Canvas, style: Style, rect: Rect, title: str, block: object, wx: Wx) -> None:
-    y = section_label(canvas, style, rect.x, rect.y, title, rect.width)
-    block(canvas, style, Rect(rect.x, y, rect.width, rect.bottom - y), wx)  # type: ignore[operator]
+def _section(canvas: Canvas, style: Style, rect: Rect, title: str, *, block: Block, wx: Wx) -> None:
+    y = section_label(canvas, style, rect.x, rect.y, title, width=rect.width)
+    block(canvas, style, Rect(rect.x, y, rect.width, rect.bottom - y), wx)
 
 
 def paper_next_change(fetched_at: datetime | None, now: datetime, refresh: timedelta) -> datetime:

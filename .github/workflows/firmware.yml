@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [crowpanel-579-epaper, crowpanel-50-hmi]
+        env: [crowpanel-579-epaper, crowpanel-50-hmi, esp32s3-hub75, esp32s3-hub75-octal, matrixportal-s3-hub75]
     defaults:
       run:
         working-directory: firmware

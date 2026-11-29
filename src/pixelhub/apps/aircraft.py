@@ -19,8 +19,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pixelhub.apps import aircraft_cards as cards
 from pixelhub.apps import aircraft_idle as idle
+from pixelhub.apps import aircraft_radar, aircraft_route, aircraft_views
 from pixelhub.apps.aircraft_art import arrow
 from pixelhub.apps.aircraft_events import fields_near, movements
+from pixelhub.apps.aircraft_hires import Scene, View, plain
 from pixelhub.apps.aircraft_sky import (
     Filters,
     Sighting,
@@ -69,8 +71,10 @@ from pixelhub.sdk import (
     DataSubscription,
     Freshness,
     HealthStatus,
+    InputEvent,
     Rect,
     RenderContext,
+    RenderProfile,
     Snapshot,
     UpdateContext,
     draw_data_notice,
@@ -80,6 +84,15 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.flaps import FlapBoard
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+)
+from pixelhub.sdk.page import next_minute as paper_minute
 from pixelhub.sdk.screen import ALERT, CAUTION, FAINT, LABEL, TEXT
 from pixelhub.sdk.widgets import MISSING, draw_table, page_index
 
@@ -141,6 +154,14 @@ class AircraftConfig(BaseModel):
         description="friendly: airline, route and a plain-language status line. technical: "
         "labelled numbers (altitude, speed, track, vertical rate, squawk). classic: the "
         "original card with every field.",
+    )
+    view: View = Field(
+        default="card",
+        description="E-paper and colour screens: card (the aircraft, its route and readings), "
+        "radar (a scope of everything in range), route (the flight's arc from origin to "
+        "destination; needs show_routes), split_flap (a departures-board look) or sky (an "
+        "illustrated sky with the aircraft). On the LED matrix, radar and route have small "
+        "versions; the other views use the cards.",
     )
     radius: float = Field(
         default=25, ge=1, le=150, description="Kilometres, or nautical miles with imperial units."
@@ -273,6 +294,8 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         min_height=32,
         frame_interval=1.0,
         refresh_interval=5.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd", "oled", "amoled"),
         required_providers=(
             AdsbLolTraffic.id,
             ReceiverTraffic.id,
@@ -297,6 +320,9 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         self._now: datetime | None = None
         self._last_seen: tuple[str, datetime] | None = None
         self._notified: dict[str, datetime] = {}
+        self._flaps = FlapBoard()
+        self._step = 0
+        """Pages stepped by touch or buttons (``on_input``), added to the timed page."""
 
     # -- lifecycle ---------------------------------------------------------------------
 
@@ -495,6 +521,10 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         self._units = self.config.units or ctx.preferences.units
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         if self._problem is not None:
             body = draw_frame(canvas, ctx, title="AIRCRAFT", rule=CAUTION)
             draw_notice(canvas, body, self._problem[0], self._problem[1])
@@ -513,17 +543,136 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             return
         view, _ = seen
         shown = view.in_range[: self.config.max_aircraft]
+        if self.config.view == "radar":
+            self._draw_matrix_radar(canvas, ctx, view, data, radius)
+            return
         if not shown:
             self._draw_idle(canvas, ctx, view, data, radius)
             return
         pages: list[int | None] = list(range(len(shown)))
         if self.config.show_table and len(shown) > 1:
             pages.append(None)
-        page = pages[page_index(ctx.now, self.config.dwell_seconds, len(pages))]
+        page = pages[
+            (page_index(ctx.now, self.config.dwell_seconds, len(pages)) + self._step) % len(pages)
+        ]
         if page is None:
             self._draw_table(canvas, ctx, view, data)
             return
-        self._draw_card(canvas, ctx, view, shown=shown, page=page, data=data)
+        if self.config.view == "route" and shown[page].route is not None:
+            self._draw_matrix_route(canvas, ctx, shown[page], data, radius)
+        else:
+            self._draw_card(canvas, ctx, view, shown=shown, page=page, data=data)
+
+    def _draw_matrix_route(
+        self, canvas: Canvas, ctx: RenderContext, s: Sighting, data: Freshness, radius: str
+    ) -> None:
+        body = draw_frame(
+            canvas,
+            ctx,
+            title=s.label,
+            context=radius,
+            rule=accent(s, by_airline=False),
+            data=data,
+            footer=status(s, self._units).where,
+        )
+        aircraft_route.draw_matrix(canvas, body, s)
+
+    def _draw_matrix_radar(
+        self, canvas: Canvas, ctx: RenderContext, view: Sky, data: Freshness, radius: str
+    ) -> None:
+        nearest = view.in_range[0] if view.in_range else None
+        footer = (
+            f"NEAREST {nearest.label} {distance_text(nearest.distance_km, self._units)}"
+            if nearest is not None
+            else f"WATCHING {radius}"
+        )
+        body = draw_frame(
+            canvas,
+            ctx,
+            title="RADAR",
+            context=f"{len(view.in_range)} IN {radius}",
+            footer=footer,
+            data=data,
+        )
+        km = to_km(self.config.radius, self._units)
+        aircraft_radar.draw_matrix(canvas, body, view, km, self._units)
+
+    # -- other displays ----------------------------------------------------------------
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """The ``view`` for e-paper and colour screens (``aircraft_views``)."""
+        style = style_for(ctx)
+        paper = ctx.profile is RenderProfile.EINK
+        radius = radius_text(self.config.radius, self._units)
+        if self._problem is not None:
+            body = draw_page(canvas, ctx, style, title="Aircraft")
+            draw_page_notice(
+                canvas,
+                style,
+                body,
+                plain(self._problem[0]),
+                [plain(d) for d in self._problem[1]],
+            )
+            return
+        data = Freshness.of(self._sub, ctx.now)
+        # Paper changes at most once a minute: positions as of the minute, not the second.
+        at = ctx.now.replace(second=0, microsecond=0) if paper else ctx.now
+        seen = self._sky(at)
+        snapshot = self._sub.snapshot if self._sub is not None else None
+        if seen is None or data.state is DataState.STALE or self._latlon is None:
+            body = draw_page(
+                canvas,
+                ctx,
+                style,
+                title="Aircraft",
+                context=f"within {radius_text(self.config.radius, self._units, spaced=True)}",
+                data=data,
+                updated=snapshot.fetched_at if snapshot else None,
+            )
+            if not draw_page_data_notice(canvas, style, body, data) and data.age is not None:
+                detail = [f"Last update {format_age(data.age).lower()} ago"]
+                draw_page_notice(canvas, style, body, "No fresh data", detail, tone=style.caution)
+            return
+        view, snapshot = seen
+        shown = view.in_range[: self.config.max_aircraft]
+        index = 0
+        if shown and not paper:
+            index = (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step) % len(
+                shown
+            )
+        last = self._last_seen
+        scene = Scene(
+            ctx=ctx,
+            style=style,
+            sky=view,
+            shown=shown,
+            index=index,
+            units=self._units,
+            radius_km=to_km(self.config.radius, self._units),
+            radius=radius,
+            data=data,
+            fetched_at=snapshot.fetched_at,
+            source=ATTRIBUTIONS[self.config.source].split(" (")[0],
+            home=self._latlon,
+            last_seen="None seen yet"
+            if last is None
+            else f"Last seen {last[0]}, {format_age(ctx.now - last[1]).lower()} ago",
+            metar=self._metar(),
+        )
+        if aircraft_views.draw(canvas, scene, self.config.view, self._flaps):
+            ctx.request_render()
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next minute (positions are taken per minute and numbers rounded, so
+        unchanged content gives the same frame)."""
+        return paper_minute(ctx.now) if ctx.profile is RenderProfile.EINK else None
+
+    def on_input(self, event: InputEvent) -> bool:
+        """Next and previous step through the aircraft in range on touch screens."""
+        if event.action in {"next", "previous"}:
+            self._step += 1 if event.action == "next" else -1
+            return True
+        return False
 
     def _draw_card(
         self,

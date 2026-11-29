@@ -48,17 +48,33 @@ power: "USB-C only for input; the 5 V screw terminals are outputs to the panel. 
 battery_support: none
 firmware_target:
   platformio_env: matrixportal-s3-hub75
-  state: planned
+  state: compiles
   transport: push
 required_libraries:
   - name: ESP32 HUB75 LED MATRIX PANEL DMA Display
-    platformio: "mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display"
-    version_seen: "3.1.3"
+    platformio: "mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display (registry owner name; GitHub mrcodetastic/ESP32-HUB75-MatrixPanel-DMA)"
+    version_seen: "3.1.0 (pinned in firmware/platformio.ini; 3.1.1/3.1.3 were days old on the check date)"
+    licence: MIT (LICENSE.txt in the pinned package)
+    purpose: "HUB75 refresh by DMA; built with NO_GFX, so Adafruit GFX is not linked"
+  - name: ArduinoJson
+    platformio: bblanchon/ArduinoJson
+    version_seen: "7.4.3 (pinned)"
     licence: MIT
-    purpose: HUB75 refresh by DMA
+    purpose: Protocol JSON documents
+  - name: WiFiManager
+    platformio: tzapu/WiFiManager
+    version_seen: "2.0.17 (pinned)"
+    licence: MIT
+    purpose: Soft-AP captive portal
+  - name: Arduino core for ESP32 (incl. ESP-IDF 4.4 esp_websocket_client)
+    platformio: "platformio/espressif32 7.1.3 (Arduino core 2.0.17)"
+    version_seen: "2.0.17 (pinned through the platform version)"
+    licence: LGPL-2.1-or-later (core); Apache-2.0 (ESP-IDF)
+    purpose: Wi-Fi, HTTPClient, WebSocket push client, NVS, mDNS, ROM tinfl
 flashing:
   - "Native USB, no bridge chip: put the board in ROM bootloader mode (BOOT + RESET) before flashing with esptool or a Web Serial flasher."
 known_limitations:
+  - "Firmware env matrixportal-s3-hub75 (fixed pins above, default_8MB partitions). Flashing it replaces Adafruit's UF2 bootloader layout (no tinyuf2 partition); restore it with Adafruit's instructions if needed. Compiles; not run on the board. The library's Wi-Fi caveat (below) still applies."
   - "The HUB75 DMA library's README warns that the MatrixPortal S3 can have Wi-Fi radio problems with the library and does not recommend it when Wi-Fi is needed. PixelHub needs Wi-Fi, so this board is not a first target."
   - "2 MB PSRAM of unstated type: the library can put DMA buffers in PSRAM only if it is octal, so plan on internal SRAM (65,536 bytes for 128x64 at 8-bit depth, double that with double buffering)."
   - "LIS3DH accelerometer is at I2C 0x19, not the Adafruit library default 0x18."

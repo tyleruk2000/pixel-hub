@@ -47,7 +47,12 @@ from pixelhub.sdk import (
     load_font,
 )
 from pixelhub.sdk.hires import style_for
-from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_data_notice, draw_page_notice
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+)
 from pixelhub.sdk.screen import ACCENT, CAUTION, FAINT, LABEL, TEXT, fit_text
 from pixelhub.sdk.widgets import MISSING, draw_rows, draw_sparkline, page_index
 

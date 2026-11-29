@@ -18,6 +18,7 @@
 #include "pixelhub/frame_header.h"
 #include "pixelhub/gesture.h"
 #include "pixelhub/push_session.h"
+#include "pixelhub/screens.h"
 #include "pixelhub/strutil.h"
 
 using namespace pixelhub;
@@ -279,6 +280,96 @@ static void test_brightness_from_config_and_command() {
   TEST_ASSERT_EQUAL(0, r.display.brightness);
 }
 
+// ---- HUB75: negotiated format, compact LED screens ------------------------------
+
+// Split into chunk messages of at most `max` bytes (§6.5).
+static std::vector<Msg> make_keyframe_rgb888(uint32_t id, size_t max) {
+  const auto raw = testutil::vec("128x64.rgb888.bin");
+  FrameHeader h;
+  h.type = FrameType::Keyframe;
+  h.flags = frame_flags::kFirst | frame_flags::kLast;
+  h.format = PixelFormat::RGB888;
+  h.frame_id = id;
+  h.w = 128;
+  h.h = 64;
+  h.payload_length = static_cast<uint32_t>(raw.size());
+  h.crc32 = Crc32::compute(raw.data(), raw.size());
+  std::vector<Msg> out;
+  const size_t per = max - kFrameHeaderLen;
+  for (size_t off = 0; off < raw.size(); off += per) {
+    const size_t n = std::min(per, raw.size() - off);
+    h.flags = static_cast<uint8_t>((off == 0 ? frame_flags::kFirst : 0) |
+                                   (off + n == raw.size() ? frame_flags::kLast : 0));
+    h.chunk_offset = static_cast<uint32_t>(off);
+    Msg m(kFrameHeaderLen);
+    encode_frame_header(h, m.data());
+    m.insert(m.end(), raw.begin() + static_cast<long>(off), raw.begin() + static_cast<long>(off + n));
+    out.push_back(m);
+  }
+  return out;
+}
+
+static void test_server_chosen_pixel_format() {
+  auto owner = std::make_unique<Rig>();
+  Rig& r = *owner;
+  r.display.formats = {PixelFormat::RGB888};
+  r.connect(0);
+  std::string cfg = testutil::example("ws.config.json");
+  const size_t p = cfg.find("\"MONO1\"");
+  cfg.replace(p, 7, "\"RGB888\"");
+  r.s.on_text(cfg.data(), cfg.size(), 1);
+  TEST_ASSERT_EQUAL(PixelFormat::RGB888, r.display.view.format);
+  r.server.pending.push_back(make_keyframe_rgb888(5, 4096));
+  r.server.pump(r.s, r.ws, r.cursor, 2);
+  TEST_ASSERT_EQUAL_size_t(1, r.server.acked_shown.size());
+  TEST_ASSERT_TRUE(r.display.fb == testutil::vec("128x64.rgb888.bin"));
+  // A format the display does not have: the frame is refused, not mangled.
+  cfg.replace(cfg.find("\"RGB888\""), 8, "\"GRAY4\"");
+  r.s.on_text(cfg.data(), cfg.size(), 3);
+  TEST_ASSERT_EQUAL(PixelFormat::RGB888, r.display.view.format);
+  r.server.pending.push_back(load_seq("push.keyframe.rgb565.none", 5));
+  r.server.pump(r.s, r.ws, r.cursor, 4);
+  TEST_ASSERT_EQUAL_STRING("unsupported", r.server.ack_codes.back().c_str());
+}
+
+static int lit(const FakeDisplay& d) {
+  int n = 0;
+  for (size_t i = 0; i + 2 < d.fb.size(); i += 3)
+    if (d.fb[i] | d.fb[i + 1] | d.fb[i + 2]) ++n;
+  return n;
+}
+
+static void test_compact_led_screens() {
+  FakeDisplay d(128, 64, PixelFormat::RGB888);
+  static uint8_t patch[1024];
+  Screens s(d, patch, sizeof patch);
+  s.set_led_style(true);
+  s.show_pairing_code("K7Q-M4R", "http://x");
+  const int on = lit(d);
+  TEST_ASSERT_TRUE(on > 300);            // the code is there
+  TEST_ASSERT_TRUE(on < 128 * 64 / 3);   // on a dark background
+  // The code fits the width: nothing lit in the outermost column.
+  for (int y = 0; y < 64; ++y) TEST_ASSERT_EQUAL_HEX8(0, d.fb[(y * 128 + 127) * 3]);
+  s.show_provisioning("PixelHub-1A2B", "192.168.4.1");
+  TEST_ASSERT_TRUE(lit(d) > 100 && lit(d) < 128 * 64 / 3);
+  s.show_message("Server changed", "Factory reset and pair again.");
+  TEST_ASSERT_TRUE(lit(d) > 100);
+  // Offline: a 4x4 red corner marker, not a box over the frame.
+  s.show_offline_notice("Offline - last update 12:04");
+  TEST_ASSERT_EQUAL_size_t(1, d.patches.size());
+  TEST_ASSERT_EQUAL(123, d.patches[0].x);
+  TEST_ASSERT_EQUAL(1, d.patches[0].y);
+  TEST_ASSERT_EQUAL(4, d.patches[0].w);
+  TEST_ASSERT_EQUAL(4, d.patches[0].h);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, patch[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, patch[1]);
+  // Upside-down mounting: the marker moves to the native bottom-left.
+  s.set_orientation(180);
+  s.show_offline_notice("x");
+  TEST_ASSERT_EQUAL(1, d.patches[1].x);
+  TEST_ASSERT_EQUAL(59, d.patches[1].y);
+}
+
 // ---- Gestures -----------------------------------------------------------------
 
 struct Trace {
@@ -383,6 +474,8 @@ int main(int, char**) {
   RUN_TEST(test_reconnect_and_resume);
   RUN_TEST(test_oversized_and_inputs);
   RUN_TEST(test_brightness_from_config_and_command);
+  RUN_TEST(test_server_chosen_pixel_format);
+  RUN_TEST(test_compact_led_screens);
   RUN_TEST(test_gesture_tap_and_long_press);
   RUN_TEST(test_gesture_swipes);
   RUN_TEST(test_gesture_raw_touch);

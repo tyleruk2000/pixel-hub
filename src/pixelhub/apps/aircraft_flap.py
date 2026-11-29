@@ -40,9 +40,17 @@ def fields(scene: Scene, s: Sighting) -> list[Field]:
         out.append(Field("From", (route.origin.city or route.origin.code), 12))
     alt = altitude(s, scene.units)
     unit = "FT" if scene.units == "imperial" else "M"
-    out.append(Field("Altitude", f"{alt.replace(',', '')} {unit}" if alt and alt != "Ground" else (alt or "--"), 8))
+    out.append(
+        Field(
+            "Altitude",
+            f"{alt.replace(',', '')} {unit}" if alt and alt != "Ground" else (alt or "--"),
+            8,
+        )
+    )
     out.append(Field("Speed", f"{speed(s, coarse=scene.coarse) or '--'} KT", 6))
-    out.append(Field("Distance", distance(s.distance_km, scene.units, coarse=scene.coarse).upper(), 7))
+    out.append(
+        Field("Distance", distance(s.distance_km, scene.units, coarse=scene.coarse).upper(), 7)
+    )
     out.append(Field("Type", a.type_code or "--", 4))
     if a.registration:
         out.append(Field("Reg", a.registration, 7))
@@ -89,15 +97,30 @@ def draw_board(canvas: Canvas, scene: Scene, body: Rect, s: Sighting, board: Fla
     for r, row in enumerate(rows):
         x = x0
         for f, n in row:
-            draw_label(canvas, style, x, y + cap(label), f.label, label)
+            draw_label(canvas, style, x, y + cap(label), f.label, size=label)
             rect = Rect(x, y + cap(label) + m.gap // 2, n * pitch - gap, cell_h)
-            moving = draw_flaps(canvas, style, rect, f.text, cells=n, board=board, key=(r, f.label), now=scene.ctx.now, gap=gap) or moving
+            moving = (
+                draw_flaps(
+                    canvas,
+                    style,
+                    rect,
+                    f.text,
+                    cells=n,
+                    board=board,
+                    key=(r, f.label),
+                    now=scene.ctx.now,
+                    gap=gap,
+                )
+                or moving
+            )
             x += (n + 1) * pitch
         y += row_h + m.gap
     return moving
 
 
-def _grid(body: Rect, items: list[Field], label: int, gap: int, row_gap: int) -> tuple[int, list[list[tuple[Field, int]]], int]:
+def _grid(
+    body: Rect, items: list[Field], label: int, gap: int, row_gap: int
+) -> tuple[int, list[list[tuple[Field, int]]], int]:
     """The largest cell height whose packed rows fit ``body``."""
     for cell_h in range(min(body.height, 96), 11, -1):
         pitch = round(cell_h * CELL_ASPECT) + gap

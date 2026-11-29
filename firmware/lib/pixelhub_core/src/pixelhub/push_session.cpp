@@ -17,6 +17,7 @@ void PushSession::on_open(uint32_t now_ms) {
   credits_ = 1;
   max_msg_ = caps_.max_message_bytes;
   heartbeat_s_ = settings_.has_config ? settings_.config.heartbeat_s : 20;
+  if (settings_.has_config) display_.set_pixel_format(settings_.config.pixel_format);
   asm_.set_target(display_.framebuffer(),
                   AssemblerLimits{settings_.has_config ? settings_.config.deflate_window_bits
                                                        : caps_.deflate_window_bits,
@@ -98,6 +99,12 @@ void PushSession::on_text(const char* data, size_t len, uint32_t now_ms) {
       flush_inputs();
       break;
     case WsType::Config:
+      if (!settings_.has_config || cfg.pixel_format != display_.framebuffer().format) {
+        // Format chosen by the server (§4): retarget before the next keyframe.
+        display_.set_pixel_format(cfg.pixel_format);
+        asm_.set_target(display_.framebuffer(),
+                        AssemblerLimits{cfg.deflate_window_bits, caps_.partial_refresh});
+      }
       settings_.config = cfg;
       settings_.has_config = true;
       heartbeat_s_ = cfg.heartbeat_s;

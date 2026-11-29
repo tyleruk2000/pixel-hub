@@ -25,6 +25,7 @@ from pydantic import (
     field_validator,
 )
 
+from pixelhub.apps import countdown_hires as hires
 from pixelhub.apps.hero import Group, draw_hero, draw_word
 from pixelhub.render.color import ICE, scale
 from pixelhub.sdk import (
@@ -36,12 +37,15 @@ from pixelhub.sdk import (
     ColorValue,
     Preferences,
     RenderContext,
+    RenderProfile,
     TimeZoneName,
     UpdateContext,
     draw_frame,
     draw_notice,
     frame_layout,
 )
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_notice, next_minute
 from pixelhub.sdk.screen import ACCENT, GOOD, LABEL, STALE
 from pixelhub.sdk.widgets import page_index
 
@@ -187,6 +191,8 @@ class CountdownApp(AppPlugin[CountdownConfig]):
         min_height=16,
         refresh_interval=1.0,
         frame_interval=1.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd", "oled", "amoled"),
     )
     Config = CountdownConfig
 
@@ -243,6 +249,10 @@ class CountdownApp(AppPlugin[CountdownConfig]):
         return readings
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         readings = self._shown(ctx.now, ctx.preferences)
         if not readings:
             body = draw_frame(canvas, ctx, title="COUNTDOWN", rule=STALE)
@@ -274,6 +284,46 @@ class CountdownApp(AppPlugin[CountdownConfig]):
         ink = color if reading.phase == "before" else scale(color, DIM)
         groups = self._groups(reading, wide=canvas.width >= WIDE)
         draw_hero(canvas, body, groups, ink, LABEL, labels=not layout.compact or body.height > 18)  # noqa: PLR2004
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """Large numbers and the other dates (``countdown_hires``)."""
+        style = style_for(ctx)
+        paper = ctx.profile is RenderProfile.EINK
+        readings = self._shown(ctx.now, ctx.preferences)
+        if not readings:
+            body = draw_page(canvas, ctx, style, title="Countdown")
+            draw_page_notice(canvas, style, body, "No dates yet", ["Add one in the web UI"])
+            return
+        index = 0 if paper else page_index(ctx.now, self.config.rotate_seconds, len(readings))
+        current = readings[index]
+        others = [r for r in readings if r is not current]
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=hires.label_text(current),
+            context=f"{index + 1} of {len(readings)}" if len(readings) > 1 and not paper else "",
+            footer=f"{current.target.at:%Z}".strip(),
+        )
+        hires.draw(
+            canvas,
+            style,
+            body,
+            current,
+            others=others,
+            days_only=self.config.display == "days",
+            colour=self.config.color,
+        )
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next minute (or local midnight when only days are shown)."""
+        if ctx.profile is not RenderProfile.EINK:
+            return None
+        if self.config.display == "days":
+            local = ctx.preferences.localize(ctx.now)
+            midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            return midnight.astimezone(ctx.now.tzinfo)
+        return next_minute(ctx.now)
 
     def _groups(self, reading: Reading, *, wide: bool) -> list[Group]:
         if self.config.display == "days":

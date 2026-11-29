@@ -49,7 +49,9 @@ def stack(rect: Rect, sizes: Sequence[Size], *, gap: int = 0, vertical: bool = T
         if i == len(sizes) - 1 and isinstance(s, float):
             length = (rect.bottom if vertical else rect.right) - pos
         out.append(
-            Rect(rect.x, pos, rect.width, length) if vertical else Rect(pos, rect.y, length, rect.height)
+            Rect(rect.x, pos, rect.width, length)
+            if vertical
+            else Rect(pos, rect.y, length, rect.height)
         )
         pos += length + gap
     return out
@@ -75,7 +77,14 @@ def panel(canvas: Canvas, style: Style, rect: Rect, *, title: str | None = None)
         top += pad
     if title:
         size = m.label_for(style) if style.eink else m.small
-        draw_label(canvas, style, rect.x + (pad if not style.eink else 0), top + cap(size), title, size)
+        draw_label(
+            canvas,
+            style,
+            rect.x + (pad if not style.eink else 0),
+            top + cap(size),
+            title,
+            size=size,
+        )
         top += cap(size) + pad
     inset = pad if not style.eink else 0
     return Rect(rect.x + inset, top, rect.width - 2 * inset, rect.bottom - top - inset)
@@ -99,7 +108,7 @@ def value_tile(
     inner = panel(canvas, style, rect) if framed else rect
     label_size = m.label_for(style) if style.eink else m.small
     y = inner.y + cap(label_size)
-    draw_label(canvas, style, inner.x, y, label, label_size)
+    draw_label(canvas, style, inner.x, y, label, size=label_size)
     sub_size = label_size
     sub_room = (cap(sub_size) + m.gap // 2) if sub else 0
     room_h = inner.bottom - y - m.gap // 2 - sub_room
@@ -115,13 +124,13 @@ def value_tile(
     base = y + m.gap // 2 + cap(size) + max(0, (room_h - cap(size)) // 3)
     ink = style.text if value is not None else style.faint
     x_end = inner.x + draw_text(
-        canvas, style, inner.x, base, text, size, color=color or ink, weight="semibold"
+        canvas, style, inner.x, base, text, size=size, color=color or ink, weight="semibold"
     )
     if unit:
-        draw_text(canvas, style, x_end + m.gap // 3, base, unit, unit_size, color=style.muted)
+        draw_text(canvas, style, x_end + m.gap // 3, base, unit, size=unit_size, color=style.muted)
     if sub:
         shown = ellipsize(sub, sub_size, inner.width, weight_for(style, sub_size, "regular"))
-        draw_text(canvas, style, inner.x, inner.bottom, shown, sub_size, color=style.muted)
+        draw_text(canvas, style, inner.x, inner.bottom, shown, size=sub_size, color=style.muted)
 
 
 # -- tables ----------------------------------------------------------------------------------
@@ -179,9 +188,16 @@ def table(
         label = m.label_for(style) if style.eink else m.small
         for col, box in zip(columns, widths, strict=True):
             x = _aligned_x(box, col.align)
-            draw_label(canvas, style, x, y + cap(label), col.title, label, align=col.align)
+            draw_label(canvas, style, x, y + cap(label), col.title, size=label, align=col.align)
         y += cap(label) + pad
-        canvas.rect(rect.x, y, rect.width, 1 if not style.eink else 2, style.text if style.eink else style.border, filled=True)
+        canvas.rect(
+            rect.x,
+            y,
+            rect.width,
+            1 if not style.eink else 2,
+            style.text if style.eink else style.border,
+            filled=True,
+        )
         y += pad // 2
     fitted = 0
     for r, row in enumerate(rows):
@@ -193,7 +209,9 @@ def table(
         for c, (col, box) in enumerate(zip(columns, widths, strict=True)):
             value = _cell(row[c] if c < len(row) else None)
             weight = weights[c] if weights is not None else "regular"
-            _draw_cell(canvas, style, box, baseline, value, text_size, col.align, weight, height)
+            _draw_cell(
+                canvas, style, box, baseline, value, size=text_size, align=col.align, weight=weight
+            )
         y += height
         if style.eink and r < len(rows) - 1:
             canvas.hline(rect.x, y - 1, rect.width, style.text)
@@ -215,17 +233,17 @@ def _draw_cell(
     box: Rect,
     baseline: int,
     cell: HCell,
+    *,
     size: int,
     align: Align,
     weight: Weight,
-    height: int,
 ) -> None:
     text = cell.text if cell.text is not None else "--"
     e = cell.emphasis
     if cell.text is None:
         color: RGB = style.faint
     elif e in {"good", "caution", "alert"}:
-        color = style.tone(e)  # type: ignore[arg-type]
+        color = style.tone(e)
     elif e == "muted":
         color = style.muted
     else:
@@ -239,13 +257,21 @@ def _draw_cell(
     if e == "inverse":
         pad = max(2, size // 5)
         block = style.text if style.eink else style.alert
-        canvas.rect(left - pad, baseline - cap(size) - pad, w + 2 * pad, cap(size) + 2 * pad, block, filled=True)
+        canvas.rect(
+            left - pad,
+            baseline - cap(size) - pad,
+            w + 2 * pad,
+            cap(size) + 2 * pad,
+            block,
+            filled=True,
+        )
         color = style.background
-    draw_text(canvas, style, x, baseline, shown, size, color=color, weight=weight, align=align)
+    draw_text(canvas, style, x, baseline, shown, size=size, color=color, weight=weight, align=align)
     if e == "struck":
         thick = 2 if style.eink else 1
-        canvas.rect(left - 1, baseline - cap(size) // 2 - thick // 2, w + 2, thick, color, filled=True)
-    del height
+        canvas.rect(
+            left - 1, baseline - cap(size) // 2 - thick // 2, w + 2, thick, color, filled=True
+        )
 
 
 def big_number(
@@ -262,5 +288,16 @@ def big_number(
     size = fit_size(text, rect.width, max_size=max_size, max_cap=rect.height, weight="semibold")
     baseline = rect.y + (rect.height + cap(size)) // 2
     x = _aligned_x(rect, align)
-    draw_fitted(canvas, style, x, baseline, text, rect.width, size=size, color=color, weight="semibold", align=align)
+    draw_fitted(
+        canvas,
+        style,
+        x,
+        baseline,
+        text,
+        width=rect.width,
+        size=size,
+        color=color,
+        weight="semibold",
+        align=align,
+    )
     return size

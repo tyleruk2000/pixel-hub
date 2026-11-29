@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps import hf_hires as hires
 from pixelhub.providers.swpc import (
     ATTRIBUTION,
     ATTRIBUTION_URL,
@@ -40,11 +41,14 @@ from pixelhub.sdk import (
     Location,
     Rect,
     RenderContext,
+    RenderProfile,
     draw_data_notice,
     draw_frame,
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_data_notice
 from pixelhub.sdk.screen import ALERT, BAND, CAUTION, FAINT, LABEL, TEXT
 from pixelhub.sdk.screen import GOOD as GREEN
 from pixelhub.sdk.widgets import MISSING, draw_bars, page_index
@@ -162,6 +166,8 @@ class HfConditionsApp(AppPlugin[HfConfig]):
         min_width=64,
         min_height=32,
         frame_interval=1.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd"),
         required_providers=(SpaceWeatherProvider.id,),
         attribution=ATTRIBUTION,
         attribution_url=ATTRIBUTION_URL,
@@ -230,6 +236,10 @@ class HfConditionsApp(AppPlugin[HfConfig]):
         }
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         data = Freshness.of(self._space, ctx.now)
         snapshot = self._space.snapshot if self._space is not None else None
         compact = frame_layout(canvas.width, canvas.height).compact
@@ -256,6 +266,51 @@ class HfConditionsApp(AppPlugin[HfConfig]):
             self._draw_bands(canvas, body, sw, ctx.now, compact=compact)
         else:
             self._draw_space(canvas, body, sw, compact=compact)
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """Everything on one page (``hf_hires``)."""
+        style = style_for(ctx)
+        data = Freshness.of(self._space, ctx.now)
+        snapshot = self._space.snapshot if self._space is not None else None
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title="HF conditions",
+            context=self.config.callsign or "NOAA SWPC",
+            footer="Space weather: NOAA SWPC · bands are an estimate",
+            data=data,
+            updated=snapshot.fetched_at if snapshot else None,
+            status=kp_color(snapshot.value.kp) if snapshot else None,
+        )
+        if snapshot is None:
+            draw_page_data_notice(canvas, style, body, data)
+            return
+        hires.draw(canvas, style, body, self._view(snapshot.value, ctx.now))
+
+    def _view(self, sw: SpaceWeather, now: datetime) -> hires.HfView:
+        return hires.HfView(
+            readings=(
+                hires.Reading("Solar flux", sw.sfi, fmt(sw.sfi), sfi_color(sw.sfi), (60.0, 250.0)),
+                hires.Reading("K index", sw.kp, fmt(sw.kp, 1), kp_color(sw.kp), (0.0, 9.0)),
+                hires.Reading(
+                    "A index",
+                    None if sw.a_index is None else float(sw.a_index),
+                    fmt(sw.a_index),
+                    a_color(sw.a_index),
+                    (0.0, 50.0),
+                ),
+            ),
+            scales=tuple(
+                (letter, level, scale_color(level))
+                for letter, level in (("R", sw.r_scale), ("S", sw.s_scale), ("G", sw.g_scale))
+            ),
+            bands=tuple((band, day, night) for band, (day, night) in self._estimates(sw).items()),
+            daytime=self._daytime(now),
+            kp_history=tuple((p.kp, kp_color(p.kp)) for p in sw.kp_history if p.kp is not None),
+            geomagnetic=geomagnetic_state(sw.kp),
+            xray=sw.xray_class,
+        )
 
     @staticmethod
     def _footer(sw: SpaceWeather) -> str:

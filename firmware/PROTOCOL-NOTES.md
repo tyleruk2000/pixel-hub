@@ -244,3 +244,22 @@ be touch-down or lift-off.
 
 - **Firmware:** touch-down time for `tap`, `swipe` and `long_press`; raw
   `touch` events carry their own sample time.
+
+---
+
+# New notes from the HUB75 and web-flasher work
+
+## N20. Panel geometry cannot come from the server
+
+A HUB75 controller drives whatever panels are wired to it (64×32, 64×64,
+chains of 2–6, …), and the protocol's `native_width`/`native_height` come
+from the device. Config has no field to set panel width, height or chain
+length, scan type or driver chip, so these are build flags
+(`PIXELHUB_HUB75_PANEL_W/_H/_CHAIN`, `_DRIVER`, `_CLKPHASE`, …): one binary
+per panel arrangement.
+
+- **Firmware:** build flags only; capabilities report the built geometry.
+- **Suggest (v1-compatible):** an optional `hardware` object in config (panel
+  width/height/chain, driver) that a device MAY apply and then re-register or
+  re-send capabilities (see N18), or leave it to the flasher page to offer
+  prebuilt variants.

@@ -71,7 +71,9 @@ def page_layout(
     body_top = rule_y + m.gap + 2
     body_bottom = height - m.margin - foot_h - (m.gap if footer else 0)
     body = Rect(m.margin, body_top, inner, max(0, body_bottom - body_top))
-    foot = Rect(m.margin, height - m.margin - foot_h + m.gap // 2, inner, foot_h) if footer else None
+    foot = (
+        Rect(m.margin, height - m.margin - foot_h + m.gap // 2, inner, foot_h) if footer else None
+    )
     return PageLayout(Rect(m.margin, top, inner, header_h), body, foot, size, below)
 
 
@@ -112,25 +114,39 @@ def draw_page(
     state = data.state if data is not None else DataState.OK
     title_room = head.width if layout.context_below or not context else head.width * 2 // 3
     draw_fitted(
-        canvas, style, head.x, baseline, title, title_room, size=layout.title_size, weight="semibold"
+        canvas,
+        style,
+        head.x,
+        baseline,
+        title,
+        width=title_room,
+        size=layout.title_size,
+        weight="semibold",
     )
     label = m.label_for(style)
     if context:
         if layout.context_below:
             y = head.bottom
             shown = ellipsize(context, label, head.width, weight_for(style, label, "regular"))
-            draw_text(canvas, style, head.x, y, shown, label, color=style.muted)
+            draw_text(canvas, style, head.x, y, shown, size=label, color=style.muted)
         else:
             room = head.width - width_of(title, layout.title_size, "semibold") - m.gap * 2
             shown = ellipsize(context, label, room, weight_for(style, label, "regular"))
             draw_text(
-                canvas, style, head.right, baseline, shown, label, color=style.muted, align=Align.RIGHT
+                canvas,
+                style,
+                head.right,
+                baseline,
+                shown,
+                size=label,
+                color=style.muted,
+                align=Align.RIGHT,
             )
     rule_y = head.bottom + m.gap
-    _rule(canvas, style, rule_y, m, status if state is DataState.OK else None)
+    _rule(canvas, style, rule_y, m, status if state is DataState.OK else style.faint)
     foot = layout.footer
     if foot is not None:
-        _footer(canvas, ctx, style, foot, footer, data, updated or ctx.now)
+        _footer(canvas, ctx, style, foot, footer, data=data, updated=updated or ctx.now)
     return layout.body
 
 
@@ -148,27 +164,42 @@ def _footer(
     style: Style,
     foot: Rect,
     text: str,
+    *,
     data: Freshness | None,
     updated: datetime,
 ) -> None:
     m = Metrics.of(canvas.width, canvas.height)
     size = m.label_for(style)
-    canvas.hline(foot.x, foot.y - m.gap // 2 - 1, foot.width, style.border if not style.eink else style.text)
+    canvas.hline(
+        foot.x, foot.y - m.gap // 2 - 1, foot.width, style.border if not style.eink else style.text
+    )
     baseline = foot.bottom - max(1, (foot.height - cap(size)) // 2)
     right = foot.right
     stamp = updated_text(updated, ctx)
     stale = data is not None and data.state is DataState.STALE
     if data is not None and data.simulated:
-        right = chip(canvas, style, right, baseline, "SIM", size, tone=style.sim) - m.gap // 2
+        right = chip(canvas, style, right, baseline, "SIM", size=size, tone=style.sim) - m.gap // 2
     if stale and data is not None and data.age is not None:
-        right = chip(
-            canvas, style, right, baseline, f"STALE {format_age(data.age)}", size, tone=style.caution, solid=True
-        ) - m.gap // 2
-    stamp_w = draw_text(canvas, style, right, baseline, stamp, size, color=style.muted, align=Align.RIGHT)
+        right = (
+            chip(
+                canvas,
+                style,
+                right,
+                baseline,
+                f"STALE {format_age(data.age)}",
+                size=size,
+                tone=style.caution,
+                solid=True,
+            )
+            - m.gap // 2
+        )
+    stamp_w = draw_text(
+        canvas, style, right, baseline, stamp, size=size, color=style.muted, align=Align.RIGHT
+    )
     room = right - stamp_w - m.gap * 2 - foot.x
     if text and room > size * 2:
         shown = ellipsize(text, size, room, weight_for(style, size, "regular"))
-        draw_text(canvas, style, foot.x, baseline, shown, size, color=style.muted)
+        draw_text(canvas, style, foot.x, baseline, shown, size=size, color=style.muted)
 
 
 def chip(
@@ -177,8 +208,8 @@ def chip(
     right: int,
     baseline: int,
     text: str,
-    size: int,
     *,
+    size: int,
     tone: RGB,
     solid: bool = False,
 ) -> int:
@@ -189,10 +220,21 @@ def chip(
     left = right - width
     if solid:
         canvas.rect(left, top, width, height, tone, filled=True)
-        draw_text(canvas, style, left + pad, baseline, text, size, color=style.background, weight="semibold")
+        draw_text(
+            canvas,
+            style,
+            left + pad,
+            baseline,
+            text,
+            size=size,
+            color=style.background,
+            weight="semibold",
+        )
     else:
         canvas.rect(left, top, width, height, tone)
-        draw_text(canvas, style, left + pad, baseline, text, size, color=tone, weight="semibold")
+        draw_text(
+            canvas, style, left + pad, baseline, text, size=size, color=tone, weight="semibold"
+        )
     return left
 
 
@@ -215,10 +257,21 @@ def draw_page_notice(
     block = cap(size) + sum(small + m.gap // 2 for _ in lines) + (m.gap if lines else 0)
     y = rect.y + (rect.height - block) // 2 + cap(size)
     cx = rect.x + rect.width // 2
-    draw_fitted(canvas, style, cx, y, message, rect.width, size=size, weight="semibold", color=tone, align=Align.CENTER)
+    draw_fitted(
+        canvas,
+        style,
+        cx,
+        y,
+        message,
+        width=rect.width,
+        size=size,
+        weight="semibold",
+        color=tone,
+        align=Align.CENTER,
+    )
     y += m.gap + small
     for line in lines:
-        draw_text(canvas, style, cx, y, line, small, color=style.muted, align=Align.CENTER)
+        draw_text(canvas, style, cx, y, line, size=small, color=style.muted, align=Align.CENTER)
         y += small + m.gap // 2
 
 
@@ -230,19 +283,26 @@ def draw_page_data_notice(canvas: Canvas, style: Style, rect: Rect, data: Freshn
         detail = [data.error] if data.error else []
         draw_page_notice(canvas, style, rect, "No data", [*detail, "Retrying"], tone=style.caution)
     else:
-        draw_page_notice(canvas, style, rect, "Waiting for data", ["The first update is on its way"])
+        draw_page_notice(
+            canvas, style, rect, "Waiting for data", ["The first update is on its way"]
+        )
     return True
 
 
-def section_label(canvas: Canvas, style: Style, x: int, y: int, text: str, width: int) -> int:
+def section_label(canvas: Canvas, style: Style, x: int, y: int, text: str, *, width: int) -> int:
     """A small letter-spaced heading with a hairline to ``x + width``; returns the y below it."""
     m = Metrics.of(canvas.width, canvas.height)
     size = m.label_for(style) if style.eink else m.small
     baseline = y + cap(size)
-    used = draw_label(canvas, style, x, baseline, text, size)
+    used = draw_label(canvas, style, x, baseline, text, size=size)
     line_x = x + used + m.gap
     if line_x < x + width:
-        canvas.hline(line_x, baseline - cap(size) // 2, x + width - line_x, style.border if not style.eink else style.text)
+        canvas.hline(
+            line_x,
+            baseline - cap(size) // 2,
+            x + width - line_x,
+            style.border if not style.eink else style.text,
+        )
     return baseline + m.gap
 
 

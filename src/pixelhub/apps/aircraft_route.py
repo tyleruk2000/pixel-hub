@@ -8,6 +8,7 @@ to go. Only for aircraft with a route that fits their position; otherwise the ca
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -18,6 +19,7 @@ from pixelhub.providers.geo import KM_PER_NM, distance_km
 from pixelhub.render import Align
 from pixelhub.sdk import load_font
 from pixelhub.sdk.hires import Metrics, cap, draw_fitted, draw_label, draw_text, width_of
+from pixelhub.sdk.labels import LabelRequest, place_labels
 from pixelhub.sdk.panels import panel, stack
 from pixelhub.sdk.screen import FAINT, LABEL, TEXT, Rect
 from pixelhub.sdk.vector import Pen
@@ -32,7 +34,9 @@ if TYPE_CHECKING:
 ARC_POINTS = 64
 
 
-def great_circle(a: tuple[float, float], b: tuple[float, float], n: int = ARC_POINTS) -> list[tuple[float, float]]:
+def great_circle(
+    a: tuple[float, float], b: tuple[float, float], n: int = ARC_POINTS
+) -> list[tuple[float, float]]:
     """``n`` + 1 points (lat, lon) along the great circle from ``a`` to ``b``."""
     la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
     v1 = (math.cos(la1) * math.cos(lo1), math.cos(la1) * math.sin(lo1), math.sin(la1))
@@ -74,7 +78,15 @@ class Projection:
         w = max(1e-6, max(xs) - min(xs))
         h = max(1e-6, max(ys) - min(ys))
         scale = min((rect.width - 2 * pad) / w, (rect.height - 2 * pad) / h)
-        return cls(lat0, lon0, scale, rect.x + rect.width / 2, rect.y + rect.height / 2, (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2)
+        return cls(
+            lat0,
+            lon0,
+            scale,
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+            (max(xs) + min(xs)) / 2,
+            (max(ys) + min(ys)) / 2,
+        )
 
     def xy(self, lat: float, lon: float) -> Point:
         x = _wrap(lon - self.lon0) * math.cos(math.radians(self.lat0))
@@ -91,7 +103,9 @@ def flown_and_left(s: Sighting) -> tuple[float, float] | None:
         return None
     a = s.aircraft
     flown = distance_km(route.origin.latitude, route.origin.longitude, a.latitude, a.longitude)
-    left = distance_km(a.latitude, a.longitude, route.destination.latitude, route.destination.longitude)
+    left = distance_km(
+        a.latitude, a.longitude, route.destination.latitude, route.destination.longitude
+    )
     return flown, left
 
 
@@ -131,45 +145,104 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
     home = proj.xy(*scene.home)
     ink = tint(scene, s)
     with Pen(canvas, style, rect) as pen:
-        _graticule(pen, proj, rect, arc, style.faint if not style.eink else style.text)
+        _graticule(pen, proj, rect, arc, style.muted if not style.eink else style.text)
         rest = pts[split:]
-        for p, q in zip(rest, rest[1:], strict=False):
-            if pts.index(p) % 2 == 0:
+        for i, (p, q) in enumerate(itertools.pairwise(rest)):
+            if i % 2 == 0:  # the way still to go, dashed
                 pen.line([p, q], style.muted if not style.eink else style.text, 1.5)
         pen.line([*pts[:split], plane], ink, 3.5 if not style.eink else 3)
         for end, filled in ((pts[0], True), (pts[-1], False)):
-            pen.circle(*end, 5, fill=ink if filled else (style.panel if not style.eink else style.background), outline=ink, width=2)
-        pen.circle(*home, 4, fill=style.background if style.eink else style.panel, outline=style.text, width=2)
+            pen.circle(
+                *end,
+                5,
+                fill=ink if filled else (style.panel if not style.eink else style.background),
+                outline=ink,
+                width=2,
+            )
+        pen.circle(
+            *home,
+            4,
+            fill=style.background if style.eink else style.panel,
+            outline=style.text,
+            width=2,
+        )
         pen.circle(*home, 1.5, fill=style.text)
         heading = a.track_deg if a.track_deg is not None else 90.0
         pen.circle(*plane, m.em * 0.75, fill=style.background if style.eink else style.panel)
-        plane_glyph(pen, plane[0], plane[1], m.em * 0.7, heading, ink if not style.eink else style.text)
+        plane_glyph(
+            pen,
+            plane[0],
+            plane[1],
+            m.em * 0.7,
+            heading,
+            color=ink if not style.eink else style.text,
+        )
     big = round(m.em * 1.2)
-    for code, (x, y), toward in ((route.origin.code, pts[0], pts[1]), (route.destination.code, pts[-1], pts[-2])):
-        right = x >= toward[0]
-        tx = round(x + (m.gap + 4 if right else -m.gap - 4))
-        draw_text(canvas, style, tx, round(y + cap(big) / 2), code, big, weight="semibold", align=Align.LEFT if right else Align.RIGHT)
-    draw_text(canvas, style, round(home[0]) + 8, round(home[1]) + cap(label) + 6, "You", label, color=style.muted, weight="semibold")
+    glyph = m.em * 0.8
+    obstacles = [
+        Rect(round(plane[0] - glyph), round(plane[1] - glyph), round(2 * glyph), round(2 * glyph)),
+        *(Rect(round(p[0] - 6), round(p[1] - 6), 12, 12) for p in (pts[0], pts[-1], home)),
+        *(Rect(round(p[0] - 3), round(p[1] - 3), 6, 6) for p in pts[::2]),
+    ]
+    requests = [
+        LabelRequest(
+            pts[0][0], pts[0][1], width_of(route.origin.code, big, "semibold") + 2, cap(big) + 4
+        ),
+        LabelRequest(
+            pts[-1][0],
+            pts[-1][1],
+            width_of(route.destination.code, big, "semibold") + 2,
+            cap(big) + 4,
+        ),
+        LabelRequest(home[0], home[1], width_of("You", label, "semibold") + 2, cap(label) + 4),
+    ]
+    boxes = place_labels(requests[:2], rect.inset(2, 2), gap=8, obstacles=obstacles)
+    taken = [b for b in boxes if b is not None]
+    boxes += place_labels(
+        requests[2:], rect.inset(2, 2), gap=round(glyph) + 4, obstacles=[*obstacles, *taken]
+    )
+    texts = (
+        (route.origin.code, big, style.text),
+        (route.destination.code, big, style.text),
+        ("You", label, style.muted),
+    )
+    for (text, size, color), box in zip(texts, boxes, strict=True):
+        if box is not None:
+            draw_text(
+                canvas,
+                style,
+                box.x + 1,
+                box.y + 2 + cap(size),
+                text,
+                size=size,
+                weight="semibold",
+                color=color,
+            )
 
 
-def _graticule(pen: Pen, proj: Projection, rect: Rect, arc: list[tuple[float, float]], ink: tuple[int, int, int]) -> None:
+def _graticule(
+    pen: Pen,
+    proj: Projection,
+    rect: Rect,
+    arc: list[tuple[float, float]],
+    ink: tuple[int, int, int],
+) -> None:
+    """Small crosses where round parallels and meridians meet: a quiet sense of scale."""
     lats = [p[0] for p in arc]
     lons = [p[1] for p in arc]
-    span = max(max(lats) - min(lats), _wrap(max(lons) - min(lons)) if lons else 0, 1.0)
-    step = next((n for n in (1, 2, 5, 10, 15, 20, 30) if span / n <= 6), 30)  # noqa: PLR2004
-    x0, y0, x1, y1 = rect.x, rect.y, rect.right, rect.bottom
-    lat = math.floor((min(lats) - span) / step) * step
-    while lat <= max(lats) + span:
-        a, b = proj.xy(lat, proj.lon0 - 179), proj.xy(lat, proj.lon0 + 179)
-        if y0 < a[1] < y1:
-            pen.dashed((x0, a[1]), (x1, b[1]), ink, width=1, dash=2, gap=6)
+    span = max(max(lats) - min(lats), abs(_wrap(max(lons) - min(lons))), 1.0)
+    step = next((n for n in (1, 2, 5, 10, 15, 20, 30) if span / n <= 4), 30)  # noqa: PLR2004
+    arm = 4
+    lat = math.floor((min(lats) - 2 * span) / step) * step
+    while lat <= max(lats) + 2 * span:
+        lon = math.floor((proj.lon0 - 180) / step) * step
+        while lon <= proj.lon0 + 180:
+            x, y = proj.xy(lat, lon)
+            if rect.x + arm < x < rect.right - arm and rect.y + arm < y < rect.bottom - arm:
+                pen.line([(x - arm, y), (x + arm, y)], ink, 1)
+                pen.line([(x, y - arm), (x, y + arm)], ink, 1)
+            lon += step
         lat += step
-    lon = math.floor((proj.lon0 - 180) / step) * step
-    while lon <= proj.lon0 + 180:
-        a = proj.xy(0, lon)
-        if x0 < a[0] < x1:
-            pen.dashed((a[0], y0), (a[0], y1), ink, width=1, dash=2, gap=6)
-        lon += step
 
 
 def _info(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
@@ -182,10 +255,19 @@ def _info(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
     y = rect.y
     for name, airport in (("From", route.origin), ("To", route.destination)):
         y += cap(label)
-        draw_label(canvas, style, rect.x, y, name, label)
+        draw_label(canvas, style, rect.x, y, name, size=label)
         y += m.gap // 2 + cap(big) + m.gap // 2
         city = (airport.city or airport.name or airport.code).title()
-        draw_fitted(canvas, style, rect.x, y, f"{city} {airport.code}" if airport.city else city, rect.width, size=big, weight="semibold")
+        draw_fitted(
+            canvas,
+            style,
+            rect.x,
+            y,
+            f"{city} {airport.code}" if airport.city else city,
+            width=rect.width,
+            size=big,
+            weight="semibold",
+        )
         y += m.gap * 2
     split = flown_and_left(s)
     if split is not None:
@@ -194,23 +276,46 @@ def _info(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
         bar = Rect(rect.x, y, rect.width, max(4, m.em // 3))
         f = flown / max(1.0, flown + left)
         with Pen(canvas, style, bar.inset(-2, -2)) as pen:
-            pen.rect(bar, fill=style.faint if not style.eink else style.background, outline=style.text if style.eink else None, radius=bar.height / 2)
+            pen.rect(
+                bar,
+                fill=style.faint if not style.eink else style.background,
+                outline=style.text if style.eink else None,
+                radius=bar.height / 2,
+            )
             done = Rect(bar.x, bar.y, max(bar.height, round(bar.width * f)), bar.height)
             pen.rect(done, fill=tint(scene, s), radius=bar.height / 2)
         y = bar.bottom + m.gap + cap(m.em)
         half = rect.width // 2
-        draw_text(canvas, style, rect.x, y, km_text(flown, scene.units), m.em, weight="semibold")
-        draw_text(canvas, style, rect.right, y, km_text(left, scene.units), m.em, weight="semibold", align=Align.RIGHT)
+        draw_text(
+            canvas, style, rect.x, y, km_text(flown, scene.units), size=m.em, weight="semibold"
+        )
+        draw_text(
+            canvas,
+            style,
+            rect.right,
+            y,
+            km_text(left, scene.units),
+            size=m.em,
+            weight="semibold",
+            align=Align.RIGHT,
+        )
         y += m.gap // 2 + cap(label)
-        draw_text(canvas, style, rect.x, y, "flown", label, color=style.muted)
-        draw_text(canvas, style, rect.right, y, "to go", label, color=style.muted, align=Align.RIGHT)
+        draw_text(canvas, style, rect.x, y, "flown", size=label, color=style.muted)
+        draw_text(
+            canvas, style, rect.right, y, "to go", size=label, color=style.muted, align=Align.RIGHT
+        )
         del half
     alt = altitude(s, scene.units)
     speed = s.aircraft.ground_speed_kt
-    facts = [f"{alt} {altitude_unit(scene.units)}" if alt and alt != "Ground" else alt, f"{round(speed, -1 if scene.coarse else 0):.0f} kt" if speed is not None else None]
+    facts = [
+        f"{alt} {altitude_unit(scene.units)}" if alt and alt != "Ground" else alt,
+        f"{round(speed, -1 if scene.coarse else 0):.0f} kt" if speed is not None else None,
+    ]
     line = "  ·  ".join(f for f in facts if f)
     if line and y + m.gap * 2 + cap(m.em) <= rect.bottom:
-        draw_fitted(canvas, style, rect.x, rect.bottom, line, rect.width, size=m.em, color=style.muted)
+        draw_fitted(
+            canvas, style, rect.x, rect.bottom, line, width=rect.width, size=m.em, color=style.muted
+        )
 
 
 # -- the LED matrix variant ----------------------------------------------------------------

@@ -9,6 +9,7 @@ new and full moons). Polar day and night are shown as such.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from datetime import date, datetime, timedelta
 from functools import cache
@@ -17,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from pixelhub.apps import sun_moon_hires as hires
 from pixelhub.apps.astronomy import MoonNow, SunDay, moon_now, solar_elevation, sun_day
 from pixelhub.render.color import scale
 from pixelhub.sdk import (
@@ -29,12 +31,15 @@ from pixelhub.sdk import (
     Preferences,
     Rect,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_frame,
     draw_notice,
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_notice
 from pixelhub.sdk.screen import ACCENT, CAUTION, FAINT, LABEL, TEXT
 from pixelhub.sdk.widgets import page_index
 
@@ -93,6 +98,8 @@ class SunMoonApp(AppPlugin[SunMoonConfig]):
         min_height=32,
         refresh_interval=60.0,
         frame_interval=10.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd", "amoled"),
     )
     Config = SunMoonConfig
 
@@ -135,6 +142,10 @@ class SunMoonApp(AppPlugin[SunMoonConfig]):
         return dict(self._state)
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         pages = ["sun", "moon"] if self.config.pages == "both" else [self.config.pages]
         page = pages[page_index(ctx.now, self.config.page_seconds, len(pages))]
         if page == "moon":
@@ -146,6 +157,35 @@ class SunMoonApp(AppPlugin[SunMoonConfig]):
             draw_notice(canvas, body, "SET LOCATION", ["IN THE WEB UI", "UNDER SETTINGS"])
             return
         self._sun(canvas, ctx, loc)
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """Sun and moon on one page (``sun_moon_hires``)."""
+        style = style_for(ctx)
+        paper = ctx.profile is RenderProfile.EINK
+        at = hires.paper_time(ctx.now) if paper else ctx.now
+        loc = ctx.preferences.location
+        prefs = ctx.preferences
+        if self.config.hour_format is not None:
+            prefs = dataclasses.replace(prefs, hour_format=self.config.hour_format)
+        hctx = dataclasses.replace(ctx, preferences=prefs)
+        body = draw_page(
+            canvas,
+            hctx,
+            style,
+            title="Sun & moon",
+            context=f"{loc.name} · {prefs.localize(at):%a %d %b}" if loc else "",
+            footer="Computed on this server",
+            updated=at,
+        )
+        if loc is None:
+            draw_page_notice(canvas, style, body, "Set your location", ["Settings, in the web UI"])
+            return
+        day = sun_day(prefs.localize(at).date(), loc.latitude, loc.longitude)
+        hires.draw(canvas, style, body, hires.SkyToday(hctx, loc, day, moon_now(at), at))
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: the next 10-minute step of the sun marker."""
+        return hires.next_step(ctx.now) if ctx.profile is RenderProfile.EINK else None
 
     def _hhmm(self, at: datetime | None, preferences: Preferences) -> str | None:
         if at is None:

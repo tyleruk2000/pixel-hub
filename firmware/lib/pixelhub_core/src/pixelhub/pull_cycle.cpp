@@ -280,6 +280,7 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
   uint32_t next_poll = poll_interval(settings);
   bool has_next_poll = false;
   if (!skip_frame) {
+    d_.display.set_pixel_format(settings.config.pixel_format);
     const FramebufferView fb = d_.display.framebuffer();
     d_.assembler.set_target(fb, AssemblerLimits{settings.config.deflate_window_bits, false});
     const char* inm = state.frame_etag[0] ? state.frame_etag : nullptr;

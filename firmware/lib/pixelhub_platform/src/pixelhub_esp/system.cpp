@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <driver/rtc_io.h>
 #include <esp_attr.h>
+#include <sdkconfig.h>
 #include <esp_random.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -153,7 +154,12 @@ void deep_sleep(uint32_t seconds, uint64_t button_mask) {
         rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
       }
     }
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    // The original ESP32 has only ALL_LOW: exact for a single button.
+    esp_sleep_enable_ext1_wakeup(button_mask, ESP_EXT1_WAKEUP_ALL_LOW);
+#else
     esp_sleep_enable_ext1_wakeup(button_mask, ESP_EXT1_WAKEUP_ANY_LOW);
+#endif
   }
   esp_deep_sleep_start();
 }

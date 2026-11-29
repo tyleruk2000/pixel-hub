@@ -25,6 +25,7 @@ void Canvas::to_native(int xu, int yu, int& xn, int& yn) const {
 }
 
 void Canvas::pixel(int x, int y, bool black) {
+  if (inv_) black = !black;
   if (x < 0 || y < 0 || x >= uw_ || y >= uh_ || !fb_.valid()) return;
   int xn, yn;
   to_native(x, y, xn, yn);
@@ -54,6 +55,7 @@ void Canvas::pixel(int x, int y, bool black) {
 void Canvas::clear(bool white) {
   if (!fb_.valid()) return;
   const size_t n = static_cast<size_t>(payload_size(fb_.format, fb_.width, fb_.height));
+  if (inv_) white = !white;
   std::memset(fb_.data, white ? 0xFF : 0x00, n);  // 0xFF is white in every v1 format
 }
 
@@ -157,14 +159,34 @@ void draw_line(const char* line, void* p) {
 int max_chars(int width, int scale) { return (width + scale) / (kGlyphAdvance * scale); }
 }  // namespace
 
+Canvas Screens::canvas() {
+  Canvas c(display_.framebuffer(), orientation_);
+  c.set_inverted(led_);
+  return c;
+}
+
+bool Screens::compact() const {
+  FramebufferView fb = const_cast<DisplayDriver&>(display_).framebuffer();
+  const bool swap = orientation_ == 90 || orientation_ == 270;
+  return (swap ? fb.width : fb.height) < 120;
+}
+
 void Screens::finish() {
   display_.present(RefreshMode::Full);
   ++shown_;
 }
 
 void Screens::show_provisioning(const char* ap_name, const char* ap_ip) {
-  Canvas c(display_.framebuffer(), orientation_);
+  Canvas c = canvas();
   c.clear();
+  if (compact()) {  // e.g. 128x64: three short lines
+    const int w = c.width() - 4;
+    c.text(2, 2, "Wi-Fi setup", Canvas::fit_scale("Wi-Fi setup", w, 2));
+    c.text(2, 24, ap_name ? ap_name : "", Canvas::fit_scale(ap_name, w, 1));
+    c.text(2, 36, ap_ip ? ap_ip : "192.168.4.1", 1);
+    finish();
+    return;
+  }
   const int m = 16, w = c.width() - 2 * m;
   int y = m;
   c.text(m, y, "PixelHub", Canvas::fit_scale("PixelHub", w, 5));
@@ -184,8 +206,17 @@ void Screens::show_provisioning(const char* ap_name, const char* ap_ip) {
 }
 
 void Screens::show_pairing_code(const char* code, const char* server) {
-  Canvas c(display_.framebuffer(), orientation_);
+  Canvas c = canvas();
   c.clear();
+  if (compact()) {
+    c.text(2, 2, "Pair", 1);
+    const int cs = Canvas::fit_scale(code, c.width() - 4, 6);
+    c.text((c.width() - Canvas::text_width(code, cs)) / 2, (c.height() - kGlyphH * cs) / 2, code, cs);
+    const char* hint = "PixelHub > Devices";
+    c.text(2, c.height() - kGlyphH - 2, hint, 1);
+    finish();
+    return;
+  }
   const int m = 16, w = c.width() - 2 * m;
   const char* title = "Pairing code";
   c.text(m, m, title, 3);
@@ -205,8 +236,16 @@ void Screens::show_pairing_code(const char* code, const char* server) {
 }
 
 void Screens::show_message(const char* title, const char* detail) {
-  Canvas c(display_.framebuffer(), orientation_);
+  Canvas c = canvas();
   c.clear();
+  if (compact()) {
+    const int ts = Canvas::fit_scale(title, c.width() - 4, 2);
+    c.text(2, 2, title, ts);
+    LineCtx ctx{&c, 2 + (kGlyphH + 3) * ts, 1, 2};
+    if (detail != nullptr) wrap_text(detail, max_chars(c.width() - 4, 1), draw_line, &ctx);
+    finish();
+    return;
+  }
   const int m = 16, w = c.width() - 2 * m;
   const int ts = Canvas::fit_scale(title, w, 4);
   c.text(m, m, title, ts);
@@ -216,7 +255,7 @@ void Screens::show_message(const char* title, const char* detail) {
 }
 
 void Screens::show_identify(const char* name) {
-  Canvas c(display_.framebuffer(), orientation_);
+  Canvas c = canvas();
   c.clear();
   // Test pattern: border and a checker strip, plus the device name.
   c.frame_rect(0, 0, c.width(), c.height(), 6);
@@ -227,9 +266,48 @@ void Screens::show_identify(const char* name) {
   finish();
 }
 
+void Screens::show_offline_marker() {
+  // 4×4 red square in the upright top-right corner (light ink on mono panels).
+  const FramebufferView fb = display_.framebuffer();
+  const bool swap = orientation_ == 90 || orientation_ == 270;
+  const int uw = swap ? fb.height : fb.width;
+  Rect n = upright_rect_to_native(Rect{static_cast<uint16_t>(uw - 5), 1, 4, 4}, orientation_, fb.width,
+                                  fb.height);
+  const uint8_t ppb = pixels_per_byte(fb.format);
+  if (ppb > 1) {  // byte-align for sub-byte formats
+    n.x = static_cast<uint16_t>(n.x - n.x % ppb);
+    n.w = static_cast<uint16_t>((n.w + ppb - 1) / ppb * ppb);
+    if (n.x + n.w > fb.width) n.w = static_cast<uint16_t>(fb.width - n.x);
+  }
+  FramebufferView pv;
+  pv.data = patch_;
+  pv.width = n.w;
+  pv.height = n.h;
+  pv.format = fb.format;
+  pv.size = patch_size_;
+  if (!pv.valid()) return;
+  const size_t bytes = static_cast<size_t>(payload_size(fb.format, n.w, n.h));
+  if (fb.format == PixelFormat::RGB565) {
+    for (size_t i = 0; i + 1 < bytes; i += 2) rgb565_write_be(patch_ + i, 0xF800);
+  } else if (fb.format == PixelFormat::RGB888) {
+    for (size_t i = 0; i + 2 < bytes; i += 3) {
+      patch_[i] = 0xFF;
+      patch_[i + 1] = 0;
+      patch_[i + 2] = 0;
+    }
+  } else {
+    std::memset(patch_, led_ ? 0xFF : 0x00, bytes);
+  }
+  display_.present_patch(patch_, n, RefreshMode::Partial);
+}
+
 void Screens::show_offline_notice(const char* text) {
   const FramebufferView fb = display_.framebuffer();
   if (!fb.valid() || text == nullptr) return;
+  if (compact()) {
+    show_offline_marker();
+    return;
+  }
   const int scale = 2;
   const bool swap = orientation_ == 90 || orientation_ == 270;
   const int uw = swap ? fb.height : fb.width, uh = swap ? fb.width : fb.height;
@@ -257,6 +335,7 @@ void Screens::show_offline_notice(const char* text) {
   pv.size = patch_size_;
   if (!pv.valid()) return;  // patch buffer too small: skip the notice
   Canvas c(pv, orientation_);
+  c.set_inverted(led_);
   c.clear();
   c.frame_rect(0, 0, c.width(), c.height(), 1);
   c.text(6, 5, text, scale);

@@ -144,6 +144,7 @@ def altitude_text(feet: int | None, units: Units, *, unit: bool = True) -> str |
     return f"{metres}M" if unit else str(metres)
 
 
-def radius_text(radius: float, units: Units) -> str:
+def radius_text(radius: float, units: Units, *, spaced: bool = False) -> str:
+    """``25KM`` for LED screens; ``spaced``: ``25 km`` for high-resolution pages."""
     unit = "NM" if units == "imperial" else "KM"
-    return f"{radius:g}{unit}"
+    return f"{radius:g} {unit.lower()}" if spaced else f"{radius:g}{unit}"

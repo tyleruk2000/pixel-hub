@@ -20,8 +20,9 @@ bool wifi_connect(uint32_t timeout_ms);
 void wifi_forget();
 
 // Soft-AP captive portal named `ap_name` (open network, 192.168.4.1) with a
-// Wi-Fi form and an optional "PixelHub server URL" field. Blocks up to
-// timeout_s. True when Wi-Fi credentials were saved and joined; `server_url`
+// Wi-Fi form and an optional "PixelHub server URL" field, and at the same
+// time Improv Wi-Fi on Serial (115200 baud), so the web flasher can send
+// credentials right after flashing. Blocks up to timeout_s. True when Wi-Fi credentials were saved and joined; `server_url`
 // receives the field's value (possibly empty).
 bool run_portal(const char* ap_name, uint32_t timeout_s, char* server_url, size_t url_cap);
 

@@ -9,6 +9,7 @@
 
 #include <cstring>
 
+#include "pixelhub/improv.h"
 #include "pixelhub/strutil.h"
 #include "pixelhub_esp/system.h"
 
@@ -70,19 +71,120 @@ void wifi_forget() {
   WiFi.disconnect(true, true);  // erase stored credentials
 }
 
+namespace {
+
+void improv_send(const uint8_t* p, size_t n) {
+  if (n > 0) {
+    Serial.write(p, n);
+    Serial.flush();
+  }
+}
+
+const char* chip_name() {
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  return "ESP32-S3";
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+  return "ESP32";
+#else
+  return "ESP32-unknown";
+#endif
+}
+
+// One Improv request while the portal runs. Returns true once Wi-Fi works.
+bool handle_improv(const pixelhub::ImprovRequest& r, const char* ap_name) {
+  using namespace pixelhub;
+  static uint8_t buf[improv::kMaxPacket];
+  switch (r.kind) {
+    case ImprovRequest::Kind::Invalid:
+      improv_send(buf, improv_error(improv::kInvalidRpc, buf, sizeof buf));
+      return false;
+    case ImprovRequest::Kind::Unknown:
+      improv_send(buf, improv_error(improv::kUnknownRpc, buf, sizeof buf));
+      return false;
+    case ImprovRequest::Kind::RequestState:
+      improv_send(buf, improv_state(WiFi.status() == WL_CONNECTED ? improv::kProvisioned : improv::kReady,
+                                    buf, sizeof buf));
+      return false;
+    case ImprovRequest::Kind::RequestInfo: {
+      const char* info[] = {"PixelHub", PIXELHUB_FIRMWARE_VERSION, chip_name(), ap_name};
+      improv_send(buf, improv_result(improv::kRequestInfo, info, 4, buf, sizeof buf));
+      return false;
+    }
+    case ImprovRequest::Kind::RequestScan: {
+      const int n = WiFi.scanNetworks();  // blocks a few seconds; AP keeps running
+      for (int i = 0; i < n && i < 20; ++i) {
+        const String ssid = WiFi.SSID(i);
+        char rssi[8];
+        snprintf(rssi, sizeof rssi, "%d", WiFi.RSSI(i));
+        const char* fields[] = {ssid.c_str(), rssi, WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "NO" : "YES"};
+        improv_send(buf, improv_result(improv::kRequestScan, fields, 3, buf, sizeof buf));
+        watchdog_feed();
+      }
+      improv_send(buf, improv_result(improv::kRequestScan, nullptr, 0, buf, sizeof buf));
+      WiFi.scanDelete();
+      return false;
+    }
+    case ImprovRequest::Kind::WifiSettings: {
+      improv_send(buf, improv_error(improv::kNoError, buf, sizeof buf));
+      improv_send(buf, improv_state(improv::kProvisioning, buf, sizeof buf));
+      WiFi.persistent(true);  // keep the credentials in the Wi-Fi NVS
+      WiFi.begin(r.ssid, r.password);
+      const uint32_t start = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
+        delay(100);
+        watchdog_feed();
+      }
+      if (WiFi.status() != WL_CONNECTED) {
+        improv_send(buf, improv_error(improv::kUnableToConnect, buf, sizeof buf));
+        improv_send(buf, improv_state(improv::kReady, buf, sizeof buf));
+        return false;
+      }
+      improv_send(buf, improv_state(improv::kProvisioned, buf, sizeof buf));
+      const char* redirect[] = {""};  // no device web page; pairing happens on the screen
+      improv_send(buf, improv_result(improv::kWifiSettings, redirect, 1, buf, sizeof buf));
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 bool run_portal(const char* ap_name, uint32_t timeout_s, char* server_url, size_t url_cap) {
   WiFiManager wm;
   WiFiManagerParameter url_param("pixelhub_url", "PixelHub server URL (optional, e.g. http://192.168.1.20:8080)",
                                  server_url, 128);
   wm.addParameter(&url_param);
-  wm.setConfigPortalTimeout(static_cast<int>(timeout_s));  // battery: never wait forever
+  wm.setDebugOutput(false);  // keep Serial clean for Improv
   wm.setConnectTimeout(20);
   wm.setBreakAfterConfig(true);
   wm.setTitle("PixelHub");
-  watchdog_pause();
-  const bool ok = wm.startConfigPortal(ap_name);
-  watchdog_resume();
+  wm.setConfigPortalBlocking(false);
+  wm.startConfigPortal(ap_name);
+  pixelhub::ImprovParser improv;
+  uint8_t state_pkt[16];
+  improv_send(state_pkt, pixelhub::improv_state(pixelhub::improv::kReady, state_pkt, sizeof state_pkt));
+  bool ok = false;
+  const uint32_t start = millis();
+  while (millis() - start < timeout_s * 1000u) {
+    watchdog_feed();
+    if (wm.process()) {  // credentials entered in the captive portal and joined
+      ok = true;
+      break;
+    }
+    pixelhub::ImprovRequest r;
+    while (Serial.available() > 0) {
+      if (improv.feed(static_cast<uint8_t>(Serial.read()), r) && handle_improv(r, ap_name)) {
+        ok = true;
+        break;
+      }
+    }
+    if (ok) break;
+    delay(5);
+  }
+  if (wm.getConfigPortalActive()) wm.stopConfigPortal();
   pixelhub::copy_str(server_url, url_cap, url_param.getValue());
+  WiFi.mode(WIFI_STA);
   g_fast.valid = false;
   return ok && WiFi.status() == WL_CONNECTED;
 }
