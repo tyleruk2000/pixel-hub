@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pixelhub.sdk import AppAction, AppCache, DataSubscription, Provider
     from pixelhub.sdk.events import AppEvent
     from pixelhub.sdk.sources import JsonValue, SourceRef
+    from pixelhub.sdk.topics import Closable, TopicLink
 
 T = TypeVar("T")
 
@@ -47,6 +48,10 @@ def _no_events(_event: AppEvent) -> None:
     return None
 
 
+def _no_topic_link() -> TopicLink | None:
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class AppServices:
     """What ``AppContext`` hands to apps: shared data providers, stored credentials and
@@ -61,6 +66,8 @@ class AppServices:
     """Each app's persistent key/value store (``ctx.storage``); memory only without."""
     cache: Callable[[str], AppCache] | None = None
     """Each app's cache directory (``ctx.cache``)."""
+    topics: Callable[[], TopicLink | None] | None = None
+    """The shared MQTT connection for ``ctx.watch_topics`` (``sdk.topics``)."""
 
 
 class AppStartError(RuntimeError):
@@ -104,6 +111,7 @@ class AppRuntime:
         self.storage = storage(app.manifest.id) if storage is not None else AppStorage()
         self._action_lock = asyncio.Lock()
         self._subscriptions: list[Subscription[Any]] = []
+        self._watches: list[Closable] = []
         self.provider_keys: tuple[ProviderKey, ...] = ()
         """Provider keys the app subscribed to in its current (or last) run."""
         self._lock = asyncio.Lock()
@@ -168,10 +176,14 @@ class AppRuntime:
         return subscription
 
     def _close_subscriptions(self) -> None:
-        """Safety net: apps should close their own subscriptions in ``stop()``."""
+        """Safety net: apps should close their own subscriptions in ``stop()``. Topic
+        watches (``ctx.watch_topics``) are always closed here."""
         subscriptions, self._subscriptions = self._subscriptions, []
         for subscription in subscriptions:
             subscription.close()
+        watches, self._watches = self._watches, []
+        for watch in watches:
+            watch.close()
 
     def _app_context(self, source: str = "start") -> AppContext:
         cache = self._services.cache
@@ -187,6 +199,8 @@ class AppRuntime:
             storage=self.storage,
             cache=cache(self.app_id) if cache is not None else None,
             source=source,
+            _topic_link=self._services.topics or _no_topic_link,
+            _track=self._watches.append,
         )
         if self._services.sources is None:
             return context

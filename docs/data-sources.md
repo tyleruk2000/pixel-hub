@@ -369,8 +369,54 @@ heard for *max seen seconds* (default 60 s; readsb `seen_pos`, OpenSky
 landed aircraft do not linger. When the whole feed is stale the card is replaced
 by `NO FRESH DATA` with the age and error; positions are never frozen on screen.
 
+**Tracked flights** (setting *tracked*, up to 4; `view: track` or `idle:
+tracked`). Each entry gives a flight number (`BA118`), an ICAO callsign
+(`BAW118`), a registration (`G-ABCD`, or `reg:` before it) or an ICAO address
+(`hex:4ca1d3`), plus an optional label, verb and manual route (origin and
+destination codes, scheduled departure and arrival as `HH:MM`). A flight number
+becomes a callsign through the bundled airline table: the first ICAO designator
+for the IATA code, plus the number without leading zeros. Some airlines fly
+under callsigns that do not match their flight numbers (for example easyJet's
+`EZY48KT`); then the callsign must be given. Verified against the live API and
+`api.adsb.lol/api/openapi.json` on 2026-11-29:
+
+* `GET https://api.adsb.lol/v2/callsign/{CALLSIGN}`, `/v2/reg/{REG}` (alias
+  `/v2/registration/`) and `/v2/hex/{hex}` (alias `/v2/icao/`) answer the
+  point query's envelope, `{"ac": [...], "msg", "now": ms, "total"}`. An
+  aircraft that is not being received answers `"ac": []`. Recorded answers are
+  in `tests/fixtures/adsblol_*`.
+* They are metered like the point query and draw on the same quota of 500
+  requests a day per IP (`x-ratelimit-limit: 500, 500;w=86400`). Lookups share the
+  `adsb-lol` provider id, so requests are spaced together with the area query.
+  Without a key, each tracked flight is polled at most every 5 minutes (default
+  6, setting *track poll minutes*). The app reports itself degraded when the
+  tracked flights plus the area query would exceed 500 a day (two flights at 6
+  minutes plus the area query at 4 minutes come to about 840).
+* Routes come from the opt-in adsbdb lookup above, or from the manual fields,
+  which take precedence.
+
+Estimates. Distance flown and still to go are great-circle distances from the
+route's airports (bundled OurAirports table). Time to touchdown is the
+remaining distance over the reported ground speed plus 8 minutes for the
+approach. It is shown only while the aircraft is airborne, was seen in the last
+15 minutes and flies between 120 and 700 kt, and it is always marked `EST`.
+Early or late is shown only against a scheduled arrival the owner gave (and
+not beyond 3 hours). The phase comes from the vertical rate (±300 ft/min), and
+`near <airport>` names the nearest airport within 80 km. States: looking (no
+answer yet), on the ground, in the air, last seen (more than 15 minutes ago,
+with the last position), and landed. Landed means it was seen on the ground
+after being airborne, or on the ground within 30 km of the destination. A
+landed flight stays on screen for *keep landed minutes* (default 45).
+
+Events, only from what was observed. `aircraft.tracked_departed` fires when the
+aircraft was seen on the ground and then airborne; no departure is invented for
+a flight first seen in the air. `aircraft.tracked_landing_soon` fires once when
+the estimate falls within *landing soon minutes* (default 20).
+`aircraft.tracked_landed` fires on landing. Dedupe keys are
+`track:<flight>:dep|soon|land`.
+
 **Idle screen** (setting *idle*): *summary* (a small radar of aircraft farther
-out and when one was last seen), *clock*, or *nearest_airport_metar*: the
+out and when one was last seen), *clock*, *tracked* (the track page while no aircraft is in range), or *nearest_airport_metar*: the
 airport weather app's AviationWeather.gov provider, asked for the three nearest
 airports within 80 km in one request every 5 minutes (shared with the airport
 weather app when they match), showing the first that has a report. Subscribed

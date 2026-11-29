@@ -43,6 +43,7 @@ from pixelhub.sdk.plugin import AppPlugin, HealthState, HealthStatus, NoConfig
 from pixelhub.sdk.profiles import RenderProfile
 from pixelhub.sdk.screen import Rect, draw_data_notice, draw_frame, draw_notice, frame_layout
 from pixelhub.sdk.storage import AppCache, AppStorage, StorageError
+from pixelhub.sdk.topics import TopicLink, TopicMessage, TopicWatch
 from pixelhub.sdk.types import TimeZoneName
 from pixelhub.sdk.widgets import Cell, Column, PixelArt, Row
 
@@ -91,6 +92,9 @@ __all__ = [
     "StorageError",
     "Technology",
     "TimeZoneName",
+    "TopicLink",
+    "TopicMessage",
+    "TopicWatch",
     "UpdateContext",
     "draw_data_notice",
     "draw_frame",

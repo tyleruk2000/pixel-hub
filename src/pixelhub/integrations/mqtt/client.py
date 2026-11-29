@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 import random
 import ssl
@@ -428,8 +429,8 @@ class MqttClient:
             if len(payload) > MAX_PAYLOAD:
                 self._dropped += 1
                 continue
-            message = Message(topic, decode(payload), len(payload), retained, now)
-            self._cache.put(message)
+            message = Message(topic, decode(payload), len(payload), retained, now, payload)
+            self._cache.put(dataclasses.replace(message, payload=b""))
             self._dispatch(message)
 
     def _dispatch(self, message: Message) -> None:

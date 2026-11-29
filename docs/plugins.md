@@ -580,7 +580,10 @@ def next_change(self, ctx: RenderContext) -> datetime | None:
 | `sdk.icons` | `draw_icon(canvas, style, IconName.RAIN, x, y, size=)`, `moon_outline` |
 | `sdk.labels` | `place_labels(requests, bounds, gap=, obstacles=)`: greedy, deterministic, no overlaps |
 | `sdk.flaps` | `draw_flaps(canvas, style, rect, text, cells=, board=, key=, now=)`: returns True while flipping (call `ctx.request_render()`) |
-| `sdk.mapping` | `Equirect`, `draw_land`, `land_outline`, `land_mask` |
+| `sdk.mapping` | Projections: `EquirectView(lon0, lat_ts, lat_c, scale, cx, cy)` (`xy`, `latlon`) and `AzimuthalView(lat0, lon0, scale_px_per_km, cx, cy)` (azimuthal equidistant: true distance and direction from the centre); `fit_equirect(points, rect, pad=, min_span=)`, `fit_azimuthal(points, rect, pad=, centre=)`; `great_circle(a, b, n)`, `central_angle`, `wrap`, `unwrap(points, reference)` (continuous longitudes across the antimeridian), `split_antimeridian(points)`, `clip_polygon(points, box)` (Sutherland-Hodgman). Pure maths, no drawing |
+| `sdk.maplayer` | `draw_basemap(canvas, style, rect, view, scale="110m"\|"50m", look=)`: sea, land fill (dotted on paper), coastline and borders from the bundled Natural Earth vectors, cached per view and size; `draw_places(canvas, style, rect, view, size=, limit=, obstacles=)` places city names with `place_labels` and returns their boxes; `map_look(style)` |
+| `sdk.basemap` | `basemap(scale)`: the decoded bundle (`land`, `coast`, `borders` rings as (lon, lat); `places` with name and rank). Rebuilt with `scripts/build_basemap.py` |
+| `world_map` (matrix only) | The coarse land bitmap used by the 128x64 satellites map |
 
 `AppTester.render(w, h, profile=RenderProfile.EINK)` renders a native layout in
 tests, and `AppTester.render_context(...)` gives the context for `next_change`.

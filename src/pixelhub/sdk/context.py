@@ -10,6 +10,14 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from pixelhub.sdk.events import AppEvent, PriorityName
 from pixelhub.sdk.profiles import RenderProfile
 from pixelhub.sdk.storage import AppCache, AppStorage
+from pixelhub.sdk.topics import (
+    DEFAULT_QUEUE,
+    MQTT_PROVIDER,
+    Closable,
+    TopicLink,
+    TopicMessage,
+    TopicWatch,
+)
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -141,6 +149,14 @@ def _no_events(_event: AppEvent) -> None:
     return None
 
 
+def _no_topics() -> TopicLink | None:
+    return None
+
+
+def _untracked(_watch: Closable) -> None:
+    return None
+
+
 def _no_sources(ref: SourceRef) -> Provider[JsonValue]:
     raise RuntimeError(f"no live data sources here (resolving {ref.kind!r})")
 
@@ -178,6 +194,8 @@ class AppContext:
     source: str = "start"
     """Why the context was made: ``start``, or for ``on_action`` where the action came
     from (``api``, ``mqtt``, ``input``)."""
+    _topic_link: Callable[[], TopicLink | None] = field(default=_no_topics, repr=False)
+    _track: Callable[[Closable], None] = field(default=_untracked, repr=False)
 
     def __post_init__(self) -> None:
         _require_aware(self.now)
@@ -207,6 +225,33 @@ class AppContext:
         ``manifest.required_providers``. Raises ``LookupError`` for an unknown custom
         source."""
         return self.subscribe(self._resolve_source(ref), render_on_change=render_on_change)
+
+    def topic_link(self) -> TopicLink:
+        """PixelHub's shared MQTT connection (``pixelhub.sdk.topics``), for apps that need
+        every message on a topic filter. ``"mqtt"`` must be in ``required_providers``.
+        Raises ``RuntimeError`` where PixelHub has no MQTT client (tests, ``render``)."""
+        if MQTT_PROVIDER not in self.required_providers:
+            raise ValueError("'mqtt' is not in the manifest's required_providers")
+        link = self._topic_link()
+        if link is None:
+            raise RuntimeError("no MQTT connection here")
+        return link
+
+    def watch_topics(
+        self,
+        topic_filter: str,
+        on_message: Callable[[TopicMessage], None] | None = None,
+        *,
+        raw: bool = False,
+        maxsize: int = DEFAULT_QUEUE,
+    ) -> TopicWatch:
+        """Every message on ``topic_filter`` (``+``/``#`` allowed): to ``on_message``, or
+        queued for ``async for`` (``maxsize``, oldest dropped). ``raw`` adds the payload
+        bytes. Closed automatically when the app stops. See ``pixelhub.sdk.topics``."""
+        watch = TopicWatch(topic_filter, on_message, maxsize=maxsize)
+        watch.attach(self.topic_link().watch(topic_filter, watch.deliver, raw=raw))
+        self._track(watch)
+        return watch
 
     def secret(self, name: str) -> str | None:
         """The stored credential ``name``, or None if the owner has not set it.

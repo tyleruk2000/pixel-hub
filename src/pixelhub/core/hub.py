@@ -39,6 +39,7 @@ from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import ActionUnavailableError, AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
+from pixelhub.integrations.mqtt.link import AppTopicLink
 from pixelhub.integrations.ratelimit import TokenBucket
 from pixelhub.integrations.service import Integrations
 from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
@@ -61,6 +62,7 @@ from pixelhub.scheduler.model import StoredPin, reference_errors
 from pixelhub.scheduler.solar import SunTimes, sun_times
 from pixelhub.sdk import ActionError, Location, NoConfig, Preferences
 from pixelhub.sdk.events import AppEvent, priority_name
+from pixelhub.sdk.topics import MQTT_PROVIDER
 from pixelhub.settings import (
     IDLE_APP,
     DataSettings,
@@ -240,6 +242,7 @@ class Hub:
                 sources=lambda ref: self.integrations.resolve(ref),  # noqa: PLW0108 - built below
                 storage=self.app_data.storage,
                 cache=self.app_data.cache,
+                topics=lambda: self.topic_link,
             ),
         )
         self.scheduler = Scheduler(
@@ -276,6 +279,9 @@ class Hub:
             server_id=self.devices.server_id,
             emit=self._from_app,
             sources_changed=self.engine.restart_running,
+        )
+        self.topic_link = AppTopicLink(
+            self.integrations.mqtt, lambda: self.providers.is_simulated(MQTT_PROVIDER)
         )
         self.integrations.attach_display(
             DisplayPort(

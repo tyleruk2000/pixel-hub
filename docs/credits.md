@@ -8,6 +8,7 @@ What PixelHub draws with, where it came from, and under which licence.
 |---|---|---|---|
 | IBM Plex Sans (Regular, SemiBold) | `src/pixelhub/render/fonts/IBMPlexSans-*.ttf` | IBM Plex project | SIL Open Font License 1.1 (`IBMPlexSans-OFL.txt`) |
 | Bitmap fonts (`tom-thumb`, X11 misc-fixed) | `src/pixelhub/render/fonts/*.bdf` | See `src/pixelhub/render/fonts/README.md` | Public domain; tom-thumb MIT / CC0 / CC-BY 3.0 |
+| World vector basemap (`basemap_110m.bin` 30 kB, `basemap_50m.bin` 181 kB) | `src/pixelhub/sdk/data/` | [Natural Earth](https://www.naturalearthdata.com/) 1:110m and 1:50m vectors (admin 0 countries, coastline, land boundary lines, populated places, version on `nvkelso/natural-earth-vector` master, 2026-11-29). Built with `scripts/build_basemap.py`: Douglas-Peucker simplified (0.08°/0.03°), quantised to 0.01°/0.005°, delta and varint encoded, zlib compressed | Public domain. Terms checked 2026-11-29 at naturalearthdata.com/about/terms-of-use: "All versions of Natural Earth raster + vector map data found on this website are in the public domain"; crediting is unnecessary, and PixelHub credits it anyway |
 | World land mask (124×46, 62×24) | `src/pixelhub/apps/world_map.py` | Rasterised by PixelHub from Natural Earth 1:50m land polygons | Public domain |
 
 ## PixelHub's own artwork
@@ -25,7 +26,8 @@ the project's licence:
 - **Weather, sun and wind icons** (`sdk/icons.py`), both the paper line art and
   the flat colour versions.
 - **Skies, maps, charts, boards** (`apps/aircraft_scene.py`, `sdk/charts.py`,
-  `sdk/flaps.py`, `sdk/mapping.py`).
+  `sdk/flaps.py`, `sdk/mapping.py`, `sdk/maplayer.py`). The map styling, route
+  lines and markers are PixelHub's own; only the outlines come from Natural Earth.
 
 ## Options considered and not adopted (2026-11-29)
 

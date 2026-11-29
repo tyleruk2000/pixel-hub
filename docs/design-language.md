@@ -176,7 +176,7 @@ Empty states use `draw_page_notice` (a calm sentence, never a blank page) and
 | `draw_icon` | Weather, sunrise/sunset and wind icons in both styles |
 | `place_labels` | Labels for many points without overlaps (radar, maps) |
 | `draw_flaps` + `FlapBoard` | Split-flap rows that flip on change |
-| `Equirect`, `draw_land` | World maps from the coarse bundled land bitmap, smoothly scaled |
+| `draw_basemap`, `draw_places` + `sdk.mapping` views | Vector world maps (Natural Earth 110m/50m): land, coast, borders and city names, antimeridian-safe |
 
 ## Native pages
 
@@ -184,12 +184,46 @@ Empty states use `draw_page_notice` (a calm sentence, never a blank page) and
 |---|---|
 | Clock | Large time and date |
 | Weather | Now, the next 24 hours, five days, wind and sun on one page (paper: a calm typographic page) |
-| Aircraft | `view`: `card`, `radar`, `route`, `split_flap`, `sky`; small radar and route views on the matrix too |
+| Aircraft | `view`: `card`, `radar`, `route`, `split_flap`, `sky`, `track` (tracked flights; also the idle page); small radar, route and track views on the matrix too |
 | Airport board | `view`: `board` (arrivals and departures side by side) or `runway` (the runway in use, finals and departures) |
 | UK rail | A full station board: departures, the next train with its calling points, the disruption notice |
 | Sun & moon, HF conditions, Satellites, Countdown | One page each |
 
 Other apps keep the integer-scaled matrix fallback.
+
+## Track a flight
+
+The page for following a named flight (a relative's, say) anywhere in the world.
+The information comes in the order the reader asks for it:
+
+1. **The headline is the answer.** `Papa lands in ~4 h 26` with an `EST` chip, or
+   `Papa landed at 08:21`, `Papa is on the ground at BLR`, `Papa last seen at 03:04`,
+   `Looking for Papa`. The label and the verb (`lands` or `arrives`) are the
+   owner's. The time to touchdown is the only estimate on the page, and it is
+   always marked.
+2. **The map is the hero.** It is an equirectangular view fitted to the great
+   circle, with the standard parallel at the route's middle latitude. Land is
+   dark and borders muted on colour; on paper the land is a light 1-bit dot tint
+   with hairline coasts. The part already flown is solid (amber on colour, 3 px
+   ink on paper) and the rest is dashed. The origin has a filled dot and the
+   destination a ringed target, each labelled with its IATA code in semibold.
+   City names fill the remaining space without overlaps. The aircraft is drawn
+   as the type's side profile at its position, facing its way on the map, and
+   only while airborne or lost: on the ground the airport marker says it all.
+3. **Facts in small type.** The route with times (`Bengaluru → London 07:30
+   est`), altitude, speed and phase from the vertical rate, `early`/`late` only
+   against a scheduled time the owner typed in, distance flown and to go, and
+   `near <airport>`.
+4. **The header carries the identity and the age.** `FLIGHT BA118 · BAW118 ·
+   BRITISH AIRWAYS · G-ABCD` on the left. On the right, `Seen 1m ago` (colour)
+   or `Seen 03:04` (paper), when the page was updated, and STALE/SIM chips.
+
+Wide strips (792x272) put the facts in a column beside the map. Tall screens
+wrap the headline onto two lines and keep the map at most 1.15x as tall as it is
+wide. Paper counts the time to touchdown from the start of each five-minute
+window and rounds up, so the page changes at most every five minutes and is
+never early. The 128x64 matrix shows `TRACKING`, the label and `~4H27`, a bowed
+arc between the two codes with the flown part lit, and the aircraft as a dot.
 
 ## Original artwork only
 
