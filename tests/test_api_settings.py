@@ -151,7 +151,16 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
         result = fresh.post("/api/settings/restore", json=backup)
         assert result.status_code == 200, result.text
         assert result.json() == {
-            "restored_apps": ["clock", "f1", "hf-conditions", "metar", "testpattern", "weather"],
+            "restored_apps": [
+                "aircraft",
+                "clock",
+                "f1",
+                "hf-conditions",
+                "metar",
+                "satellites",
+                "testpattern",
+                "weather",
+            ],
             "skipped_apps": ["someplugin"],
         }
         assert fresh.get("/api/display/settings").json()["rotation"] == 180

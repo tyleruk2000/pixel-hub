@@ -53,7 +53,9 @@ def test_builtins() -> None:
         "clock",
         "weather",
         "metar",
+        "aircraft",
         "hf-conditions",
+        "satellites",
         "f1",
         "testpattern",
     ]
@@ -91,7 +93,9 @@ def test_reconfigure_and_system_apps() -> None:
         "clock",
         "weather",
         "metar",
+        "aircraft",
         "hf-conditions",
+        "satellites",
         "f1",
         "testpattern",
     ]

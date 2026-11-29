@@ -25,7 +25,8 @@ below them should be assumed to exist yet.
 | 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
 | 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov) and HF conditions (NOAA SWPC) apps. Aircraft, F1 and satellite passes still to come | In progress |
-| 5 · Enhanced functionality | Native dashboard mode, multiple displays, interruptions, schedules, Home Assistant/MQTT, custom data sources | Planned |
+| 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns, night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
+| 5 · Later | Native dashboard mode, multiple displays, Home Assistant/MQTT, custom data sources | Planned |
 | 6 · Community | SDK template, plugin registry design, release packaging | Planned |
 
 Work is tracked in [Beads](docs/development.md#tracking-work-with-beads)
@@ -78,7 +79,7 @@ WARNING pixelhub.core.hub: first-run setup: open http://127.0.0.1:8080/ and ente
 ```
 
 Enter it in the browser, choose the admin password, then set your location and
-time zone. Everything else (display size, brightness, apps, rotation) is
+time zone. Everything else (display size, brightness, apps, schedules) is
 configured in the web UI from then on, from a desktop or a phone. On a
 headless machine the code is also in `setup-code` in the
 [data directory](docs/configuration.md#the-data-directory).

@@ -1,0 +1,39 @@
+# PixelHub with Docker Compose. See docs/docker.md.
+#
+#   docker compose up -d --build
+#   docker compose exec pixelhub cat /data/setup-code
+#
+# Then open http://<this-machine>:8080/ (management) and
+# http://<this-machine>:8080/display/matrix (display) from any browser on your LAN.
+
+services:
+  pixelhub:
+    build: .
+    # Built locally from this checkout. Published images are planned, not yet
+    # available; when they are, this can become ghcr.io/tyleruk2000/pixel-hub:<tag>.
+    image: pixelhub:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - pixelhub-data:/data
+    # PixelHub writes only to its data directory (/data: the SQLite database and
+    # its -wal/-shm files, setup-code, plugins/). /tmp is for SQLite temporary
+    # files. It runs as an unprivileged user on a port above 1024, so it needs no
+    # capabilities and never gains privileges.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    # Host networking: needed later for mDNS / device discovery on the LAN, and
+    # makes the setup screen show this machine's address instead of the
+    # container's. Linux only. If you enable it, remove `ports:` above (the
+    # service then listens on port 8080 of the host directly).
+    # network_mode: host
+
+volumes:
+  pixelhub-data:

@@ -26,7 +26,8 @@ src/pixelhub/
   registry.py   discovery and validation of built-in and local plugins
   engine/       render sessions, frame scheduling, error cards
   displays/     display adapters (virtual WebSocket fan-out, headless PNG), panel orientation
-  scheduler.py  which app the main display shows: manual, rotation, overrides
+  scheduler/    what the main display shows and why: playlists, schedule rules, event
+                interruptions, night mode, brightness schedule, sunrise/sunset (docs/automation.md)
   store/        SQLite persistence: schema migrations, settings, apps, credentials, sessions
   auth/         password hashing, setup code, sessions, login rate limiting
   core/         the hub that applies management changes live; events, app logs, system info, backup

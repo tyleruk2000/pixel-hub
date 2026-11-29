@@ -119,6 +119,11 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
         assert listing["simulate"] is True
         by_id: dict[str, Any] = {p["id"]: p for p in listing["providers"]}
         assert set(by_id) == {
+            "adsb-lol",
+            "adsb-receiver",
+            "adsbexchange",
+            "opensky",
+            "celestrak",
             "open-meteo",
             "aviationweather",
             "noaa-swpc",

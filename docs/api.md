@@ -87,7 +87,8 @@ with `state` one of `idle`, `pending`, `ok`, `stale`, `error`, and `source`
 |---|---|---|
 | `GET /api/display/settings` | | `{width, height, brightness, rotation}` |
 | `PUT /api/display/settings` | same | Width and height 8–512, brightness 0–100, rotation 0/90/180/270. Applied live: display clients get a new hello. `422` if the idle clock would not fit, or if the LED panel output is on and the size differs from its layout |
-| `POST /api/display/active` | `{app}` | Shows the app now and keeps it: rotation turns off and any override ends. Returns the scheduler status. `422` if the app is disabled or does not fit |
+| `POST /api/display/active` | `{app}` | Shows the app now and pins it until the next schedule boundary (`pin.until`; `null` when nothing is scheduled to change). Ends diagnostics and non-critical interruptions; later events still interrupt. Returns the scheduler status. `422` if the app is disabled or does not fit |
+| `DELETE /api/display/active` | | Ends the pin: the schedule decides again. Returns the scheduler status |
 | `GET /api/display/clients` | | Connected stream clients: `[{id, kind, app, address, user_agent, connected_at}]`; `kind` is `main`, `preview` or `monitor` |
 
 ## LED panel (HUB75)
@@ -117,20 +118,56 @@ Panel settings, named after the driver's `RGBMatrixOptions`:
 
 ## Automation
 
+See [automation.md](automation.md) for the model and precedence.
+
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/automation` | | `{rotation, status}` |
-| `PUT /api/automation/rotation` | `{enabled, default_dwell_s, items: [{app, duration_s|null}]}` | Dwell 5–86400 s, at most 50 items, apps must be installed. Returns `{rotation, status}` |
+| `GET /api/automation` | | `{settings, status, timezone, sun}`. `sun` is today's `{date, sunrise, sunset, polar}` at the configured location, or `null` without one |
+| `PUT /api/automation` | the `settings` document | Replaces it, validated and applied live. Returns the same as `GET`. `422` with per-field `loc`, e.g. `["body","rules",2,"end"]`, also for ids that point nowhere (`["body","default","playlist"]`), duplicate ids, apps that are not installed, and sunrise/sunset steps without a location |
 
-`status` is `{active, mode, since, next_change_at, override, playlist_index}`
-with `mode` one of `manual`, `rotation`, `override`, `idle` (nothing enabled:
-the clock is shown) or `setup`.
+`settings`:
+
+| Field | Shape |
+|---|---|
+| `playlists` | up to 20 × `{id, name, default_dwell_s (5–86400), items: [{app, duration_s \| null}] (≤ 50)}` |
+| `default` | `{kind: "playlist", playlist}` or `{kind: "app", app}`: shown when no rule applies |
+| `rules` | up to 50, priority order: `{id, name, enabled, days: ["mon"…"sun"], start: "HH:MM", end: "HH:MM", target}`; `end` ≤ `start` runs into the next day, equal means 24 h |
+| `triggers` | up to 30, first match wins: `{id, name, enabled, source \| null, kind \| null, min_priority (0–100 or low/normal/high/critical), action: {kind: "app", app \| null} \| {kind: "alert"}, hold_s (5–3600), max_hold_s (≥ hold_s), cooldown_s, debounce_s, suppress_at_night}` |
+| `night` | `{enabled, start, end, brightness: 0–100 \| null, app \| null}` |
+| `brightness` | `{enabled, points: [{at: "time" \| "sunrise" \| "sunset", time, offset_min (±180), brightness}] (1–12)}` |
+
+Ids are `[a-z0-9-]`, up to 40 characters, chosen by the client.
+
+`status` (also returned by `POST /api/display/active`, the diagnostics
+endpoints and `POST /api/events`):
+`{active, mode, reason: {label, until, returns_to}, since, next_change_at, next_app, override, interruption, queued, playlist, playlist_index, rule, pin, night, brightness}`.
+`mode` is `event`, `override` (diagnostics), `pin`, `night`, `schedule`,
+`default`, `idle` or `setup`. `reason.label` explains it for people
+(`Schedule: Morning`, `Event: Aircraft overhead`); `next_app` is what is
+expected at `next_change_at`; `brightness` is the level the display runs at
+now. `interruption` and each `queued` entry are
+`{source, kind, title, detail, priority, priority_name, trigger, trigger_name, app, arrived, until}`
+(`app` `alert` is the takeover screen). `app.switched` events carry the reason
+in their message: `Showing Weather (Schedule: Morning)`.
+
+## Events (integrations and webhooks)
+
+| Method and path | Body | Result |
+|---|---|---|
+| `POST /api/events` | `{source = "api", kind, title, detail?, priority? = "normal", hold_s?, dedupe_key?}` | Raises an event as an app would (`ctx.emit_event`). `{outcome, trigger, status}`; `outcome` is `shown`, `queued`, `extended`, `debounced`, `cooldown`, `quiet`, `unmatched` or `dropped`. `kind` is a lower-case slug (`service-down`, `f1.safety_car`); `title` up to 48 characters, `detail` 96 |
+| `DELETE /api/events/active` | | `204`; ends the current interruption (a queued one may follow). `404` if none |
+
+```bash
+curl -b jar -H 'Content-Type: application/json' \
+     -d '{"source":"homelab","kind":"service-down","title":"NAS offline","detail":"HTTP 503","priority":"high"}' \
+     http://pi:8080/api/events
+```
 
 ## Diagnostics
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/diagnostics/test-pattern` | `{duration_s}` (5–600, default 30) | Shows the test pattern app (even if disabled) as a temporary override, then returns to what was showing. Returns the scheduler status |
+| `POST /api/diagnostics/test-pattern` | `{duration_s}` (5–600, default 30) | Shows the test pattern app (even if disabled) as a temporary override, then returns to what was showing. Non-critical events wait meanwhile. Returns the scheduler status |
 | `DELETE /api/diagnostics/test-pattern` | | `204`; ends the override early |
 
 ## System and events
@@ -138,7 +175,7 @@ the clock is shown) or `setup`.
 | Method and path | Result |
 |---|---|
 | `GET /api/system` | Version, host name, platform, Python, uptime, CPU %, load, memory (PixelHub's RSS and the host's), free space on the data directory's disk, network interfaces. Sampled on request |
-| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `display.panel`, `settings.changed`, `auth`. Identical events within 10 s are merged (`repeats` counts them, same `id`) |
+| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `display.panel`, `settings.changed`, `auth`, `automation` (each event received, with its outcome). Identical events within 10 s are merged (`repeats` counts them, same `id`) |
 | `WS /ws/events` | Session cookie and same origin required (closes with `1008` otherwise). Sends `{"type":"snapshot","events":[…]}`, then `{"type":"event","event":{…}}` for each new or merged event |
 
 ## Settings
@@ -150,7 +187,7 @@ the clock is shown) or `setup`.
 | `GET /api/settings/secrets` | | `[{name, is_set: true, updated_at}]`. Values are never returned |
 | `PUT /api/settings/secrets/{name}` | `{value}` | `204`. Names: letters, digits, `.`, `_`, `-`, up to 64; values up to 4096 characters |
 | `DELETE /api/settings/secrets/{name}` | | `204`, or `404` |
-| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password and sessions |
+| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password and sessions (version 2: includes `automation`; version 1 backups restore with their playlist as "Default") |
 | `POST /api/settings/restore` | a backup | Validates everything first, then replaces settings in one transaction and applies them. `{restored_apps, skipped_apps}` |
 
 ## `/ws/display`

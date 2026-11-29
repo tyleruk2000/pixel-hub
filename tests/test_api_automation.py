@@ -221,3 +221,35 @@ def test_pin_until_the_next_rule_boundary(client: TestClient) -> None:
     put(client, rules=[rule])
     status = client.post("/api/display/active", json={"app": "weather"}).json()
     assert status["pin"] == {"app": "weather", "until": "2026-11-28T23:00:00Z"}
+
+
+def test_builtin_aircraft_app_takes_over_and_hands_back(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    """End to end with a real app: simulated aircraft, a trigger, the takeover and back."""
+    with running(make_boot()) as client:
+        client.put("/api/settings/data", json={"simulate": True})
+        london = {"name": "London", "latitude": 51.47, "longitude": -0.45}
+        client.put("/api/settings/general", json={"timezone": "Europe/London", "location": london})
+        config = {"notify": True, "notify_radius": 50, "radius": 150, "hide_ground": False}
+        assert client.put("/api/apps/aircraft/config", json={"config": config}).status_code == 200
+        trigger = {
+            "id": "planes",
+            "name": "Aircraft",
+            "source": "aircraft",
+            "kind": "aircraft.overhead",
+            "cooldown_s": 0,
+        }
+        put(client, triggers=[trigger])
+        wait_for(lambda: client.get("/api/display").json()["active_app"] == "aircraft", 15)
+        status = client.get("/api/automation").json()["status"]
+        assert status["interruption"]["kind"] == "aircraft.overhead"
+        assert status["interruption"]["title"].endswith("OVERHEAD")
+        assert status["reason"]["returns_to"] == "clock"
+        # Several aircraft are in range: each waits its turn, then the clock comes back.
+        put(client, triggers=[])  # no new interruptions from here on
+        for _ in range(20):
+            if client.delete("/api/events/active", headers=JSON).status_code == 404:
+                break
+        assert client.get("/api/automation").json()["status"]["queued"] == []
+        assert client.get("/api/display").json()["active_app"] == "clock"

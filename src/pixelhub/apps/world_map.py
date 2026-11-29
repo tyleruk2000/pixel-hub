@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cache
 
-from PIL import Image
-
 from pixelhub.render import Bitmap
 
 CENTRE_LATITUDE = 5.0
@@ -129,9 +127,7 @@ class WorldMap:
 
 @cache
 def _land(rows: tuple[str, ...]) -> Bitmap:
-    mask = Image.new("1", (len(rows[0]), len(rows)), 0)
-    mask.putdata([1 if c == "#" else 0 for row in rows for c in row])
-    return Bitmap(mask)
+    return Bitmap.from_rows(rows)
 
 
 def world_map(width: int, height: int) -> WorldMap:

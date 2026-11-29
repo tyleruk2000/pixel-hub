@@ -381,6 +381,31 @@ Points to note:
   the owner's time zone (`ctx.preferences.localize`).
 - It chooses fonts by canvas height, so it works from 32×16 up.
 
+## Raising events
+
+An app that notices something worth interrupting the display for (an aircraft
+overhead, a safety car, a service down) raises an event through the
+`AppContext` it got in `start()`; keep the context and call it from `update`
+or a subscription callback:
+
+```python
+ctx.emit_event(
+    "aircraft.overhead",          # kind: a lower-case slug (dots, dashes, underscores)
+    "BAW123 overhead",            # title, up to 48 characters: the alert screen shows it large
+    detail="A320 3,200 FT 4 KM N", # optional footer line, up to 96 characters
+    priority="high",              # low, normal, high, critical, or 0-100
+    hold_s=60,                    # optional: how long it stays relevant
+    dedupe_key="aircraft:4ca1d3", # optional: repeats extend one interruption
+)
+```
+
+The event's source is your app's id. Whether anything happens is up to the
+owner's event triggers (Automation page, see [automation.md](automation.md)):
+they pick which events interrupt, for how long, how often, and whether your
+app or the alert screen is shown. Apps a trigger listens to keep running in the
+background. Emitting is cheap and safe to repeat on every update; invalid
+values raise `pydantic.ValidationError`.
+
 ## Loading a plugin
 
 Put the file (or package) in `<data dir>/plugins/` and restart PixelHub;

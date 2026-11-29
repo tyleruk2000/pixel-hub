@@ -1,0 +1,184 @@
+# Automation: playlists, schedules, events, night mode and brightness
+
+Everything here is set on the **Automation** page of the web UI and stored as
+one settings document (`GET`/`PUT /api/automation`, see [api.md](api.md)).
+The scheduler (`pixelhub.scheduler`) decides what the main display shows,
+why, and how bright it is. It sleeps until the next thing it knows will
+change (a playlist step, a rule boundary, the end of an interruption, a
+brightness step) or until something pokes it; time comes from the injected
+clock, so every behaviour below is tested deterministically.
+
+## What decides what is shown
+
+Highest first; the first layer that has something to show wins.
+
+| # | Layer | Shown | Ends |
+|---|---|---|---|
+| 1 | **Critical event** | An interruption with priority ≥ 90 | When its hold runs out, or *End interruption* |
+| 2 | **Diagnostics** | The test pattern (Displays → Diagnostics) | Its duration, or *End now* |
+| 3 | **Event interruption** | The app (or alert screen) a trigger chose | Its hold, or *End interruption* |
+| 4 | **Pin** | The app chosen under *Show now* | The next schedule boundary, or *Resume schedule* |
+| 5 | **Night mode** | Its quiet app, if one is set | The end of the night window |
+| 6 | **Schedule rule** | The first enabled rule whose period contains now | Its end (or a higher rule starting) |
+| 7 | **Default** | The default playlist or app | — |
+| 8 | **Idle** | The first enabled app, else the clock | — |
+
+Layers 4–8 are the *base*. When an interruption or diagnostics end, the display
+returns to whatever the base says **at that moment**: if the schedule moved on
+underneath (the 08:30 boundary passed during an alert), the display shows the
+new rule; if not, it goes back to exactly what was showing, and the playlist step
+that was interrupted gets its full time again.
+
+The status every API response carries (`status.reason.label`) says which layer
+is in charge, e.g. `Schedule: Morning`, `Event: Aircraft overhead`,
+`Night mode`, `Pinned`, `Default: Default`, `Diagnostics: test pattern`. The
+Overview and Automation pages turn it into one line:
+*Weather · Schedule: Before work — next: HF conditions in 14 s* or
+*Alert screen · Event: NAS offline — returns to Weather in 43 s*.
+
+### Why a manual choice lasts until the next schedule boundary
+
+Choosing an app under *Show now* pins it. A household expects "show the
+weather" to stick while they look at it, and expects the morning playlist to
+be back tomorrow without anyone remembering to undo anything. So a pin lasts
+until the next time the schedule would change by itself (a rule or night mode
+starting or ending), or until *Resume schedule*. With no rules and night mode
+off nothing ever changes by itself, so the pin lasts until resumed. A pin also
+ends diagnostics and any non-critical interruption at once (someone just chose
+what to look at); later events still interrupt it. Pins survive a restart.
+
+## Playlists
+
+Any number of named playlists (up to 20), each with up to 50 items, a default
+time on screen and optional per-item times. Disabled apps, and apps that
+cannot render at the display's size, are skipped. A playlist with nothing
+available is treated as absent (a rule pointing at it is skipped).
+
+Installs from before this release keep their single rotation playlist as the
+playlist **Default** (database migration 2): if rotation was on, the default
+is that playlist; if it was off, the default is the app that was selected.
+Version 1 backups are converted the same way on restore.
+
+## Schedule rules
+
+A rule is *days*, *from*, *until* and *what to show* (a playlist, which
+rotates, or one app), plus an on/off switch. Examples:
+
+- weekdays 06:30–08:30 → playlist *Morning*
+- weekdays 07:30–08:30 → playlist *Before work* (placed above *Morning*)
+- Sunday 13:00–16:00 → *Formula 1*
+- every day 23:00–06:30 → *Clock*
+
+Semantics:
+
+- **Order is priority.** The first enabled rule whose period contains now wins;
+  the timeline shows the winner for every minute of the week and the editor
+  warns about overlaps ("Overlaps “Night” (Mon 06:30–07:00); “Night” wins
+  there") and rules that can never show.
+- **Overnight ranges.** An *until* at or before *from* ends the next day. The
+  days are the days a period *starts* on: "Fri 23:00–06:30" covers Friday night
+  into Saturday morning, not Saturday night. *From* equal to *until* means 24 hours.
+- **Time zone and DST.** Times are wall-clock times in the configured zone
+  (Settings → time zone; else the host's zone from `/etc/localtime`). On the day
+  clocks go forward, a time inside the skipped hour happens that many minutes
+  after the change (cron's rule): with a 02:00→03:00 jump, 02:30 is 03:30. On
+  the day clocks go back, a time that happens twice means the first one. A
+  23:00–06:30 night is 7.5 hours on a normal night, 6.5 h and 8.5 h on the
+  change nights.
+- **Default.** When no rule applies, the default playlist or app is shown.
+
+## Events and triggers
+
+Apps raise events with `ctx.emit_event(...)` (see [plugins.md](plugins.md));
+integrations and tests use `POST /api/events`. An event has a source (app or
+integration id), a kind (`overhead`, `race-start`, `service-down`), a priority
+(`low` 10, `normal` 50, `high` 75, `critical` 100, or any 0–100; critical is
+≥ 90), a title, an optional detail line, an optional hold time and an optional
+dedupe key.
+
+A **trigger** says which events interrupt the display and how:
+
+| Field | Meaning (default) |
+|---|---|
+| source, kind | Match only this source and/or kind (any) |
+| at least | Minimum priority (normal) |
+| then show | The app that sent it, a specific app, or the **alert screen** (the app that sent it) |
+| show for | Hold per event, 5–3600 s (30); an event's own `hold_s` replaces it, capped at *at most* |
+| at most | Cap while repeats keep extending it (300 s) |
+| cooldown | After the trigger fires, new events for it are ignored (60 s) |
+| debounce | Repeats of the same event within this window after it ended are dropped (30 s) |
+| quiet in night mode | Ignore during night mode (on) |
+
+The first enabled trigger that matches handles an event; no match means the
+event is only logged. If the app a trigger names cannot be shown (not
+installed, disabled, too large), the alert screen is used instead. Apps that
+an enabled trigger names as its source keep running in the background, so an
+aircraft app can notice an aircraft while the clock is on screen.
+
+### The interruption policy
+
+- **Relevance.** An event is relevant for its hold time from when it arrives.
+- **Repeats** (same dedupe key; by default source, kind and title) while it is
+  showing or waiting extend it to now + hold, never beyond *at most* after it
+  first arrived, and update its title and detail (an aircraft's altitude).
+- **Debounce, cooldown, night.** A new event is dropped if a repeat of it
+  ended within the debounce window, if its trigger fired within the cooldown,
+  or if night mode is on and the trigger stays quiet at night. Critical events
+  skip all three.
+- **Preemption.** A higher priority interrupts the current interruption, which
+  goes back to the queue with whatever relevance it has left.
+- **Equal or lower priority waits** in a queue ordered by priority, then age.
+  The queue holds 8; beyond that the lowest-priority, newest entry is dropped.
+  Entries with under 3 s of relevance left are dropped rather than flashed up.
+- **Diagnostics** hold back non-critical events (they wait in the queue);
+  critical events show even over the test pattern, which resumes afterwards.
+
+`POST /api/events` answers with the outcome: `shown`, `queued`, `extended`,
+`debounced`, `cooldown`, `quiet`, `unmatched` or `dropped`. The Automation
+page's *Send a test event* tool shows the same, and every event is written to
+the event log (kind `automation`).
+
+### The alert screen
+
+A built-in takeover screen (`alert`, never listed in the catalogue) following
+[design-language.md](design-language.md): the header names the source (its app
+name, or the trigger's name for integrations) and the priority; the status
+rule is grey for low, blue for normal, amber for high and red for critical; the
+title is set as large as two lines allow; the detail is the footer, scrolling
+if long.
+
+## Night mode
+
+Every day from *from* to *until* (overnight allowed): optionally dim to a
+brightness, optionally show only a quiet app (e.g. the clock), and hold back
+triggers marked *quiet in night mode* unless the event is critical. A pin still
+wins over night mode's quiet app.
+
+## Brightness schedule
+
+A list of steps, "from this moment, run at N %". A moment is a time of day or
+sunrise/sunset plus an offset (±180 min). Each step holds until the next; the
+last step of the day carries over midnight. Night mode's brightness, when
+set, overrides it during the night window; without a schedule the display's
+own brightness setting applies. The level is applied to the LED panel and the
+emulators; the stored display brightness is left unchanged.
+
+Sunrise and sunset are computed locally from the configured location with the
+NOAA solar calculator equations (no network). They agree with published
+tables to about a minute between the polar circles. During polar day a
+sunrise step applies from midnight and sunset steps are skipped; during polar
+night the reverse. Without a location, sun steps are skipped (the page asks
+for a location).
+
+## Putting it together
+
+The household example, entirely in the UI:
+
+| Want | Set up |
+|---|---|
+| Clock in the morning | Rule: every day 06:00–07:30 → Clock |
+| Weather and transport before work | Playlist *Before work* (Weather, Departures); rule weekdays 07:30–08:30 → it, above the clock rule |
+| Show nearby aircraft when detected | Trigger: source = the aircraft app, kind `overhead`, show the app that sent it, 30 s, cooldown 2 min |
+| F1 during a race | Trigger: source F1, kind `session-start`, show F1, hold 3600 s; or a Sunday rule |
+| Infrastructure alerts | Trigger: source `homelab` (an integration posting to `/api/events`), alert screen, at least high, not quiet at night |
+| Quiet clock overnight | Night mode 23:00–06:30, brightness 15 %, show only Clock |

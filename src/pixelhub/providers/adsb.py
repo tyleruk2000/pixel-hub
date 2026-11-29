@@ -229,8 +229,6 @@ _SIM_FLIGHTS = (
         "RRR4421", "ZZ336", "A332", "A5", 10, 14, 410, 24000, -900, 1500, 0.8, military=True
     ),
 )
-_SIM_SPAN_KM = 160.0
-"""Each simulated flight crosses a 160 km stretch, then starts again."""
 
 
 class SimulatedTraffic:
@@ -249,7 +247,7 @@ class SimulatedTraffic:
         routes = []
         t = now.timestamp()
         for i, f in enumerate(_SIM_FLIGHTS):
-            span_km = min(_SIM_SPAN_KM, f.ground_speed_kt * KM_PER_NM * f.period_s / 3600.0)
+            span_km = f.ground_speed_kt * KM_PER_NM * f.period_s / 3600.0
             fraction = (t / f.period_s + f.phase) % 1.0
             along = (fraction - 0.5) * span_km
             elapsed_s = fraction * f.period_s

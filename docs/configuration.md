@@ -1,7 +1,8 @@
 # Configuration
 
 Everything you would want to change — display size, brightness and rotation,
-which apps run and their settings, the rotation playlist, location, time zone,
+which apps run and their settings, playlists, schedules, event triggers,
+night mode and the brightness schedule ([automation.md](automation.md)), location, time zone,
 units, API credentials, the admin password — is set in the web UI and stored
 in one SQLite file. There are no configuration files to edit.
 
@@ -62,7 +63,7 @@ Contents:
 
 | Path | What it is |
 |---|---|
-| `pixelhub.db` (+ `-wal`, `-shm`) | The SQLite database: settings, app configs, playlist, credentials, password hash, login sessions |
+| `pixelhub.db` (+ `-wal`, `-shm`) | The SQLite database: settings, app configs, automation, credentials, password hash, login sessions |
 | `plugins/` | Trusted local plugins, loaded at start-up (see [plugins.md](plugins.md)). Create it yourself |
 | `setup-code` | Only while first-run setup is pending: the one-time setup code. Deleted when setup completes |
 
@@ -122,7 +123,9 @@ read them.
 ## Backup and restore
 
 Settings → Backup downloads a JSON file with the display, location and time,
-rotation and every app's enabled state and settings. Credentials, the password
+automation (playlists, schedule rules, triggers, night mode, brightness schedule)
+and every app's enabled state and settings. Backups from before automation
+(version 1) restore with their playlist as "Default". Credentials, the password
 and sessions are never included. Restoring validates the whole file (each
 app's settings against that app's schema) before changing anything; apps in
 the backup that are not installed are skipped and listed.

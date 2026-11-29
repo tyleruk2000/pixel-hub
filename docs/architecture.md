@@ -42,7 +42,7 @@ broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
 | `pixelhub.engine` | Render sessions, frame scheduling, change detection, fan-out | Know about HTTP or hardware |
 | `pixelhub.displays` | `DisplayAdapter` implementations; panel orientation (`to_panel`) | Know about apps |
 | `pixelhub.providers` (Phase 4) | External data with shared caching and freshness | Be called from `render()` |
-| `pixelhub.scheduler` | Which app the main display shows: manual selection, timed rotation, temporary overrides (schedules and interruptions in Phase 5) | Render, persist, import the engine |
+| `pixelhub.scheduler` | What the main display shows, why, and how bright: playlists, schedule rules, pins, night mode, diagnostics, event interruptions, the brightness schedule and local sunrise/sunset ([automation.md](automation.md)) | Render, persist, import the engine |
 | `pixelhub.config` | Boot options only: host, port, data directory (flags, else `PIXELHUB_*`) | Hold anything editable in the UI |
 | `pixelhub.settings` | Pydantic models of the settings stored in the database | — |
 | `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs, credentials, password hash, sessions | Know about HTTP or the engine |
@@ -174,16 +174,34 @@ source (checked per integration in Phase 4).
   `Sec-Fetch-Site`); logins back off per client. `/ws/display`,
   `/api/display`, `/api/display/frame.png` and `/api/health` (trimmed) stay
   public and read-only.
-- **ADR-9 The scheduler owns the main display.** Precedence: a temporary
-  override (diagnostics now, interruptions later), then timed rotation through
-  enabled playlist items, then the manual selection, else the first enabled
-  app, else the idle clock. It sleeps until its next deadline or a poke, uses
-  the injected clock, and only announces switches; the hub persists settings.
-  Selecting an app by hand turns rotation off.
+- **ADR-9 The scheduler owns the main display** (revised in Phase 5).
+  Precedence: critical event > diagnostics > event interruption > manual pin >
+  night mode's quiet app > first matching schedule rule > default playlist or
+  app > idle (first enabled app, else the clock). Layers below interruptions
+  are the *base*; when an interruption ends the display shows what the base
+  says then, which is exactly what was showing unless the schedule moved on. A
+  manual choice pins until the next schedule boundary (or "resume schedule"):
+  it sticks while someone looks, and the schedule is back by itself tomorrow.
+  The scheduler sleeps until its next deadline (step, boundary, interruption
+  end, brightness step) or a poke, uses the injected clock, reports a `reason`
+  for what is shown, and only announces; the hub persists settings. Rule times
+  are wall-clock times in the configured zone (cron's rule for DST gaps).
 - **ADR-10 Rotation is a mounting property.** `display.width/height` describe
   the panel as wired; apps render upright at the logical size (swapped for
   90/270°) and emulators show that image; a hardware adapter turns frames to
   the panel with `to_panel`.
+- **ADR-11 Events are typed and rate-limited by the scheduler.** Apps raise
+  `AppEvent`s through `AppContext.emit_event`; integrations post the same
+  model to `POST /api/events`. Owner-defined triggers (first match wins) map
+  events to an app or the built-in alert screen with hold, cap, cooldown,
+  debounce and night-mode quietness; higher priority preempts, others queue
+  (bounded, priority then age). Apps a trigger listens to run in the background
+  (`Engine.keep_running`). See [automation.md](automation.md).
+- **ADR-12 Brightness is scheduled, the setting is the fallback.** A step
+  schedule by time or sunrise/sunset (NOAA equations computed locally, no
+  network or dependency) and night mode set the effective brightness that
+  adapters and display clients receive; the stored display brightness is used
+  when no schedule applies.
 
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 
