@@ -43,7 +43,7 @@ gpio_mapping:
     clk: 2
 usb:
   interface: "Native ESP32-S3 USB on USB-C"
-  download_mode: "Hold BOOT while pressing RESET for the ROM bootloader (Adafruit pinouts page); RESET twice enters Adafruit's UF2 bootloader"
+  download_mode: "Hold BOOT while pressing RESET for the ROM bootloader (Adafruit pinouts page); pressing RESET again while the NeoPixel is purple enters Adafruit's own bootloader"
 power: "USB-C only for input; the 5 V screw terminals are outputs to the panel. 3.3 V regulator 500 mA peak."
 battery_support: none
 firmware_target:
@@ -57,7 +57,7 @@ required_libraries:
     licence: MIT
     purpose: HUB75 refresh by DMA
 flashing:
-  - "Native USB: Web Serial flashers see the ESP32-S3 USB-Serial/JTAG (or the UF2/TinyUSB CDC of the Adafruit bootloader); use the ROM bootloader for esptool."
+  - "Native USB, no bridge chip: put the board in ROM bootloader mode (BOOT + RESET) before flashing with esptool or a Web Serial flasher."
 known_limitations:
   - "The HUB75 DMA library's README warns that the MatrixPortal S3 can have Wi-Fi radio problems with the library and does not recommend it when Wi-Fi is needed. PixelHub needs Wi-Fi, so this board is not a first target."
   - "2 MB PSRAM: SPIRAM_DMA_BUFFER needs octal PSRAM, so DMA buffers stay in internal SRAM (65,536 bytes for 128x64 at 8-bit depth, double that with double buffering)."

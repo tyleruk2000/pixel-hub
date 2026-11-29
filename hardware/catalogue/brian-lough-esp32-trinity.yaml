@@ -1,0 +1,69 @@
+# ESP32 (not S3) HUB75 board. Listed because it is popular and open hardware; PixelHub's HUB75 target is the S3.
+id: brian-lough-esp32-trinity
+manufacturer: Brian Lough (sold by Makerfabs)
+model: ESP32 Trinity
+sku: unknown
+hardware_revision: "V1.2 (released design files)"
+product_url: https://www.makerfabs.com/esp32-trinity.html
+status: planned
+processor:
+  soc: ESP32
+  module: ESP32-WROOM-32D (BOM V1.2)
+  cpu: Xtensa LX6 dual core
+flash: unknown
+psram: "none on the ESP32-WROOM-32D"
+display:
+  technology: led_matrix
+  resolution: "unknown"
+  controller: HUB75 panel
+  colour: rgb
+  interface: "HUB75 via the ESP32 I2S peripheral in LCD mode (ESP32-HUB75-MatrixPanel-DMA)"
+  pixel_format: RGB565
+  notes:
+    - "Tested by its author with 64x32 and 64x64 panels."
+touch: null
+gpio_mapping:
+  source: "Trinity FAQ.md (library ESP32 defaults with E = 18)"
+  schematic: https://github.com/witnessmenow/ESP32-Trinity/tree/master/hardware/ESP32Trinity/V1.2
+  pins:
+    r1: 25
+    g1: 26
+    b1: 27
+    r2: 14
+    g2: 12
+    b2: 13
+    a: 23
+    b: 19
+    c: 5
+    d: 17
+    e: 18
+    lat: 4
+    oe: 15
+    clk: 16
+usb:
+  interface: "CH340C USB-UART bridge (BOM V1.2)"
+  download_mode: unknown
+power: "5 V only: barrel jack, USB-C or screw terminals. USB-C powers the panel only with the Diode Bypass jumper (polyfuse limited); remove the jumper while programming."
+battery_support: none
+firmware_target:
+  platformio_env: esp32-trinity-hub75
+  state: planned
+  transport: push
+required_libraries:
+  - name: ESP32 HUB75 LED MATRIX PANEL DMA Display
+    platformio: "mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display"
+    version_seen: "3.1.3"
+    licence: MIT
+    purpose: HUB75 refresh by DMA
+flashing:
+  - "Author suggests selecting \"Wemos D1 Mini ESP32\" in the Arduino IDE and 115200 upload speed if uploads fail."
+known_limitations:
+  - "Original ESP32: DMA buffers must be in internal SRAM (about 200 KB free per the library README), and there is no PSRAM; 128x64 at 8-bit depth needs 65,536 bytes, 131,072 double-buffered, leaving little for Wi-Fi and frame decoding."
+  - "Not an ESP32-S3 board; would need its own firmware build."
+evidence:
+  - url: https://github.com/witnessmenow/ESP32-Trinity
+    supports: "Pin list with E = 18 (FAQ.md), power options and Diode Bypass jumper (setup.md), ESP32-WROOM-32D and CH340C (hardware/ESP32Trinity/V1.2 BOM), CERN OHL v1.2 hardware licence (license.md)"
+  - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA
+    revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
+    supports: "ESP32 must use internal SRAM for DMA (~200 KB free)"
+last_verified: "2026-11-29"

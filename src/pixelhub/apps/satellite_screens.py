@@ -56,9 +56,8 @@ def draw_map(
     track: tuple[TrackPoint, ...],
     now: datetime,
     home: tuple[float, float] | None,
-) -> TrackPoint | None:
-    """The world map with day/night land, the ground track and the satellite; returns
-    the satellite's interpolated position."""
+) -> None:
+    """The world map with day/night land, the ground track, home and the satellite."""
     chart = world_map(area.width, area.height)
     x0 = area.x + (area.width - chart.width) // 2
     y0 = area.y + (area.height - chart.height) // 2
@@ -74,7 +73,6 @@ def draw_map(
     here = position_at(track, now)
     if here is not None and (xy := chart.xy(here.latitude, here.longitude)) is not None:
         _plus(canvas, x0 + xy[0], y0 + xy[1], SATELLITE, arm=1 if chart.width < 100 else 2)  # noqa: PLR2004
-    return here
 
 
 def _plus(canvas: Canvas, x: int, y: int, color: RGB, *, arm: int) -> None:

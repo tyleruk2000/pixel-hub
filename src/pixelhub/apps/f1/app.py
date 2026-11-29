@@ -342,7 +342,7 @@ class F1App(AppPlugin[F1Config]):
             title, context = lap_text(now), mode
         footer, footer_color = ticker(now, rec)
         pending = tr is not None and tr.state == "playing" and tr.anchor_wall is None
-        if live is None and tr is not None and (wait := tr.starts_in(rec, ctx.now)) > 0:
+        if live is None and tr is not None and (wait := tr.starts_in(ctx.now)) > 0:
             footer, footer_color = f"SYNC DELAY: DATA IN {wait:.0f}S", LABEL
         elif pending:
             footer, footer_color = "STARTING", LABEL

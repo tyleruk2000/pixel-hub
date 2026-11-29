@@ -1,0 +1,44 @@
+# Original ESP32, not S3.
+id: m5stack-m5paper
+manufacturer: M5Stack
+model: M5Paper
+sku: unknown
+hardware_revision: unknown
+product_url: https://docs.m5stack.com/en/core/m5paper
+status: planned
+processor:
+  soc: ESP32 (ESP32-D0WDQ6-V3)
+  module: unknown
+  cpu: Xtensa LX6 dual core, 240 MHz
+flash: 16 MB
+psram: 8 MB (Quad)
+display:
+  technology: eink
+  resolution: 960x540
+  size_inch: 4.7
+  controller: "IT8951E driving an ED047TC1 panel"
+  colour: gray
+  interface: "SPI to the IT8951E"
+  pixel_format: GRAY4
+  notes:
+    - "16 grey levels, so GRAY4 is the natural protocol format."
+touch:
+  controller: GT911 (two-point)
+  type: capacitive
+gpio_mapping:
+  source: M5Stack documentation pin map
+  schematic: unknown
+usb:
+  interface: "CP2104; some units use CH9102 (M5Stack driver notes)"
+  download_mode: unknown
+power: unknown
+battery_support: "1150 mAh, 3.7 V"
+firmware_target: { platformio_env: m5stack-m5paper, state: planned, transport: pull }
+required_libraries: []
+flashing: []
+known_limitations:
+  - "Original ESP32: separate build from the S3 boards."
+evidence:
+  - url: https://docs.m5stack.com/en/core/m5paper
+    supports: "ESP32-D0WDQ6-V3, 16 MB flash, 8 MB PSRAM, ED047TC1 540x960 16 greys, IT8951E, GT911, 1150 mAh, CP2104/CH9102"
+last_verified: "2026-11-29"

@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from pixelhub.sdk import PixelArt
 
-W, H = 12, 8
-
 _PALETTE = {
     "r": (220, 30, 40),
     "w": (235, 235, 235),

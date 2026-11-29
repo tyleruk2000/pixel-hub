@@ -513,7 +513,7 @@ class Hub:
             return None
         event = interruption.event
         source = self.registry.apps.get(event.source)
-        label = source.manifest.name if source is not None else event.source
+        label = source.manifest.name if source is not None else interruption.trigger_name
         return AlertContent(label, event.title, event.detail, priority_name(event.priority))
 
     async def _run_event_sources(self) -> None:

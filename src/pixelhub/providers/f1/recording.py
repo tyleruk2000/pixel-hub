@@ -21,9 +21,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-LAPPED = -1.0
-"""A gap of -n means n laps behind (OpenF1 reports ``"+1 LAP"``)."""
-
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)

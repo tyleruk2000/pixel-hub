@@ -81,8 +81,15 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /management\.spec\.ts/,
+      testIgnore: /(management|automation)\.spec\.ts/,
       dependencies: ["first-run"],
+      use: browserUse,
+    },
+    {
+      // Changes what the main display shows, so it runs after the specs that expect the clock.
+      name: "automation",
+      testMatch: /automation\.spec\.ts/,
+      dependencies: ["chromium"],
       use: browserUse,
     },
   ],

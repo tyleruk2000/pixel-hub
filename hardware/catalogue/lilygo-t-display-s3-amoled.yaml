@@ -1,0 +1,41 @@
+# Minimal planned entry: only facts verified from LilyGO's repository.
+id: lilygo-t-display-s3-amoled
+manufacturer: LilyGO
+model: T-Display-S3 AMOLED 1.91-inch
+sku: unknown
+hardware_revision: unknown
+product_url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series
+status: planned
+processor:
+  soc: ESP32-S3
+  module: "ESP32-S3R8 (chip, not a module)"
+flash: 16 MB
+psram: 8 MB (OPI)
+display:
+  technology: amoled
+  resolution: 240x536
+  size_inch: 1.91
+  controller: RM67162
+  colour: rgb
+  interface: QSPI
+  pixel_format: RGB565
+touch:
+  controller: "CST816 (touch version only)"
+  type: capacitive
+gpio_mapping:
+  source: LilyGO repository pin tables
+  schematic: unknown
+  pins:
+    battery_adc: 4
+usb: { interface: unknown, download_mode: unknown }
+power: unknown
+battery_support: "Battery ADC on GPIO4 per LilyGO; charger not identified"
+firmware_target: { platformio_env: t-display-s3-amoled, state: planned, transport: push }
+required_libraries: []
+flashing: []
+known_limitations:
+  - "Display and touch revisions vary across the AMOLED series; confirm the exact board before writing a profile."
+evidence:
+  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series
+    supports: "ESP32-S3R8, 16 MB flash, 8 MB OPI PSRAM, RM67162, 240x536, QSPI, CST816 on touch version, battery ADC GPIO4, MIT licence"
+last_verified: "2026-11-29"

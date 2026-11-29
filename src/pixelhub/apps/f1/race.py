@@ -67,8 +67,6 @@ class RaceMoment:
 
 # -- race control --------------------------------------------------------------------------
 
-CARD_KINDS = ("safety_car", "red_flag", "finish")
-
 
 def card_kind(m: Message) -> str | None:
     """``safety_car``, ``red_flag`` or ``finish`` for takeover-worthy messages."""

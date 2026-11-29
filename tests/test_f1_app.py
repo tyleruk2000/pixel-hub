@@ -285,6 +285,13 @@ def test_pause_resume_and_stop() -> None:
     assert other.anchor_wall is None  # a different session starts from the beginning
 
 
+def test_speed_change_before_the_data_is_cached_keeps_the_place() -> None:
+    first = transport.reconcile(None, F1Config(playback="playing"), REC, NOW).anchor(NOW)
+    at = NOW + timedelta(seconds=100)
+    fast = transport.reconcile(first, F1Config(playback="playing", speed=2), None, at)
+    assert fast.position(REC, at) == pytest.approx(100)
+
+
 def test_negative_delay_leads_and_the_end_holds() -> None:
     early = transport.reconcile(None, F1Config(playback="playing", delay_s=-30), REC, NOW)
     assert early.anchor(NOW).position(REC, NOW) == pytest.approx(30)
