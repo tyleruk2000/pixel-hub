@@ -60,3 +60,23 @@ frame.
 Brightness and night dimming, a web UI usable from any device (not one paired
 phone), multiple sources in one rotation, useful idle screens, and local data
 sources that work offline.
+
+## Lessons from flight-tracker displays
+
+Applied to the aircraft and airport apps, and worth keeping in mind elsewhere:
+
+- **Lead with identity, then one line of numbers.** Who it is, where it is
+  going, what it is — in that order and at the largest size — then a single
+  compact metrics line. Equal weight for every field reads as noise.
+- **Offer two densities.** A friendly layout (names, routes, a plain-language
+  status sentence) and a technical layout (labelled, compact metrics). Let the
+  user choose; do not average them.
+- **Status sentences use only data we hold.** "Climbing through 4,100 ft" is
+  fine. "Arriving in 25 min" appears only when it can be estimated honestly,
+  and is marked `EST`.
+- **One block of colour per screen.** A tinted glyph or swatch carries
+  identity; everything else stays neutral.
+- **Edges are free.** A one-pixel progress line along the bottom edge, or a
+  `+3` overflow marker in a corner, adds information without taking a row.
+- **Drop what has gone.** Landed or unseen items leave the screen promptly, and
+  an outage shows the stale-data frame, never a frozen card.
