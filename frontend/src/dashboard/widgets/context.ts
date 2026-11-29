@@ -1,6 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useNow } from "../../hooks/useNow";
-import type { Options, Theme, Widget } from "../model";
+import type { Options, Theme, Widget, WidgetContent } from "../model";
 import type { LinkState, SourceMeta } from "../stream";
 
 /** What every widget knows about where it is shown. */
@@ -40,10 +40,12 @@ export function useServerNow(intervalMs: number): number {
 }
 
 export interface WidgetProps {
-  readonly widget: Pick<Widget, "id" | "type" | "app" | "title" | "options">;
+  readonly widget: WidgetContent & Pick<Widget, "children">;
   /** The bound app's state (undefined until the first message, or with no app). */
   readonly state: unknown;
   readonly meta: SourceMeta | undefined;
+  readonly renderChild?: ((child: WidgetContent) => ReactNode) | undefined;
+  readonly childName?: ((child: WidgetContent) => string) | undefined;
 }
 
 /** An option of the fallback's type, else the fallback. */

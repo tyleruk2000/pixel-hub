@@ -1,5 +1,6 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
 import type { AppInfo, Assignment, Automation, OperatorEvent, DisplayTarget, TargetDiagnostics, TargetSettings } from "../api/types";
+import { TargetAppSettings } from "../components/TargetAppSettings";
 import { DevicePreview } from "../components/DevicePreview";
 import { DeviceLamp } from "../components/devices";
 import { MatrixPreview } from "../components/MatrixPreview";
@@ -22,6 +23,7 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
   const data = target.resource.data;
+  const [settingsMessage, setSettingsMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     document.title = `${data?.name ?? "Device"} · PixelHub`;
@@ -38,17 +40,18 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   return (
     <>
       <a href="/devices" onClick={onLink} className="mb-3 inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint hover:text-ink">
-        ← Devices
+        All displays
       </a>
       <PageHeader kicker={`${technologyLabel(data.technology)} · ${data.kind}`} title={data.name}>
         <DeviceLamp status={data.status} />
+        {data.kind !== "main" && <a href="#app-settings" className="text-sm text-amber hover:underline">App settings</a>}
         <a
           href={data.kind === "main" ? "/display/matrix" : emulatorPath(data.id)}
           target="_blank"
           rel="noreferrer"
           className="inline-flex h-8 items-center rounded-xs border border-hairline bg-panel-800 px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink"
         >
-          Emulator ↗
+          Preview in browser ↗
         </a>
       </PageHeader>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
@@ -74,7 +77,12 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
               apps={apps.resource.data ?? []}
               automation={automation.resource.data}
               onSaved={target.set}
+              message={settingsMessage}
+              setMessage={setSettingsMessage}
             />
+          )}
+          {data.kind !== "main" && apps.resource.data && (
+            <TargetAppSettings target={data} apps={apps.resource.data} onSaved={target.reload} />
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
@@ -135,11 +143,15 @@ function SettingsForm({
   apps,
   automation,
   onSaved,
+  message,
+  setMessage,
 }: {
   readonly target: DisplayTarget;
   readonly apps: readonly AppInfo[];
   readonly automation: Automation | null;
   readonly onSaved: (t: DisplayTarget) => void;
+  readonly message: { tone: "ok" | "error"; text: string } | null;
+  readonly setMessage: (message: { tone: "ok" | "error"; text: string } | null) => void;
 }) {
   const { api } = useApi();
   const caps = target.capabilities;
@@ -148,7 +160,6 @@ function SettingsForm({
   const [settings, setSettings] = useState<TargetSettings>(target.settings);
   const [assignment, setAssignment] = useState<Assignment>(target.assignment.kind === "schedule" ? { kind: "main" } : target.assignment);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const playlists = automation?.settings.playlists ?? [];
   const recommended = new Set(target.recommended);
   const pull = target.effective.mode === "pull";
@@ -173,7 +184,7 @@ function SettingsForm({
   };
 
   return (
-    <Panel title="Settings">
+    <Panel title="This display’s settings">
       <form onSubmit={save} noValidate className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" htmlFor="t-name">
@@ -185,17 +196,19 @@ function SettingsForm({
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Shows</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Content for this display</p>
+          <p className="text-xs text-ink-faint">These choices apply only to {target.name}. <a href="/automation" className="text-amber hover:underline">Edit the shared schedule and playlists</a>.</p>
           <div role="group" aria-label="Shows" className="flex flex-wrap gap-1">
-            <PanelButton pressed={assignment.kind === "main"} onClick={() => { setAssignment({ kind: "main" }); }}>Follow main</PanelButton>
-            <PanelButton pressed={assignment.kind === "app"} onClick={() => { setAssignment({ kind: "app", app: target.app ?? apps[0]?.id ?? "clock" }); }}>One app</PanelButton>
-            <PanelButton pressed={assignment.kind === "playlist"} disabled={playlists.length === 0} onClick={() => { setAssignment({ kind: "playlist", playlist: playlists[0]?.id ?? "" }); }}>Playlist</PanelButton>
+            <PanelButton pressed={assignment.kind === "main"} onClick={() => { setAssignment({ kind: "main" }); }}>Follow main schedule</PanelButton>
+            <PanelButton pressed={assignment.kind === "app"} onClick={() => { setAssignment({ kind: "app", app: target.app ?? apps[0]?.id ?? "clock" }); }}>Single app</PanelButton>
+            <PanelButton pressed={assignment.kind === "playlist"} disabled={playlists.length === 0} onClick={() => { setAssignment({ kind: "playlist", playlist: playlists[0]?.id ?? "" }); }}>Rotate a playlist</PanelButton>
           </div>
           {assignment.kind === "app" && (
             <Select aria-label="App" value={assignment.app} onChange={(e) => { setAssignment({ kind: "app", app: e.target.value }); }}>
-              {apps.filter((a) => a.enabled).map((a) => (
+              {!apps.some((a) => a.id === assignment.app) && <option value={assignment.app}>{assignment.app} (not installed)</option>}
+              {apps.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.manifest.name}
+                  {a.manifest.name}{!a.enabled ? " (disabled)" : ""}
                   {recommended.has(a.id) ? " · recommended" : ""}
                 </option>
               ))}
@@ -203,6 +216,7 @@ function SettingsForm({
           )}
           {assignment.kind === "playlist" && (
             <Select aria-label="Playlist" value={assignment.playlist} onChange={(e) => { setAssignment({ kind: "playlist", playlist: e.target.value }); }}>
+              {!playlists.some((p) => p.id === assignment.playlist) && <option value={assignment.playlist}>{assignment.playlist} (missing)</option>}
               {playlists.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           )}
@@ -344,7 +358,7 @@ function ActionsPanel({ target, onChanged }: { readonly target: DisplayTarget; r
           <Button
             variant="danger"
             onClick={() => {
-              if (window.confirm(`Remove ${target.name}?`))
+              if (window.confirm(`Remove ${target.name} and its saved settings?${target.kind === "device" ? " This also revokes its pairing; pair it again to reconnect." : " Its virtual preview will stop working."}`))
                 api.deleteTarget(target.id).then(() => {
                   navigate("/devices");
                 }, fail);

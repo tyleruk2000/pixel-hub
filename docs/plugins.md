@@ -611,7 +611,9 @@ def render(self, canvas: Canvas, ctx: RenderContext) -> None:
 
 `Canvas.scaled_text` (IBM Plex Sans) is for these profiles only; matrix
 layouts keep bitmap fonts. `ctx.capabilities` describes the display the
-session was started for (shared by every display of that size and profile).
+session was started for. Displays using the same app instance, size, profile and
+announcement scope share a render session; custom per-display app settings create
+a private instance.
 Two optional hooks: `next_change(ctx)` returns when your frame will next
 change (sleeping e-paper wakes then; the clock returns the next minute), and
 `on_input(event)` receives named actions (`next`, `previous`, `select`,

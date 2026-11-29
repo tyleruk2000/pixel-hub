@@ -1,17 +1,24 @@
 /** The widget catalogue: what the editor offers and what the runtime draws. */
 
 import type { ComponentType } from "react";
-import { SYSTEM_SOURCE, type Options } from "../model";
+import { DEFAULT_STACK_INTERVAL_S, MAX_STACK_INTERVAL_S, MIN_STACK_INTERVAL_S, SYSTEM_SOURCE, type Options } from "../model";
 import { AnalogClock, DigitalClock, WordClock, WorldClocks } from "./clocks";
 import type { WidgetProps } from "./context";
 import { AppFrame } from "./Frame";
+import { GENERIC_WIDGETS } from "./genericSpecs";
+import { MapWidget } from "./map";
 import { Note, SunMoon, SystemHealth, Tiles, Timer, Value } from "./misc";
+import { Stack } from "./stack";
+import {
+  Aircraft, AirportBoard, AprsStations, FormulaOne, HfBands, IRacingTelemetry,
+  MeshtasticNodes, RailDepartures, SatellitePasses, TflDepartures,
+} from "./rich";
 import { WeatherDays, WeatherHourly, WeatherNow } from "./weather";
 
 export type Category = "Clocks" | "Weather and sky" | "Home and system" | "Data" | "Apps";
 export const CATEGORIES: readonly Category[] = ["Clocks", "Weather and sky", "Home and system", "Data", "Apps"];
 
-export type FieldKind = "text" | "textarea" | "number" | "toggle" | "select" | "zones" | "path";
+export type FieldKind = "text" | "textarea" | "number" | "toggle" | "select" | "zones" | "path" | "array-path";
 
 export interface Field {
   readonly key: string;
@@ -21,6 +28,8 @@ export interface Field {
   readonly choices?: readonly { readonly value: string; readonly label: string }[];
   readonly min?: number;
   readonly max?: number;
+  readonly integer?: boolean;
+  readonly optional?: boolean;
 }
 
 /** Which app a widget reads: one fixed app, any app the owner picks, or none. */
@@ -197,6 +206,22 @@ export const WIDGETS: readonly WidgetSpec[] = [
     defaults: { decimals: 0 },
     component: Value,
   },
+  ...GENERIC_WIDGETS,
+  {
+    type: "stack",
+    name: "Smart stack",
+    category: "Data",
+    description: "Rotate several widgets in one grid cell.",
+    binding: NONE,
+    size: { w: 5, h: 4 },
+    min: { w: 3, h: 3 },
+    fields: [{
+      key: "interval_s", label: "Seconds per widget", kind: "number",
+      min: MIN_STACK_INTERVAL_S, max: MAX_STACK_INTERVAL_S, integer: true,
+    }],
+    defaults: { interval_s: DEFAULT_STACK_INTERVAL_S },
+    component: Stack,
+  },
   {
     type: "note",
     name: "Note",
@@ -219,6 +244,185 @@ export const WIDGETS: readonly WidgetSpec[] = [
     ],
     defaults: { text: "", size: "normal" },
     component: Note,
+  },
+  {
+    type: "map",
+    name: "Map",
+    category: "Data",
+    description: "Plot positions from an app on a bundled map.",
+    binding: { kind: "any" },
+    size: { w: 6, h: 4 },
+    min: { w: 2, h: 2 },
+    fields: [
+      { key: "pointsPath", label: "Positions path", kind: "text", hint: "Path to a list or one position. Leave blank to use the app default." },
+      { key: "latitudePath", label: "Latitude path", kind: "text", hint: "Relative to each position. Defaults to latitude." },
+      { key: "longitudePath", label: "Longitude path", kind: "text", hint: "Relative to each position. Defaults to longitude." },
+      { key: "labelPath", label: "Marker label path", kind: "text", hint: "Relative to each position. Optional." },
+      { key: "view", label: "Map view", kind: "select", choices: [
+        { value: "fit", label: "Fit positions" }, { value: "world", label: "Whole world" },
+      ] },
+      { key: "connect", label: "Connect positions in order", kind: "toggle" },
+    ],
+    defaults: { view: "fit", connect: false },
+    component: MapWidget,
+  },
+  {
+    type: "aircraft",
+    name: "Nearby aircraft",
+    category: "Apps",
+    description: "The nearest aircraft, a radar scope or a traffic list.",
+    binding: { kind: "fixed", app: "aircraft" },
+    size: { w: 6, h: 4 },
+    min: { w: 2, h: 2 },
+    fields: [{
+      key: "view", label: "View", kind: "select",
+      choices: [
+        { value: "card", label: "Nearest aircraft" },
+        { value: "radar", label: "Radar scope" },
+        { value: "list", label: "Aircraft list" },
+      ],
+    }],
+    defaults: { view: "card" },
+    component: Aircraft,
+  },
+  {
+    type: "airport.board",
+    name: "Airport board",
+    category: "Apps",
+    description: "Scheduled or observed arrivals and departures at your airport.",
+    binding: { kind: "fixed", app: "airport_board" },
+    size: { w: 6, h: 4 },
+    min: { w: 3, h: 2 },
+    fields: [
+      {
+        key: "direction", label: "Flights", kind: "select",
+        choices: [
+          { value: "both", label: "Arrivals and departures" },
+          { value: "arrivals", label: "Arrivals" },
+          { value: "departures", label: "Departures" },
+        ],
+      },
+      {
+        key: "source", label: "Data", kind: "select",
+        choices: [
+          { value: "auto", label: "Schedule when available" },
+          { value: "scheduled", label: "Published schedule" },
+          { value: "live", label: "Observed aircraft" },
+        ],
+      },
+    ],
+    defaults: { direction: "both", source: "auto" },
+    component: AirportBoard,
+  },
+  {
+    type: "rail.departures",
+    name: "UK rail departures",
+    category: "Apps",
+    description: "Station times, platforms, and rail service updates.",
+    binding: { kind: "fixed", app: "uk_rail" },
+    size: { w: 6, h: 4 },
+    min: { w: 3, h: 2 },
+    fields: [{ key: "station", label: "Station number", kind: "number", min: 1, max: 4, hint: "1 is the first station configured in the UK Rail app." }],
+    defaults: { station: 1 },
+    component: RailDepartures,
+  },
+  {
+    type: "tfl.departures",
+    name: "TfL departures",
+    category: "Apps",
+    description: "Arrivals at your stop, or line status when no stops are configured.",
+    binding: { kind: "fixed", app: "tfl" },
+    size: { w: 5, h: 3 },
+    min: { w: 2, h: 2 },
+    fields: [{ key: "stop", label: "Stop number", kind: "number", min: 1, max: 6, hint: "1 is the first stop configured in the TfL app." }],
+    defaults: { stop: 1 },
+    component: TflDepartures,
+  },
+  {
+    type: "f1",
+    name: "Formula 1",
+    category: "Apps",
+    description: "Session countdown, standings and live or replay race classification.",
+    binding: { kind: "fixed", app: "f1" },
+    size: { w: 6, h: 4 },
+    min: { w: 3, h: 2 },
+    fields: [
+      {
+        key: "view", label: "View", kind: "select",
+        choices: [
+          { value: "auto", label: "Automatic" },
+          { value: "countdown", label: "Session countdown" },
+          { value: "standings", label: "Standings" },
+          { value: "leaderboard", label: "Leaderboard" },
+        ],
+      },
+      {
+        key: "standings", label: "Standings", kind: "select",
+        choices: [{ value: "drivers", label: "Drivers" }, { value: "constructors", label: "Constructors" }],
+      },
+    ],
+    defaults: { view: "auto", standings: "drivers" },
+    component: FormulaOne,
+  },
+  {
+    type: "satellite.passes",
+    name: "Satellite passes",
+    category: "Weather and sky",
+    description: "The next predicted pass and its path across the sky.",
+    binding: { kind: "fixed", app: "satellites" },
+    size: { w: 5, h: 4 },
+    min: { w: 2, h: 2 },
+    fields: [],
+    defaults: {},
+    component: SatellitePasses,
+  },
+  {
+    type: "hf.bands",
+    name: "HF bands",
+    category: "Apps",
+    description: "Estimated day and night propagation, solar flux, and the Kp index.",
+    binding: { kind: "fixed", app: "hf-conditions" },
+    size: { w: 4, h: 4 },
+    min: { w: 2, h: 2 },
+    fields: [],
+    defaults: {},
+    component: HfBands,
+  },
+  {
+    type: "aprs.stations",
+    name: "APRS stations",
+    category: "Apps",
+    description: "Heard callsigns, distance, and packet counts.",
+    binding: { kind: "fixed", app: "aprs" },
+    size: { w: 4, h: 3 },
+    min: { w: 2, h: 2 },
+    fields: [],
+    defaults: {},
+    component: AprsStations,
+  },
+  {
+    type: "meshtastic.nodes",
+    name: "Meshtastic nodes",
+    category: "Apps",
+    description: "Heard nodes, signal, battery level, and hops.",
+    binding: { kind: "fixed", app: "meshtastic" },
+    size: { w: 5, h: 3 },
+    min: { w: 2, h: 2 },
+    fields: [],
+    defaults: {},
+    component: MeshtasticNodes,
+  },
+  {
+    type: "iracing.telemetry",
+    name: "iRacing telemetry",
+    category: "Apps",
+    description: "Gear, speed, RPM, pedals, lap timing, and fuel.",
+    binding: { kind: "fixed", app: "iracing" },
+    size: { w: 6, h: 4 },
+    min: { w: 3, h: 2 },
+    fields: [],
+    defaults: {},
+    component: IRacingTelemetry,
   },
   {
     type: "frame",

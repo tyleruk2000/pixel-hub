@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.tasks import cancel_and_wait, spawn
@@ -64,6 +65,23 @@ class AppData:
 
     def cache(self, app_id: str) -> AppCache:
         return AppCache(self._cache_root / app_id)
+
+    async def discard_target(self, target_id: str) -> None:
+        """Release storage and cached files after the display's apps have stopped."""
+        prefix = f"{target_id}."
+        async with self._lock:
+            for key in list(self._storages):
+                if key.startswith(prefix):
+                    del self._storages[key]
+            await asyncio.to_thread(self._store.delete_target_app_data, target_id)
+        await asyncio.to_thread(self._clear_target_cache, prefix)
+
+    def _clear_target_cache(self, prefix: str) -> None:
+        for directory in self._cache_root.glob(f"{prefix}*"):
+            try:
+                shutil.rmtree(directory)
+            except OSError:
+                log.exception("could not remove display app cache %s", directory)
 
     def _schedule(self) -> None:
         if self._timer is None or self._timer.done():

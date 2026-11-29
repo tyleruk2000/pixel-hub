@@ -114,10 +114,7 @@ export function DisplayPanel({ body, onChange }: { readonly body: DashboardBody;
       <Switch label="Header" hint="The name, the time and the link lamp along the top." checked={display.header} onChange={(on) => {
         set({ header: on }, "header");
       }} />
-      <Switch label="Step through pages" hint="Each page stays for its own time, or the time below. A tap or key pauses it for a minute." checked={display.rotate} onChange={(on) => {
-        set({ rotate: on }, "rotate");
-      }} />
-      <Field label="Seconds per page" htmlFor="dash-dwell">
+      <Field label="Seconds per page" htmlFor="dash-dwell" hint="The default time per page when Rotate pages is on. Set a different time in the page settings.">
         <TextInput
           id="dash-dwell"
           type="number"
@@ -237,16 +234,15 @@ export interface AccessProps {
   readonly api: DashboardApi;
   readonly onChange: Change;
   readonly onLink: (link: DashboardLink | null) => void;
-  readonly pageCount: number;
 }
 
-export function AccessPanel({ dashboardId, body, published, link, api, onChange, onLink, pageCount }: AccessProps) {
+export function AccessPanel({ dashboardId, body, published, link, api, onChange, onLink }: AccessProps) {
   const [token, setToken] = useState<string | null>(null);
   const [control, setControl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState(true);
-  const [startPage, setStartPage] = useState(1);
+  const [startPageId, setStartPageId] = useState(() => published.pages[0]?.id ?? "");
   const [themeOverride, setThemeOverride] = useState<Theme | "">("");
   const origin = window.location.origin;
 
@@ -265,6 +261,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
   };
 
   const params = new URLSearchParams();
+  const startPage = Math.max(1, published.pages.findIndex((page) => page.id === startPageId) + 1);
   if (token) params.set("token", token);
   if (kiosk) params.set("kiosk", "1");
   if (startPage > 1) params.set("page", String(startPage));
@@ -359,6 +356,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
 
       <fieldset className="grid gap-3">
         <legend className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Screen address</legend>
+        <p className="text-xs leading-relaxed text-ink-dim">Choose where this browser screen starts, then copy the address to open it on another device. Screens show the published dashboard.</p>
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-xs text-ink-dim">
             <Toggle label="Kiosk" checked={kiosk} onChange={setKiosk} />
@@ -366,12 +364,12 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
           </label>
           <label className="flex items-center gap-2 text-xs text-ink-dim">
             Start page
-            <select className="h-8 rounded-xs border border-hairline bg-panel-950 px-2 text-ink" value={startPage} onChange={(event) => {
-              setStartPage(Number(event.target.value));
+            <select className="h-8 max-w-44 rounded-xs border border-hairline bg-panel-950 px-2 text-ink" value={published.pages[startPage - 1]?.id ?? ""} onChange={(event) => {
+              setStartPageId(event.target.value);
             }}>
-              {Array.from({ length: pageCount }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1}
+              {published.pages.map((page) => (
+                <option key={page.id} value={page.id}>
+                  {page.name}
                 </option>
               ))}
             </select>
@@ -391,7 +389,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
           </label>
         </div>
         <CopyField value={url} label="Screen address" id="dash-url" />
-        {body.access === "private" && !token && <p className="text-xs text-ink-faint">Without a display link this address works only where you are signed in.</p>}
+        {published.access === "private" && !token && <p className="text-xs text-ink-dim">Sign in on the screen or make a display link above for access without signing in.</p>}
         <div>
           <a className="inline-flex h-8 items-center rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink" href={url} target="_blank" rel="noreferrer">
             Open on this screen

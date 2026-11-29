@@ -3,18 +3,19 @@
  * scaled to fit, with a handle layer on the same CSS grid for moving and resizing.
  */
 
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clockParts, hourText } from "../../dashboard/adapters";
-import { editLayout, findPage, placeWidget } from "../../dashboard/edit";
-import { gridArea, NARROW_PX, pageLayout } from "../../dashboard/grid";
+import { findPage, placeWidget } from "../../dashboard/edit";
+import { clampRect, gridArea, NARROW_PX, pageLayout, sameRect } from "../../dashboard/grid";
 import type { DashboardBody, Orientation, Rect } from "../../dashboard/model";
 import { PageGrid } from "../../dashboard/runtime/PageGrid";
 import type { Screen } from "../../dashboard/screens";
 import type { StreamSnapshot } from "../../dashboard/stream";
-import { widgetSpec } from "../../dashboard/widgets/catalogue";
+import { widgetSpec, type WidgetSpec } from "../../dashboard/widgets/catalogue";
 import { WidgetEnvContext, type WidgetEnv } from "../../dashboard/widgets/context";
 import { useSize } from "../../dashboard/widgets/useSize";
 import { useNow } from "../../hooks/useNow";
+import { PALETTE_WIDGET_TYPE } from "./Palette";
 
 interface Drag {
   readonly id: string;
@@ -40,6 +41,7 @@ export interface EditorCanvasProps {
   readonly selection: ReadonlySet<string>;
   readonly onSelect: (ids: string[], additive: boolean) => void;
   readonly onCommit: (body: DashboardBody, label: string) => void;
+  readonly onPaletteDrop: (spec: WidgetSpec, cell: Pick<Rect, "x" | "y">) => void;
   readonly maxHeight: number;
 }
 
@@ -47,14 +49,15 @@ function describe(rect: Rect): string {
   return `column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} by ${rect.h}`;
 }
 
-export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, onSelect, onCommit, maxHeight }: EditorCanvasProps) {
+export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, onSelect, onCommit, onPaletteDrop, maxHeight }: EditorCanvasProps) {
   const [box, available] = useSize();
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [dropCell, setDropCell] = useState<Rect | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const now = useNow(10_000);
   const shown = drag?.preview ?? body;
   const page = findPage(shown, pageId);
-  const scale = available.width > 0 ? Math.min(1, available.width / screen.width, maxHeight / screen.height) : 0;
+  const scale = available.width > 16 ? Math.min(1, (available.width - 16) / screen.width, maxHeight / screen.height) : 0;
 
   const update = (next: Drag | null) => {
     dragRef.current = next;
@@ -64,13 +67,12 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
   if (!page) return null;
   const narrow = screen.width < NARROW_PX;
   const layout = pageLayout(page, orientation, narrow);
-  const editRects = editLayout(page, orientation, narrow);
 
   const begin = (event: ReactPointerEvent<HTMLElement>, id: string, mode: Drag["mode"]) => {
     if (event.button !== 0) return;
     event.stopPropagation();
     const grid = event.currentTarget.closest(".dash-grid");
-    const origin = editRects.get(id);
+    const origin = layout.rects.get(id);
     if (!grid || !origin) return;
     const rect = grid.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -105,17 +107,15 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
         ? { ...o, x: o.x + dx, y: o.y + dy }
         : { ...o, w: Math.max(minW, Math.min(layout.columns - o.x, o.w + dx)), h: Math.max(minH, o.h + dy) };
     if (target.x === current.ghost.x && target.y === current.ghost.y && target.w === current.ghost.w && target.h === current.ghost.h && current.moved) return;
-    const preview = placeWidget(body, pageId, current.id, target, orientation, narrow);
-    update({ ...current, moved: true, ghost: target, preview: preview ?? current.preview });
+    const preview = placeWidget(body, pageId, current.id, target, orientation, narrow, current.mode === "move" ? "drag" : "exact");
+    update({ ...current, moved: true, ghost: target, preview });
   };
 
   const end = (event: ReactPointerEvent<HTMLElement>) => {
     const current = dragRef.current;
     if (!current || current.pointer !== event.pointerId) return;
     update(null);
-    const placed = current.preview ? findPage(current.preview, pageId) : null;
-    const landed = placed ? editLayout(placed, orientation).get(current.id) : null;
-    if (current.moved && current.preview && landed) {
+    if (event.type === "pointerup" && current.moved && current.preview && current.preview !== body) {
       onCommit(current.preview, current.mode === "move" ? "Move" : "Resize");
     }
   };
@@ -123,19 +123,33 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
   const nudge = (event: ReactKeyboardEvent<HTMLElement>, id: string) => {
     const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const step = delta[event.key];
-    const origin = editRects.get(id);
+    const origin = layout.rects.get(id);
     if (!step || !origin) return;
     event.preventDefault();
     const [dx, dy] = step;
     const target = event.shiftKey ? { ...origin, w: Math.max(1, origin.w + dx), h: Math.max(1, origin.h + dy) } : { ...origin, x: origin.x + dx, y: origin.y + dy };
     const next = placeWidget(body, pageId, id, target, orientation, narrow);
-    if (next) onCommit(next, event.shiftKey ? "Resize" : "Move");
+    if (next && next !== body) onCommit(next, event.shiftKey ? "Resize" : "Move");
+  };
+
+  const paletteCell = (event: ReactDragEvent<HTMLElement>): Rect | null => {
+    if (!event.dataTransfer.types.includes(PALETTE_WIDGET_TYPE)) return null;
+    const grid = event.currentTarget.querySelector(".dash-grid");
+    if (!grid) return null;
+    const bounds = grid.getBoundingClientRect();
+    const style = getComputedStyle(grid);
+    const pitchX = (bounds.width + parseFloat(style.columnGap) * scale) / layout.columns;
+    const pitchY = (bounds.height + parseFloat(style.rowGap) * scale) / layout.rows;
+    const x = Math.floor((event.clientX - bounds.left) / pitchX);
+    const y = Math.floor((event.clientY - bounds.top) / pitchY);
+    return clampRect({ x, y, w: 1, h: 1 }, layout.columns, layout.rows + (orientation === "portrait" ? 1 : 0));
   };
 
   const clock = clockParts(now + env.offsetMs, env.zone);
   const hour = hourText(clock.hours, env.hourFormat);
-  const invalid = drag?.moved === true && drag.preview === null;
-  const ghostInvalid = drag?.moved === true && drag.preview !== null && !sameAsLanded(drag, pageId, orientation);
+  const landed = drag ? layout.rects.get(drag.id) : undefined;
+  const invalid = drag?.moved === true && (drag.preview === null || drag.preview === body && !sameRect(drag.ghost, drag.origin));
+  const showGhost = drag?.moved === true && (invalid || !landed || !sameRect(drag.ghost, landed));
 
   return (
     <div ref={box} className="w-full">
@@ -172,7 +186,29 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                       </span>
                     </header>
                   )}
-                  <div className="dash-stage" data-orientation={orientation}>
+                  <div
+                    className="dash-stage"
+                    data-orientation={orientation}
+                    data-palette-drop={dropCell ? true : undefined}
+                    onDragOver={(event) => {
+                      const cell = paletteCell(event);
+                      if (!cell) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "copy";
+                      setDropCell((previous) => previous && sameRect(previous, cell) ? previous : cell);
+                    }}
+                    onDragLeave={(event) => {
+                      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropCell(null);
+                    }}
+                    onDrop={(event) => {
+                      const cell = paletteCell(event);
+                      if (!cell) return;
+                      event.preventDefault();
+                      setDropCell(null);
+                      const spec = widgetSpec(event.dataTransfer.getData(PALETTE_WIDGET_TYPE));
+                      if (spec) onPaletteDrop(spec, cell);
+                    }}
+                  >
                     <PageGrid page={page} orientation={orientation} sources={snapshot.sources} lastSeen={snapshot.lastSeen} appearance={shown.appearance} layout={layout}>
                       {orientation === "landscape" &&
                         Array.from({ length: layout.columns * layout.rows }, (_, i) => (
@@ -223,7 +259,8 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                           </button>
                         );
                       })}
-                      {drag?.moved && (ghostInvalid || invalid) && <div className="ed-ghost" data-invalid style={gridArea(clampGhost(drag.ghost, layout.columns))} />}
+                      {showGhost && <div className="ed-ghost" aria-hidden="true" data-invalid={invalid || undefined} style={gridArea(clampRect(drag.ghost, layout.columns, layout.rows))} />}
+                      {dropCell && dropCell.y < layout.rows && <div className="ed-ghost ed-drop-cell" aria-hidden="true" style={gridArea(dropCell)} />}
                     </PageGrid>
                   </div>
                 </div>
@@ -234,18 +271,4 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
       )}
     </div>
   );
-}
-
-function clampGhost(rect: Rect, columns: number): Rect {
-  const x = Math.max(0, Math.min(rect.x, columns - 1));
-  const y = Math.max(0, rect.y);
-  return { x, y, w: Math.max(1, Math.min(rect.w, columns - x)), h: Math.max(1, rect.h) };
-}
-
-/** Whether the widget landed where the pointer asked (else it was clamped or refused). */
-function sameAsLanded(drag: Drag, pageId: string, orientation: Orientation): boolean {
-  if (!drag.preview) return false;
-  const page = findPage(drag.preview, pageId);
-  const landed = page ? editLayout(page, orientation).get(drag.id) : undefined;
-  return landed !== undefined && landed.x === drag.ghost.x && landed.y === drag.ghost.y && landed.w === drag.ghost.w && landed.h === drag.ghost.h;
 }

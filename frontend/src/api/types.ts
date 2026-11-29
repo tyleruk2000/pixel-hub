@@ -547,7 +547,13 @@ export interface TargetSettings {
   readonly accept_input: boolean;
 }
 
+export interface TargetAppConfig {
+  readonly config: JsonObject;
+  readonly inherited: boolean;
+}
+
 export interface DisplayTarget {
+  readonly configured_apps: readonly string[];
   readonly id: string;
   readonly name: string;
   readonly group: string;

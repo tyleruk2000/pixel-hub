@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from pixelhub.apps.weather import WeatherApp
-from pixelhub.engine import AppServices, Engine
+from pixelhub.engine import AppServices, DisplayView, Engine
 from pixelhub.providers import ProviderManager, ProviderState
 from pixelhub.registry import build_registry
 from pixelhub.sdk import (
@@ -19,6 +20,7 @@ from pixelhub.sdk import (
     NoConfig,
     Preferences,
     RenderContext,
+    RenderProfile,
 )
 from tests.apiclient import hub_of, running
 from tests.fakes import FakeClock, RecordingSink, settle
@@ -200,3 +202,43 @@ def test_new_data_requests_a_render() -> None:
     callbacks[0](Reading(temperature_c=1, condition="x"))
     assert renders == [1]
     assert callbacks[1] is None
+
+
+async def test_removing_display_during_app_start_releases_its_provider() -> None:
+    subscribed = asyncio.Event()
+    stopped = asyncio.Event()
+
+    class SlowWeather(WeatherApp):
+        async def start(self, ctx: AppContext) -> None:
+            await super().start(ctx)
+            subscribed.set()
+            await asyncio.Event().wait()
+
+        async def stop(self) -> None:
+            await super().stop()
+            stopped.set()
+
+    clock = FakeClock()
+    providers = ProviderManager(clock=clock, simulate=True)
+    registry = build_registry([SlowWeather])
+    engine = Engine(registry, clock=clock, preferences=LONDON, services=AppServices(providers))
+    providers.start()
+    try:
+        default = registry.get("weather")
+        instance = engine.target_instance(
+            "virt_12345678", default.with_config(default.plugin.config)
+        )
+        attachment = engine.attach_view(
+            "weather",
+            DisplayView(128, 64, RenderProfile.MATRIX),
+            RecordingSink(),
+            instance=instance,
+        )
+        await subscribed.wait()
+        assert providers.statuses()[0].subscribers == 1
+        await engine.detach(attachment)
+        assert stopped.is_set()
+        assert providers.statuses()[0].subscribers == 0
+    finally:
+        await engine.shutdown()
+        await providers.aclose()

@@ -139,16 +139,22 @@ class DashboardService:
 
     def _check_sources(self, body: DashboardBody) -> None:
         installed = set(self._hub.registry.apps) | {SYSTEM_SOURCE}
-        errors: list[dict[str, Any]] = [
-            {
-                "loc": ["body", "pages", p, "widgets", w, "app"],
-                "msg": f"no app {source!r} is installed",
-                "type": "value_error",
-            }
-            for p, page in enumerate(body.pages)
-            for w, widget in enumerate(page.widgets)
-            for source in sorted(widget.sources() - installed)
-        ]
+        errors: list[dict[str, Any]] = []
+        for p, page in enumerate(body.pages):
+            for w, widget in enumerate(page.widgets):
+                for index, content in enumerate((widget, *widget.children), start=-1):
+                    if content.app is None or content.app in installed:
+                        continue
+                    location: list[str | int] = ["body", "pages", p, "widgets", w]
+                    if index >= 0:
+                        location.extend(("children", index))
+                    errors.append(
+                        {
+                            "loc": [*location, "app"],
+                            "msg": f"no app {content.app!r} is installed",
+                            "type": "value_error",
+                        }
+                    )
         if errors:
             raise ConfigInvalidError(errors)
 

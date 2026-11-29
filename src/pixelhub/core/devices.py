@@ -216,6 +216,8 @@ class DeviceService:
         self._sockets: dict[str, PushHandle] = {}
         self._tasks: list[asyncio.Task[None]] = []
         self._contact = asyncio.Event()
+        self.configuration_lock = asyncio.Lock()
+        """Keep target writes out of the gap between restoring their records and runtimes."""
         self.server_id = self._server_identity()
 
     def _server_identity(self) -> str:
@@ -332,6 +334,12 @@ class DeviceService:
 
     async def approve(self, code: str, name: str, group: str, replace: str | None) -> TargetRuntime:
         """Pair the device showing ``code``: a new target (or ``replace``'s settings)."""
+        async with self.configuration_lock:
+            return await self._approve(code, name, group, replace)
+
+    async def _approve(
+        self, code: str, name: str, group: str, replace: str | None
+    ) -> TargetRuntime:
         entry = self.pairing.find_code(code)
         if entry is None:
             raise PairingCodeError(
@@ -361,6 +369,7 @@ class DeviceService:
             capabilities=caps,
             settings=settings,
             assignment=assignment,
+            app_configs=old.target.app_configs if old else {},
         )
         token = new_token()
         record = DeviceToken(
@@ -371,7 +380,7 @@ class DeviceService:
             "",
         )
         if old is not None:
-            await self.delete(old.id)
+            await self._delete(old.id)
         await asyncio.to_thread(
             self._host.store.pair_device,
             TargetRecord(target.id, target.model_dump(mode="json")),
@@ -381,7 +390,7 @@ class DeviceService:
         self._keys[target.id] = record
         runtime = self._targets.add(target, DeviceLink(target.id, self.monotonic))
         self.pairing.approve(entry, Approved(token, record.device_key, name, target.id))
-        await self.refresh_config(runtime)
+        await self._refresh_config(runtime)
         assert runtime.link is not None  # noqa: S101
         runtime.link.note(
             self._host.clock.now(), f"paired; waiting for the device at {entry.address}"
@@ -474,6 +483,11 @@ class DeviceService:
 
     async def refresh_config(self, runtime: TargetRuntime) -> None:
         """Number a changed config document and tell a connected push device about it."""
+        async with self.configuration_lock:
+            if not runtime.removed:
+                await self._refresh_config(runtime)
+
+    async def _refresh_config(self, runtime: TargetRuntime) -> None:
         if runtime.target.kind != "device":
             return
         document = self.config_document(runtime, with_time=False)
@@ -487,8 +501,8 @@ class DeviceService:
             return
         version = target.config_version + 1 if target.config_digest else target.config_version
         updated = target.model_copy(update={"config_version": version, "config_digest": digest})
-        runtime.target = updated
         await self._targets.save(updated)
+        runtime.target = updated
         handle = self._sockets.get(target.id)
         if handle is not None:
             if self.choice(runtime).mode == "pull":
@@ -643,21 +657,22 @@ class DeviceService:
             profile = parse_profile(profile_id)
         except UnknownProfileError as exc:
             raise SettingsError(str(exc)) from exc
-        if len(self._targets.all()) >= MAX_TARGETS:
-            raise SettingsError(f"at most {MAX_TARGETS} displays can be managed")
-        caps = profile.capabilities
-        target = StoredTarget(
-            id=new_target_id("virt"),
-            name=name or profile.label,
-            kind="virtual",
-            profile=profile.id,
-            capabilities=caps,
-            settings=_default_settings(caps).model_copy(
-                update={"orientation": profile.orientation}
-            ),
-        )
-        await self._targets.save(target)
-        runtime = self._targets.add(target, None)
+        async with self.configuration_lock:
+            if len(self._targets.all()) >= MAX_TARGETS:
+                raise SettingsError(f"at most {MAX_TARGETS} displays can be managed")
+            caps = profile.capabilities
+            target = StoredTarget(
+                id=new_target_id("virt"),
+                name=name or profile.label,
+                kind="virtual",
+                profile=profile.id,
+                capabilities=caps,
+                settings=_default_settings(caps).model_copy(
+                    update={"orientation": profile.orientation}
+                ),
+            )
+            await self._targets.save(target)
+            runtime = self._targets.add(target, None)
         self._host.events.emit("settings.changed", f"Virtual display {target.name} added")
         return runtime
 
@@ -695,23 +710,60 @@ class DeviceService:
         *,
         name: str,
         group: str,
-        settings: TargetSettings,
-        assignment: Assignment,
+        settings: TargetSettings | None,
+        assignment: Assignment | None,
     ) -> TargetRuntime:
-        runtime = self.runtime(target_id)
-        target = runtime.target
-        if errors := self._check(target, settings, assignment):
-            raise ConfigInvalidError(errors)
-        updated = target.model_copy(
-            update={"name": name, "group": group, "settings": settings, "assignment": assignment}
-        )
-        if updated == target:
-            return runtime
-        await self._targets.save(updated)
-        runtime = self._targets.replace(updated)
-        await self.refresh_config(runtime)
+        async with self.configuration_lock:
+            runtime = self.runtime(target_id)
+            target = runtime.target
+            settings = settings or target.settings
+            assignment = assignment or target.assignment
+            if errors := self._check(target, settings, assignment):
+                raise ConfigInvalidError(errors)
+            updated = target.model_copy(
+                update={
+                    "name": name,
+                    "group": group,
+                    "settings": settings,
+                    "assignment": assignment,
+                }
+            )
+            if updated == target:
+                return runtime
+            await self._targets.save(updated)
+            self._targets.replace(updated)
+            await self._refresh_config(runtime)
         self._host.events.emit("settings.changed", f"Display {name} settings saved")
         return runtime
+
+    async def set_app_config(self, target_id: str, app_id: str, raw: dict[str, Any] | None) -> None:
+        """Persist a complete config, or resume inheritance; other displays keep their instances."""
+        async with self.configuration_lock:
+            runtime = self.runtime(target_id)
+            target = runtime.target
+            app = self._host.engine.registry.get(app_id)
+            configs = target.app_configs.copy()
+            instances = runtime.instances.copy()
+            if raw is None:
+                if app_id not in configs:
+                    return
+                configs.pop(app_id)
+                instances.pop(app_id, None)
+            else:
+                configured = self._host.configured_app(app_id, raw)
+                config = configured.plugin.config.model_dump(mode="json")
+                if configs.get(app_id) == config and app_id in instances:
+                    return
+                configs[app_id] = config
+                instances[app_id] = self._host.engine.target_instance(target_id, configured)
+            updated = target.model_copy(update={"app_configs": configs})
+            await self._targets.save(updated)
+            self._targets.replace(updated, instances=instances)
+            self._host.events.emit(
+                "settings.changed",
+                f"{target.name}: {app.manifest.name} settings changed",
+                app=app_id,
+            )
 
     def show_test_pattern(self, target_id: str, seconds: float, app: str) -> TargetRuntime:
         runtime = self.runtime(target_id)
@@ -722,6 +774,10 @@ class DeviceService:
     # -- revocation ----------------------------------------------------------------------
 
     async def revoke(self, target_id: str, why: str = "revoked in PixelHub") -> bool:
+        async with self.configuration_lock:
+            return await self._revoke(target_id, why)
+
+    async def _revoke(self, target_id: str, why: str) -> bool:
         runtime = self._targets.get(target_id)
         record = self._keys.pop(target_id, None)
         if record is None:
@@ -737,13 +793,18 @@ class DeviceService:
         return True
 
     async def delete(self, target_id: str) -> bool:
-        await self.revoke(target_id, "removed")
-        runtime = await self._targets.remove(target_id)
-        deleted = await asyncio.to_thread(self._host.store.delete_target, target_id)
-        return runtime is not None or deleted
+        async with self.configuration_lock:
+            return await self._delete(target_id)
+
+    async def _delete(self, target_id: str) -> bool:
+        if self._targets.get(target_id) is None:
+            return False
+        await self._revoke(target_id, "removed")
+        await self._targets.remove(target_id)
+        return await asyncio.to_thread(self._host.store.delete_target, target_id)
 
     async def restored(self, targets: list[StoredTarget]) -> None:
-        """A backup replaced the stored targets (the store already holds them)."""
+        """Apply the new records while the caller still holds ``configuration_lock``."""
         keep = {t.id for t in targets}
         for runtime in self._targets.all():
             if runtime.id not in keep:
@@ -755,7 +816,7 @@ class DeviceService:
                 await self._targets.remove(runtime.id)
         for target in targets:
             if self._targets.get(target.id) is not None:
-                await self.refresh_config(self._targets.replace(target))
+                await self._refresh_config(self._targets.replace(target))
             else:
                 self._targets.add(target, None)
 

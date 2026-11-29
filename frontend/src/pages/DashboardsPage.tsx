@@ -7,7 +7,7 @@ import { dashboardApi } from "../dashboard/api";
 import { bodyOf, type DashboardBody, type DashboardSummary } from "../dashboard/model";
 import { THEMES } from "../dashboard/themes";
 import { useApi } from "../hooks/useApi";
-import { navigate } from "../hooks/useLocation";
+import { navigate, useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
 import { ApiClient } from "../api/client";
 
@@ -35,12 +35,14 @@ function parseImport(text: string): DashboardBody {
 
 export function DashboardsPage() {
   const { signedOut } = useApi();
+  const handleLink = useLinkHandler();
   const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
   const list = useResource(api.list, "dashboards");
   const templates = useResource(api.templates, "templates");
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const templatePicker = useRef<HTMLDivElement>(null);
 
   const act = (key: string, run: () => Promise<unknown>) => {
     setBusy(key);
@@ -89,7 +91,17 @@ export function DashboardsPage() {
         <Button onClick={() => file.current?.click()} busy={busy === "import"}>
           Import
         </Button>
+        <Button variant="primary" onClick={() => {
+          templatePicker.current?.scrollIntoView({ block: "start" });
+          templatePicker.current?.focus({ preventScroll: true });
+        }}>
+          New dashboard
+        </Button>
       </PageHeader>
+      <p className="mb-4 max-w-3xl text-sm leading-relaxed text-ink-dim">
+        Open a dashboard on a tablet, phone or monitor. Create separate dashboards to show different content on each screen, or rotate through pages on one dashboard.{" "}
+        <a href="/devices" onClick={handleLink} className="text-amber underline-offset-2 hover:underline">Manage physical or virtual matrix displays</a>.
+      </p>
       {problem && (
         <Notice tone="error" className="mb-4">
           {problem}
@@ -103,7 +115,7 @@ export function DashboardsPage() {
             </div>
           )}
           {list.resource.status !== "loading" && dashboards.length === 0 && (
-            <p className="px-4 py-6 text-sm text-ink-dim">No dashboards yet. Start from a template below: it fills a page with the apps you have.</p>
+            <p className="px-4 py-6 text-sm text-ink-dim">Choose a starting layout below to create your first dashboard.</p>
           )}
           <ul className="divide-y divide-hairline">
             {dashboards.map((item, index) => (
@@ -115,15 +127,15 @@ export function DashboardsPage() {
                       event.preventDefault();
                       navigate(`/dashboards/${item.id}`);
                     }}
-                    className="text-base font-semibold text-ink hover:text-amber"
+                    className="block truncate text-base font-semibold text-ink hover:text-amber"
                   >
                     {item.name}
                   </a>
                   <p className="mt-1 font-mono text-[11px] text-ink-faint">
                     {[
-                      index === 0 ? "Default" : null,
+                      index === 0 ? "Default browser dashboard" : null,
                       `${item.pages} ${item.pages === 1 ? "page" : "pages"}`,
-                      `${item.widgets} widgets`,
+                      `${item.widgets} ${item.widgets === 1 ? "widget" : "widgets"}`,
                       THEMES.find((t) => t.id === item.theme)?.name,
                       item.access === "public" ? "Public on your network" : item.link ? "Private, display link" : "Private",
                       item.has_draft ? "Unpublished changes" : null,
@@ -133,63 +145,76 @@ export function DashboardsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" onClick={() => {
+                  <Button size="sm" variant="primary" aria-label={`Edit layout for ${item.name}`} onClick={() => {
                     navigate(`/dashboards/${item.id}`);
                   }}>
-                    Edit
+                    Edit layout
                   </Button>
-                  <a className="inline-flex h-8 items-center rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink" href={`/display/dashboard/${item.id}`} target="_blank" rel="noreferrer">
-                    Open
+                  <a
+                    className="inline-flex h-8 items-center rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink"
+                    href={`/display/dashboard/${item.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open screen for ${item.name}`}
+                  >
+                    Open screen
                   </a>
-                  {index > 0 && (
-                    <Button size="sm" busy={busy === `default-${item.id}`} onClick={() => {
-                      makeDefault(item);
-                    }}>
-                      Make default
-                    </Button>
-                  )}
-                  <Button size="sm" busy={busy === `dup-${item.id}`} onClick={() => {
-                    act(`dup-${item.id}`, () => api.duplicate(item.id));
-                  }}>
-                    Duplicate
-                  </Button>
-                  <Button size="sm" onClick={() => {
-                    act(`export-${item.id}`, () => api.get(item.id).then((detail) => {
-                      download(item.name, bodyOf(detail.dashboard));
-                    }));
-                  }}>
-                    Export
-                  </Button>
-                  <Button size="sm" variant="danger" busy={busy === `del-${item.id}`} onClick={() => {
-                    if (window.confirm(`Delete “${item.name}”? Screens showing it lose it.`)) act(`del-${item.id}`, () => api.remove(item.id));
-                  }}>
-                    Delete
-                  </Button>
+                  <details className="relative">
+                    <summary className="flex h-8 cursor-pointer list-none items-center rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink" aria-label={`More actions for ${item.name}`}>More</summary>
+                    <div className="surface absolute right-0 z-10 mt-1 grid w-max gap-1 rounded-sm p-2 shadow-lg">
+                      {index > 0 && (
+                        <Button size="sm" busy={busy === `default-${item.id}`} onClick={() => {
+                          makeDefault(item);
+                        }}>
+                          Make default
+                        </Button>
+                      )}
+                      <Button size="sm" busy={busy === `dup-${item.id}`} onClick={() => {
+                        act(`dup-${item.id}`, () => api.duplicate(item.id));
+                      }}>
+                        Duplicate
+                      </Button>
+                      <Button size="sm" onClick={() => {
+                        act(`export-${item.id}`, () => api.get(item.id).then((detail) => {
+                          download(item.name, bodyOf(detail.dashboard));
+                        }));
+                      }}>
+                        Export
+                      </Button>
+                      <Button size="sm" variant="danger" busy={busy === `del-${item.id}`} onClick={() => {
+                        if (window.confirm(`Delete “${item.name}”? Screens showing it lose it.`)) act(`del-${item.id}`, () => api.remove(item.id));
+                      }}>
+                        Delete
+                      </Button>
+                    </div>
+                  </details>
                 </div>
               </li>
             ))}
           </ul>
         </Panel>
-        <Panel title="Start from a template">
-          {templates.resource.status === "loading" && <Loading />}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {(templates.resource.data ?? []).map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                disabled={busy !== null}
-                onClick={() => {
-                  create(template.id);
-                }}
-                className="group flex flex-col gap-2 rounded-xs border border-hairline bg-panel-950 p-3 text-left transition-colors hover:border-amber-dim disabled:opacity-50"
-              >
-                <TemplateThumb body={template.dashboard} />
-                <span className="text-sm font-semibold text-ink group-hover:text-amber">{template.name}</span>
-                <span className="text-xs leading-relaxed text-ink-dim">{template.description}</span>
-              </button>
-            ))}
-          </div>
-        </Panel>
+        <div ref={templatePicker} tabIndex={-1} className="min-w-0 scroll-mt-16">
+          <Panel title="Choose a starting layout">
+            {templates.resource.status === "loading" && <Loading />}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(templates.resource.data ?? []).map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    create(template.id);
+                  }}
+                  className="group flex flex-col gap-2 rounded-xs border border-hairline bg-panel-950 p-3 text-left transition-colors hover:border-amber-dim disabled:opacity-50"
+                >
+                  <TemplateThumb body={template.dashboard} />
+                  <span className="text-sm font-semibold text-ink group-hover:text-amber">{template.name}</span>
+                  <span className="text-xs leading-relaxed text-ink-dim">{template.description}</span>
+                </button>
+              ))}
+            </div>
+          </Panel>
+        </div>
       </div>
     </>
   );

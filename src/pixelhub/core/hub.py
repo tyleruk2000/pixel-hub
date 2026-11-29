@@ -737,21 +737,31 @@ class Hub:
 
     # -- apps ----------------------------------------------------------------------------
 
-    async def set_app_config(self, app_id: str, raw: dict[str, Any]) -> InstalledApp:
+    def configured_app(
+        self,
+        app_id: str,
+        raw: dict[str, Any],
+        *,
+        prefix: tuple[str | int, ...] = ("body", "config"),
+    ) -> InstalledApp:
+        """Build an independent instance and report validation errors at the submitted fields."""
         app = self.registry.get(app_id)
         try:
             config = app.validate_config(raw)
         except ValidationError as exc:
-            raise ConfigInvalidError(_config_errors(exc, ("body", "config"))) from exc
+            raise ConfigInvalidError(_config_errors(exc, prefix)) from exc
         try:
-            updated = app.with_config(config)
+            return app.with_config(config)
         except Exception as exc:
             log.exception("app %s rejected its config", app_id, extra={"app_id": app_id})
             raise SettingsError(f"{app.manifest.name} rejected the config: {exc}") from exc
-        record = AppRecord(self.is_enabled(app_id), _stored_config(config))
+
+    async def set_app_config(self, app_id: str, raw: dict[str, Any]) -> InstalledApp:
+        updated = self.configured_app(app_id, raw)
+        record = AppRecord(self.is_enabled(app_id), _stored_config(updated.plugin.config))
         await asyncio.to_thread(self.store.put_app, app_id, record)
         await self.engine.reconfigure(updated)
-        self.events.emit("settings.changed", f"{app.manifest.name} settings saved", app=app_id)
+        self.events.emit("settings.changed", f"{updated.manifest.name} settings saved", app=app_id)
         return updated
 
     async def run_action(self, app_id: str, action_id: str, *, source: str = "api") -> AppAction:
@@ -864,6 +874,15 @@ class Hub:
         if reference:
             raise ConfigInvalidError(reference)
         targets = backup.restorable_targets(set(self.registry.apps), automation)
+        for index, target in enumerate(targets):
+            configs = {
+                app_id: self.configured_app(
+                    app_id, raw, prefix=("body", "targets", index, "app_configs", app_id)
+                ).plugin.config.model_dump(mode="json")
+                for app_id, raw in target.app_configs.items()
+                if app_id in self.registry.apps
+            }
+            targets[index] = target.model_copy(update={"app_configs": configs})
         sections, notes = self._restorable_sections(backup)
         settings: dict[str, BaseModel] = {
             "display": backup.display,
@@ -875,26 +894,27 @@ class Hub:
             "main_target": backup.main_target,
             **sections,
         }
-        await asyncio.to_thread(
-            self.store.replace_configuration,
-            {key: value.model_dump(mode="json") for key, value in settings.items()},
-            records,
-            [TargetRecord(t.id, t.model_dump(mode="json")) for t in targets],
-        )
-        self.main_target = backup.main_target
-        self.display_settings, self.general = backup.display, backup.general
-        self.automation, self.pin = automation, StoredPin()
-        for app_id, record in records.items():
-            self._enabled[app_id] = record.enabled
-            await self.engine.reconfigure(updated[app_id])
-        self.engine.set_preferences(preferences_from(backup.general))
-        self.data = backup.data
-        if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
-            self.engine.request_render_all()
-        self._replan()
-        self.engine.set_brightness(self.scheduler.brightness)
-        self.panel.update(panel, self._shown_display())
-        await self.devices.restored(targets)
+        async with self.devices.configuration_lock:
+            await asyncio.to_thread(
+                self.store.replace_configuration,
+                {key: value.model_dump(mode="json") for key, value in settings.items()},
+                records,
+                [TargetRecord(t.id, t.model_dump(mode="json")) for t in targets],
+            )
+            self.main_target = backup.main_target
+            self.display_settings, self.general = backup.display, backup.general
+            self.automation, self.pin = automation, StoredPin()
+            for app_id, record in records.items():
+                self._enabled[app_id] = record.enabled
+                await self.engine.reconfigure(updated[app_id])
+            self.engine.set_preferences(preferences_from(backup.general))
+            self.data = backup.data
+            if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
+                self.engine.request_render_all()
+            self._replan()
+            self.engine.set_brightness(self.scheduler.brightness)
+            self.panel.update(panel, self._shown_display())
+            await self.devices.restored(targets)
         await self._run_event_sources()
         await self._apply_restored_sections(sections)
         if backup.dashboards is not None:

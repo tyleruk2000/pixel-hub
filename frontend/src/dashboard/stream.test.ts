@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Dashboard } from "./model";
 import { EMPTY_SNAPSHOT, reduce, streamUrl } from "./stream";
 
 describe("dashboard stream", () => {
@@ -17,5 +18,26 @@ describe("dashboard stream", () => {
     s = reduce(s, { type: "state", source: "weather", rev: 1, state: { a: 1 }, meta: { health: "ok" } }, 0);
     s = reduce(s, { type: "state", source: "weather", rev: 2, state: { a: 2 }, meta: { health: "ok" } }, 0);
     expect(s.sources.get("weather")?.state).toEqual({ a: 2 });
+  });
+
+  it("drops old app states when reconnecting under a different grant", () => {
+    const dashboard: Dashboard = {
+      id: "db_abc123", name: "Home", updated_at: "2026-11-28T09:41:27Z", revision: 1,
+      theme: "instrument", appearance: {}, access: "public", public_control: false,
+      display: { rotate: false, dwell_s: 30, header: true, burn_in: { shift: false, dim_after_min: 0, night_screen: false } },
+      pages: [{ id: "p1", name: "Today", rows: 4, portrait: "auto", widgets: [{
+        id: "w1", type: "stack", options: {}, landscape: { x: 0, y: 0, w: 4, h: 3 },
+        children: [{ id: "w1", type: "value", app: "diary", options: { path: "entries.0" } }],
+      }] }],
+    };
+    const hello = {
+      type: "hello", dashboard, server_time: dashboard.updated_at, timezone: null, hour_format: 24, units: "metric",
+    } as const;
+    const privateHello = { ...hello, access: { via: "token", control: false, signed_in: false } } as const;
+    const connected = reduce(EMPTY_SNAPSHOT, privateHello, 0);
+    const privateState = reduce(connected, { type: "state", source: "diary", rev: 1, state: { entries: ["private"] }, meta: { health: "ok" } }, 0);
+    expect(reduce(privateState, privateHello, 0).sources.has("diary")).toBe(true);
+    const downgraded = reduce(privateState, { ...hello, access: { via: "public", control: false, signed_in: false } }, 0);
+    expect(downgraded.sources.size).toBe(0);
   });
 });

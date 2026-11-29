@@ -54,7 +54,7 @@ export function Panel({
 }) {
   const headingId = id ? `${id}-title` : undefined;
   return (
-    <section aria-labelledby={headingId} className={`surface flex min-w-0 flex-col rounded-sm ${className}`}>
+    <section id={id} aria-labelledby={headingId} className={`surface flex min-w-0 flex-col rounded-sm ${className}`}>
       <header className="flex min-h-10 items-center justify-between gap-3 border-b border-hairline px-4 py-2">
         <h2 id={headingId} className="label-engraved text-ink-dim">
           {title}

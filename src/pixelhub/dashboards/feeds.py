@@ -281,6 +281,9 @@ class FeedHub:
             subscriber.sources = frozenset()
 
     async def _leave(self, subscriber: Subscriber, source: str) -> None:
+        subscriber.pending.pop(source, None)
+        if not subscriber.pending:
+            subscriber.ready.clear()
         feed = self._feeds.get(source)
         if feed is None:
             return

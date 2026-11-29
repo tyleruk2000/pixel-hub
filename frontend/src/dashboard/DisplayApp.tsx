@@ -76,7 +76,7 @@ export function DisplayApp({ params }: { readonly params: DisplayParams }) {
   useEffect(() => {
     document.title = dashboard ? `${dashboard.name} · PixelHub` : "PixelHub dashboard";
   }, [dashboard]);
-  if (snapshot.link === "denied" && !dashboard) return <Denied reason={snapshot.reason} />;
+  if (snapshot.link === "denied") return <Denied reason={snapshot.reason} />;
   if (!dashboard) {
     return (
       <div className="dash" data-theme={params.theme ?? "instrument"}>
@@ -96,7 +96,7 @@ function Denied({ reason }: { readonly reason: string | null }) {
         <div style={{ maxWidth: 520, textAlign: "center", lineHeight: 1.5 }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>This screen cannot show the dashboard</h1>
           <p className="w-dim" style={{ margin: "0 0 16px" }}>
-            {reason === "access revoked" ? "Its display link was revoked." : "The dashboard is private."} Open it from PixelHub while signed in,
+            {reason === "access revoked" ? "This screen lost access to the dashboard." : "The dashboard is private."} Open it from PixelHub while signed in,
             or use a new display link from the dashboard's sharing settings.
           </p>
           <a className="dash-button" href="/dashboards">
@@ -253,12 +253,10 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
           </main>
         </div>
         {snapshot.link !== "live" && (
-          <div className="dash-banner" role="status" data-tone={snapshot.link === "denied" ? "bad" : undefined}>
-            {snapshot.link === "denied"
-              ? "This screen lost access to the dashboard."
-              : snapshot.lastSeen === null
-                ? "Connecting to PixelHub"
-                : `Offline for ${duration((now - snapshot.lastSeen) / 1000)}. Showing the last data; reconnecting.`}
+          <div className="dash-banner" role="status">
+            {snapshot.lastSeen === null
+              ? "Connecting to PixelHub"
+              : `Offline for ${duration((now - snapshot.lastSeen) / 1000)}. Showing the last data; reconnecting.`}
           </div>
         )}
         {!showHeader && dots}

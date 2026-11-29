@@ -25,6 +25,34 @@ export function clampRect(rect: Rect, columns: number, rows: number): Rect {
 
 export type Layout = ReadonlyMap<string, Rect>;
 
+export function readingOrder(layout: Layout): string[] {
+  return [...layout].sort(([, a], [, b]) => a.y - b.y || a.x - b.x).map(([id]) => id);
+}
+
+function fits(rect: Rect, taken: readonly Rect[], columns: number, rows: number): boolean {
+  return rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= columns && rect.y + rect.h <= rows &&
+    !taken.some((other) => overlaps(rect, other));
+}
+
+function validLayout(layout: Layout, columns: number, rows: number): boolean {
+  const taken: Rect[] = [];
+  for (const rect of layout.values()) {
+    if (!fits(rect, taken, columns, rows)) return false;
+    taken.push(rect);
+  }
+  return true;
+}
+
+function swapPositions(layout: Layout, a: string, b: string, columns: number, rows: number): Map<string, Rect> | null {
+  const first = layout.get(a);
+  const second = layout.get(b);
+  if (!first || !second) return null;
+  const next = new Map(layout);
+  next.set(a, { ...first, x: second.x, y: second.y });
+  next.set(b, { ...second, x: first.x, y: first.y });
+  return validLayout(next, columns, rows) ? next : null;
+}
+
 /**
  * Put `id` at `rect` and push every widget it now covers straight down, below it,
  * cascading (each pushed widget pushes those it lands on). Pushed widgets then rise
@@ -62,6 +90,78 @@ export function placeWithPush(layout: Layout, id: string, rect: Rect, rows: numb
     next.set(other, { ...r, y });
   }
   return [...next.values()].every((r) => r.y + r.h <= rows) ? next : null;
+}
+
+/** Try pushing, then an exchange of positions, then the closest free cell at the requested size. */
+export function placeWithFallback(layout: Layout, id: string, rect: Rect, columns: number, rows: number): Map<string, Rect> | null {
+  const target = clampRect(rect, columns, rows);
+  const pushed = placeWithPush(layout, id, target, rows);
+  if (pushed && validLayout(pushed, columns, rows)) return pushed;
+
+  const current = layout.get(id);
+  const remaining = new Map(layout);
+  remaining.delete(id);
+  const hits = [...remaining].filter(([, other]) => overlaps(target, other));
+  const hit = hits.length === 1 ? hits[0]?.[0] : undefined;
+  if (hit && current?.w === target.w && current.h === target.h) {
+    const swapped = swapPositions(layout, id, hit, columns, rows);
+    if (swapped) return swapped;
+  }
+  if (!validLayout(remaining, columns, rows)) return null;
+
+  const taken = [...remaining.values()];
+  let nearest: Rect | null = null;
+  let distance = Infinity;
+  for (let y = 0; y + target.h <= rows; y += 1) {
+    for (let x = 0; x + target.w <= columns; x += 1) {
+      const candidate = { ...target, x, y };
+      const steps = Math.abs(target.x - x) + Math.abs(target.y - y);
+      if (steps < distance && fits(candidate, taken, columns, rows)) {
+        nearest = candidate;
+        distance = steps;
+      }
+    }
+  }
+  return nearest ? new Map(layout).set(id, nearest) : null;
+}
+
+/** Exchange neighboring widgets in reading order, reflowing if their footprints do not fit the old slots. */
+export function moveInReadingOrder(layout: Layout, id: string, direction: -1 | 1, columns: number, rows: number): Map<string, Rect> | null {
+  const order = readingOrder(layout);
+  const index = order.indexOf(id);
+  const neighbor = order[index + direction];
+  if (index < 0 || neighbor === undefined) return null;
+  order[index] = neighbor;
+  order[index + direction] = id;
+  const swapped = swapPositions(layout, id, neighbor, columns, rows);
+  if (swapped && readingOrder(swapped).every((key, i) => key === order[i])) return swapped;
+
+  const next = new Map<string, Rect>();
+  const taken: Rect[] = [];
+  const totalCells = columns * rows;
+  // Try alternate positions when a greedy choice blocks a later widget. Cap the
+  // search so a densely packed page cannot stall the editor.
+  const attemptLimit = totalCells * 8;
+  let attempts = 0;
+  const pack = (index: number, firstCell: number): boolean => {
+    const key = order[index];
+    if (key === undefined) return true;
+    const rect = layout.get(key);
+    if (!rect) return false;
+    for (let cell = firstCell; cell < totalCells; cell += 1) {
+      if (attempts >= attemptLimit) return false;
+      attempts += 1;
+      const candidate = { ...rect, x: cell % columns, y: Math.floor(cell / columns) };
+      if (!fits(candidate, taken, columns, rows)) continue;
+      next.set(key, candidate);
+      taken.push(candidate);
+      if (pack(index + 1, cell + 1)) return true;
+      next.delete(key);
+      taken.pop();
+    }
+    return false;
+  };
+  return pack(0, 0) ? next : null;
 }
 
 /** Slide widgets up into empty rows above them (reading order), as far as they go. */

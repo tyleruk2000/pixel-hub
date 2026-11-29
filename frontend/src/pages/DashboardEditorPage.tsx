@@ -3,10 +3,10 @@
  * the inspector, pages, undo/redo, autosaved drafts and explicit publishing.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "../api/client";
 import { Button, Loading, Notice, PageHeader, Panel } from "../components/ui";
-import { dashboardApi } from "../dashboard/api";
+import { dashboardApi, type DashboardApi } from "../dashboard/api";
 import {
   addPage,
   addWidget,
@@ -19,6 +19,7 @@ import {
   placeWidget,
   removePage,
   removeWidgets,
+  reorderWidget,
   setRows,
   toAutoPortrait,
   toCustomPortrait,
@@ -36,16 +37,32 @@ import type { WidgetEnv } from "../dashboard/widgets/context";
 import { useApi } from "../hooks/useApi";
 import { navigate } from "../hooks/useLocation";
 import { EditorCanvas } from "./dashboards/EditorCanvas";
+import { PageOverview, WidgetOrder } from "./dashboards/EditorNavigation";
 import { Inspector, type AppChoice } from "./dashboards/Inspector";
 import { Palette } from "./dashboards/Palette";
 import { AccessPanel, DisplayPanel, LookPanel, PagePanel } from "./dashboards/SettingsPanels";
 import "../dashboard/dashboard.css";
+import "./dashboards/editor.css";
 
 type SaveState = "saved" | "unsaved" | "saving" | "published" | "error";
+type WriteAction = "publish" | "discard";
 const AUTOSAVE_MS = 1200;
+
+interface DraftRevision {
+  readonly published: DashboardBody;
+  readonly saved: DashboardBody | null;
+  readonly failed?: DashboardBody;
+}
+
+// Finish the old editor's last write before reopening the same dashboard.
+const departingDrafts = new Map<string, { readonly body: DashboardBody; readonly saved: Promise<boolean> }>();
 
 function same(a: DashboardBody, b: DashboardBody): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function persistDraft(api: DashboardApi, id: string, body: DashboardBody, published: DashboardBody) {
+  return same(body, published) ? api.discardDraft(id) : api.saveDraft(id, body);
 }
 
 function message(error: unknown): string {
@@ -61,30 +78,44 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
   const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
   const [history, setHistory] = useState<History<DashboardBody> | null>(null);
   const [published, setPublished] = useState<DashboardBody | null>(null);
+  const [initialSaved, setInitialSaved] = useState<DashboardBody | null>(null);
   const [link, setLink] = useState<DashboardLink | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [apps, setApps] = useState<AppChoice[]>([]);
 
   useEffect(() => {
-    api.get(dashboardId).then(
-      (detail) => {
+    let mounted = true;
+    const departing = departingDrafts.get(dashboardId);
+    const load = async () => {
+      try {
+        const recovered = departing && !(await departing.saved) ? departing.body : null;
+        const detail = await api.get(dashboardId);
+        if (!mounted) return;
         const body = bodyOf(detail.dashboard);
+        const saved = detail.draft ?? body;
         setPublished(body);
+        setInitialSaved(saved);
         setLink(detail.link);
-        setHistory(start(detail.draft ?? body));
-        if (detail.draft && detail.draft_saved_at) setDraftNote(`Unpublished changes from ${new Date(detail.draft_saved_at).toLocaleString()}.`);
-      },
-      (error: unknown) => {
-        setLoadError(message(error));
-      },
-    );
+        setHistory(start(recovered ?? saved));
+        if (recovered) {
+          if (departingDrafts.get(dashboardId) === departing) departingDrafts.delete(dashboardId);
+          setDraftNote("Changes from your previous visit are back in the editor. Saving them again.");
+        } else if (detail.draft && detail.draft_saved_at) {
+          setDraftNote(`Unpublished changes from ${new Date(detail.draft_saved_at).toLocaleString()}.`);
+        }
+      } catch (error) {
+        if (mounted) setLoadError(message(error));
+      }
+    };
+    void load();
     mainApi.apps().then(
       (list) => {
-        setApps(list.filter((a) => a.enabled).map((a) => ({ id: a.id, name: a.manifest.name })));
+        if (mounted) setApps(list.filter((a) => a.enabled).map((a) => ({ id: a.id, name: a.manifest.name })));
       },
       () => undefined,
     );
+    return () => { mounted = false; };
   }, [api, mainApi, dashboardId]);
 
   if (loadError) {
@@ -95,7 +126,7 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
       </>
     );
   }
-  if (!history || !published) return <Loading label="Opening the dashboard" />;
+  if (!history || !published || !initialSaved) return <Loading label="Opening the dashboard" />;
   return (
     <Editor
       dashboardId={dashboardId}
@@ -104,6 +135,7 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
       setHistory={setHistory}
       published={published}
       setPublished={setPublished}
+      initialSaved={initialSaved}
       link={link}
       setLink={setLink}
       apps={apps}
@@ -114,30 +146,40 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
 
 interface EditorProps {
   readonly dashboardId: string;
-  readonly api: ReturnType<typeof dashboardApi>;
+  readonly api: DashboardApi;
   readonly history: History<DashboardBody>;
   readonly setHistory: (update: (h: History<DashboardBody> | null) => History<DashboardBody> | null) => void;
   readonly published: DashboardBody;
   readonly setPublished: (body: DashboardBody) => void;
+  readonly initialSaved: DashboardBody;
   readonly link: DashboardLink | null;
   readonly setLink: (link: DashboardLink | null) => void;
   readonly apps: readonly AppChoice[];
   readonly draftNote: string | null;
 }
 
-function Editor({ dashboardId, api, history, setHistory, published, setPublished, link, setLink, apps, draftNote }: EditorProps) {
+function Editor({ dashboardId, api, history, setHistory, published, setPublished, initialSaved, link, setLink, apps, draftNote }: EditorProps) {
   const body = history.present;
   const [pageId, setPageId] = useState(() => body.pages[0]?.id ?? "p1");
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>(DEFAULT_SCREEN);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [tab, setTab] = useState<"add" | "widget">("add");
   const [save, setSave] = useState<SaveState>(same(body, published) ? "published" : "saved");
+  const [writeAction, setWriteAction] = useState<WriteAction | null>(null);
+  const [draft, setDraft] = useState<DraftRevision>({ published, saved: initialSaved });
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(draftNote);
   const [rowsProblem, setRowsProblem] = useState<string | null>(null);
   const clipboard = useRef<Widget[]>([]);
-  const lastSaved = useRef<DashboardBody>(body);
+  const overviewButton = useRef<HTMLButtonElement>(null);
+  const screenLinks = useRef<HTMLDivElement>(null);
+  const draftTimer = useRef<number | undefined>(undefined);
+  const activeWrite = useRef<Promise<DashboardBody | null> | null>(null);
+  const serverRevision = useRef(draft);
+  const latestBody = useRef(body);
   const orientation: Orientation = screenOrientation(screen);
+  const narrow = screen.width < NARROW_PX;
   const page = findPage(body, pageId) ?? body.pages[0];
   const installed = useMemo(() => new Set(apps.map((a) => a.id)), [apps]);
 
@@ -163,60 +205,116 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
     [setHistory],
   );
 
-  // Autosave a draft shortly after each change; publishing is explicit.
+  const recordRevision = useCallback((revision: DraftRevision) => {
+    serverRevision.current = revision;
+    setDraft(revision);
+  }, []);
+
+  useLayoutEffect(() => {
+    latestBody.current = body;
+  }, [body]);
+
+  useEffect(() => () => {
+    window.clearTimeout(draftTimer.current);
+    const target = latestBody.current;
+    const pending = activeWrite.current;
+    const saved = serverRevision.current.saved;
+    if (!pending && saved && same(target, saved)) return;
+
+    const flush = async () => {
+      if (await pending === target) return true;
+      const revision = serverRevision.current;
+      if (revision.saved && same(target, revision.saved)) return true;
+      await persistDraft(api, dashboardId, target, revision.published);
+      return true;
+    };
+    const departing = { body: target, saved: flush().catch(() => false) };
+    departingDrafts.set(dashboardId, departing);
+    void departing.saved.then((ok) => {
+      if (ok && departingDrafts.get(dashboardId) === departing) departingDrafts.delete(dashboardId);
+    });
+  }, [api, dashboardId]);
+
+  const pendingChanges = Boolean(writeAction) || save === "saving" || !draft.saved || !same(body, draft.saved);
   useEffect(() => {
-    if (same(body, lastSaved.current)) return;
+    if (!pendingChanges) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); };
+  }, [pendingChanges]);
+
+  // Recheck the latest edit when each write settles, including an undo to an earlier snapshot.
+  useEffect(() => {
+    if (writeAction || activeWrite.current || body === draft.failed || (draft.saved && same(body, draft.saved))) return;
     setSave("unsaved");
     const id = window.setTimeout(() => {
       setSave("saving");
-      const target = body;
-      const request = same(target, published) ? api.discardDraft(dashboardId) : api.saveDraft(dashboardId, target);
-      request.then(
+      const matchesPublished = same(body, published);
+      const writing = persistDraft(api, dashboardId, body, published).then(
         () => {
-          lastSaved.current = target;
-          setSave(same(target, published) ? "published" : "saved");
+          recordRevision({ published, saved: body });
+          setSave(matchesPublished ? "published" : "saved");
+          return null;
         },
         (error: unknown) => {
+          recordRevision({ published, saved: null, failed: body });
           setSave("error");
           setProblem(message(error));
+          return null;
         },
-      );
+      ).finally(() => {
+        if (activeWrite.current === writing) activeWrite.current = null;
+      });
+      activeWrite.current = writing;
     }, AUTOSAVE_MS);
+    draftTimer.current = id;
     return () => {
       window.clearTimeout(id);
     };
-  }, [body, published, api, dashboardId]);
+  }, [body, published, writeAction, draft, api, dashboardId, recordRevision]);
 
-  const publish = () => {
-    setSave("saving");
-    api.publish(dashboardId, body).then(
-      (detail) => {
-        const next = bodyOf(detail.dashboard);
-        lastSaved.current = next;
-        setPublished(next);
-        setSave("published");
+  const writeDashboard = (action: WriteAction) => {
+    if (action === "discard" && !window.confirm("Discard the unpublished changes and go back to the published dashboard?")) return;
+    window.clearTimeout(draftTimer.current);
+    setWriteAction(action);
+    setProblem(null);
+    // A delayed draft request must reach the server before publishing or discarding it.
+    const writing = Promise.resolve(activeWrite.current).then(() => action === "publish"
+      ? api.publish(dashboardId, body)
+      : api.discardDraft(dashboardId)
+    ).then((detail) => {
+      const next = bodyOf(detail.dashboard);
+      if (action === "publish") {
+        // The server fills defaults on publish. Match that published snapshot in history
+        // while preserving any edits made since the request started.
+        const canonical = (entry: DashboardBody) => entry === body ? next : entry;
+        setHistory((h) => h ? {
+          ...h,
+          present: canonical(h.present),
+          past: h.past.map(canonical),
+          future: h.future.map(canonical),
+        } : h);
         setNotice("Published. Screens showing this dashboard have it now.");
-      },
-      (error: unknown) => {
-        setSave("error");
-        setProblem(message(error));
-      },
-    );
-  };
-
-  const discard = () => {
-    if (!window.confirm("Discard the unpublished changes and go back to the published dashboard?")) return;
-    api.discardDraft(dashboardId).then(
-      () => {
-        lastSaved.current = published;
-        setHistory(() => start(published));
-        setSave("published");
+      } else {
+        setHistory((h) => h?.present === body ? start(next) : h);
         setNotice(null);
-      },
-      (error: unknown) => {
-        setProblem(message(error));
-      },
-    );
+      }
+      recordRevision({ published: next, saved: next });
+      setPublished(next);
+      setSave("published");
+      setProblem(null);
+      return body;
+    }, (error: unknown) => {
+      setSave("error");
+      setProblem(message(error));
+      return null;
+    }).finally(() => {
+      if (activeWrite.current === writing) activeWrite.current = null;
+      setWriteAction(null);
+    });
+    activeWrite.current = writing;
   };
 
   const select = useCallback((ids: string[], additive: boolean) => {
@@ -232,14 +330,15 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
     if (ids.length > 0) setTab("widget");
   }, []);
 
-  const add = (spec: WidgetSpec) => {
+  const add = (spec: WidgetSpec, cell?: Pick<Rect, "x" | "y">) => {
     if (!page) return;
+    if (spec.binding.kind === "fixed" && !spec.binding.app.startsWith("@") && !installed.has(spec.binding.app)) return;
     const result = addWidget(body, page.id, {
       type: spec.type,
       app: defaultApp(spec, apps.map((a) => a.id)),
       options: spec.defaults,
       size: spec.size,
-    });
+    }, cell ? { ...cell, orientation, narrow } : undefined);
     if ("error" in result) {
       setProblem(result.error);
       return;
@@ -314,26 +413,27 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   });
 
   if (!page) return null;
-  const narrow = screen.width < NARROW_PX;
   const rects = editLayout(page, orientation, narrow);
   const columns = orientation === "landscape" ? 12 : 6;
+  const saveStatus = writeAction ? "saving" : save;
   const saveText = {
     saved: "Draft saved",
     unsaved: "Unsaved edits",
     saving: "Saving…",
     published: "Published",
     error: "Not saved",
-  }[save];
+  }[saveStatus];
 
   const changePage = (id: string) => {
     setPageId(id);
     setSelection(new Set());
+    setRowsProblem(null);
   };
 
   return (
     <div className="dash-editor">
       <PageHeader kicker="Dashboard" title={body.name}>
-        <span role="status" className={`font-mono text-[11px] uppercase tracking-[0.12em] ${save === "error" ? "text-red" : save === "published" ? "text-green" : "text-ink-faint"}`}>
+        <span role="status" className={`font-mono text-[11px] uppercase tracking-[0.12em] ${saveStatus === "error" ? "text-red" : saveStatus === "published" ? "text-green" : "text-ink-faint"}`}>
           {saveText}
         </span>
         <Button size="sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={history.past.length === 0} onClick={() => {
@@ -347,11 +447,11 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
           Redo
         </Button>
         {!same(body, published) && (
-          <Button size="sm" variant="ghost" onClick={discard}>
+          <Button size="sm" variant="ghost" onClick={() => { writeDashboard("discard"); }} busy={writeAction === "discard"} disabled={writeAction === "publish"}>
             Discard changes
           </Button>
         )}
-        <Button variant="primary" busy={save === "saving"} disabled={same(body, published)} onClick={publish}>
+        <Button variant="primary" busy={writeAction === "publish"} disabled={writeAction === "discard" || same(body, published)} onClick={() => { writeDashboard("publish"); }}>
           Publish
         </Button>
       </PageHeader>
@@ -366,9 +466,9 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
         </Notice>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <nav aria-label="Pages" className="flex min-w-0 flex-wrap items-center gap-1">
-          {body.pages.map((p, i) => (
+          {body.pages.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -376,14 +476,12 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
               onClick={() => {
                 changePage(p.id);
               }}
-              className={`h-8 rounded-xs border px-3 text-sm ${p.id === page.id ? "border-amber-dim bg-panel-800 text-amber" : "border-hairline text-ink-dim hover:text-ink"}`}
+              className={`h-8 min-w-0 max-w-full truncate rounded-xs border px-3 text-sm ${p.id === page.id ? "border-amber-dim bg-panel-800 text-amber" : "border-hairline text-ink-dim hover:text-ink"}`}
             >
-              <span className="mr-1.5 font-mono text-[10px] text-ink-faint">{i + 1}</span>
               {p.name}
-              <span className="ml-1.5 font-mono text-[10px] text-ink-faint">{p.widgets.length}</span>
             </button>
           ))}
-          <Button size="sm" variant="ghost" aria-label="Add a page" onClick={() => {
+          <Button size="sm" variant="ghost" onClick={() => {
             const result = addPage(body, `Page ${body.pages.length + 1}`);
             if (!result) setProblem("A dashboard has at most 12 pages.");
             else {
@@ -391,10 +489,41 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
               changePage(result.id);
             }
           }}>
-            + Page
+            Add page
           </Button>
+          <button
+            ref={overviewButton}
+            type="button"
+            aria-expanded={overviewOpen}
+            aria-controls="ed-page-overview"
+            onClick={() => {
+              setOverviewOpen((open) => !open);
+            }}
+            className={`h-8 rounded-xs border px-2.5 font-mono text-[10.5px] uppercase tracking-[0.10em] ${overviewOpen ? "border-amber-dim bg-panel-800 text-amber" : "border-hairline text-ink-dim hover:text-ink"}`}
+          >
+            Page overview
+          </button>
         </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            size="sm"
+            variant={body.display.rotate ? "primary" : "default"}
+            aria-pressed={body.display.rotate}
+            title="Cycle through pages on the published dashboard"
+            onClick={() => {
+              commit({ ...body, display: { ...body.display, rotate: !body.display.rotate } });
+            }}
+          >
+            Rotate pages
+          </Button>
+          <Button size="sm" onClick={() => {
+            screenLinks.current?.scrollIntoView({ block: "start" });
+            screenLinks.current?.focus({ preventScroll: true });
+          }}>
+            Screen links
+          </Button>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2 xl:ml-auto">
           <div role="radiogroup" aria-label="Orientation" className="flex">
             {(["landscape", "portrait"] as const).map((o) => (
               <button
@@ -405,7 +534,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
                 onClick={() => {
                   setScreen((s) => screenFor(s, o));
                 }}
-                className={`h-8 border px-3 font-mono text-[10.5px] uppercase tracking-[0.12em] first:rounded-l-xs last:rounded-r-xs ${orientation === o ? "border-amber-dim bg-panel-800 text-amber" : "border-hairline text-ink-dim"}`}
+                className={`h-8 border px-2 font-mono text-[10.5px] uppercase tracking-[0.12em] first:rounded-l-xs last:rounded-r-xs sm:px-3 ${orientation === o ? "border-amber-dim bg-panel-800 text-amber" : "border-hairline text-ink-dim"}`}
               >
                 {o === "landscape" ? "Landscape" : "Upright"}
               </button>
@@ -420,7 +549,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             onChange={(event) => {
               setScreen(SCREENS.find((s) => s.id === event.target.value) ?? DEFAULT_SCREEN);
             }}
-            className="h-8 rounded-xs border border-hairline bg-panel-950 px-2 font-mono text-xs text-ink-dim"
+            className="h-8 max-w-[194px] rounded-xs border border-hairline bg-panel-950 px-2 font-mono text-[11px] text-ink-dim sm:max-w-none sm:text-xs"
           >
             {SCREENS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -431,10 +560,24 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
         </div>
       </div>
 
+      {overviewOpen && (
+        <PageOverview
+          pages={body.pages}
+          currentPage={page.id}
+          orientation={orientation}
+          narrow={narrow}
+          onOpen={(id) => {
+            changePage(id);
+            setOverviewOpen(false);
+            overviewButton.current?.focus();
+          }}
+        />
+      )}
+
       {orientation === "portrait" && (
         <p className="mb-2 text-xs text-ink-faint">
           {page.portrait === "auto"
-            ? "Upright, this page is arranged automatically from the landscape layout. Move or resize a widget to arrange it yourself."
+            ? "Upright, this page is arranged automatically from the landscape layout. Edit it to make your own arrangement."
             : "This page has its own upright arrangement. "}
           {page.portrait === "custom" && (
             <button type="button" className="text-amber underline-offset-2 hover:underline" onClick={() => {
@@ -448,6 +591,19 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
+          <WidgetOrder
+            page={page}
+            rects={rects}
+            selection={selection}
+            onChoose={(id) => {
+              select([id], false);
+            }}
+            onMove={(id, direction) => {
+              const next = reorderWidget(body, page.id, id, direction, orientation, narrow);
+              if (next) commit(next);
+              else setProblem("These widgets do not fit in that order. Make room or change their sizes first.");
+            }}
+          />
           <EditorCanvas
             body={body}
             pageId={page.id}
@@ -460,11 +616,11 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             onCommit={(next) => {
               commit(next);
             }}
+            onPaletteDrop={add}
             maxHeight={orientation === "portrait" ? 720 : 620}
           />
-          <p className="mt-2 text-xs text-ink-faint">
-            Live data, with your unpublished changes. Drag a widget to move it (others make room), drag its corner to resize. Shift-click selects several. Ctrl+Z undoes; Ctrl+C, Ctrl+V and
-            Ctrl+D copy, paste and duplicate; Delete removes.
+          <p className="ed-keyboard-help mt-2 text-xs text-ink-faint">
+            Drag from Add widget to place a tile. Drag a tile to move it or drag its corner to resize. Shift-click selects several. Ctrl+Z undoes; Ctrl+C, Ctrl+V and Ctrl+D copy, paste and duplicate; Delete removes.
           </p>
         </div>
         <aside className="surface rounded-sm lg:sticky lg:top-16" aria-label="Widgets">
@@ -583,20 +739,21 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             commit(change(body), key);
           }} />
         </Panel>
-        <Panel title="Sharing">
-          <AccessPanel
-            dashboardId={dashboardId}
-            body={body}
-            published={published}
-            link={link}
-            api={api}
-            pageCount={body.pages.length}
-            onLink={setLink}
-            onChange={(change, key) => {
-              commit(change(body), key);
-            }}
-          />
-        </Panel>
+        <div ref={screenLinks} tabIndex={-1} className="min-w-0 scroll-mt-16">
+          <Panel title="Screen links" className="h-full">
+            <AccessPanel
+              dashboardId={dashboardId}
+              body={body}
+              published={published}
+              link={link}
+              api={api}
+              onLink={setLink}
+              onChange={(change, key) => {
+                commit(change(body), key);
+              }}
+            />
+          </Panel>
+        </div>
       </div>
       <p className="mt-5">
         <a

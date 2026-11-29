@@ -126,6 +126,111 @@ def test_options_are_bounded() -> None:
         )
 
 
+def stack(*children: dict[str, Any], **options: Any) -> dict[str, Any]:
+    return {
+        "id": "w1",
+        "type": "stack",
+        "landscape": {"x": 0, "y": 0, "w": 5, "h": 4},
+        "options": options,
+        "children": children,
+    }
+
+
+def test_smart_stack_validates_flat_children_and_boundaries() -> None:
+    child = {"id": "w2", "type": "gauge", "app": "diary", "options": {"path": "count"}}
+    valid = Widget.model_validate(stack(child, {**child, "id": "w3"}, interval_s=12))
+    assert valid.sources() == {"diary"}
+    assert valid.children[0].options == {"path": "count"}
+    assert Widget.model_validate_json(valid.model_dump_json()) == valid
+    assert widget("w1", "note", None, (0, 0, 1, 1)).children == ()
+
+    invalid = [
+        (stack(child, child), "unique"),
+        (stack(*({**child, "id": f"w{i}"} for i in range(9))), "8"),
+        (stack({**child, "type": "stack"}), "nested"),
+        (stack({**child, "children": ()}), "extra"),
+        (stack({**child, "options": {"path": "x" * 7000}}), "bytes"),
+        (stack(child, interval_s=0), "interval"),
+        (stack(child, interval_s=True), "interval"),
+        (stack(child, interval_s=301), "interval"),
+        ({**stack(child), "type": "note"}, "children"),
+        ({**stack(child), "app": "diary"}, "app"),
+    ]
+    for data, message in invalid:
+        with pytest.raises(ValidationError, match=message):
+            Widget.model_validate(data)
+
+
+def test_stack_round_trips_drafts_publish_duplicate_and_backup(client: TestClient) -> None:
+    dashboard_id = create(client)
+    url = f"/api/dashboards/{dashboard_id}"
+    child = {
+        "id": "w2",
+        "type": "value",
+        "app": "diary",
+        "title": "Diary count",
+        "options": {"path": "count", "unit": "entries"},
+        "appearance": {"accent": "cyan"},
+    }
+    changed = body(widget("w1", "note", None, (0, 0, 5, 4)))
+    changed["pages"][0]["widgets"] = [stack(child, interval_s=9)]
+    bad = body(widget("w1", "note", None, (0, 0, 5, 4)))
+    bad["pages"][0]["widgets"] = [stack({**child, "app": "not-installed"})]
+    invalid = client.put(f"{url}/draft", json=bad)
+    assert invalid.status_code == 422, invalid.text
+    assert invalid.json()["detail"][0]["loc"] == [
+        "body",
+        "pages",
+        0,
+        "widgets",
+        0,
+        "children",
+        0,
+        "app",
+    ]
+
+    draft = client.put(f"{url}/draft", json=changed)
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["dashboard"]["pages"][0]["widgets"][0]["children"] == []
+    saved_stack = draft.json()["draft"]["pages"][0]["widgets"][0]
+    assert saved_stack["children"][0]["appearance"]["accent"] == "cyan"
+    assert saved_stack["children"][0]["options"] == child["options"]
+    published = client.put(url, json=changed)
+    assert published.status_code == 200, published.text
+    assert published.json()["dashboard"]["pages"][0]["widgets"][0] == saved_stack
+    assert published.json()["draft"] is None
+
+    copy = client.post(f"{url}/duplicate", json={})
+    assert copy.status_code == 201, copy.text
+    assert copy.json()["dashboard"]["pages"][0]["widgets"][0] == saved_stack
+    backup = client.get("/api/settings/backup").json()
+    assert backup["dashboards"][0]["pages"][0]["widgets"][0] == saved_stack
+    assert client.post("/api/settings/restore", json=backup).status_code == 200
+    assert client.get(url).json()["dashboard"]["pages"][0]["widgets"][0] == saved_stack
+
+
+def test_public_stack_stream_deduplicates_sources_and_keeps_redaction(client: TestClient) -> None:
+    document = body(widget("w1", "note", None, (0, 0, 5, 4)), access="public")
+    document["pages"][0]["widgets"] = [
+        stack(
+            {"id": "w2", "type": "value", "app": "diary", "options": {"path": "count"}},
+            {"id": "w3", "type": "value", "app": "diary", "options": {"path": "entries.0"}},
+            {"id": "w4", "type": "system.health", "app": "@system"},
+        ),
+        widget("w5", "note", None, (5, 0, 3, 2)).model_dump(mode="json"),
+    ]
+    created = client.post("/api/dashboards", json={"dashboard": document})
+    assert created.status_code == 201, created.text
+    dashboard_id = created.json()["dashboard"]["id"]
+    log_out(client)
+    with client.websocket_connect(f"/ws/dashboard?id={dashboard_id}") as ws:
+        assert receive_until(ws, "hello")["access"]["via"] == "public"
+        state = receive_until(ws, "state", "diary")["state"]
+        assert state == {"count": 1, "nested": {"ok": True}}
+        assert hub_of(client).dashboards.feeds.active() == {"diary": 1}
+    wait_for(lambda: hub_of(client).dashboards.feeds.active() == {})
+
+
 def test_every_template_is_valid_and_uses_builtin_apps() -> None:
     installed = {app.manifest.id for app in BUILTIN_APPS} | {"@system"}
     for template in TEMPLATES:
@@ -258,6 +363,27 @@ def test_regenerating_the_link_replaces_the_old_one(client: TestClient) -> None:
     assert service.access(dashboard_id, signed_in=False, token=second) is not None
 
 
+def test_public_dashboard_closes_the_revoked_token_connection(client: TestClient) -> None:
+    dashboard_id = create(client, access="public")
+    token = client.post(f"/api/dashboards/{dashboard_id}/link", json={}).json()["token"]
+    log_out(client)
+    with client.websocket_connect(f"/ws/dashboard?id={dashboard_id}&token={token}") as ws:
+        assert receive_until(ws, "hello")["access"]["via"] == "token"
+        assert receive_until(ws, "state", "diary")["state"]["entries"] == ["dentist"]
+        log_in(client)
+        revoked = client.request("DELETE", f"/api/dashboards/{dashboard_id}/link", json={})
+        assert revoked.status_code == 204
+        with pytest.raises(WebSocketDisconnect) as closed:
+            receive_until(ws, "hello")
+        assert closed.value.code == 1008
+        assert closed.value.reason == "access revoked"
+
+    log_out(client)
+    with client.websocket_connect(f"/ws/dashboard?id={dashboard_id}&token={token}") as ws:
+        assert receive_until(ws, "hello")["access"]["via"] == "public"
+        assert "entries" not in receive_until(ws, "state", "diary")["state"]
+
+
 def test_public_dashboard_hides_sensitive_keys_and_system(client: TestClient) -> None:
     dashboard_id = create(client, access="public")
     detail = client.get(f"/api/dashboards/{dashboard_id}").json()["dashboard"]
@@ -317,6 +443,14 @@ def test_preview_stream_follows_requested_sources(client: TestClient) -> None:
         ws.send_json({"type": "sources", "sources": ["diary", "@system", "nope"]})
         assert receive_until(ws, "state", "diary")["state"]["count"] == 1
         assert receive_until(ws, "state", "@system")["state"]["cpu_count"] >= 1
+
+
+def test_preview_duplicates_do_not_crowd_out_other_sources(client: TestClient) -> None:
+    feeds = hub_of(client).dashboards.feeds
+    with client.websocket_connect("/ws/dashboard?id=preview") as ws:
+        receive_until(ws, "hello")
+        ws.send_json({"type": "sources", "sources": ["diary"] * 5000 + ["clock"]})
+        wait_for(lambda: feeds.active() == {"diary": 1, "clock": 1})
 
 
 def test_preview_needs_a_session(client: TestClient) -> None:

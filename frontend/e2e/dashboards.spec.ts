@@ -87,6 +87,7 @@ test("a display link opens the dashboard without signing in, until it is revoked
   const revoked = await page.request.delete(`/api/dashboards/${id}/link`, { headers: { "Content-Type": "application/json" } });
   expect(revoked.status()).toBe(204);
   await expect(wall.getByText("This screen lost access to the dashboard.")).toBeVisible();
+  await expect(wall.getByRole("timer")).toHaveCount(0);
   await wall.reload();
   await expect(wall.getByRole("heading", { name: "This screen cannot show the dashboard" })).toBeVisible();
   await anonymous.close();

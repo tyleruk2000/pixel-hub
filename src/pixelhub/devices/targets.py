@@ -10,7 +10,7 @@ never leave the database (nor enter backups).
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -107,6 +107,8 @@ class StoredTarget(_Model):
     capabilities: DisplayCapabilities
     settings: TargetSettings = Field(default_factory=TargetSettings)
     assignment: Assignment = Field(default_factory=FollowMain)
+    app_configs: dict[AppId, dict[str, Any]] = Field(default_factory=dict)
+    """Complete app settings for this display. Absent apps follow their shared settings."""
     config_version: int = Field(default=1, ge=1, le=4294967295)
     """Devices: increases whenever the config document they receive changes (§4)."""
     config_digest: str = Field(default="", max_length=64)

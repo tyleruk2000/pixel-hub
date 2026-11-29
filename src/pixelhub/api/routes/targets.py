@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
+from pixelhub.api.schemas import AppConfigIn
 from pixelhub.core.devices import DeviceNotFoundError, PairingCodeError
 from pixelhub.core.errors import SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
@@ -94,8 +95,14 @@ class TargetOut(BaseModel):
     effective: Effective
     telemetry: Telemetry
     capabilities: DisplayCapabilities
+    configured_apps: list[str] = Field(default_factory=list)
     recommended: list[str]
     """Apps recommended for this display's technology (a hint, never a restriction)."""
+
+
+class TargetAppConfig(BaseModel):
+    config: dict[str, Any]
+    inherited: bool
 
 
 class TargetIn(_In):
@@ -269,6 +276,7 @@ def target_out(hub: Hub, target_id: str) -> TargetOut:
     view = runtime.view
     profile = render_profile_for(caps)
     return TargetOut(
+        configured_apps=sorted(runtime.instances),
         id=target.id,
         name=target.name,
         group=target.group,
@@ -337,19 +345,47 @@ def get_target(target_id: str, hub: HubDep) -> TargetOut:
     return target_out(hub, target_id)
 
 
+@router.get("/targets/{target_id}/apps/{app_id}/config")
+async def target_app_config(target_id: str, app_id: str, hub: HubDep) -> TargetAppConfig:
+    app = hub.registry.get(app_id)
+    instance = (
+        None if target_id == MAIN_TARGET else hub.devices.runtime(target_id).instances.get(app_id)
+    )
+    effective = instance.app if instance is not None else app
+    return TargetAppConfig(
+        config=effective.plugin.config.model_dump(mode="json"), inherited=instance is None
+    )
+
+
+@router.put("/targets/{target_id}/apps/{app_id}/config")
+async def put_target_app_config(
+    target_id: str, app_id: str, body: AppConfigIn, hub: HubDep
+) -> TargetAppConfig:
+    if target_id == MAIN_TARGET:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the main display uses shared app settings")
+    await hub.devices.set_app_config(target_id, app_id, body.config)
+    return await target_app_config(target_id, app_id, hub)
+
+
+@router.delete("/targets/{target_id}/apps/{app_id}/config")
+async def reset_target_app_config(target_id: str, app_id: str, hub: HubDep) -> TargetAppConfig:
+    if target_id == MAIN_TARGET:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the main display uses shared app settings")
+    await hub.devices.set_app_config(target_id, app_id, None)
+    return await target_app_config(target_id, app_id, hub)
+
+
 @router.put("/targets/{target_id}")
 async def put_target(target_id: str, body: TargetIn, hub: HubDep) -> TargetOut:
     if target_id == MAIN_TARGET:
         await hub.set_main_target(body.name, body.group)
         return _main_out(hub)
-    _runtime_or_404(hub, target_id)
-    runtime = hub.devices.runtime(target_id)
     await hub.devices.update(
         target_id,
         name=body.name,
         group=body.group,
-        settings=body.settings or runtime.target.settings,
-        assignment=body.assignment or runtime.target.assignment,
+        settings=body.settings,
+        assignment=body.assignment,
     )
     return target_out(hub, target_id)
 
@@ -396,7 +432,7 @@ def test_pattern(target_id: str, body: TestPatternIn, hub: HubDep) -> TargetOut:
 
 
 @router.post("/targets/{target_id}/input")
-def operator_input(target_id: str, body: OperatorInput, hub: HubDep) -> dict[str, list[str]]:
+async def operator_input(target_id: str, body: OperatorInput, hub: HubDep) -> dict[str, list[str]]:
     """Touch and actions from the emulator (upright coordinates), as a device would send."""
     _runtime_or_404(hub, target_id)
     if target_id == MAIN_TARGET:

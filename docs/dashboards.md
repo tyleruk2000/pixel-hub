@@ -40,7 +40,9 @@ A widget is `{id, type, app, title, options, landscape, portrait, appearance}`.
 `type` names a catalogue entry (below), `app` the app whose state it reads
 (`@system` is PixelHub's own CPU, memory, disk and uptime), `options` is bounded
 JSON (6 KiB). Appearance is inherited dashboard → page → widget: accent, frame,
-title strip, density. Pydantic validates everything on save (no overlaps, inside
+title strip, density. A Smart stack also has a `children` list of up to eight
+widgets. Its children share the stack's cell and keep their own app, title,
+options and appearance. Pydantic validates everything on save (no overlaps, inside
 the grid, unique ids, installed apps) — see `src/pixelhub/dashboards/model.py`.
 
 Dashboards live in SQLite (`dashboards`, migration 5) with the editor's
@@ -74,6 +76,16 @@ unpublished **draft** beside the published version, and are in backups
 | PixelHub health | `@system` | CPU, memory, disk, uptime (never on public dashboards) |
 | Timer | Timers | Countdown ring with Start, Pause, Reset, Skip (when the viewer may control) |
 | Value | any app | One value by path (`current.temperature`), with a trend line of what the screen has seen |
+| Gauge | any app | A numeric field by path on a ring, with adjustable scale and unit |
+| Progress | any app | A numeric field by path on a horizontal bar, with adjustable scale and unit |
+| Table or list | any app | Up to 24 rows from a list in app state, with optional value and status fields |
+| Chart | any app | Line, area or bars for up to 120 readings from a list in app state |
+| Smart stack | its children | Rotates up to eight widgets in one cell, from 3 to 300 seconds per widget |
+| Aircraft / airport board | Aircraft / Airport board | Native cards, radar/list and arrival/departure boards |
+| Rail / TfL departures | UK rail / TfL | Native departure tables and status |
+| Formula 1 / iRacing | F1 / iRacing | Countdown, standings, timing and telemetry |
+| Satellite / HF / APRS / Meshtastic | matching apps | Native passes, band readings and station/node tables |
+| Map | coordinate paths in any app | Bundled Natural Earth geometry; markers and tracks without external map tiles |
 | Note | nothing | Your own text, normal or large |
 | App screen | any app | The app's colour layout rendered by the server at about the widget's size (16 px steps, at most 640×400; e-paper rendering on the Paper theme), or its LED matrix layout |
 
@@ -85,6 +97,13 @@ leading bar carries the data state, as on device pages: the accent when live,
 violet when simulated, grey when stale or offline, red on a fault. Chips say
 `STALE 14M`, `OFFLINE 2M`, `SIM` or `FAULT`. Stale data is never shown as live.
 
+For a table or chart, choose the path to a list, such as `stations.0.services`.
+For a list of objects, enter the field path within each row or sample, such as
+`temperature` for the chart's value. Charts read the newest entries from lists
+ordered oldest to newest. Missing samples leave gaps. A Smart stack pauses
+while the pointer hovers over it or a finger is touching it. Its dots select
+a widget, and the Pause and Play buttons control automatic rotation.
+
 ## The designer
 
 - A **live canvas**: the dashboard drawn at a real screen's resolution (Monitor
@@ -92,8 +111,8 @@ violet when simulated, grey when stale or offline, red on a fault. Chips say
   monitor upright) with live data and the unpublished edits, scaled to fit, with
   a handle layer on the same CSS grid.
 - **Drag** a widget to move it; widgets it lands on are pushed down and then
-  rise into any room left above them. A move that would push something off the
-  page is shown in red and refused. **Drag the corner** to resize.
+  rise into any room left above them. If pushing cannot fit, the editor tries a
+  valid swap, then the nearest available position. **Drag the corner** to resize.
 - **Keyboard**: every widget handle is a button; arrow keys move it one cell,
   Shift and arrows resize; Tab moves between widgets. The inspector has exact
   column, row, width and height fields (the way to edit on a phone).
@@ -104,10 +123,13 @@ violet when simulated, grey when stale or offline, red on a fault. Chips say
   height).
 - The **palette** is grouped by category and searchable; adding places the
   widget at the first free cell (smaller if the page is full).
+- **Smart stacks** have their own child picker in the inspector. Use the child
+  buttons to edit, reorder or remove widgets. Child changes can be undone.
 - **Pages**: add, duplicate, reorder, delete; rows, dwell, upright mode.
 - **Drafts autosave** a second after each change; **Publish** sends the
   dashboard to every screen showing it; **Discard changes** returns to the
-  published version.
+  published version. Save requests are serialised with publish/discard and navigation;
+  leaving the editor flushes pending changes, while a hard unload warns if still unsaved.
 - **Sharing**: private or public, display links (watch only or with buttons),
   and a screen-address builder (kiosk, start page, theme) with copy and "Open on
   this screen".

@@ -9,7 +9,7 @@ const NAV: readonly { section: Section; label: string; short: string }[] = [
   { section: "overview", label: "Overview", short: "Overview" },
   { section: "apps", label: "Applications", short: "Apps" },
   { section: "dashboards", label: "Dashboards", short: "Boards" },
-  { section: "displays", label: "Displays", short: "Display" },
+  { section: "displays", label: "Main display", short: "Main" },
   { section: "devices", label: "Devices", short: "Devices" },
   { section: "automation", label: "Automation", short: "Auto" },
   { section: "settings", label: "Settings", short: "Settings" },
@@ -41,7 +41,7 @@ export function AppShell({ section, children }: { readonly section: Section; rea
               rel="noreferrer"
               className="hidden font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink sm:inline"
             >
-              Open display ↗
+              Preview main ↗
             </a>
             <button
               type="button"

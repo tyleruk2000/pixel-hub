@@ -8,7 +8,7 @@ test("LED panel settings: preset, enable, restart required", async ({ page }) =>
   await page.goto("/displays");
   await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Displays" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Main display", exact: true })).toBeVisible();
 
   const panel = page.getByRole("region", { name: "LED panel · HUB75" });
   await expect(panel.getByText("Drive a HUB75 panel from this machine")).toBeVisible();

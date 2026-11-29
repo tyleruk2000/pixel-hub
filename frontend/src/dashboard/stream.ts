@@ -4,7 +4,7 @@
  */
 
 import { backoffDelay } from "../lib/backoff";
-import type { Dashboard } from "./model";
+import { sourcesOf, SYSTEM_SOURCE, type Dashboard } from "./model";
 
 export interface SourceMeta {
   readonly health: "ok" | "degraded" | "failed";
@@ -95,7 +95,15 @@ export function reduce(snapshot: StreamSnapshot, message: Message, nowMs: number
     case "hello": {
       const { dashboard, access, server_time, timezone, hour_format, units } = message;
       const hello: Hello = { dashboard, access, server_time, timezone, hour_format, units };
-      return { ...seen, hello, offsetMs: Date.parse(hello.server_time) - nowMs };
+      const sameGrant = snapshot.hello?.access?.via === access?.via
+        && snapshot.hello?.dashboard?.id === dashboard?.id;
+      let sources = sameGrant ? snapshot.sources : EMPTY_SNAPSHOT.sources;
+      if (dashboard && sources.size > 0) {
+        const wanted = new Set(sourcesOf(dashboard));
+        if (access?.via === "public") wanted.delete(SYSTEM_SOURCE);
+        sources = new Map([...sources].filter(([id]) => wanted.has(id)));
+      }
+      return { ...seen, hello, sources, offsetMs: Date.parse(hello.server_time) - nowMs };
     }
     case "state": {
       const sources = new Map(snapshot.sources);
@@ -156,7 +164,7 @@ export class DashboardSocket {
 
   /** Reconnect now (the tab became visible, the network came back). */
   wake(): void {
-    if (this.closed || this.socket?.readyState === WebSocket.OPEN) return;
+    if (this.closed || this.socket?.readyState === WebSocket.OPEN || this.socket?.readyState === WebSocket.CONNECTING) return;
     this.clearRetry();
     this.connect();
   }
@@ -190,12 +198,13 @@ export class DashboardSocket {
     const socket = new WebSocket(this.url);
     this.socket = socket;
     socket.onopen = () => {
+      if (this.closed || this.socket !== socket) return;
       this.attempt = 0;
       this.armWatchdog();
       if (this.sources.length > 0) socket.send(JSON.stringify({ type: "sources", sources: this.sources }));
     };
     socket.onmessage = (event: MessageEvent<unknown>) => {
-      if (typeof event.data !== "string") return;
+      if (this.closed || this.socket !== socket || typeof event.data !== "string") return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(event.data);
@@ -212,7 +221,7 @@ export class DashboardSocket {
       if (this.closed) return;
       const denied = event.code === 1008;
       this.emit({
-        ...this.snapshot,
+        ...(denied ? EMPTY_SNAPSHOT : this.snapshot),
         link: denied ? "denied" : this.snapshot.lastSeen === null ? "connecting" : "lost",
         reason: denied ? event.reason || "No access" : null,
       });

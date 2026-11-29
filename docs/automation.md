@@ -15,7 +15,7 @@ Highest first; the first layer that has something to show wins.
 | # | Layer | Shown | Ends |
 |---|---|---|---|
 | 1 | **Critical event** | An interruption with priority ≥ 90 | When its hold runs out, or *End interruption* |
-| 2 | **Diagnostics** | The test pattern (Displays → Diagnostics) | Its duration, or *End now* |
+| 2 | **Diagnostics** | The test pattern (Main display → Diagnostics) | Its duration, or *End now* |
 | 3 | **Event interruption** | The app (or alert screen) a trigger chose | Its hold, a `clear` from its source, or *End interruption* |
 | 4 | **Pin** | The app chosen under *Show now* | The next schedule boundary, or *Resume schedule* |
 | 5 | **Night mode** | Its quiet app, if one is set | The end of the night window |
@@ -61,6 +61,20 @@ Installs from before this release keep their single rotation playlist as the
 playlist **Default** (database migration 2): if rotation was on, the default
 is that playlist; if it was off, the default is the app that was selected.
 Version 1 backups are converted the same way on restore.
+
+## Weekly planner
+
+Overview links directly to **Manage schedule**. The week view and selected-day
+agenda show scheduled windows and the default content between them, in the
+server’s configured time zone. The planner accounts for overnight rules, disabled
+apps and overlaps. Pins, event interruptions and night mode may temporarily take
+precedence; the status strip explains what is showing now.
+
+**Morning trains** starts a draft for Monday–Friday, 09:00–10:00. **Weekend rule**
+starts a Saturday/Sunday draft. Choose an app or a playlist and **Save and apply**.
+Creating a draft does not change the displays. Playlists set how long each app
+stays visible. The main display and screens set to **Follow main schedule** use
+this timetable; an independent app or playlist assignment does not follow it.
 
 ## Schedule rules
 

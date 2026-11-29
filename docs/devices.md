@@ -17,7 +17,7 @@ been released yet, and no board has been verified (see
 
 | Kind | What it is |
 |---|---|
-| Main display | The scheduler's display: the LED panel wired to this machine and every `/display/matrix` page. Its size, rotation and brightness stay under **Displays**, what it shows under **Automation** |
+| Main display | The scheduler's display: the LED panel wired to this machine and every `/display/matrix` page. Its size, rotation and brightness stay under **Main display**, what it shows under **Automation** |
 | Device | A paired network display |
 | Virtual | A display that exists only in PixelHub, to try layouts and the emulator without hardware |
 
@@ -31,14 +31,34 @@ colours: an e-paper preview is black and white), its settings, actions
 
 ### What a display shows
 
-- **Follow main**: the main display's app, as its schedule, interruptions and
+- **Follow main schedule**: the main display's app, as its schedule, interruptions and
   pins decide, drawn for this display.
-- **One app**.
-- **Playlist**: steps through a playlist from Automation on its own. On a
+- **Single app**: one app continuously.
+- **Rotate a playlist**: steps through a playlist from Automation on its own. On a
   touch screen, swipe left or right to move along.
 
 Brightness follows the main display (its schedule and night mode) unless you
 set one for the display.
+
+### App settings for each display
+
+Open **Devices → Manage → App settings for this display**. Choose the app, edit
+its settings, then **Save for this display**. For example, one display can show
+Wandsworth Town rail departures (`WNT`) while another shows a different station.
+The main display and other screens keep their existing settings.
+
+Until customised, a display inherits the values under **Applications**. A saved
+custom configuration remains independent of subsequent changes there. **Use shared
+settings** removes the override and resumes inheritance. This applies whenever the
+display runs that app, whether it follows the main schedule, uses a single app, or
+rotates a playlist. For example, a custom timer still finishes on its own screen.
+Shared app instances send events to the main schedule and integrations. Credentials
+and data-provider connections remain server-wide, and matching requests share a fetch.
+
+**Main display** configures the shared output. **Devices** lists physical and
+virtual screens, with search, type filters, and separate **Manage** and **Preview**
+actions. **Dashboards** creates browser layouts with multiple pages and screen
+links; a dashboard page is a layout, not another paired hardware device.
 
 ### Recommended apps
 
@@ -152,5 +172,5 @@ bundled yet). Browsers allow USB access (Web Serial, Chrome and Edge) only from
 ## Backups
 
 Backups include every display's name, group, capabilities, settings and
-assignment, but never device tokens: after restoring onto a new server,
+assignment and per-display app configurations, but never device tokens: after restoring onto a new server,
 devices pair again (choose **Replaces** to keep their settings).

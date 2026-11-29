@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { AppInfo, Automation, Discovery, DisplayProfile, PendingDevice, DisplayTarget } from "../api/types";
+import { PanelButton } from "../components/panel";
 import { DeviceLamp, SignalBars } from "../components/devices";
 import { Button, Field, Loading, Notice, PageHeader, Panel, Select, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
@@ -7,7 +8,7 @@ import { navigate, useLinkHandler } from "../hooks/useLocation";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { FlasherPanel } from "../components/FlasherPanel";
-import { assignmentLabel, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
+import { assignmentLabel, emulatorPath, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
 import { formatAge } from "../lib/format";
 
 export function DevicesPage() {
@@ -16,6 +17,11 @@ export function DevicesPage() {
   const pending = useResource<PendingDevice[]>(() => api.pendingDevices(), "pending", 3000);
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
+  const [kind, setKind] = useState<DisplayTarget["kind"] | "all">("all");
+  const [query, setQuery] = useState("");
+  const all = targets.resource.data ?? [];
+  const visible = all.filter((target) => (kind === "all" || target.kind === kind)
+    && `${target.name} ${target.group} ${target.model}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   useEffect(() => {
     document.title = "Devices · PixelHub";
@@ -28,16 +34,43 @@ export function DevicesPage() {
     <>
       <PageHeader kicker="Output" title="Devices">
         <a
+          id="add-virtual-trigger"
           href="#add-virtual"
+          onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (window.location.hash !== "#add-virtual") window.history.pushState(null, "", "#add-virtual");
+            focusVirtualSetup();
+          }}
           className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:border-hairline-strong hover:text-ink"
         >
           Add virtual display
         </a>
       </PageHeader>
+      <p className="mb-4 max-w-3xl text-sm leading-relaxed text-ink-dim">
+        Every screen in one place. Physical displays are paired hardware; virtual displays run in your browser.
+        Each can follow the <a href="/automation" className="text-amber hover:underline">main schedule</a>, show one app, or rotate its own playlist.
+        <a href="/displays" className="ml-1 text-amber hover:underline">Main output settings</a> control the shared matrix.
+      </p>
+      <div className="mb-5 flex flex-wrap items-end gap-4">
+        <div role="group" aria-label="Display types" className="flex flex-wrap gap-1">
+          {(["all", "main", "device", "virtual"] as const).map((value) => (
+            <PanelButton key={value} pressed={kind === value} onClick={() => { setKind(value); }}>
+              {{ all: "All displays", main: "Main output", device: "Physical displays", virtual: "Virtual displays" }[value]}
+              {" · "}{value === "all" ? all.length : all.filter((target) => target.kind === value).length}
+            </PanelButton>
+          ))}
+        </div>
+        <Field label="Find a display" htmlFor="find-display">
+          <TextInput id="find-display" value={query} placeholder="Name, room or model" onChange={(event) => { setQuery(event.target.value); }} />
+        </Field>
+      </div>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
           {targets.resource.data ? (
-            <TargetList targets={targets.resource.data} appName={appName} playlistName={playlistName} />
+            visible.length > 0 ? <TargetList targets={visible} appName={appName} playlistName={playlistName} /> : (
+              <Notice>No displays match. Try another search or filter, or create a virtual display to preview a screen in your browser.</Notice>
+            )
           ) : targets.resource.error ? (
             <Notice tone="error">{targets.resource.error.message}</Notice>
           ) : (
@@ -126,10 +159,11 @@ function TargetRow({
   const brightness = target.effective.brightness;
   return (
     <li className="surface rounded-sm">
-      <a href={`/devices/${target.id}`} onClick={onLink} className="group flex min-w-0 flex-col gap-3 p-4 hover:bg-panel-850">
+      <div className="group flex min-w-0 flex-col gap-3 p-4">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="truncate font-medium text-ink group-hover:text-amber">{target.name}</h3>
+            <h3 className="truncate font-medium text-ink"><a href={`/devices/${target.id}`} onClick={onLink} className="hover:text-amber">{target.name}</a></h3>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-amber">{target.kind === "main" ? "Shared main output" : device ? "Physical display" : "Virtual display · browser"}</p>
             <p className="mt-0.5 truncate font-mono text-[11px] text-ink-faint">
               {technologyLabel(target.technology)} · {resolutionLabel(target)} · {target.model}
               {target.kind === "virtual" && " · virtual"}
@@ -155,7 +189,12 @@ function TargetRow({
             </>
           )}
         </dl>
-      </a>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <a href={`/devices/${target.id}`} onClick={onLink} aria-label={`Manage ${target.name}`} className="text-amber hover:underline">Manage</a>
+          <a href={target.kind === "main" ? "/display/matrix" : emulatorPath(target.id)} target="_blank" rel="noreferrer" aria-label={`Preview ${target.name}`} className="text-ink-dim hover:text-ink">Preview ↗</a>
+          {target.assignment.kind === "main" && <a href="/automation" onClick={onLink} className="text-ink-dim hover:text-ink">Main schedule</a>}
+        </div>
+      </div>
     </li>
   );
 }
@@ -210,7 +249,7 @@ function PairPanel({
   };
 
   return (
-    <Panel title="Pair a display" aside={pending.length > 0 && <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-amber">{pending.length} waiting</span>}>
+    <Panel title="Pair a physical display" aside={pending.length > 0 && <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-amber">{pending.length} waiting</span>}>
       <form onSubmit={approve} noValidate className="flex flex-col gap-3">
         <Field
           label="Code on the display"
@@ -287,6 +326,11 @@ function PairPanel({
   );
 }
 
+function focusVirtualSetup() {
+  document.getElementById("add-virtual")?.scrollIntoView({ block: "center" });
+  document.getElementById("virtual-name")?.focus({ preventScroll: true });
+}
+
 function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget) => void }) {
   const { api } = useApi();
   const profiles = useResource<DisplayProfile[]>(() => api.profiles(), "profiles");
@@ -295,6 +339,10 @@ function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = profiles.resource.data?.find((p) => p.id === profile);
+
+  useEffect(() => {
+    if (window.location.hash === "#add-virtual") focusVirtualSetup();
+  }, []);
 
   const add = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -316,7 +364,7 @@ function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget
   return (
     <Panel title="Add virtual display" id="add-virtual">
       <form onSubmit={add} noValidate className="flex flex-col gap-3">
-        <p className="text-sm leading-relaxed text-ink-dim">Try layouts on a display you do not own yet: it renders and previews exactly like the real one.</p>
+        <p className="text-sm leading-relaxed text-ink-dim">Choose a screen profile and give it a name, then create a virtual display. Its settings and live preview open next; no physical device is needed.</p>
         <Field label="Profile" htmlFor="virtual-profile" hint={chosen?.description}>
           <Select id="virtual-profile" value={profile} onChange={(e) => { setProfile(e.target.value); }}>
             {(profiles.resource.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
@@ -325,11 +373,18 @@ function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget
         <Field label="Name" htmlFor="virtual-name">
           <TextInput id="virtual-name" value={name} maxLength={64} placeholder={chosen?.label ?? "Virtual display"} onChange={(e) => { setName(e.target.value); }} />
         </Field>
+        {profiles.resource.error && <Notice tone="error">{profiles.resource.error.message}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
-        <div>
-          <Button type="submit" busy={busy} disabled={!profiles.resource.data}>
-            Add virtual display
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" busy={busy} disabled={!chosen}>
+            Create virtual display
           </Button>
+          <Button type="button" disabled={busy} onClick={() => {
+            setName(""); setProfile("eink-792x272"); setError(null);
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+            document.getElementById("add-virtual-trigger")?.focus();
+            window.scrollTo({ top: 0 });
+          }}>Cancel</Button>
         </div>
       </form>
     </Panel>

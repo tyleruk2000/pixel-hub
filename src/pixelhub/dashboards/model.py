@@ -36,6 +36,10 @@ MAX_PAGES = 12
 MAX_WIDGETS = 48
 MAX_DASHBOARDS = 32
 MAX_OPTIONS_BYTES = 6 * 1024
+MAX_SOURCE_ID_LENGTH = 40
+MAX_STACK_CHILDREN = 8
+MIN_STACK_INTERVAL_S = 3
+MAX_STACK_INTERVAL_S = 300
 SYSTEM_SOURCE = "@system"
 """A pseudo-app: host figures (CPU, memory, disk, uptime); never on public dashboards."""
 
@@ -44,7 +48,10 @@ WidgetId = Annotated[str, StringConstraints(pattern=r"^w[a-z0-9]{1,23}$")]
 PageId = Annotated[str, StringConstraints(pattern=r"^p[a-z0-9]{1,23}$")]
 WidgetType = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")]
 SourceId = Annotated[
-    str, StringConstraints(pattern=rf"(?:{APP_ID_PATTERN[1:-1]}|@system)", max_length=40)
+    str,
+    StringConstraints(
+        pattern=rf"(?:{APP_ID_PATTERN[1:-1]}|@system)", max_length=MAX_SOURCE_ID_LENGTH
+    ),
 ]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
@@ -85,19 +92,34 @@ def _check_options(options: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
-class Widget(_Model):
+class WidgetContent(_Model):
     id: WidgetId
     type: WidgetType
     app: SourceId | None = Field(default=None, description="The app whose state it shows")
     title: str | None = Field(default=None, max_length=60)
     options: dict[str, Any] = Field(default_factory=dict)
+    appearance: Appearance = Field(default_factory=Appearance)
+
+    _options = field_validator("options")(_check_options)
+
+
+class StackChild(WidgetContent):
+    """A widget in a stack occupies its parent's cell."""
+
+    @field_validator("type")
+    @classmethod
+    def _not_stack(cls, value: str) -> str:
+        if value == "stack":
+            raise ValueError("stacks cannot be nested")
+        return value
+
+
+class Widget(WidgetContent):
     landscape: Rect
     portrait: Rect | None = Field(
         default=None, description="Custom portrait layout only; None is placed automatically"
     )
-    appearance: Appearance = Field(default_factory=Appearance)
-
-    _options = field_validator("options")(_check_options)
+    children: tuple[StackChild, ...] = Field(default=(), max_length=MAX_STACK_CHILDREN)
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -105,10 +127,30 @@ class Widget(_Model):
             raise ValueError(f"landscape: the widget runs past column {COLUMNS}")
         if self.portrait is not None and self.portrait.x + self.portrait.w > PORTRAIT_COLUMNS:
             raise ValueError(f"portrait: the widget runs past column {PORTRAIT_COLUMNS}")
+        if self.type == "stack":
+            self._stack_shape()
+        elif self.children:
+            raise ValueError("only a stack can have children")
         return self
 
+    def _stack_shape(self) -> None:
+        if self.app is not None:
+            raise ValueError("a stack reads apps through its children")
+        if len({child.id for child in self.children}) != len(self.children):
+            raise ValueError("child widget ids must be unique in a stack")
+        if "interval_s" in self.options:
+            interval = self.options["interval_s"]
+            if (
+                type(interval) is not int
+                or not MIN_STACK_INTERVAL_S <= interval <= MAX_STACK_INTERVAL_S
+            ):
+                raise ValueError(
+                    f"stack interval_s must be an integer from {MIN_STACK_INTERVAL_S} "
+                    f"to {MAX_STACK_INTERVAL_S} seconds"
+                )
+
     def sources(self) -> set[str]:
-        return {self.app} if self.app else set()
+        return {widget.app for widget in (self, *self.children) if widget.app}
 
 
 class Page(_Model):

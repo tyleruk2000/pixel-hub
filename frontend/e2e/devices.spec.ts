@@ -28,16 +28,62 @@ async function logIn(page: import("@playwright/test").Page, path: string): Promi
 }
 
 test("a virtual e-paper display previews in black and white", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await logIn(page, "/devices");
   await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
+  await page.getByRole("link", { name: "Add virtual display", exact: true }).click();
+  await expect(page.locator("#add-virtual")).toBeInViewport();
+  await expect(page.getByLabel("Name", { exact: true }).last()).toBeFocused();
   await page.getByLabel("Profile").selectOption("eink-792x272");
   await page.getByLabel("Name").last().fill("E2E paper");
-  await page.getByRole("button", { name: "Add virtual display" }).last().click();
+  await page.getByRole("button", { name: "Create virtual display", exact: true }).click();
   await expect(page.getByRole("heading", { name: "E2E paper" })).toBeVisible();
   await expect(page.getByText("● Live")).toBeVisible();
   await expect(page.getByRole("img", { name: /E2E paper: clock, 792 by 272 pixels/ })).toBeVisible();
   // Two tones only: the page and the ink of a 1-bit display.
   await expect.poll(() => screenColours(page)).toEqual(["232,228,216", "32,33,36"]);
+});
+
+test("the virtual-display setup link works after login and on repeated visits", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logIn(page, "/devices#add-virtual");
+  await expect(page.locator("#add-virtual")).toBeInViewport();
+  await expect(page.locator("#virtual-name")).toBeFocused();
+  await page.locator("#virtual-name").fill("Do not create this");
+  await page.getByRole("region", { name: "Add virtual display", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("#virtual-name")).toHaveValue("");
+  const afterCancel = await (await page.request.get("/api/targets")).json() as { name: string }[];
+  expect(afterCancel.some((target) => target.name === "Do not create this")).toBe(false);
+  await page.evaluate(() => { window.scrollTo(0, 0); });
+  await page.getByRole("link", { name: "Add virtual display", exact: true }).click();
+  await expect(page.locator("#add-virtual")).toBeInViewport();
+  await expect(page.locator("#virtual-name")).toBeFocused();
+});
+
+test("multiple displays have clear types, management and independent content", async ({ page }) => {
+  await logIn(page, "/devices");
+  await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
+  for (const name of ["Office preview", "Kitchen preview"]) {
+    const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name } });
+    expect(response.status()).toBe(201);
+  }
+  await page.reload();
+  await page.getByRole("button", { name: /^Virtual displays/ }).click();
+  await page.getByLabel("Find a display").fill("Office");
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Office preview", exact: true }) });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kitchen preview", exact: true })).toBeHidden();
+  await expect(row.getByRole("link", { name: "Preview Office preview" })).toHaveAttribute("target", "_blank");
+  await row.getByRole("link", { name: "Manage Office preview" }).click();
+  await page.getByRole("button", { name: "Single app", exact: true }).click();
+  await page.getByRole("combobox", { name: "App", exact: true }).selectOption("testpattern");
+  await page.getByRole("button", { name: "Save settings", exact: true }).click();
+  await expect(page.getByText("Saved and applied.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "All displays", exact: true }).click();
+  const updated = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Office preview", exact: true }) });
+  await expect(updated.getByText("Test pattern", { exact: true }).first()).toBeVisible();
+  const other = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Kitchen preview", exact: true }) });
+  await expect(other.getByText("Follows main", { exact: true })).toBeVisible();
 });
 
 test("the Python virtual device pairs by code and receives a frame", async ({ page }) => {

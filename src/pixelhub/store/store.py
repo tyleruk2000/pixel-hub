@@ -181,6 +181,11 @@ class Store:
         with self._locked() as conn:
             return conn.execute("DELETE FROM targets WHERE id = ?", (target_id,)).rowcount > 0
 
+    def delete_target_app_data(self, target_id: str) -> None:
+        """Forget a removed display's private app storage (ordinary app ids contain no dot)."""
+        with self._locked() as conn:
+            conn.execute("DELETE FROM app_data WHERE app_id GLOB ?", (f"{target_id}.*",))
+
     def device_tokens(self) -> list[DeviceToken]:
         return [
             DeviceToken(

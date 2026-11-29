@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
@@ -108,6 +108,9 @@ class Engine:
         self.registry = registry
         self.clock = clock
         self._env = RenderEnvironment(brightness, preferences or Preferences())
+        self._on_error = on_error
+        # A private app shares the provider pool, but only the shared instance feeds automation.
+        self._target_services = replace(services, events=lambda _event: None) if services else None
         self._runtimes = {
             app.manifest.id: AppRuntime(app, clock, self._env, on_error, services)
             for app in registry.all()
@@ -115,7 +118,7 @@ class Engine:
         self._sessions: dict[SessionKey, RenderSession] = {}
         self._stopping: set[asyncio.Task[None]] = set()
         self._background: set[str] = set()
-        self._actions: set[asyncio.Task[None]] = set()
+        self._actions: dict[asyncio.Task[None], str] = {}
         self._closed = False
 
     @property
@@ -150,7 +153,8 @@ class Engine:
 
     async def restart_running(self) -> None:
         """Restart every running app so ``start()`` sees new preferences or credentials."""
-        for runtime in self._runtimes.values():
+        instances = {key.instance for key in self._sessions if key.instance is not None}
+        for runtime in (*self._runtimes.values(), *instances):
             if runtime.running:
                 await runtime.restart()
 
@@ -192,6 +196,17 @@ class Engine:
         self.registry.replace(app)
         await self._runtimes[app.manifest.id].replace(app)
 
+    def target_instance(self, target_id: str, app: InstalledApp) -> AppRuntime:
+        """A configured display's private lifecycle, using the common provider pool."""
+        return AppRuntime(
+            app,
+            self.clock,
+            self._env,
+            self._on_error,
+            self._target_services,
+            storage_id=f"{target_id}.{app.manifest.id}",
+        )
+
     def check(self, app_id: str, width: int, height: int) -> InstalledApp:
         """Validate that ``app_id`` exists and can render at this size."""
         app = self.registry.resolve(app_id)
@@ -210,7 +225,15 @@ class Engine:
         self.check(app_id, width, height)
         return self._attach(SessionKey(app_id, width, height), sink, None)
 
-    def attach_view(self, app_id: str, view: DisplayView, sink: FrameSink) -> Attachment:
+    def attach_view(
+        self,
+        app_id: str,
+        view: DisplayView,
+        sink: FrameSink,
+        *,
+        instance: AppRuntime | None = None,
+        show_announcement: bool = True,
+    ) -> Attachment:
         """Attach ``sink`` to frames for ``view``: the app's native layout for the view's
         profile, else its matrix layout scaled and toned to the view (``engine.views``)."""
         manifest = self.registry.resolve(app_id).manifest
@@ -218,7 +241,7 @@ class Engine:
         self.check(app_id, plan.width, plan.height)
         if plan.convert:
             sink = ConvertingSink(sink, view, plan.scale)
-        key = SessionKey(app_id, plan.width, plan.height, plan.profile)
+        key = SessionKey(app_id, plan.width, plan.height, plan.profile, instance, show_announcement)
         return self._attach(key, sink, view.capabilities)
 
     def _attach(
@@ -228,7 +251,7 @@ class Engine:
             raise EngineClosedError("engine is shut down")
         session = self._sessions.get(key)
         if session is None:
-            runtime = self._runtimes[key.app_id]
+            runtime = key.instance or self._runtimes[key.app_id]
             session = RenderSession(key, runtime, self.clock, self._env, capabilities)
             self._sessions[key] = session
             session.start()
@@ -280,19 +303,22 @@ class Engine:
         session = self._sessions.get(attachment.key)
         if session is None:
             return None
-        plugin = self._runtimes[attachment.key.app_id].app.plugin
+        runtime = attachment.key.instance or self._runtimes[attachment.key.app_id]
+        plugin = runtime.app.plugin
         try:
             return plugin.next_change(session.context(self.clock.now()))
         except Exception:
             log.exception("app %s raised in next_change()", attachment.key.app_id)
             return None
 
-    def deliver_input(self, app_id: str, event: InputEvent) -> bool:
+    def deliver_input(
+        self, app_id: str, event: InputEvent, *, instance: AppRuntime | None = None
+    ) -> bool:
         """Give a named input action to the app; its sessions re-render if it handled it.
 
         Input the app's ``on_input`` leaves alone runs the first available manifest action
         bound to that input (in the background)."""
-        runtime = self._runtimes[self.registry.resolve(app_id).manifest.id]
+        runtime = instance or self._runtimes[self.registry.resolve(app_id).manifest.id]
         if not runtime.running:
             return False
         try:
@@ -307,9 +333,15 @@ class Engine:
         if action is None:
             return False
         task = spawn(self._input_run(runtime, action), name=f"pixelhub-action-{app_id}")
-        self._actions.add(task)
-        task.add_done_callback(self._actions.discard)
+        self._actions[task] = event.target
+        task.add_done_callback(self._actions.pop)
         return True
+
+    async def finish_target_inputs(self, target_id: str) -> None:
+        """Let a removed display's already accepted actions finish before deleting its state."""
+        pending = {task for task, target in self._actions.items() if target == target_id}
+        if pending:
+            await asyncio.wait(pending)
 
     def _input_action(self, runtime: AppRuntime, event: InputEvent) -> AppAction | None:
         bound = [a for a in runtime.app.manifest.actions if a.input == event.action]

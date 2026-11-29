@@ -1,7 +1,7 @@
 /** Editing operations on a dashboard body. Pure: each returns a new body (or null if refused). */
 
-import { autoPortrait, clampRect, freeSpot, pageLayout, placeWithPush } from "./grid";
-import { COLUMNS, MAX_PAGES, MAX_ROWS, MAX_WIDGETS, MIN_ROWS, PORTRAIT_COLUMNS, type DashboardBody, type Orientation, type Page, type Rect, type Widget } from "./model";
+import { autoPortrait, clampRect, freeSpot, moveInReadingOrder, pageLayout, placeWithFallback, placeWithPush, portraitSize, sameRect, type Layout } from "./grid";
+import { COLUMNS, MAX_PAGES, MAX_PORTRAIT_ROWS, MAX_ROWS, MAX_WIDGETS, MIN_ROWS, type DashboardBody, type Orientation, type Page, type Rect, type Widget } from "./model";
 
 function uniqueId(prefix: string, taken: ReadonlySet<string>): string {
   for (let n = taken.size + 1; ; n += 1) {
@@ -41,26 +41,52 @@ function withRect(widget: Widget, orientation: Orientation, rect: Rect): Widget 
   return orientation === "landscape" ? { ...widget, landscape: rect } : { ...widget, portrait: rect };
 }
 
-const PORTRAIT_EDIT_ROWS = 96;
+function withLayout(page: Page, orientation: Orientation, layout: Layout): Page {
+  const widgets = page.widgets.map((widget) => {
+    const placed = layout.get(widget.id);
+    const previous = rectOf(widget, orientation);
+    return placed && (!previous || !sameRect(previous, placed)) ? withRect(widget, orientation, placed) : widget;
+  });
+  return { ...page, portrait: orientation === "portrait" ? "custom" : page.portrait, widgets };
+}
 
 /**
- * Move or resize one widget, pushing what it covers downwards. Editing the portrait
- * layout of an automatic page makes it custom first. Null when it does not fit.
+ * Move or resize one widget, pushing what it covers downwards. A dragged widget
+ * can settle in another place if pushing fails. Upright changes make the page custom.
  */
-export function placeWidget(body: DashboardBody, pageId: string, widgetId: string, rect: Rect, orientation: Orientation, narrow = false): DashboardBody | null {
-  const original = findPage(body, pageId);
-  if (!original) return null;
-  const page = orientation === "portrait" ? toCustomPortrait(original, narrow) : original;
-  const columns = orientation === "landscape" ? COLUMNS : PORTRAIT_COLUMNS;
-  const rows = orientation === "landscape" ? page.rows : PORTRAIT_EDIT_ROWS;
-  const layout = new Map(page.widgets.map((w) => [w.id, rectOf(w, orientation) ?? { x: 0, y: rows - 1, w: 1, h: 1 }]));
-  const next = placeWithPush(layout, widgetId, clampRect(rect, columns, rows), rows);
+export function placeWidget(
+  body: DashboardBody,
+  pageId: string,
+  widgetId: string,
+  rect: Rect,
+  orientation: Orientation,
+  narrow = false,
+  placement: "exact" | "drag" = "exact",
+): DashboardBody | null {
+  const page = findPage(body, pageId);
+  if (!page) return null;
+  const { columns, rects } = pageLayout(page, orientation, narrow);
+  if (!rects.has(widgetId)) return null;
+  const rows = orientation === "portrait" ? MAX_PORTRAIT_ROWS : page.rows;
+  const next = placement === "drag"
+    ? placeWithFallback(rects, widgetId, rect, columns, rows)
+    : placeWithPush(rects, widgetId, clampRect(rect, columns, rows), rows);
   if (!next) return null;
-  const widgets = page.widgets.map((w) => {
-    const placed = next.get(w.id);
-    return placed ? withRect(w, orientation, placed) : w;
-  });
-  return replacePage(body, pageId, () => ({ ...page, widgets }));
+  if ([...rects].every(([id, previous]) => {
+    const placed = next.get(id);
+    return placed && sameRect(previous, placed);
+  })) return body;
+  return replacePage(body, pageId, () => withLayout(page, orientation, next));
+}
+
+/** Move one widget up or down in the selected layout's reading order. */
+export function reorderWidget(body: DashboardBody, pageId: string, widgetId: string, direction: -1 | 1, orientation: Orientation, narrow = false): DashboardBody | null {
+  const page = findPage(body, pageId);
+  if (!page) return null;
+  const { columns, rects } = pageLayout(page, orientation, narrow);
+  const rows = orientation === "portrait" ? MAX_PORTRAIT_ROWS : page.rows;
+  const next = moveInReadingOrder(rects, widgetId, direction, columns, rows);
+  return next ? replacePage(body, pageId, () => withLayout(page, orientation, next)) : null;
 }
 
 /** The layout an orientation shows while editing (custom portrait or automatic). */
@@ -76,33 +102,46 @@ export interface NewWidget {
   readonly title?: string | null;
 }
 
-/** Add a widget at the first free place (smaller if the page is full). */
-export function addWidget(body: DashboardBody, pageId: string, widget: NewWidget): { body: DashboardBody; id: string } | { error: string } {
+export interface WidgetDrop {
+  readonly x: number;
+  readonly y: number;
+  readonly orientation: Orientation;
+  readonly narrow?: boolean;
+}
+
+/** Click to add at the first free place, or drop to add near a cell in either layout. */
+export function addWidget(body: DashboardBody, pageId: string, widget: NewWidget, drop?: WidgetDrop): { body: DashboardBody; id: string } | { error: string } {
   const page = findPage(body, pageId);
   if (!page) return { error: "No such page" };
   if (page.widgets.length >= MAX_WIDGETS) return { error: `A page holds at most ${MAX_WIDGETS} widgets` };
-  const spot = freeSpot(
-    page.widgets.map((w) => w.landscape),
-    widget.size.w,
-    widget.size.h,
-    COLUMNS,
-    page.rows,
-  );
-  if (!spot) return { error: "This page is full. Add rows in the page settings, or make room." };
+  const full = { error: "There is no room for this widget. Add rows in the page settings, or make room." };
   const id = uniqueId("w", widgetIds(body));
+  const landscape = pageLayout(page, "landscape");
+  const placed = drop?.orientation === "landscape"
+    ? placeWithFallback(landscape.rects, id, { x: drop.x, y: drop.y, ...widget.size }, landscape.columns, landscape.rows)
+    : null;
+  const spot = drop?.orientation === "landscape"
+    ? placed?.get(id)
+    : freeSpot([...landscape.rects.values()], widget.size.w, widget.size.h, COLUMNS, page.rows);
+  if (!spot) return full;
+
   const created: Widget = { id, type: widget.type, app: widget.app, title: widget.title ?? null, options: widget.options, landscape: spot, portrait: null };
-  let next = replacePage(body, pageId, (p) => ({ ...p, widgets: [...p.widgets, created] }));
-  if (page.portrait === "custom") {
-    const target = findPage(next, pageId);
-    if (target) {
-      const layout = pageLayout(target, "portrait");
-      next = replacePage(next, pageId, (p) => ({
-        ...p,
-        widgets: p.widgets.map((w) => (w.id === id ? { ...w, portrait: layout.rects.get(id) ?? null } : w)),
-      }));
+  let next: Page = { ...page, widgets: [...page.widgets, created] };
+  if (placed) next = withLayout(next, "landscape", placed);
+  if (drop?.orientation === "portrait") {
+    const upright = pageLayout(page, "portrait", drop.narrow);
+    const target = { x: drop.x, y: drop.y, ...portraitSize(spot, drop.narrow) };
+    const layout = placeWithFallback(upright.rects, id, target, upright.columns, MAX_PORTRAIT_ROWS);
+    if (!layout) return { error: "There is no room to drop this widget in the upright layout." };
+    return { body: replacePage(body, pageId, () => withLayout(next, "portrait", layout)), id };
+  }
+  if (next.portrait === "custom" && page.widgets.every((w) => w.portrait)) {
+    const rect = pageLayout(next, "portrait").rects.get(id);
+    if (rect && rect.y + rect.h <= MAX_PORTRAIT_ROWS) {
+      next = { ...next, widgets: next.widgets.map((w) => (w.id === id ? { ...w, portrait: rect } : w)) };
     }
   }
-  return { body: next, id };
+  return { body: replacePage(body, pageId, () => next), id };
 }
 
 export function updateWidget(body: DashboardBody, pageId: string, widgetId: string, change: (widget: Widget) => Widget): DashboardBody {
@@ -126,7 +165,12 @@ export function pasteWidgets(body: DashboardBody, pageId: string, widgets: reado
       title: widget.title ?? null,
     });
     if ("error" in result) break;
-    next = updateWidget(result.body, pageId, result.id, (w) => ({ ...w, appearance: widget.appearance ?? {} }));
+    next = updateWidget(result.body, pageId, result.id, (w) => ({
+      ...widget,
+      id: w.id,
+      landscape: w.landscape,
+      portrait: w.portrait ?? null,
+    }));
     ids.push(result.id);
   }
   return { body: next, ids };

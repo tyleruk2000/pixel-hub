@@ -102,8 +102,9 @@ class AppPlugin(ABC, Generic[ConfigT]):
     def on_input(self, event: InputEvent) -> bool:
         """A named action from a touch screen or button (``next``, ``previous``, ``select``...).
 
-        Return True if the app handled it; its sessions then render again. The app is
-        shared by every display showing it, so input changes what all of them show.
+        Return True if the app handled it; its sessions then render again.
+        Displays using the shared configuration also share app state. A display
+        with custom app settings has its own instance and input state.
         Unhandled input runs the first available ``manifest.actions`` entry whose
         ``input`` matches, so apps with actions rarely need this.
         """

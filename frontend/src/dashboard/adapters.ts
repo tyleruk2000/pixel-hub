@@ -22,8 +22,8 @@ function arr(value: unknown): readonly unknown[] {
 export function valueAt(state: unknown, path: string): unknown {
   let current: unknown = state;
   for (const part of path.split(".").filter(Boolean)) {
-    if (Array.isArray(current)) current = current[Number(part)];
-    else if (isObj(current)) current = current[part];
+    if (Array.isArray(current) && /^\d+$/.test(part)) current = current[Number(part)];
+    else if (isObj(current) && Object.hasOwn(current, part)) current = current[part];
     else return undefined;
   }
   return current;

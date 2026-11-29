@@ -48,7 +48,13 @@ export function PageGrid({
             key={widget.id}
             style={{ ...gridArea(rect), display: "grid", minWidth: 0, minHeight: 0 }}
           >
-            <Tile widget={widget} source={widget.app ? sources.get(widget.app) : undefined} lastSeen={lastSeen} inherited={inherited} />
+            <Tile
+              widget={widget}
+              source={widget.app ? sources.get(widget.app) : undefined}
+              sources={widget.type === "stack" ? sources : undefined}
+              lastSeen={lastSeen}
+              inherited={inherited}
+            />
           </div>
         );
       })}

@@ -14,10 +14,11 @@ import logging
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import ValidationError
 
+from pixelhub.core.errors import ConfigInvalidError, SettingsError
 from pixelhub.core.watch import Watched
 from pixelhub.devices.profiles import render_profile_for
 from pixelhub.devices.targets import FollowMain, ShowApp, ShowPlaylist, StoredTarget
@@ -38,11 +39,14 @@ if TYPE_CHECKING:
     from PIL import Image
 
     from pixelhub.clock import Clock
+    from pixelhub.core.appdata import AppData
     from pixelhub.core.events import EventLog
     from pixelhub.core.hub import DisplayState
     from pixelhub.devices.capabilities import DisplayCapabilities
     from pixelhub.devices.link import DeviceLink
     from pixelhub.engine import Attachment, Engine, Frame
+    from pixelhub.engine.runtime import AppRuntime
+    from pixelhub.registry import InstalledApp
     from pixelhub.scheduler.model import AutomationSettings
     from pixelhub.sdk import InputAction
     from pixelhub.store import Store
@@ -55,10 +59,15 @@ class Host(Protocol):
 
     display: Watched[DisplayState]
     engine: Engine
+    app_data: AppData
     store: Store
     clock: Clock
     events: EventLog
     automation: AutomationSettings
+
+    def configured_app(
+        self, app_id: str, raw: dict[str, Any], *, prefix: tuple[str | int, ...] = ...
+    ) -> InstalledApp: ...
 
     def is_enabled(self, app_id: str) -> bool: ...
 
@@ -115,6 +124,7 @@ class TargetRuntime:
     override: tuple[str, datetime] | None = None
     """A temporary app (the test pattern) and when it ends."""
     removed: bool = False
+    instances: dict[str, AppRuntime] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -167,8 +177,32 @@ class TargetService:
                 self.problems.append(message)
         return loaded
 
+    def _instances(
+        self, target: StoredTarget, current: TargetRuntime | None = None
+    ) -> dict[str, AppRuntime]:
+        """Reload stored overrides; a missing or upgraded plugin cannot break the display."""
+        instances = {}
+        for app_id, raw in target.app_configs.items():
+            if (
+                current
+                and app_id in current.instances
+                and raw == current.target.app_configs[app_id]
+            ):
+                instances[app_id] = current.instances[app_id]
+                continue
+            try:
+                app = self._host.configured_app(app_id, raw)
+            except (UnknownAppError, ConfigInvalidError, SettingsError) as exc:
+                problem = f"Display {target.name}: could not load {app_id} settings ({exc})"
+                self.problems.append(problem)
+                log.warning("%s", problem)
+                continue
+            instances[app_id] = self._host.engine.target_instance(target.id, app)
+        return instances
+
     def add(self, target: StoredTarget, link: DeviceLink | None) -> TargetRuntime:
         runtime = TargetRuntime(target, view_for(target), link)
+        runtime.instances = self._instances(target)
         self._runtimes[target.id] = runtime
         if self._started:
             runtime.task = spawn(self._follow(runtime), name=f"pixelhub-target-{target.id}")
@@ -192,8 +226,10 @@ class TargetService:
     async def remove(self, target_id: str) -> TargetRuntime | None:
         runtime = self._runtimes.pop(target_id, None)
         if runtime is not None:
-            await self._stop(runtime)
             runtime.removed = True
+            await self._stop(runtime)
+            await self._host.engine.finish_target_inputs(target_id)
+            await self._host.app_data.discard_target(target_id)
             runtime.frames.set(runtime.frames.value + 1)  # wakes anyone streaming it
         return runtime
 
@@ -222,9 +258,17 @@ class TargetService:
             self._host.store.put_target, TargetRecord(target.id, target.model_dump(mode="json"))
         )
 
-    def replace(self, target: StoredTarget) -> TargetRuntime:
+    def replace(
+        self, target: StoredTarget, *, instances: dict[str, AppRuntime] | None = None
+    ) -> TargetRuntime:
         """Apply new settings to a running target (re-attaching if its view changed)."""
         runtime = self._runtimes[target.id]
+        if target.app_configs != runtime.target.app_configs or instances is not None:
+            if instances is None:
+                instances = self._instances(target, runtime)
+            if runtime.app and instances.get(runtime.app) is not runtime.instances.get(runtime.app):
+                runtime.app = None
+            runtime.instances = instances
         runtime.target = target
         view = view_for(target)
         if view != runtime.view:
@@ -294,21 +338,36 @@ class TargetService:
                 runtime.poke.clear()
                 state = host.display.value
                 app = self._choose(runtime, host.clock.now())
-                if app != runtime.app or runtime.attachment is None:
-                    await self._attach(runtime, app)
+                follows_main = (
+                    isinstance(runtime.target.assignment, FollowMain) and runtime.override is None
+                )
+                show_announcement = follows_main and app not in runtime.instances
+                attachment = runtime.attachment
+                if (
+                    app != runtime.app
+                    or attachment is None
+                    or attachment.key.show_announcement != show_announcement
+                ):
+                    await self._attach(runtime, app, follows_main=follows_main)
                 await self._wait(runtime, state)
         finally:
             if runtime.attachment is not None:
                 attachment, runtime.attachment = runtime.attachment, None
                 await host.engine.detach(attachment)
 
-    async def _attach(self, runtime: TargetRuntime, app: str) -> None:
+    async def _attach(self, runtime: TargetRuntime, app: str, *, follows_main: bool) -> None:
         engine = self._host.engine
         old, runtime.attachment = runtime.attachment, None
         runtime.app = app
         for candidate in dict.fromkeys((app, IDLE_APP)):
             try:
-                runtime.attachment = engine.attach_view(candidate, runtime.view, _Sink(runtime))
+                runtime.attachment = engine.attach_view(
+                    candidate,
+                    runtime.view,
+                    _Sink(runtime),
+                    instance=runtime.instances.get(candidate),
+                    show_announcement=follows_main and candidate not in runtime.instances,
+                )
                 runtime.app = candidate
                 break
             except (UnsupportedGeometryError, UnknownAppError) as exc:
@@ -349,8 +408,16 @@ class TargetService:
     ) -> Acted:
         """Apply one named action: what happened (for logs and the API), and whether the
         display's frame is now expected to change."""
+        if runtime.removed:
+            return Acted("ignored", changes=False)
         assignment = runtime.target.assignment
-        if isinstance(assignment, FollowMain) and runtime.override is None:
+        attachment = runtime.attachment
+        if (
+            isinstance(assignment, FollowMain)
+            and runtime.override is None
+            and attachment is not None
+            and attachment.key.show_announcement
+        ):
             choice = self._host.takeover_input(action)
             if choice is not None:
                 return Acted(f"takeover: {choice}", changes=True)
@@ -361,13 +428,14 @@ class TargetService:
             if runtime.rotation.skip(steps, self._available(runtime), now, delta) is not None:
                 runtime.poke.set()
                 return Acted(f"playlist {action}", changes=True)
-        if runtime.app is None:
+        if runtime.app is None or attachment is None:
             return Acted("ignored", changes=False)
         if action == "refresh" and runtime.link is not None:
             runtime.link.resend_full = True
             return Acted("full refresh requested", changes=True)
         event = InputEvent(action, x, y, runtime.id)
-        handled = self._host.engine.deliver_input(runtime.app, event)
-        if handled:
-            return Acted(f"{action} → {runtime.app}", changes=True)
-        return Acted(f"{action} (not handled)", changes=False)
+        handled = self._host.engine.deliver_input(
+            runtime.app, event, instance=attachment.key.instance
+        )
+        text = f"{action} → {runtime.app}" if handled else f"{action} (not handled)"
+        return Acted(text, changes=handled)

@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { freshness } from "../freshness";
-import type { Appearance, Widget } from "../model";
+import type { Appearance, Widget, WidgetContent } from "../model";
 import type { SourceState } from "../stream";
 import { useEnv, useServerNow } from "../widgets/context";
 import { widgetSpec } from "../widgets/catalogue";
@@ -22,15 +22,16 @@ class Boundary extends Component<{ readonly children: ReactNode; readonly resetK
 }
 
 export interface TileProps {
-  readonly widget: Widget;
+  readonly widget: WidgetContent & Pick<Widget, "children">;
   readonly source: SourceState | undefined;
+  readonly sources?: ReadonlyMap<string, SourceState> | undefined;
   readonly lastSeen: number | null;
   /** Page and dashboard appearance; the widget's own wins. */
   readonly inherited: Appearance;
 }
 
 /** One widget in its frame: title, data chips, the status rule, then the body. */
-export function Tile({ widget, source, lastSeen, inherited }: TileProps) {
+export function Tile({ widget, source, sources, lastSeen, inherited }: TileProps) {
   const env = useEnv();
   const now = useServerNow(30_000);
   const spec = widgetSpec(widget.type);
@@ -73,7 +74,21 @@ export function Tile({ widget, source, lastSeen, inherited }: TileProps) {
       <div className="tile-body">
         {Body ? (
           <Boundary resetKey={source?.rev}>
-            <Body widget={widget} state={source?.state} meta={source?.meta} />
+            <Body
+              widget={widget}
+              state={source?.state}
+              meta={source?.meta}
+              childName={widget.type === "stack" ? (child) => widgetSpec(child.type)?.name ?? child.type : undefined}
+              renderChild={widget.type === "stack" ? (child) => (
+                <Tile
+                  key={child.id}
+                  widget={child}
+                  source={child.app ? sources?.get(child.app) : undefined}
+                  lastSeen={lastSeen}
+                  inherited={{ ...appearance, frame: false }}
+                />
+              ) : undefined}
+            />
           </Boundary>
         ) : (
           <p className="w-empty">This kind of widget is not in this version of PixelHub.</p>

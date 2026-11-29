@@ -47,7 +47,8 @@ Scheduler ── display assignments ──► Engine ── RGB frames ──�
 ### The app contract
 
 An app has a manifest, a Pydantic `Config` model and a lifecycle shared by
-its consumers. The engine calls `async start(ctx: AppContext)` when the app
+consumers of the same instance. Displays with custom app settings get a private
+instance and storage namespace; matching provider requests still share one fetch. The engine calls `async start(ctx: AppContext)` when the app
 gains its first consumer and `async stop()` when the last leaves. `AppContext`
 supplies provider subscriptions, credentials, MQTT topic watches, event routing and
 app storage. An app can also receive named controls in

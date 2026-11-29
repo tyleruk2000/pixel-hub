@@ -1,0 +1,69 @@
+.w-map {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.w-map-viewport {
+  --map-water: color-mix(in srgb, var(--panel) 85%, var(--bg));
+  --map-land: color-mix(in srgb, var(--ink) 13%, var(--map-water));
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--map-water);
+}
+
+.w-map-atlas { position: relative; overflow: hidden; }
+.w-map-atlas > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.w-map-land { fill: var(--map-land); }
+.w-map-coast, .w-map-borders, .w-map-grid, .w-map-track {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.w-map-coast { stroke: color-mix(in srgb, var(--ink) 35%, var(--map-water)); stroke-width: 0.65px; }
+.w-map-borders { stroke: color-mix(in srgb, var(--ink) 22%, var(--map-water)); stroke-width: 0.65px; }
+.w-map-grid { stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 0.6px; stroke-dasharray: 2 4; }
+.w-map-track { stroke: var(--accent); stroke-width: 1.3px; stroke-opacity: 0.7; }
+.w-map-overlay { pointer-events: none; }
+.w-map-overlay text {
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: var(--map-water);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  font: 600 11px/1 var(--mono);
+}
+.w-map-marker { pointer-events: auto; }
+.w-map-marker circle { fill: var(--accent); stroke: var(--map-water); stroke-width: 1.5px; }
+.w-map-marker text { fill: var(--ink); }
+.w-map-places circle, .w-map-places text { fill: var(--dim); }
+.w-map-places text { font-size: 10px; font-weight: 400; }
+
+.w-map-notice {
+  position: absolute;
+  z-index: 1;
+  max-width: calc(100% - 12px);
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--map-water);
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+.w-map-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  color: var(--dim);
+  font: 400 11px/1.15 var(--mono);
+}

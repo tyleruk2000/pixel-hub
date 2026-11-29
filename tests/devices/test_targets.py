@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import sqlite3
@@ -12,12 +13,13 @@ import pytest
 from PIL import Image
 
 from pixelhub.apps import BUILTIN_APPS
+from pixelhub.core.devices import DeviceNotFoundError
 from pixelhub.devices.virtual import VirtualDevice
 from pixelhub.store import MIGRATIONS, Store
 from pixelhub.store.database import connect, prepare_data_dir, schema_version
-from tests.apiclient import hub_of, running, wait_for
-from tests.devicekit import CounterApp, caps, device_http, pair
-from tests.fakes import FakeClock
+from tests.apiclient import PASSWORD, hub_of, running, wait_for
+from tests.devicekit import CounterApp, caps, device_http, pair, ws_headers
+from tests.fakes import FakeClock, StaticApp
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -213,6 +215,15 @@ def test_delete_virtual_and_device(client: TestClient) -> None:
 
 def test_replace_moves_settings_to_a_new_pairing(client: TestClient) -> None:
     old, old_id = pair(client, "eink-792x272", "Kitchen")
+    config_url = "/api/device/v1/config"
+    first_config = old.http.get(config_url, headers=ws_headers(old)).json()
+    override = client.put(
+        f"/api/targets/{old_id}/apps/uk_rail/config", json={"config": {"stations": ["WWR"]}}
+    )
+    assert override.is_success
+    device_config = old.http.get(config_url, headers=ws_headers(old)).json()
+    assert device_config["config_version"] == first_config["config_version"]
+    assert "WWR" not in json.dumps(device_config)
     client.put(
         f"/api/targets/{old_id}",
         json={"name": "Kitchen", "group": "Ground", "settings": {"refresh_interval_s": 900}},
@@ -225,6 +236,9 @@ def test_replace_moves_settings_to_a_new_pairing(client: TestClient) -> None:
     ).json()
     assert approved["settings"]["refresh_interval_s"] == 900
     assert approved["group"] == "Ground"
+    moved = client.get(f"/api/targets/{approved['id']}/apps/uk_rail/config").json()
+    assert moved["inherited"] is False
+    assert moved["config"]["stations"] == ["WWR"]
     assert [t["id"] for t in client.get("/api/targets").json()] == ["main", approved["id"]]
     del old
 
@@ -299,3 +313,257 @@ def test_device_offline_event(make_boot: Callable[..., BootConfig]) -> None:
         assert client.get(f"/api/targets/{target_id}").json()["status"] == "offline"
         device.wake()
         wait_for(lambda: "Display Hall is back" in events())
+
+
+def test_independent_clock_frames_inheritance_reset_and_restart(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    boot = make_boot()
+    with running(boot) as client:
+        first = add_virtual(client, "led-128x64")["id"]
+        second = add_virtual(client, "led-128x64")["id"]
+        url = f"/api/targets/{first}/apps/clock/config"
+        second_url = f"/api/targets/{second}/apps/clock/config"
+        global_config = client.get("/api/apps/clock").json()["config"]
+        assert client.get(url).json() == {"config": global_config, "inherited": True}
+        for path, colour in [(url, "#ff0000"), (second_url, "#00ff00")]:
+            response = client.put(path, json={"config": {"color": colour}})
+            assert response.status_code == 200, response.text
+            assert response.json()["inherited"] is False
+        assert client.get(f"/api/targets/{first}").json()["configured_apps"] == ["clock"]
+        assert client.get("/api/targets/main").json()["configured_apps"] == []
+        assert client.get("/api/apps/clock").json()["config"] == global_config
+
+        def colours(target_id: str) -> set[tuple[int, ...] | float]:
+            runtime = hub_of(client).devices.runtime(target_id)
+            assert runtime.app in ("clock", None)
+            if runtime.latest is None:
+                return set()
+            assert runtime.latest.app_id == "clock"
+            return {colour for _, colour in runtime.latest.to_image().getcolors() or []}
+
+        wait_for(lambda: (255, 0, 0) in colours(first) and (0, 255, 0) in colours(second))
+        bad = client.put(url, json={"config": {"timezone": "no-such-zone"}})
+        assert bad.status_code == 422
+        assert bad.json()["detail"][0]["loc"] == ["body", "config", "timezone"]
+        assert client.get(url).json()["inherited"] is False
+
+    with running(boot, logged_in=False) as client:
+        assert client.post("/api/session", json={"password": PASSWORD}).is_success
+        wait_for(lambda: (255, 0, 0) in colours(first) and (0, 255, 0) in colours(second))
+        blue = {"color": "#0000ff"}
+        shared = client.put("/api/apps/clock/config", json={"config": blue}).json()["config"]
+        assert client.delete(url, headers=JSON).json() == {"config": shared, "inherited": True}
+        wait_for(lambda: (0, 0, 255) in colours(first) and (0, 255, 0) in colours(second))
+        assert client.get(f"/api/targets/{first}").json()["configured_apps"] == []
+
+
+def test_rail_boards_share_matching_fetches_and_release_on_removal(client: TestClient) -> None:
+    client.put("/api/settings/data", json={"simulate": True})
+    client.put("/api/settings/secrets/rdm_ldb_api_key", json={"value": "simulated"})
+    first = add_virtual(client, "led-128x64")["id"]
+    second = add_virtual(client, "led-128x64")["id"]
+    for target_id, stations in [(first, ["wwr"]), (second, ["WWR", "KGX"])]:
+        base = f"/api/targets/{target_id}"
+        response = client.put(
+            base + "/apps/uk_rail/config", json={"config": {"stations": stations}}
+        )
+        assert response.status_code == 200, response.text
+        client.put(base, json={"name": "Board", "assignment": {"kind": "app", "app": "uk_rail"}})
+
+    def subscribers() -> list[int]:
+        return sorted(
+            s.subscribers
+            for s in hub_of(client).providers.statuses()
+            if s.provider_id == "raildata-ldb"
+        )
+
+    wait_for(lambda: subscribers() == [1, 2])
+    assert client.get("/api/apps/uk_rail").json()["config"]["stations"] == []
+    assert client.delete(f"/api/targets/{second}", headers=JSON).status_code == 204
+    wait_for(lambda: subscribers() == [0, 1])
+    assert client.delete(f"/api/targets/{first}/apps/uk_rail/config", headers=JSON).is_success
+    wait_for(lambda: subscribers() == [0, 0])
+
+
+def test_private_timer_display_input_and_storage_are_isolated(client: TestClient) -> None:
+    target_id = add_virtual(client, "led-128x64")["id"]
+    base = f"/api/targets/{target_id}"
+    assert client.put(
+        base + "/apps/timers/config", json={"config": {"timer_minutes": 2}}
+    ).is_success
+    client.put(base, json={"name": "Oven", "assignment": {"kind": "app", "app": "timers"}})
+    runtime = hub_of(client).devices.runtime(target_id)
+    wait_for(lambda: runtime.latest is not None and runtime.latest.app_id == "timers")
+    reply = client.post(base + "/input", json={"events": [{"kind": "action", "name": "select"}]})
+    assert reply.is_success
+    assert client.get("/api/apps/timers/state").json()["state"]["status"] == "stopped"
+    assert hub_of(client).engine.storage("timers").get("timer") is None
+    client.put(base, json={"name": "Oven", "assignment": {"kind": "app", "app": "clock"}})
+    wait_for(lambda: runtime.latest is not None and runtime.latest.app_id == "clock")
+    wait_for(lambda: bool(hub_of(client).store.app_data(f"{target_id}.timers")))
+    assert client.delete(base, headers=JSON).status_code == 204
+    assert hub_of(client).store.app_data(f"{target_id}.timers") == {}
+
+
+def test_private_timer_event_does_not_interrupt_the_main_display(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    clock = FakeClock()
+    with running(make_boot(), clock=clock) as client:
+        settings = client.get("/api/automation").json()["settings"]
+        settings["triggers"] = [
+            {
+                "id": "timer-alert",
+                "name": "Timer alert",
+                "source": "timers",
+                "kind": "timer.finished",
+                "action": {"kind": "alert"},
+            }
+        ]
+        assert client.put("/api/automation", json=settings).is_success
+        target_id = add_virtual(client, "led-128x64")["id"]
+        base = f"/api/targets/{target_id}"
+        assert client.put(
+            base + "/apps/timers/config", json={"config": {"timer_minutes": 0.25, "label": "OVEN"}}
+        ).is_success
+        assert client.put(
+            base, json={"name": "Oven", "assignment": {"kind": "app", "app": "timers"}}
+        ).is_success
+        runtime = hub_of(client).devices.runtime(target_id)
+        wait_for(lambda: runtime.latest is not None and runtime.latest.app_id == "timers")
+        response = client.post(
+            base + "/input", json={"events": [{"kind": "action", "name": "select"}]}
+        )
+        assert response.json()["results"] == ["select → timers"]
+        private_timer = runtime.instances["timers"].app.plugin
+        wait_for(lambda: private_timer.state()["status"] == "running")
+
+        assert client.portal is not None
+        client.portal.call(clock.advance, 16)
+        wait_for(lambda: private_timer.state()["status"] == "finished")
+        assert client.get("/api/display").json()["active_app"] == "clock"
+        assert not any(
+            "OVEN DONE" in event["message"] for event in client.get("/api/events").json()
+        )
+
+
+def test_main_announcement_only_overlays_shared_schedule_frames(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    clock = FakeClock()
+    with running(make_boot(), clock=clock, builtins=(*BUILTIN_APPS, StaticApp)) as client:
+        settings = client.get("/api/automation").json()["settings"]
+        settings.update(
+            default={"kind": "app", "app": "static"},
+            triggers=[
+                {
+                    "id": "announcement",
+                    "name": "Announcement",
+                    "announce_s": 15,
+                    "action": {"kind": "alert"},
+                }
+            ],
+        )
+        assert client.put("/api/automation", json=settings).is_success
+        hub = hub_of(client)
+        follower_id = add_virtual(client, "led-128x64")["id"]
+        own_id = add_virtual(client, "led-128x64")["id"]
+        assert client.put(
+            f"/api/targets/{own_id}",
+            json={"name": "Own app", "assignment": {"kind": "app", "app": "static"}},
+        ).is_success
+        custom_id = add_virtual(client, "led-128x64")["id"]
+        assert client.put(
+            f"/api/targets/{custom_id}/apps/static/config", json={"config": {}}
+        ).is_success
+
+        def frame(target_id: str) -> bytes:
+            current = hub.devices.runtime(target_id).latest
+            return current.data if current is not None and current.app_id == "static" else b""
+
+        wait_for(lambda: all(frame(target_id) for target_id in (follower_id, own_id, custom_id)))
+        before = frame(follower_id)
+        assert before == frame(own_id) == frame(custom_id)
+        event = client.post("/api/events", json={"kind": "notice", "title": "Main announcement"})
+        assert event.is_success
+        assert event.json()["status"]["pending"] is not None
+        assert client.portal is not None
+        client.portal.call(clock.advance, 1)
+        wait_for(lambda: frame(follower_id) != before)
+        assert frame(own_id) == before
+        assert frame(custom_id) == before
+
+
+def test_restore_validates_display_app_settings_before_changing_displays(
+    client: TestClient,
+) -> None:
+    first = add_virtual(client, "led-128x64")["id"]
+    url = f"/api/targets/{first}/apps/uk_rail/config"
+    assert client.put(url, json={"config": {"stations": ["WWR"]}}).is_success
+    backup = client.get("/api/settings/backup").json()
+    assert backup["targets"][0]["app_configs"]["uk_rail"]["stations"] == ["WWR"]
+    assert client.delete(url, headers=JSON).json()["inherited"]
+    assert client.post("/api/settings/restore", json=backup).is_success
+    assert client.get(url).json()["config"]["stations"] == ["WWR"]
+    backup["targets"][0]["app_configs"]["uk_rail"]["stations"] = ["invalid"]
+    restore = client.post("/api/settings/restore", json=backup)
+    assert restore.status_code == 422
+    assert restore.json()["detail"][0]["loc"] == [
+        "body",
+        "targets",
+        0,
+        "app_configs",
+        "uk_rail",
+        "stations",
+    ]
+    assert client.get(url).json()["config"]["stations"] == ["WWR"]
+
+
+@pytest.mark.parametrize("keep_target", [True, False])
+def test_restore_serializes_concurrent_display_app_settings(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, *, keep_target: bool
+) -> None:
+    hub = hub_of(client)
+    target_id = add_virtual(client, "led-128x64")["id"]
+    url = f"/api/targets/{target_id}/apps/uk_rail/config"
+    assert client.put(url, json={"config": {"stations": ["WWR"]}}).is_success
+    backup = hub.backup()
+    if not keep_target:
+        backup = backup.model_copy(update={"targets": []})
+    assert client.put(url, json={"config": {"stations": ["KGX"]}}).is_success
+
+    async def concurrent_restore_and_write() -> object:
+        store_replaced = asyncio.Event()
+        continue_restore = asyncio.Event()
+        reconfigure = hub.engine.reconfigure
+
+        async def pause_after_store_replace(app: Any) -> None:
+            store_replaced.set()
+            await continue_restore.wait()
+            await reconfigure(app)
+
+        monkeypatch.setattr(hub.engine, "reconfigure", pause_after_store_replace)
+        restore = asyncio.create_task(hub.restore(backup))
+        await store_replaced.wait()
+        write = asyncio.create_task(
+            hub.devices.set_app_config(target_id, "uk_rail", {"stations": ["BKG"]})
+        )
+        try:
+            await asyncio.wait({write}, timeout=0.2)
+        finally:
+            continue_restore.set()
+        await restore
+        return (await asyncio.gather(write, return_exceptions=True))[0]
+
+    assert client.portal is not None
+    result = client.portal.call(concurrent_restore_and_write)
+    if keep_target:
+        assert result is None
+        assert client.get(url).json()["config"]["stations"] == ["BKG"]
+        record = next(record for record in hub.store.targets() if record.id == target_id)
+        assert record.document["app_configs"]["uk_rail"]["stations"] == ["BKG"]
+    else:
+        assert isinstance(result, DeviceNotFoundError)
+        assert client.get(url).status_code == 404
+        assert target_id not in {record.id for record in hub.store.targets()}

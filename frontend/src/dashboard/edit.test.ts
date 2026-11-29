@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { addPage, addWidget, alignWidgets, duplicatePage, pasteWidgets, placeWidget, removePage, setRows } from "./edit";
-import type { DashboardBody, Widget } from "./model";
+import { addPage, addWidget, alignWidgets, duplicatePage, pasteWidgets, placeWidget, removePage, reorderWidget, setRows } from "./edit";
+import { overlaps, pageLayout, readingOrder } from "./grid";
+import { sourcesOf, type DashboardBody, type Widget } from "./model";
 
 const w = (id: string, x: number, y: number, ww: number, h: number): Widget => ({ id, type: "note", options: {}, landscape: { x, y, w: ww, h } });
 
@@ -20,6 +21,26 @@ function must<T>(value: T | null | undefined): T {
 }
 
 describe("editing", () => {
+  it("keeps stack child settings when pasting and duplicating a page and deduplicates their sources", () => {
+    const stack: Widget = {
+      ...w("w1", 0, 0, 4, 2),
+      type: "stack",
+      options: { interval_s: 9 },
+      children: [
+        { id: "w1", type: "value", app: "weather", options: { path: "current.temp" }, appearance: { accent: "cyan" } },
+        { id: "w2", type: "gauge", app: "weather", options: { path: "current.humidity" } },
+        { id: "w3", type: "system.health", app: "@system", options: {} },
+      ],
+    };
+    const page = { ...must(body.pages[0]), widgets: [stack] };
+    const original = { ...body, pages: [page] };
+    const pasted = pasteWidgets(original, page.id, [stack]);
+    expect(pasted.ids).toHaveLength(1);
+    expect(pasted.body.pages[0]?.widgets.at(-1)?.children).toEqual(stack.children);
+    expect(duplicatePage(original, page.id)?.body.pages[1]?.widgets[0]?.children).toEqual(stack.children);
+    expect(sourcesOf(pasted.body)).toEqual(["@system", "weather"]);
+  });
+
   it("adds a widget at the first free place", () => {
     const result = addWidget(body, "p1", { type: "note", app: null, options: {}, size: { w: 4, h: 2 } });
     if ("error" in result) throw new Error(result.error);
@@ -29,10 +50,45 @@ describe("editing", () => {
     const full = { ...body, pages: [{ ...must(body.pages[0]), rows: 2, widgets: [w("w1", 0, 0, 12, 2)] }] };
     expect(addWidget(full, "p1", { type: "note", app: null, options: {}, size: { w: 1, h: 1 } })).toHaveProperty("error");
   });
+  it("adds a dropped widget at the requested cell without affecting its click placement", () => {
+    const spec = { type: "note", app: null, options: {}, size: { w: 3, h: 2 } };
+    const result = addWidget(body, "p1", spec, { x: 9, y: 4, orientation: "landscape" });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.body.pages[0]?.widgets.at(-1)?.landscape).toEqual({ x: 9, y: 4, w: 3, h: 2 });
+  });
+  it("makes an upright drop custom and finds a non-overlapping spot", () => {
+    const spec = { type: "note", app: null, options: {}, size: { w: 3, h: 2 } };
+    const result = addWidget(body, "p1", spec, { x: 0, y: 0, orientation: "portrait", narrow: true });
+    if ("error" in result) throw new Error(result.error);
+    const page = must(result.body.pages[0]);
+    expect(page.portrait).toBe("custom");
+    expect(page.widgets.at(-1)?.portrait).toEqual({ x: 0, y: 0, w: 6, h: 4 });
+    expect(page.widgets.slice(0, 2).map((widget) => widget.landscape)).toEqual(body.pages[0]?.widgets.map((widget) => widget.landscape));
+    expect(page.widgets.slice(0, 2).every((widget) => !overlaps(must(widget.portrait), must(page.widgets.at(-1)?.portrait)))).toBe(true);
+  });
+  it("preserves implicit custom portrait positions when dropping in landscape", () => {
+    const page = must(body.pages[0]);
+    const first = { ...must(page.widgets[0]), portrait: { x: 0, y: 0, w: 3, h: 2 } };
+    const older = { ...body, pages: [{ ...page, portrait: "custom" as const, widgets: [first, must(page.widgets[1])] }] };
+    const spec = { type: "note", app: null, options: {}, size: { w: 3, h: 2 } };
+    const result = addWidget(older, "p1", spec, { x: 9, y: 4, orientation: "landscape" });
+    if ("error" in result) throw new Error(result.error);
+    const layout = pageLayout(must(result.body.pages[0]), "portrait");
+    expect(layout.rects.get("w2")).toEqual({ x: 0, y: 2, w: 3, h: 2 });
+    expect(layout.rects.get(result.id)).toEqual({ x: 0, y: 4, w: 3, h: 2 });
+  });
   it("moves with push, and refuses what does not fit", () => {
     const moved = placeWidget(body, "p1", "w2", { x: 0, y: 0, w: 4, h: 2 }, "landscape");
     expect(moved?.pages[0]?.widgets.find((x) => x.id === "w1")?.landscape).toEqual({ x: 0, y: 2, w: 4, h: 2 });
     expect(placeWidget(body, "p1", "w2", { x: 0, y: 0, w: 4, h: 6 }, "landscape")).toBeNull();
+  });
+  it("uses the fallback for a drag without changing exact placement", () => {
+    const dense = { ...body, pages: [{ ...must(body.pages[0]), rows: 2 }] };
+    const rect = { x: 4, y: 0, w: 4, h: 2 };
+    expect(placeWidget(dense, "p1", "w1", rect, "landscape")).toBeNull();
+    const moved = must(placeWidget(dense, "p1", "w1", rect, "landscape", false, "drag"));
+    expect(moved.pages[0]?.widgets[0]?.landscape).toEqual(rect);
+    expect(moved.pages[0]?.widgets[1]?.landscape.x).toBe(0);
   });
   it("turns an automatic portrait page custom when a widget is moved upright", () => {
     const moved = placeWidget(body, "p1", "w2", { x: 0, y: 0, w: 6, h: 2 }, "portrait");
@@ -40,6 +96,28 @@ describe("editing", () => {
     expect(page?.portrait).toBe("custom");
     expect(page?.widgets.find((x) => x.id === "w2")?.portrait).toEqual({ x: 0, y: 0, w: 6, h: 2 });
     expect(page?.widgets.find((x) => x.id === "w1")?.portrait?.y).toBe(2);
+  });
+  it("reorders upright positions while keeping the landscape layout and sizes", () => {
+    const original = must(body.pages[0]);
+    const next = must(reorderWidget(body, "p1", "w2", -1, "portrait", true));
+    const page = must(next.pages[0]);
+    expect(page.portrait).toBe("custom");
+    expect(page.widgets.map((widget) => widget.landscape)).toEqual(original.widgets.map((widget) => widget.landscape));
+    expect(readingOrder(pageLayout(page, "portrait", true).rects)).toEqual(["w2", "w1"]);
+    expect(page.widgets[1]?.portrait).toEqual({ x: 0, y: 0, w: 6, h: 3 });
+    expect(original.portrait).toBe("auto");
+  });
+  it("repacks different sizes into valid positions when their slots cannot be exchanged", () => {
+    const mixed = { ...body, pages: [{ ...must(body.pages[0]), widgets: [w("a", 0, 0, 8, 1), w("b", 8, 0, 4, 2), w("c", 0, 1, 4, 2)] }] };
+    const next = must(reorderWidget(mixed, "p1", "b", -1, "landscape"));
+    const page = must(next.pages[0]);
+    const layout = pageLayout(page, "landscape");
+    expect(readingOrder(layout.rects)).toEqual(["b", "a", "c"]);
+    expect([...layout.rects.values()]).toEqual([
+      { x: 4, y: 0, w: 8, h: 1 },
+      { x: 0, y: 0, w: 4, h: 2 },
+      { x: 4, y: 1, w: 4, h: 2 },
+    ]);
   });
   it("aligns to the first selected widget", () => {
     const tall = must(placeWidget(body, "p1", "w2", { x: 4, y: 0, w: 4, h: 3 }, "landscape"));

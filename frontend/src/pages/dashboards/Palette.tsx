@@ -1,8 +1,10 @@
-/** The widget palette: grouped by category, searchable; click adds at the first free place. */
+/** The widget palette: search, add at the first free place, or drag to the canvas. */
 
 import { useState } from "react";
 import { CATEGORIES, WIDGETS, type WidgetSpec } from "../../dashboard/widgets/catalogue";
 import { inputClass } from "../../components/styles";
+
+export const PALETTE_WIDGET_TYPE = "application/x-pixelhub-widget";
 
 export function Palette({ installed, onAdd }: { readonly installed: ReadonlySet<string>; readonly onAdd: (spec: WidgetSpec) => void }) {
   const [query, setQuery] = useState("");
@@ -35,10 +37,16 @@ export function Palette({ installed, onAdd }: { readonly installed: ReadonlySet<
                     <button
                       type="button"
                       disabled={missing}
+                      draggable={!missing}
+                      onDragStart={(event) => {
+                        if (missing) return;
+                        event.dataTransfer.setData(PALETTE_WIDGET_TYPE, spec.type);
+                        event.dataTransfer.effectAllowed = "copy";
+                      }}
                       onClick={() => {
                         onAdd(spec);
                       }}
-                      className="group flex w-full items-start gap-3 rounded-xs border border-transparent px-2 py-2 text-left hover:border-hairline-strong hover:bg-panel-800 disabled:opacity-40"
+                      className="ed-palette-item group flex w-full items-start gap-3 rounded-xs border border-transparent px-2 py-2 text-left hover:border-hairline-strong hover:bg-panel-800 disabled:opacity-40"
                       aria-label={`Add ${spec.name}`}
                     >
                       <WidgetGlyph spec={spec} />

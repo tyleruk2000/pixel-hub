@@ -21,12 +21,20 @@ export function DisplaysPage() {
   const [previewBrightness, setPreviewBrightness] = useState<number | undefined>(undefined);
 
   useEffect(() => {
-    document.title = "Displays · PixelHub";
+    document.title = "Main display · PixelHub";
   }, []);
 
   return (
     <>
-      <PageHeader kicker="Output" title="Displays" />
+      <PageHeader kicker="Shared output" title="Main display">
+        <a href="/devices" className="text-sm text-amber hover:underline">All displays</a>
+        <a href="/automation" className="text-sm text-amber hover:underline">Edit main schedule</a>
+      </PageHeader>
+      <p className="mb-5 max-w-3xl text-sm leading-relaxed text-ink-dim">
+        The shared output that other displays can follow. Set its brightness and matrix size here;
+        choose apps and times in the main schedule. To configure a physical or virtual screen independently,
+        open it in <a href="/devices" className="text-amber hover:underline">Devices</a>.
+      </p>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           <Panel title="Main display · live" bodyClassName="p-0">

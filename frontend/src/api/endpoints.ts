@@ -40,6 +40,7 @@ import type {
   DisplayTarget,
   TargetDiagnostics,
   TargetUpdate,
+  TargetAppConfig,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -111,6 +112,11 @@ export function endpoints(client: ApiClient) {
     restore: (backup: unknown) => client.request<RestoreResult>("POST", "/api/settings/restore", backup),
 
     targets: () => client.get<DisplayTarget[]>("/api/targets"),
+    targetAppConfig: (id: string, app: string) => client.get<TargetAppConfig>(`/api/targets/${enc(id)}/apps/${enc(app)}/config`),
+    putTargetAppConfig: (id: string, app: string, config: JsonObject) =>
+      client.request<TargetAppConfig>("PUT", `/api/targets/${enc(id)}/apps/${enc(app)}/config`, { config }, { strip: ["body", "config"] }),
+    resetTargetAppConfig: (id: string, app: string) =>
+      client.request<TargetAppConfig>("DELETE", `/api/targets/${enc(id)}/apps/${enc(app)}/config`, {}),
     target: (id: string) => client.get<DisplayTarget>(`/api/targets/${enc(id)}`),
     profiles: () => client.get<DisplayProfile[]>("/api/targets/profiles"),
     putTarget: (id: string, update: TargetUpdate) => client.request<DisplayTarget>("PUT", `/api/targets/${enc(id)}`, update),

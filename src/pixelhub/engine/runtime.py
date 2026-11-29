@@ -108,6 +108,8 @@ class AppRuntime:
         env: RenderEnvironment,
         on_error: ErrorListener | None = None,
         services: AppServices | None = None,
+        *,
+        storage_id: str | None = None,
     ) -> None:
         self.app = app
         self._clock = clock
@@ -115,7 +117,8 @@ class AppRuntime:
         self._on_error = on_error
         self._services = services or AppServices()
         storage = self._services.storage
-        self.storage = storage(app.manifest.id) if storage is not None else AppStorage()
+        self._storage_id = storage_id or app.manifest.id
+        self.storage = storage(self._storage_id) if storage is not None else AppStorage()
         self._action_lock = asyncio.Lock()
         self._subscriptions: list[Subscription[Any]] = []
         self._watches: list[Closable] = []
@@ -204,7 +207,7 @@ class AppRuntime:
             self._services.events,
             self.app_id,
             storage=self.storage,
-            cache=cache(self.app_id) if cache is not None else None,
+            cache=cache(self._storage_id) if cache is not None else None,
             source=source,
             _topic_link=self._services.topics or _no_topic_link,
             _track=self._watches.append,
@@ -235,16 +238,20 @@ class AppRuntime:
     async def _start(self) -> None:
         plugin = self.app.plugin
         self.provider_keys = ()
+        self._start_error = None
         try:
             await plugin.start(self._app_context())
             await plugin.update(self._update_context())
+        except asyncio.CancelledError:
+            # The last display left while its app was acquiring subscriptions or watches.
+            await self._stop()
+            raise
         except Exception as exc:
             self._close_subscriptions()
             self._start_error = f"start failed: {exc!r}"
             log.exception("app %s failed to start", self.app_id, extra=self._log_extra)
             self._report(self._start_error)
             raise AppStartError(self._start_error) from exc
-        self._start_error = None
         self._update_error = None
         interval = self.app.manifest.refresh_interval
         if interval is not None:

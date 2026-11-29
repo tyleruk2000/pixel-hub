@@ -7,6 +7,10 @@ export const MAX_ROWS = 24;
 export const MAX_PORTRAIT_ROWS = 96;
 export const MAX_WIDGETS = 48;
 export const MAX_PAGES = 12;
+export const MAX_STACK_CHILDREN = 8;
+export const MIN_STACK_INTERVAL_S = 3;
+export const MAX_STACK_INTERVAL_S = 300;
+export const DEFAULT_STACK_INTERVAL_S = 15;
 export const SYSTEM_SOURCE = "@system";
 
 export type Theme = "instrument" | "oled" | "paper" | "amber";
@@ -32,15 +36,20 @@ export interface Appearance {
   readonly title?: boolean | null;
 }
 
-export interface Widget {
+/** Both page widgets and stack children have the same editable content. */
+export interface WidgetContent {
   readonly id: string;
   readonly type: string;
   readonly app?: string | null;
   readonly title?: string | null;
   readonly options: Options;
+  readonly appearance?: Appearance;
+}
+
+export interface Widget extends WidgetContent {
   readonly landscape: Rect;
   readonly portrait?: Rect | null;
-  readonly appearance?: Appearance;
+  readonly children?: readonly WidgetContent[];
 }
 
 export interface Page {
@@ -131,6 +140,11 @@ export function bodyOf(dashboard: Dashboard | DashboardBody): DashboardBody {
 /** Every app (or the system source) a dashboard reads. */
 export function sourcesOf(body: Pick<DashboardBody, "pages">): string[] {
   const found = new Set<string>();
-  for (const page of body.pages) for (const widget of page.widgets) if (widget.app) found.add(widget.app);
+  for (const page of body.pages) {
+    for (const widget of page.widgets) {
+      if (widget.app) found.add(widget.app);
+      for (const child of widget.children ?? []) if (child.app) found.add(child.app);
+    }
+  }
   return [...found].sort();
 }

@@ -11,20 +11,31 @@ from importlib import resources
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, WebSocket, status
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect
 
 from pixelhub.api.deps import HubDep, csrf_guard, is_authenticated, require_session, same_origin
 from pixelhub.core.errors import RateLimitedError
+from pixelhub.dashboards.basemap import basemap_representation, choose_encoding, matches_etag
 from pixelhub.dashboards.feeds import Subscriber
-from pixelhub.dashboards.model import MAX_DASHBOARDS, Dashboard, DashboardBody, DashboardId
+from pixelhub.dashboards.model import (
+    MAX_DASHBOARDS,
+    MAX_PAGES,
+    MAX_SOURCE_ID_LENGTH,
+    MAX_STACK_CHILDREN,
+    MAX_WIDGETS,
+    Dashboard,
+    DashboardBody,
+    DashboardId,
+)
 from pixelhub.dashboards.service import DashboardNotFoundError, Grant
 from pixelhub.dashboards.templates import TEMPLATES
 from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
 from pixelhub.engine.tasks import cancel_and_wait
 from pixelhub.sdk import ActionError
 from pixelhub.sdk.actions import ACTION_ID_PATTERN
+from pixelhub.sdk.basemap import Scale
 
 if TYPE_CHECKING:
     from pixelhub.core.hub import Hub
@@ -34,7 +45,7 @@ log = logging.getLogger(__name__)
 
 STREAM_PROTOCOL = 1
 HEARTBEAT_S = 15.0
-MAX_PREVIEW_SOURCES = 32
+MAX_PREVIEW_SOURCES = MAX_PAGES * MAX_WIDGETS * MAX_STACK_CHILDREN
 
 manage = APIRouter(
     prefix="/api/dashboards",
@@ -317,6 +328,22 @@ def font(name: Literal["plex-sans-regular", "plex-sans-semibold"]) -> Response:
     )
 
 
+@display.get("/basemap/{scale}", response_class=JSONResponse)
+def dashboard_basemap(scale: Scale, request: Request) -> Response:
+    """Bundled Natural Earth land, coastlines, borders and places at 110m or 50m."""
+    headers = {"Vary": "Accept-Encoding"}
+    encoding = choose_encoding(",".join(request.headers.getlist("accept-encoding")))
+    if encoding is None:
+        return Response(status_code=status.HTTP_406_NOT_ACCEPTABLE, headers=headers)
+    body, etag = basemap_representation(scale, encoding)
+    headers.update({"ETag": etag, "Cache-Control": "public, max-age=604800"})
+    if matches_etag(",".join(request.headers.getlist("if-none-match")), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    if encoding == "gzip":
+        headers["Content-Encoding"] = encoding
+    return Response(body, media_type="application/json", headers=headers)
+
+
 # -- the state stream ------------------------------------------------------------------
 
 
@@ -425,6 +452,7 @@ class _Connection:
         self.revision = 0
         self.sent_display: dict[str, Any] | None = None
         self.seen_changes = hub.dashboards.changes.value
+        self.checked_changes = self.seen_changes
         self.seen_display = hub.display.value
 
     async def serve(self) -> None:
@@ -448,7 +476,8 @@ class _Connection:
                         raise exc
                     return
                 for task in done:
-                    await self._handle(waiters[task], task.result())
+                    if not await self._handle(waiters[task], task.result()):
+                        return
                 if not done or loop.time() >= next_beat:
                     next_beat = loop.time() + HEARTBEAT_S
                     await self.websocket.send_json(
@@ -466,27 +495,34 @@ class _Connection:
             asyncio.create_task(self.sources.get()): "sources",
         }
 
-    async def _handle(self, kind: str, result: Any) -> None:  # noqa: ANN401 - per kind
+    async def _handle(self, kind: str, result: Any) -> bool:  # noqa: ANN401 - per kind
         if kind == "state":
             for state in result:
-                await self.websocket.send_json(state)
+                # A feed update and a revocation can become ready in the same wait.
+                while self.hub.dashboards.changes.value != self.checked_changes:
+                    if not await self._refresh():
+                        return False
+                if state["source"] in self.subscriber.sources:
+                    await self.websocket.send_json(state)
         elif kind == "changes":
             self.seen_changes = result
         elif kind == "display":
             self.seen_display = result
         elif kind == "sources":
             await self.hub.dashboards.feeds.set_sources(self.subscriber, result)
+        return True
 
     async def _refresh(self) -> bool:
         """Send what changed (dashboard, display state); False if access was revoked."""
         service = self.hub.dashboards
+        self.checked_changes = service.changes.value
         if self.dashboard_id is None:
             if self.revision == 0:
                 self.revision = 1
                 await self.websocket.send_json(_hello(self.hub, None, None))
         else:
             grant = service.access(self.dashboard_id, signed_in=self.signed_in, token=self.token)
-            if grant is None:
+            if grant is None or (self.revision > 0 and grant.public and not self.subscriber.public):
                 await _close(self.websocket, "access revoked")
                 return False
             dashboard = service.get(self.dashboard_id).dashboard
@@ -522,7 +558,12 @@ async def _receive(
             continue
         sources = data.get("sources")
         if data.get("type") == "sources" and isinstance(sources, list):
-            clean = [s for s in sources if isinstance(s, str)][:MAX_PREVIEW_SOURCES]
+            clean: dict[str, None] = {}
+            for source in sources:
+                if isinstance(source, str) and len(source) <= MAX_SOURCE_ID_LENGTH:
+                    clean[source] = None
+                    if len(clean) >= MAX_PREVIEW_SOURCES:
+                        break
             if wanted.full():
                 wanted.get_nowait()
-            wanted.put_nowait(clean)
+            wanted.put_nowait(list(clean))
