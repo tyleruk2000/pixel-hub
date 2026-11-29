@@ -90,7 +90,7 @@ def _document(kind: ProfileKind, width: int, height: int, model: str) -> dict[st
             "min_refresh_interval_s": 5,
             "buttons": ["menu", "back", "up", "down", "confirm"],
             "brightness_control": False,
-            "battery": True,
+            "battery": False,  # §2: reports battery fields; the CrowPanel cannot measure it
             "deep_sleep": True,
             "transport": {**base["transport"], "modes": ["pull"]},
         },

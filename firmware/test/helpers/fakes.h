@@ -57,6 +57,7 @@ struct FakeDisplay : DisplayDriver {
   bool retained = false;
   std::vector<RefreshMode> presents;
   std::vector<Rect> patches;
+  std::vector<Rect> rects;  // present_rect calls
   int brightness = -1;
   FakeDisplay(uint16_t w, uint16_t h, PixelFormat f) {
     fb.assign(static_cast<size_t>(payload_size(f, w, h)), 0x00);
@@ -74,6 +75,12 @@ struct FakeDisplay : DisplayDriver {
   bool supports_partial() const override { return partial; }
   bool present(RefreshMode m) override {
     if (fail_present) return false;
+    presents.push_back(m);
+    return true;
+  }
+  bool present_rect(const Rect& r, RefreshMode m) override {
+    if (fail_present) return false;
+    rects.push_back(r);
     presents.push_back(m);
     return true;
   }

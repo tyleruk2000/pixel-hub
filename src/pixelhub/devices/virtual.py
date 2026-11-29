@@ -53,6 +53,28 @@ class PairingFailedError(Exception):
     pass
 
 
+class ServerChangedError(Exception):
+    """``GET info`` reports another server than the one paired with: the token stays put
+    and is not sent (§11)."""
+
+
+REQUIRED_FRAME_HEADERS = (
+    "X-PixelHub-Format",
+    "X-PixelHub-Width",
+    "X-PixelHub-Height",
+    "X-PixelHub-Stride",
+    "X-PixelHub-Compression",
+    "X-PixelHub-Uncompressed-Length",
+    "X-PixelHub-CRC32",
+    "X-PixelHub-Frame-Id",
+    "Content-Length",
+)
+"""§5.1: a 200 frame without any of these is refused (the image is kept)."""
+SHORT_RETRY_S = 10
+"""§5.1: a 429 asking for at most this long is waited out within the wake (once)."""
+MAX_REMEMBERED_COMMANDS = 16
+
+
 class Transport(Protocol):
     """A WebSocket as the push client needs it."""
 
@@ -107,6 +129,10 @@ class VirtualDevice:
     etag: str | None = None
     frame_id: int | None = None
     commands_done: list[dict[str, str]] = field(default_factory=list)
+    executed: list[str] = field(default_factory=list)
+    """Ids of commands already run (RTC memory on firmware): never run twice (§10.1)."""
+    pending_input: list[dict[str, Any]] = field(default_factory=list)
+    """Presses made since the last wake; posted before ``GET frame`` (§5.4)."""
     framebuffer: Image.Image | None = None
     uptime_start: float = field(default_factory=time.monotonic)
     log: list[str] = field(default_factory=list)
@@ -186,6 +212,7 @@ class VirtualDevice:
             raise PairingFailedError(f"pairing: HTTP {response.status_code} {_code(response)}")
         body = response.json()
         if body["status"] != "approved":
+            registration["_expires_in_s"] = int(body.get("expires_in_s", 0))
             return False
         self.pairing = Pairing(
             str(self.http.base_url).rstrip("/"),
@@ -199,11 +226,17 @@ class VirtualDevice:
         return True
 
     def pair(self, on_code: Callable[[str], None], timeout_s: float = 600) -> None:
+        """Register and poll until approved. The deadline comes from ``expires_in_s`` of the
+        registration; later answers may only bring it forward (§3.4)."""
         registration = self.register()
         on_code(registration["code"])
-        deadline = time.monotonic() + timeout_s
+        started = time.monotonic()
+        deadline = started + min(timeout_s, float(registration["expires_in_s"]))
         interval = float(registration["poll_interval_s"])
         while not self.poll_pairing(registration):
+            left = registration.get("_expires_in_s")
+            if isinstance(left, int):
+                deadline = min(deadline, time.monotonic() + left)
             if time.monotonic() > deadline:
                 raise PairingFailedError("not approved in time")
             self.sleep(interval * self.rng.uniform(0.8, 1.2))
@@ -221,12 +254,26 @@ class VirtualDevice:
         self.config = response.json()
         return self.config
 
+    def check_server(self) -> None:
+        """§11: before the first token-bearing request of a wake, confirm the server."""
+        if self.pairing is not None and self.info()["server_id"] != self.pairing.server_id:
+            raise ServerChangedError("the server at this address is not the one paired with")
+
     def pull(self) -> PullResult:
         """``GET frame``: decode and verify a new frame into the framebuffer."""
         headers = self._headers()
         if self.etag is not None:
             headers["If-None-Match"] = self.etag
         response = self._check(self.http.get(f"{BASE_PATH}/frame", headers=headers))
+        for attempt in range(2):
+            if response.status_code != 429:  # noqa: PLR2004
+                break
+            # Rate limited (§5.1): not a failed wake. A short wait once, else sleep it out.
+            wait = _next_poll(response.headers.get("Retry-After"), self.capabilities, self.config)
+            if attempt or wait > SHORT_RETRY_S:
+                return PullResult(429, self.frame_id, wait, None, config_changed=False)
+            self.sleep(wait)
+            response = self._check(self.http.get(f"{BASE_PATH}/frame", headers=headers))
         changed = self.config is None or response.headers.get("X-PixelHub-Config-Version") != str(
             self.config.get("config_version")
         )
@@ -237,6 +284,9 @@ class VirtualDevice:
             return PullResult(304, self.frame_id, next_poll, None, changed)
         response.raise_for_status()
         h = response.headers
+        missing = [name for name in REQUIRED_FRAME_HEADERS if name not in h]
+        if missing:
+            raise FrameError(f"frame without {', '.join(missing)}")
         fmt: PixelFormat = h["X-PixelHub-Format"]  # type: ignore[assignment]
         compression: Compression = h["X-PixelHub-Compression"]  # type: ignore[assignment]
         width, height = int(h["X-PixelHub-Width"]), int(h["X-PixelHub-Height"])
@@ -248,7 +298,7 @@ class VirtualDevice:
         if len(payload) != expected or f"{zlib.crc32(payload):08x}" != h["X-PixelHub-CRC32"]:
             raise FrameError("length or CRC mismatch")
         self.framebuffer = decode_pixels(payload, fmt, width, height)
-        self.etag = h["ETag"]
+        self.etag = h.get("ETag")  # optional: without it, no If-None-Match next time
         self.frame_id = int(h["X-PixelHub-Frame-Id"])
         refresh: Literal["full", "partial"] = (
             "full" if h.get("X-PixelHub-Refresh") == "full" else "partial"
@@ -294,6 +344,9 @@ class VirtualDevice:
 
     def _run_commands(self) -> None:
         for command in (self.config or {}).get("commands", []):
+            if command["id"] in self.executed:
+                continue  # still listed until the server saw the result: never run twice
+            self.executed = [*self.executed, command["id"]][-MAX_REMEMBERED_COMMANDS:]
             known = command["command"] in (
                 "set_brightness",
                 "identify",
@@ -306,10 +359,15 @@ class VirtualDevice:
             self._note(f"command {command['command']}")
 
     def wake(self) -> PullResult:
-        """One wake cycle (§5.4): config if needed, commands, frame, status."""
+        """One wake cycle (§5.4): server check, config if needed, commands, pending input,
+        frame, status."""
+        self.check_server()
         if self.config is None:
             self.fetch_config()
             self._run_commands()
+        if self.pending_input:
+            events, self.pending_input = self.pending_input[-32:], []
+            self.send_input(events)
         result = self.pull()
         if result.config_changed:
             self.fetch_config()
@@ -325,7 +383,7 @@ class VirtualDevice:
             n += 1
             try:
                 result = self.wake()
-            except UnpairedError:
+            except (UnpairedError, ServerChangedError):
                 raise
             except Exception as exc:  # noqa: BLE001 - network trouble: keep the image, back off
                 failures += 1

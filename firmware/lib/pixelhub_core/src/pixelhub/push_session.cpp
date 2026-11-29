@@ -95,6 +95,7 @@ void PushSession::on_text(const char* data, size_t len, uint32_t now_ms) {
       credits_ = msg.welcome.credits;
       max_msg_ = msg.welcome.max_message_bytes < caps_.max_message_bytes ? msg.welcome.max_message_bytes
                                                                          : caps_.max_message_bytes;
+      flush_inputs();
       break;
     case WsType::Config:
       settings_.config = cfg;
@@ -118,13 +119,23 @@ void PushSession::on_text(const char* data, size_t len, uint32_t now_ms) {
   }
 }
 
+void PushSession::on_oversized(const uint8_t* head, size_t head_len, uint32_t now_ms) {
+  last_rx_ms_ = now_ms;
+  FrameHeader h;
+  // Only the header bytes are available; parse with a fake length so the
+  // header_len check passes, then report the frame as too large.
+  const uint32_t id =
+      (head_len >= kFrameHeaderLen && parse_frame_header(head, head_len, h) == FrameError::None)
+          ? h.frame_id
+          : 0;
+  asm_.reset();
+  send_ack(id, "error", "too_large");
+}
+
 void PushSession::on_binary(const uint8_t* data, size_t len, uint32_t now_ms) {
   last_rx_ms_ = now_ms;
   if (len > max_msg_) {
-    FrameHeader h;
-    const uint32_t id = parse_frame_header(data, len, h) == FrameError::None ? h.frame_id : 0;
-    asm_.reset();
-    send_ack(id, "error", "too_large");
+    on_oversized(data, len < 64 ? len : 64, now_ms);
     return;
   }
   const AssemblyResult r = asm_.on_message(data, len);
@@ -139,9 +150,17 @@ void PushSession::on_binary(const uint8_t* data, size_t len, uint32_t now_ms) {
       const FrameHeader& h = asm_.header();
       const RefreshMode mode = (h.full_refresh() || !display_.supports_partial()) ? RefreshMode::Full
                                                                                   : RefreshMode::Partial;
-      if (display_.present(mode)) {
+      const bool ok = h.type == FrameType::Region
+                          ? display_.present_rect(Rect{h.x, h.y, h.w, h.h}, mode)
+                          : display_.present(mode);
+      if (ok) {
         ++frames_shown_;
         state_.frame_id = h.frame_id;
+        stale_shown_ = false;
+        if (clock_.has_wall_time()) {
+          last_frame_s_ = clock_.now_s();
+          has_last_frame_s_ = true;
+        }
         send_ack(h.frame_id, "shown", nullptr);
       } else {
         send_ack(h.frame_id, "error", "decode_error");
@@ -153,6 +172,10 @@ void PushSession::on_binary(const uint8_t* data, size_t len, uint32_t now_ms) {
 
 void PushSession::schedule_reconnect(uint32_t now_ms, bool after_restart, bool replaced) {
   if (state_kind_ != Kind::Closed && now_ms - opened_ms_ >= 60000u) failures_ = 0;  // healthy 60 s
+  if (state_kind_ != Kind::Closed || !closed_known_) {
+    closed_ms_ = now_ms;
+    closed_known_ = true;
+  }
   state_kind_ = Kind::Closed;
   asm_.reset();
   if (after_restart) reconnect_delay_ms_ = reconnect_delay_after_restart_ms(rng_);
@@ -170,6 +193,7 @@ PushAction PushSession::on_close(uint16_t code, uint32_t now_ms) {
   switch (code) {
     case 4001:
       state_kind_ = Kind::Closed;
+      asm_.reset();
       return PushAction::EraseToken;
     case 4004:
       state_kind_ = Kind::Closed;
@@ -200,8 +224,27 @@ PushAction PushSession::tick(uint32_t now_ms) {
   return PushAction::None;
 }
 
+bool PushSession::take_stale_notice(uint32_t now_ms) {
+  if (state_kind_ == Kind::Ready || !closed_known_ || stale_shown_ || frames_shown_ == 0) return false;
+  if (now_ms - closed_ms_ < kStaleAfterMs) return false;
+  stale_shown_ = true;
+  return true;
+}
+
+void PushSession::flush_inputs() {
+  static InputEvent ev[InputQueue::kCapacity];
+  const size_t n = state_.inputs.copy_to(ev, InputQueue::kCapacity);
+  if (n == 0) return;
+  const size_t len = build_ws_input(ev, n, g_text, sizeof g_text);
+  if (len == 0 || ws_.send_text(g_text, len)) state_.inputs.clear();
+}
+
 bool PushSession::send_input(const InputEvent* ev, size_t n) {
-  if (state_kind_ != Kind::Ready) return false;
+  if (state_kind_ != Kind::Ready) {
+    // Not connected: keep them (oldest dropped beyond 32) for the next session.
+    for (size_t i = 0; i < n; ++i) state_.inputs.push(ev[i]);
+    return false;
+  }
   const size_t len = build_ws_input(ev, n, g_text, sizeof g_text);
   return len > 0 && ws_.send_text(g_text, len);
 }

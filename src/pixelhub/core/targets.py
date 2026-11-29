@@ -65,6 +65,13 @@ class Host(Protocol):
     def main_next_change(self) -> datetime | None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Acted:
+    text: str
+    changes: bool
+    """The frame is expected to change (or must be resent) because of the action."""
+
+
 def new_target_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(6)}"
 
@@ -333,8 +340,11 @@ class TargetService:
 
     # -- input (§9) --------------------------------------------------------------------
 
-    def act(self, runtime: TargetRuntime, action: InputAction, x: int | None, y: int | None) -> str:
-        """Apply one named action; returns what happened (for logs and the API)."""
+    def act(
+        self, runtime: TargetRuntime, action: InputAction, x: int | None, y: int | None
+    ) -> Acted:
+        """Apply one named action: what happened (for logs and the API), and whether the
+        display's frame is now expected to change."""
         assignment = runtime.target.assignment
         if isinstance(assignment, ShowPlaylist) and action in ("next", "previous"):
             steps = self._playlist_steps(assignment)
@@ -342,12 +352,14 @@ class TargetService:
             delta = 1 if action == "next" else -1
             if runtime.rotation.skip(steps, self._available(runtime), now, delta) is not None:
                 runtime.poke.set()
-                return f"playlist {action}"
+                return Acted(f"playlist {action}", changes=True)
         if runtime.app is None:
-            return "ignored"
+            return Acted("ignored", changes=False)
         if action == "refresh" and runtime.link is not None:
-            runtime.link.full_refresh_due = True
-            return "full refresh requested"
+            runtime.link.resend_full = True
+            return Acted("full refresh requested", changes=True)
         event = InputEvent(action, x, y, runtime.id)
         handled = self._host.engine.deliver_input(runtime.app, event)
-        return f"{action} → {runtime.app}" if handled else f"{action} (not handled)"
+        if handled:
+            return Acted(f"{action} → {runtime.app}", changes=True)
+        return Acted(f"{action} (not handled)", changes=False)

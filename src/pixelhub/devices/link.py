@@ -80,6 +80,8 @@ class DeviceLink:
     monotonic: Callable[[], float]
     frame_id: int = 0
     """Last frame id issued; increases by one per new frame, 4294967295 wraps to 1."""
+    served_frame_id: int = 0
+    """The frame id the last ``GET frame`` answered with."""
     last_contact: datetime | None = None
     address: str | None = None
     expected_next: datetime | None = None
@@ -90,7 +92,13 @@ class DeviceLink:
     pulled: PulledFrame | None = None
     frames_since_full: int = 0
     full_refresh_due: bool = True
-    """§5.2: the first frame after pairing (or a ``refresh`` action) is a full refresh."""
+    """§5.2: the first frame after pairing is a full refresh."""
+    resend_full: bool = False
+    """A ``refresh`` action: the next ``GET frame`` answers 200 with a full refresh, even
+    if the device already shows the frame."""
+    expect_change: bool = False
+    """Input was applied: if the next pulled frame has not changed yet, ask the device to
+    look again soon (§9.1)."""
     statuses: deque[StatusEntry] = field(default_factory=lambda: deque(maxlen=STATUS_HISTORY))
     log: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_LINES))
     commands: dict[str, _PendingCommand] = field(default_factory=dict)
@@ -229,12 +237,15 @@ class DeviceLink:
 
     # -- telemetry ---------------------------------------------------------------------
 
-    def record_status(self, now: datetime, report: StatusReport) -> None:
+    def record_status(self, now: datetime, report: StatusReport) -> bool:
+        """Keep the report; True if it completed pending commands (the config changes)."""
         self.statuses.append(StatusEntry(now, report))
-        for done in report.commands_done:
-            self.commands.pop(done.id, None)
+        done = [d.id for d in report.commands_done if self.commands.pop(d.id, None) is not None]
+        for command_id in done:
+            self.note(now, f"command {command_id} done")
         for error in report.errors:
             self.note(now, f"device error {error.code}: {error.message}")
+        return bool(done)
 
     @property
     def latest_status(self) -> StatusReport | None:

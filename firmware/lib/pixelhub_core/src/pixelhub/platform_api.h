@@ -48,6 +48,12 @@ class DisplayDriver {
   virtual bool supports_partial() const = 0;
   // Show the whole framebuffer.
   virtual bool present(RefreshMode mode) = 0;
+  // Show a changed rectangle of the framebuffer (after a region update).
+  // Drivers that cannot do better present the whole framebuffer.
+  virtual bool present_rect(const Rect& r, RefreshMode mode) {
+    (void)r;
+    return present(mode);
+  }
   // Show a small patch (native coordinates, rows of row_stride(format, r.w)
   // bytes) without touching the rest of the screen or the framebuffer. For
   // sub-byte formats r.x and r.w must be byte-aligned.

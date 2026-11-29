@@ -121,7 +121,7 @@ class CounterApp(AppPlugin[NoConfig]):
         if event.action in ("next", "previous"):
             type(self).count += 1 if event.action == "next" else -1
             return True
-        return False
+        return event.action == "home"  # handled, but nothing visible changes
 
 
 def bump(client: TestClient, by: int = 1) -> None:

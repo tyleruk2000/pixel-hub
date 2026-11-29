@@ -9,6 +9,7 @@ memory, bounded (``DeviceLink``), so check-ins never write to the SD card.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -79,6 +80,8 @@ SERVER_SETTING = "server"
 REVOKED_MEMORY = 64
 STATUS_INTERVAL_S = 60
 HEARTBEAT_S = 20
+INPUT_RENDER_WAIT_S = 1.0
+"""How long ``POST input`` waits for the app to render the effect of a press."""
 NEXT_POLL_MARGIN_S = 1
 """Wake a second after the frame is expected to change, so the new frame is there."""
 FULL_REFRESH_EVERY = 20
@@ -500,8 +503,9 @@ class DeviceService:
 
     # -- pull frames (§5) ----------------------------------------------------------------
 
-    def pull(self, runtime: TargetRuntime) -> tuple[PulledFrame, int]:
-        """The current frame for the device and the seconds until its next wake."""
+    def pull(self, runtime: TargetRuntime) -> tuple[PulledFrame, int, bool]:
+        """The current frame, the seconds until the device's next wake, and whether it must
+        be sent even if the device already shows it (a ``refresh`` action)."""
         link = runtime.link
         latest = runtime.latest
         if link is None or latest is None:
@@ -518,10 +522,19 @@ class DeviceService:
         )
         now = self._host.clock.now()
         seconds = self.next_poll(runtime, now)
+        if link.expect_change:
+            link.expect_change = False
+            if frame.frame_id == link.served_frame_id:  # input applied, frame not ready yet
+                seconds = clamp_next_poll(0, runtime.capabilities.min_refresh_interval_s, seconds)
+        force = link.resend_full
+        if force:
+            link.resend_full = False
+            frame = replace(frame, full_refresh=True)
+        link.served_frame_id = frame.frame_id
         link.schedule_next(now, seconds)
         link.frames_sent += 1
         link.last_frame_at = now
-        return frame, seconds
+        return frame, seconds, force
 
     def next_poll(self, runtime: TargetRuntime, now: datetime) -> int:
         """§5.3: until the frame is expected to change, clamped to the device's limits."""
@@ -537,17 +550,22 @@ class DeviceService:
 
     # -- status and input ----------------------------------------------------------------
 
-    def status(self, runtime: TargetRuntime, report: StatusReport) -> None:
+    async def status(self, runtime: TargetRuntime, report: StatusReport) -> None:
         assert runtime.link is not None  # noqa: S101
-        runtime.link.record_status(self._host.clock.now(), report)
+        if runtime.link.record_status(self._host.clock.now(), report):
+            await self.refresh_config(runtime)  # done commands leave config.commands (§10.1)
 
-    def input(self, runtime: TargetRuntime, batch: InputBatch) -> int:
-        """Apply events (excess beyond the §9.3 rate is dropped); returns how many applied."""
+    async def input(self, runtime: TargetRuntime, batch: InputBatch, *, wait: bool) -> bool:
+        """Apply events (excess beyond the §9.3 rate is dropped). True if the frame is
+        expected to change; with ``wait``, first give the app up to ``INPUT_RENDER_WAIT_S``
+        to render it, so a pull device that posts input before ``GET frame`` (§5.4) sees
+        the result in the same wake."""
         link = runtime.link
         assert link is not None  # noqa: S101
         if not runtime.target.settings.accept_input:
-            return 0
-        applied = 0
+            return False
+        changes = False
+        seen = runtime.frames.value
         now = self._host.clock.now()
         for event in batch.events:
             if link.limited("input_events") is not None:
@@ -555,10 +573,20 @@ class DeviceService:
             action = self._action(runtime, event)
             if action is None:
                 continue
-            result = self._targets.act(runtime, *action)
-            link.note(now, f"input {event.kind}: {result}")
-            applied += 1
-        return applied
+            acted = self._targets.act(runtime, *action)
+            link.note(now, f"input {event.kind}: {acted.text}")
+            changes = changes or acted.changes
+        if changes:
+            link.expect_change = True
+            if wait and not link.resend_full:
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(INPUT_RENDER_WAIT_S):
+                        await runtime.frames.wait_change(seen)
+        return changes
+
+    def quick_poll(self, runtime: TargetRuntime) -> int:
+        """The shortest sleep the device allows: the input reply's Next-Poll (§9.1)."""
+        return clamp_next_poll(0, runtime.capabilities.min_refresh_interval_s, 1)
 
     def _action(self, runtime: TargetRuntime, event: InputItem) -> Action | None:
         """§9.2: a device event as a named action, in upright coordinates."""

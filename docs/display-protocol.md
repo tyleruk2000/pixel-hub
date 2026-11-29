@@ -14,6 +14,29 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC
 2119. "Default" marks a value the server or firmware may change in a later
 release without a protocol version change; every other number is part of v1.
 
+### Changes since the first draft (2026-11-29)
+
+Settled with the first firmware (firmware/PROTOCOL-NOTES.md N1–N13); still v1
+because nothing has been released:
+
+- §2 `battery` means "reports battery fields"; the CrowPanel example says `false`.
+- §2 `firmware_version` accepts full SemVer (pre-release and build together).
+- §3.4 a `pending` answer never extends the pairing deadline; after `410`
+  wait 60 s and register again; battery devices pause after 3 expired codes.
+- §5.1 which frame headers are required; the ETag length counts its quotes
+  (≤ 66); `429` handling for pull devices.
+- §5.4 the wake starts with `GET info` and posts input **before** `GET frame`;
+  the backoff exponent starts at 0.
+- §5.6 sleeping lasts until the offline rule applies.
+- §8 tolerant `payload_length` bound; §8.3 direct inflation needs no window.
+- §9.1 input is applied before the reply; quick re-poll via
+  `X-PixelHub-Next-Poll`; `refresh` forces a full frame.
+- §9.2 default gesture mapping.
+- §10 command ids are remembered across sleep; `restart` in pull mode.
+- §11 `GET info` is checked every wake and is not rate-limited per device.
+- §1.5 http-only devices skip `tls=1` servers.
+- §5.3, §6.6, §6.8 notes on Next-Poll margin, region boxes and heartbeat.
+
 Contents: [1 Overview](#1-overview) · [2 Capabilities](#2-capabilities) ·
 [3 Pairing](#3-pairing) · [4 Config](#4-config) · [5 Pull](#5-pull-model) ·
 [6 Push](#6-push-model) · [7 Pixel formats](#7-pixel-formats) ·
@@ -87,7 +110,7 @@ Contents: [1 Overview](#1-overview) · [2 Capabilities](#2-capabilities) ·
 |---|---|
 | HTTP | HTTP/1.1. Devices SHOULD use keep-alive within a wake cycle. Servers MUST NOT require HTTP/2 |
 | WebSocket | RFC 6455 over the same host and port |
-| TLS | Optional. Plain `http`/`ws` is the default on a LAN; `https`/`wss` (for example behind a reverse proxy) MUST work unchanged. Without TLS anyone on the network path can read tokens and frames (§13) |
+| TLS | Optional. Plain `http`/`ws` is the default on a LAN; a server behind `https`/`wss` (for example a reverse proxy) MUST work unchanged. Devices MAY support plain `http` only; such a device skips discovered servers whose TXT record says `tls=1`. Without TLS anyone on the network path can read tokens and frames (§13) |
 | Media types | JSON bodies `application/json; charset=utf-8`; frames `application/octet-stream` |
 | Time | All timestamps are RFC 3339 UTC with `Z`. Every server response carries an HTTP `Date` header |
 | Base path | `/api/device/v1`. Paths below are relative to it |
@@ -126,7 +149,7 @@ fields are required; use `null`, `false` or `[]` where a feature is absent.
 |---|---|---|---|---|
 | `id` | string | `[A-Za-z0-9._-]` | 1–64 | Device-generated stable id, e.g. `esp32s3-` + factory MAC in hex. Untrusted (§3.6) |
 | `model` | string | catalogue id | 1–64 | `hardware/catalogue/<model>.yaml` |
-| `firmware_version` | string | SemVer | ≤ 32 | |
+| `firmware_version` | string | SemVer 2.0: `MAJOR.MINOR.PATCH`, optional `-pre-release`, optional `+build` (pattern `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`) | ≤ 32 | |
 | `technology` | enum | `led_matrix` `eink` `lcd` `oled` `amoled` `browser` | | |
 | `native_width`, `native_height` | integer | pixels | 1–4096 | Native framebuffer size (§7.1) |
 | `orientations` | integer[] | `0` `90` `180` `270` | 1–4 | Mountings the firmware can draw its *own* screens (pairing, errors) for. Frames always arrive native |
@@ -138,7 +161,7 @@ fields are required; use `null`, `false` or `[]` where a feature is absent.
 | `buttons` | enum[] | `menu` `back` `up` `down` `left` `right` `confirm` `user1`–`user4` | ≤ 11 | Physical inputs the firmware reports |
 | `brightness_control` | boolean | | | Backlight or LED brightness can be set |
 | `partial_refresh` | boolean | | | E-paper partial refresh, or LCD/LED region blits |
-| `battery` | boolean | | | Battery-powered (status reports battery fields) |
+| `battery` | boolean | | | The device measures a battery: its status reports `battery_mv`/`battery_pct`/`charging` with values. A board that can run on a battery but cannot measure it (the CrowPanel 5.79") says `false` and sends those fields as `null` |
 | `deep_sleep` | boolean | | | Device sleeps between pull wakes |
 | `compression` | enum[] | `none` `rle` `deflate` | 1–8 | Decoders available. `none` MUST be listed |
 | `free_memory` | object | bytes | u32 | `{heap_bytes, psram_bytes, largest_block_bytes}` at registration |
@@ -222,13 +245,17 @@ Header `Authorization: Bearer <poll_secret>`. Polled every `poll_interval_s`
 
 | Status | Body | Device action |
 |---|---|---|
-| `200` | `{status: "pending", expires_in_s, poll_interval_s}` | Keep showing the code |
+| `200` | `{status: "pending", expires_in_s, poll_interval_s}` | Keep showing the code. The deadline is set by the register response; a later `expires_in_s` may only bring it earlier, never later (servers never extend a registration) |
 | `200` | `{status: "approved", token, device_key, name, server_id}` | Store token, `server_id`, base URL in NVS (atomically: write all, then a "paired" flag); go `PAIRED` |
 | `401` `bad_secret` | | Treat as expired |
 | `403` `pairing_rejected` | | Show "Rejected" for 30 s, then `UNPAIRED` (after the backoff in §6.9) |
 | `404` `pairing_expired` | | Register again |
-| `410` `already_collected` | | Show "Pairing was collected by another client: remove this device in PixelHub and pair again" (§13.2) |
+| `410` `already_collected` | | Show "Pairing was collected by another client: remove this device in PixelHub and pair again" (§13.2) for 60 s, then register again (the new code replaces the message) |
 | `429` | `Retry-After` | Wait |
+
+A battery device SHOULD stop after 3 registrations in a row expired unapproved:
+show "Pairing paused" and sleep until a button press (or at most 6 h), so a
+device nobody pairs does not drain its battery.
 
 The token is returned **exactly once**: the response that carries it marks the
 entry collected; every later poll gets `410`. The server records the address
@@ -331,7 +358,7 @@ the frame on screen>` (omit after boot if nothing valid is shown).
 
 | Header | Value | On 304 |
 |---|---|---|
-| `ETag` | `"f-<16 hex>"`, opaque to the device (≤ 64 chars). Server SHOULD use the first 8 bytes of SHA-256 over `format id ‖ width (u16 LE) ‖ height (u16 LE) ‖ uncompressed payload`, so a different compression never changes it | yes |
+| `ETag` | `"f-<16 hex>"`, opaque to the device: a quoted string of at most 66 characters including the quotes, printable ASCII, no `"` or `\` inside. The device returns it verbatim (`If-None-Match`, `etag_shown`). Server SHOULD use the first 8 bytes of SHA-256 over `format id ‖ width (u16 LE) ‖ height (u16 LE) ‖ uncompressed payload`, so a different compression never changes it | yes |
 | `X-PixelHub-Frame-Id` | u32 decimal, 1–4294967295 | yes |
 | `X-PixelHub-Next-Poll` | integer seconds until the next wake (§5.3) | yes |
 | `X-PixelHub-Config-Version` | u32 | yes |
@@ -344,6 +371,20 @@ the frame on screen>` (omit after boot if nothing valid is shown).
 | `X-PixelHub-Refresh` | `full` or `partial` (e-paper hint, §5.2) | |
 | `X-PixelHub-Rendered-At` | RFC 3339 UTC; for a "last updated" label | yes |
 | `Content-Length` | always present; servers MUST NOT use chunked encoding for frames | |
+
+Required on every `200`: `X-PixelHub-Format`, `-Width`, `-Height`, `-Stride`,
+`-Compression`, `-Uncompressed-Length`, `-CRC32`, `-Frame-Id` and
+`Content-Length`. A device MUST refuse a `200` that lacks any of them or whose
+values disagree, and keep its image. The server also sends `ETag`,
+`-Next-Poll`, `-Config-Version`, `-Refresh` and `-Rendered-At`, but a device
+MUST tolerate their absence: without `ETag` it sends no `If-None-Match` next
+time; a missing or invalid `-Next-Poll` means `poll_interval_s`; a missing or
+unknown `-Refresh` means the device decides.
+
+`429` (§12.2) on `GET frame`, `GET config`, `POST status` or `POST input` is
+not a failed wake: a `Retry-After` of at most 10 s MAY be waited out once
+within the wake; a longer one ends the wake, and the device sleeps for
+`Retry-After` clamped to `[max(1, min_refresh_interval_s), 86400]`.
 
 The server MUST NOT use HTTP `Content-Encoding` for frames (some ESP32 HTTP
 clients would or would not decode it silently); compression is only the
@@ -380,18 +421,24 @@ header is missing or invalid.
 
 1. Wake (timer, button or power-on). Join Wi-Fi (fast reconnect with stored
    BSSID/channel where the SDK allows).
-2. If `config_version` is unknown, or the last response said it changed:
+2. `GET info` (unauthenticated): the same `server_id` as at pairing, else
+   send nothing with the token (§11).
+3. If `config_version` is unknown, or the last response said it changed:
    `GET config` (with `If-None-Match`).
-3. Execute any `commands` in the config (§10).
-4. `GET frame` with `If-None-Match`. On `200`: verify length and CRC, display.
-5. `POST status` (§5.5) with `frame_id_shown`, `etag_shown`, `commands_done`.
-6. Pending button presses since the last wake: `POST input` (§9).
-7. Sleep for Next-Poll seconds (from step 4).
+4. Execute any `commands` in the config (§10).
+5. Pending button presses since the last wake: `POST input` (§9). Before the
+   frame, so the press shows in this wake.
+6. `GET frame` with `If-None-Match`. On `200`: verify headers, length and
+   CRC, display.
+7. `POST status` (§5.5) with `frame_id_shown`, `etag_shown`, `commands_done`.
+8. Sleep for Next-Poll seconds (from step 6).
 
 Failure handling within a wake: retry a failed request at most twice (2 s, 4 s,
 ± 20 % jitter). If the cycle still fails, keep the current image and sleep
-`min(poll_interval_s, 60 s × 2^k)` where k counts consecutive failed wakes
-(k capped at 6), then try again. A device MUST NOT stay awake retrying.
+`min(poll_interval_s, 60 s × 2^k)` where k is the number of consecutive failed
+wakes *before* this one (the first failure sleeps 60 s, then 120 s, 240 s …;
+k capped at 6), then try again. Failing to join Wi-Fi counts as a failed wake.
+A device MUST NOT stay awake retrying.
 
 ### 5.5 `POST status`
 
@@ -705,7 +752,11 @@ choice; only the wire meaning above is normative. The test vectors use:
 The server picks the scheme per frame from those both sides support,
 announced in config and recorded in each frame's header. It MUST send `none`
 when a compressed payload would not be smaller, so a receiver MAY reject any
-`payload_length` ≥ the uncompressed length when `compression ≠ none`.
+`payload_length` ≥ the uncompressed length when `compression ≠ none`. A more
+tolerant receiver MAY accept up to `uncompressed + uncompressed / 8 + 64` bytes,
+which bounds its work and covers PackBits' worst case. Some payload vectors
+(`13x5.rgb888.rle`, `13x5.rgb565.rle`) are larger than their raw payload on
+purpose: they are decoder tests, not frames a server would send.
 
 ### 8.1 `none` (id 0)
 
@@ -749,6 +800,9 @@ payload, split across chunks as any other payload.
   into a smaller ring buffer needs `2^window_bits` bytes (32 KiB at 15) plus
   the `tinfl_decompressor` state (about 11 KB in miniz's default
   configuration; check `sizeof` on target).
+- The window only matters to a decoder that keeps its own dictionary. A device
+  that inflates straight into a buffer holding the whole frame or region needs
+  none and MAY declare 15 whatever its RAM.
 - Devices with less RAM declare `deflate_window_bits` 9–14; the server then
   compresses with that window (`zlib.compressobj(wbits=…)`).
 - heatshrink was considered: smaller state, but no ROM copy, a non-standard
@@ -780,6 +834,16 @@ devices `POST input` with `{"events":[…]}` (`204`). Schema:
 [`input.json`](../protocol/v1/schemas/input.json). 1–32 events per message,
 ≤ 4 KiB. `t_ms` is the device uptime in milliseconds when the event happened
 (u32, wraps); the server uses it only to order events and measure durations.
+
+The server applies input before it answers, and MAY wait briefly for the app
+to render its effect (PixelHub waits up to 1 s), so a pull device that posts
+input before `GET frame` (§5.4) shows the result in the same wake. When input
+is expected to change the frame, the `204` carries `X-PixelHub-Next-Poll`
+(the shortest sleep the device allows); a device that posts input after its
+frame SHOULD honour it, clamped as §5.3. If the next frame response still
+shows the old frame, its `X-PixelHub-Next-Poll` is that shortest sleep too. A
+`refresh` action makes the next `GET frame` answer `200` with
+`X-PixelHub-Refresh: full` even if the device already shows the frame.
 
 ### 9.2 Events
 
@@ -831,16 +895,18 @@ accept session cookies on `/api/device/v1`.
 Push: `{"type":"command","id":"c13","command":"set_brightness","value":40}`;
 the device answers `command_result`. Pull: the same objects (without `type`)
 appear in `config.commands`; the device runs them during the wake and reports
-`commands_done` in the next status. Commands are idempotent per `id`; the
-server drops a command once it gets a result, or after 24 h (default). `id` is
-`[A-Za-z0-9_-]{1,32}`.
+`commands_done` in the next status. Commands are idempotent per `id`: a device
+remembers the ids it has run (at least the last 8, across deep sleep) and
+never runs one twice. The server drops a command once it gets a result, or
+after 24 h (default); dropping one from a pull device's list changes its config
+(a new `config_version`). `id` is `[A-Za-z0-9_-]{1,32}`.
 
 ### 10.2 v1 commands
 
 | `command` | Parameters | Device behaviour |
 |---|---|---|
 | `set_brightness` | `value` 0–100 | Apply now; also update the stored brightness until the next config |
-| `restart` | — | Send `command_result` `ok`, close the socket normally, restart |
+| `restart` | — | Push: send `command_result` `ok`, close the socket normally, restart. Pull: finish the wake, report `ok` in that wake's `POST status`, then restart |
 | `identify` | `duration_s` 1–600, `pattern` `flash` or `test_pattern` | Flash the backlight/LEDs, or draw a local test pattern with the device name, then restore the current frame. E-paper: draw once (no flashing) |
 | `refetch_config` | — | `GET config` now |
 | `ota` | reserved | MUST answer `unsupported`. Servers MUST NOT send it in v1 |
@@ -888,6 +954,9 @@ flash (CrowPanel 5.0") need a two-slot partition layout sized for it.
   MUST connect only to the stored base URL; if `GET info` there reports a
   different `server_id`, it MUST NOT send its token and SHOULD show "Server
   changed" (this detects a reinstalled server, not an active attacker: §13).
+  A pull device checks at the start of every wake, a push device before every
+  connection. Servers MUST NOT rate-limit `GET info` below one request per
+  `min_refresh_interval_s` per address (PixelHub does not limit it).
 
 ---
 
@@ -915,6 +984,7 @@ flash (CrowPanel 5.0") need a two-slot partition layout sized for it.
 
 | Endpoint | Limit | Excess |
 |---|---|---|
+| `info` | none per device (servers MAY limit per address, §11) | `429` |
 | `register` | 6/min per address; 16 pending total, 4 per address | `429` |
 | `pairing/{id}` | 1 per `poll_interval_s` − 1 s | `429` |
 | `config` | 12/min | `429` |

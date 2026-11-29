@@ -22,7 +22,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 32,
-      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
     },
     "technology": {
       "type": "string",

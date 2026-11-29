@@ -17,6 +17,11 @@ MONO1 is white (1) where grey >= 128. `rle` is PackBits, `deflate` a zlib stream
 `manifest.json` lists each file with its SHA-256, geometry and CRC-32 of the
 uncompressed payload. Files with `byte_exact: false` are checked by decoding only.
 
+The payload vectors are decoder tests, not frames a server would send: some
+(`13x5.rgb888.rle`, `13x5.rgb565.rle`) are larger than the raw payload, which a
+server never sends (§8: it sends `none` instead). A decoder must still decode
+them; whether it accepts such a `payload_length` in a frame is its choice (§8).
+
 | File | Bytes | Description |
 |---|---:|---|
 | `8x4.rgb888.bin` | 96 | 8x4 image as RGB888, uncompressed |

@@ -414,7 +414,7 @@ def operator_input(target_id: str, body: OperatorInput, hub: HubDep) -> dict[str
         elif event.kind == "action":
             action = event.name
         if action is not None:
-            results.append(hub.targets.act(runtime, action, event.x, event.y))
+            results.append(hub.targets.act(runtime, action, event.x, event.y).text)
     return {"results": results}
 
 

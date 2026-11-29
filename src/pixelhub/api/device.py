@@ -127,9 +127,9 @@ async def frame(request: Request, hub: HubDep) -> Response:
     """The device's current frame (§5.1): 304 when unchanged, one byte range on request."""
     runtime = _device(request, hub)
     hub.devices.limit(runtime, "frame")
-    pulled, next_poll = hub.devices.pull(runtime)
+    pulled, next_poll, force = hub.devices.pull(runtime)
     headers = _frame_headers(pulled, next_poll, runtime)
-    if request.headers.get("if-none-match") == pulled.etag:
+    if request.headers.get("if-none-match") == pulled.etag and not force:
         return Response(status_code=304, headers=headers)
     headers.update(
         {
@@ -163,7 +163,7 @@ async def status(request: Request, hub: HubDep) -> Response:
         report = parse_status(body)
     except ValidationError as exc:
         raise ProtocolError(422, "bad_status", _first(exc)) from exc
-    hub.devices.status(runtime, report)
+    await hub.devices.status(runtime, report)
     return Response(status_code=204, headers=_config_header(runtime))
 
 
@@ -176,8 +176,11 @@ async def device_input(request: Request, hub: HubDep) -> Response:
         batch = parse_input(body)
     except ValidationError as exc:
         raise ProtocolError(422, "bad_input", _first(exc)) from exc
-    hub.devices.input(runtime, batch)
-    return Response(status_code=204, headers=_config_header(runtime))
+    headers = _config_header(runtime)
+    if await hub.devices.input(runtime, batch, wait=True):
+        # A device that posts input after its frame should look again this soon (§9.1).
+        headers["X-PixelHub-Next-Poll"] = str(hub.devices.quick_poll(runtime))
+    return Response(status_code=204, headers=headers)
 
 
 @router.post("/unpair", status_code=204)

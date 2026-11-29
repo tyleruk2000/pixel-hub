@@ -55,6 +55,7 @@ def run(args: argparse.Namespace) -> int:
     from pixelhub.devices.virtual import (  # noqa: PLC0415
         PairingFailedError,
         PullResult,
+        ServerChangedError,
         UnpairedError,
         VirtualDevice,
     )
@@ -111,7 +112,7 @@ def run(args: argparse.Namespace) -> int:
         except UnpairedError as exc:
             _say(f"Unpaired by the server ({exc}); run again to pair")
             return EXIT_UNPAIRED
-        except (PairingFailedError, httpx.HTTPError, ConnectionError) as exc:
+        except (PairingFailedError, ServerChangedError, httpx.HTTPError, ConnectionError) as exc:
             print(f"virtual device failed: {exc}", file=sys.stderr)  # noqa: T201
             return EXIT_FAILED
     return EXIT_OK

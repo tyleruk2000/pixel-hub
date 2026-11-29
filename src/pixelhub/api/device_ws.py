@@ -245,10 +245,10 @@ class _Session:
                 elif kind == "input":
                     WsInput.model_validate(raw)
                     if link.limited("input_messages") is None:
-                        self.service.input(self.runtime, parse_input(raw))
+                        await self.service.input(self.runtime, parse_input(raw), wait=False)
                 elif kind == "status":
                     report = parse_status(WsStatus.model_validate(raw).status)
-                    self.service.status(self.runtime, report)
+                    await self.service.status(self.runtime, report)
                 elif kind == "command_result":
                     result = WsCommandResult.model_validate(raw)
                     link.command_done(result.id)

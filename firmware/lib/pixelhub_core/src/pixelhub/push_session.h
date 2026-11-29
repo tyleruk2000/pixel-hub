@@ -44,13 +44,23 @@ class PushSession {
   void on_text(const char* data, size_t len, uint32_t now_ms);
   void on_binary(const uint8_t* data, size_t len, uint32_t now_ms);
   void on_ping(uint32_t now_ms) { last_rx_ms_ = now_ms; }
+  // A binary message longer than the effective max_message_bytes: only its
+  // first bytes are passed (the transport does not buffer the rest).
+  void on_oversized(const uint8_t* head, size_t head_len, uint32_t now_ms);
   // `code` is the close code received (0 when the connection just dropped).
   PushAction on_close(uint16_t code, uint32_t now_ms);
   PushAction on_handshake_failed(int http_status, uint32_t now_ms);
   // Periodic: dead-connection check (3 × heartbeat_s silence), status.
   PushAction tick(uint32_t now_ms);
 
+  // Sends now when connected, else queues (sent after the next welcome).
   bool send_input(const InputEvent* ev, size_t n);
+  // True once per outage, kStaleAfterMs after the connection was lost while a
+  // frame is on screen: the app then marks the image as not live.
+  bool take_stale_notice(uint32_t now_ms);
+  static constexpr uint32_t kStaleAfterMs = 15000;
+  bool has_last_frame_time() const { return has_last_frame_s_; }
+  int64_t last_frame_time_s() const { return last_frame_s_; }
   uint32_t reconnect_delay_ms() const { return reconnect_delay_ms_; }
   bool ready() const { return state_kind_ == Kind::Ready; }
   uint32_t frames_shown() const { return frames_shown_; }
@@ -63,6 +73,7 @@ class PushSession {
   void handle_command(const DeviceCommand& c, PushAction& action);
   void send_status(uint32_t now_ms);
   void schedule_reconnect(uint32_t now_ms, bool after_restart, bool replaced);
+  void flush_inputs();
 
   WsTransport& ws_;
   FrameAssembler& asm_;
@@ -86,6 +97,11 @@ class PushSession {
   uint32_t reconnect_delay_ms_ = 0;
   uint32_t frames_shown_ = 0;
   PushAction pending_ = PushAction::None;
+  uint32_t closed_ms_ = 0;
+  bool closed_known_ = false;
+  bool stale_shown_ = false;
+  int64_t last_frame_s_ = 0;
+  bool has_last_frame_s_ = false;
 };
 
 }  // namespace pixelhub

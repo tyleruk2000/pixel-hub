@@ -28,7 +28,7 @@
     ],
     "brightness_control": false,
     "partial_refresh": true,
-    "battery": true,
+    "battery": false,
     "deep_sleep": true,
     "compression": [
       "none",

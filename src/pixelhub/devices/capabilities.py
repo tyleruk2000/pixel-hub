@@ -33,7 +33,9 @@ Token = Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=r"
 SemVer = Annotated[
     str,
     StringConstraints(
-        min_length=1, max_length=32, pattern=r"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+        min_length=1,
+        max_length=32,
+        pattern=r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$",
     ),
 ]
 U32 = Annotated[int, Field(ge=0, le=U32_MAX)]
