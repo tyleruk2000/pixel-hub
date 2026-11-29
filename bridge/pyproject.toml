@@ -53,7 +53,8 @@ select = ["A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "DTZ", "E", "W", "F", "I
 ignore = ["PLR0913", "TRY003", "PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "ANN401", "S105", "S106", "FBT"]
+"tests/**" = ["S101", "ANN401", "S105", "S106", "FBT", "PT018"]
+"src/pixelhub_bridge/synth.py" = ["PLR0912", "PLR0915"]
 "src/pixelhub_bridge/cli.py" = ["T201"]
 
 [tool.mypy]
@@ -62,7 +63,7 @@ python_version = "3.11"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["irsdk", "zeroconf", "zeroconf.*"]
+module = ["irsdk", "zeroconf", "zeroconf.*", "jsonschema"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

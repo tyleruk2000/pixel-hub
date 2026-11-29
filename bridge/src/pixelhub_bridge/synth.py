@@ -31,8 +31,15 @@ from typing import Any
 TRACK_M = 4088.0
 GRID = 2000
 CORNERS = (  # (lap fraction, apex speed km/h)
-    (0.075, 135.0), (0.135, 150.0), (0.215, 105.0), (0.265, 140.0), (0.345, 115.0),
-    (0.47, 78.0), (0.80, 88.0), (0.835, 98.0), (0.955, 150.0),
+    (0.075, 135.0),
+    (0.135, 150.0),
+    (0.215, 105.0),
+    (0.265, 140.0),
+    (0.345, 115.0),
+    (0.47, 78.0),
+    (0.80, 88.0),
+    (0.835, 98.0),
+    (0.955, 150.0),
 )
 V_MAX_KPH = 262.0
 ACCEL = 5.2
@@ -94,9 +101,24 @@ CLASSES = {
     "GT3": (4083, "#ffda59", "Porsche 911 GT3 R", 81.1),
 }
 _NAMES = (
-    "Ava Lindqvist", "Ben Okafor", "Chiara Russo", "Dev Patel", "Elena Moreau", "Finn Byrne",
-    "Grace Tan", "Hugo Almeida", "Isla Murray", "Jonas Weber", "Kenji Sato", "Lena Novak",
-    "Marco Bianchi", "Nadia Haddad", "Oscar Lund", "Priya Nair", "Quinn Fraser", "Rosa Diaz",
+    "Ava Lindqvist",
+    "Ben Okafor",
+    "Chiara Russo",
+    "Dev Patel",
+    "Elena Moreau",
+    "Finn Byrne",
+    "Grace Tan",
+    "Hugo Almeida",
+    "Isla Murray",
+    "Jonas Weber",
+    "Kenji Sato",
+    "Lena Novak",
+    "Marco Bianchi",
+    "Nadia Haddad",
+    "Oscar Lund",
+    "Priya Nair",
+    "Quinn Fraser",
+    "Rosa Diaz",
     "Sven Holm",
 )
 PLAYER_NAME = "Sam Carter"
@@ -114,11 +136,22 @@ def _opponents() -> tuple[Opponent, ...]:
             start = player_start + 2.05 + (5 - i) * 0.09
         else:
             start = player_start + (10 - i) * 0.062
-        pit = player_start + 0.35 + ((i * 5) % 13) * 0.24 if cls == "GT3" and i not in (8, 13) else None
+        pit = (
+            player_start + 0.35 + ((i * 5) % 13) * 0.24
+            if cls == "GT3" and i not in (8, 13)
+            else None
+        )
         out.append(
             Opponent(
-                idx, name, str(10 + (i * 7) % 89), 1400 + (i * 523) % 3600,
-                f"{'ABCD'[i % 4]} {2.0 + (i * 0.37) % 2.9:.2f}", cls, lap_s, start, pit,
+                idx,
+                name,
+                str(10 + (i * 7) % 89),
+                1400 + (i * 523) % 3600,
+                f"{'ABCD'[i % 4]} {2.0 + (i * 0.37) % 2.9:.2f}",
+                cls,
+                lap_s,
+                start,
+                pit,
             )
         )
     return tuple(out)
@@ -200,7 +233,11 @@ class RaceStint:
                     p.parked_at = p.t
                 if not entering:
                     p.stall_left -= self.dt
-                    p.fuel = min(FUEL_FILL_TO, p.fuel + FILL_RATE * self.dt) if p.stall_left < 24 else p.fuel
+                    p.fuel = (
+                        min(FUEL_FILL_TO, p.fuel + FILL_RATE * self.dt)
+                        if p.stall_left < 24
+                        else p.fuel
+                    )
             flags = FLAG_GREEN
             if lap == YELLOW_LAP and YELLOW_FROM - 0.03 <= pct <= YELLOW_TO:
                 flags = FLAG_YELLOW | FLAG_YELLOW_WAVING
@@ -217,7 +254,12 @@ class RaceStint:
             while len(trace) <= bin_:
                 trace.append(elapsed)
             delta = None
-            if best_trace is not None and lap != PIT_LAP + 1 and not cooling and bin_ < len(best_trace):
+            if (
+                best_trace is not None
+                and lap != PIT_LAP + 1
+                and not cooling
+                and bin_ < len(best_trace)
+            ):
                 delta = elapsed - best_trace[bin_]
             gear, rpm = self._gear(v, in_stall)
             nxt = self.speed_at(pct + 0.002)
@@ -231,13 +273,26 @@ class RaceStint:
             if lap == OFF_TRACK_LAP and abs(pct - OFF_TRACK_PCT) < 0.003:
                 surface = 0
             frame = {
-                "lap": lap, "pct": pct, "speed": v, "gear": gear, "rpm": rpm,
-                "throttle": throttle, "brake": brake, "elapsed": elapsed,
-                "last": p.lap_times.get(lap - 1), "best": best, "delta": delta,
-                "fuel": p.fuel, "incidents": incidents, "flags": flags,
-                "on_pit_road": on_pit_road or entering, "in_stall": in_stall,
-                "surface": surface, "on_track": p.parked_at is None or p.t - p.parked_at < 8,
-                "state": STATE_COOLDOWN if cooling else STATE_RACING, "dist": p.dist,
+                "lap": lap,
+                "pct": pct,
+                "speed": v,
+                "gear": gear,
+                "rpm": rpm,
+                "throttle": throttle,
+                "brake": brake,
+                "elapsed": elapsed,
+                "last": p.lap_times.get(lap - 1),
+                "best": best,
+                "delta": delta,
+                "fuel": p.fuel,
+                "incidents": incidents,
+                "flags": flags,
+                "on_pit_road": on_pit_road or entering,
+                "in_stall": in_stall,
+                "surface": surface,
+                "on_track": p.parked_at is None or p.t - p.parked_at < 8,
+                "state": STATE_COOLDOWN if cooling else STATE_RACING,
+                "dist": p.dist,
             }
             self._frames.append((p.t, frame))
             if p.parked_at is not None and p.t - p.parked_at > 8:
@@ -250,7 +305,9 @@ class RaceStint:
             if int(p.dist) > int(before):
                 done = int(before) + 1
                 p.lap_times[done] = p.t - p.lap_start_t
-                if done not in (START_LAP, PIT_LAP, PIT_LAP + 1) and (best is None or p.lap_times[done] < best):
+                if done not in (START_LAP, PIT_LAP, PIT_LAP + 1) and (
+                    best is None or p.lap_times[done] < best
+                ):
                     best = p.lap_times[done]
                     best_trace = p.traces.get(done)
                 p.lap_start_t = p.t
@@ -317,11 +374,18 @@ class RaceStint:
             class_pos.update({idx: n + 1 for n, idx in enumerate(members)})
         n = 1 + max(cars)
         arrays: dict[str, list[Any]] = {
-            name: [default] * 64 for name, default in (
-                ("CarIdxPosition", 0), ("CarIdxClassPosition", 0), ("CarIdxLap", -1),
-                ("CarIdxLapDistPct", -1.0), ("CarIdxF2Time", 0.0), ("CarIdxEstTime", 0.0),
-                ("CarIdxLastLapTime", -1.0), ("CarIdxBestLapTime", -1.0),
-                ("CarIdxOnPitRoad", False), ("CarIdxTrackSurface", -1),
+            name: [default] * 64
+            for name, default in (
+                ("CarIdxPosition", 0),
+                ("CarIdxClassPosition", 0),
+                ("CarIdxLap", -1),
+                ("CarIdxLapDistPct", -1.0),
+                ("CarIdxF2Time", 0.0),
+                ("CarIdxEstTime", 0.0),
+                ("CarIdxLastLapTime", -1.0),
+                ("CarIdxBestLapTime", -1.0),
+                ("CarIdxOnPitRoad", False),
+                ("CarIdxTrackSurface", -1),
             )
         }
         for idx in range(n):
@@ -347,9 +411,14 @@ class RaceStint:
                     tyres[f"{corner}wear{side}"] = base + k * 0.02
                     tyres[f"{corner}tempC{side}"] = 88.0 + k * 3.5 + (5 if corner[1] == "F" else 0)
         variables: dict[str, Any] = {
-            "Speed": f["speed"], "Gear": f["gear"], "RPM": f["rpm"],
-            "Throttle": f["throttle"], "Brake": f["brake"],
-            "Lap": f["lap"], "LapCompleted": laps_done, "LapDistPct": f["pct"],
+            "Speed": f["speed"],
+            "Gear": f["gear"],
+            "RPM": f["rpm"],
+            "Throttle": f["throttle"],
+            "Brake": f["brake"],
+            "Lap": f["lap"],
+            "LapCompleted": laps_done,
+            "LapDistPct": f["pct"],
             "LapCurrentLapTime": f["elapsed"],
             "LapLastLapTime": f["last"] if f["last"] is not None else -1.0,
             "LapBestLapTime": f["best"] if f["best"] is not None else -1.0,
@@ -359,67 +428,135 @@ class RaceStint:
             "LapDeltaToOptimalLap_OK": f["delta"] is not None,
             "LapDeltaToSessionBestLap": (f["delta"] + 0.84) if f["delta"] is not None else 0.0,
             "LapDeltaToSessionBestLap_OK": f["delta"] is not None,
-            "FuelLevel": f["fuel"], "FuelLevelPct": f["fuel"] / FUEL_MAX,
+            "FuelLevel": f["fuel"],
+            "FuelLevelPct": f["fuel"] / FUEL_MAX,
             "FuelUsePerHour": 30.0 + 70.0 * f["throttle"] if not f["in_stall"] else 2.0,
             "PlayerCarPosition": position[PLAYER_IDX],
             "PlayerCarClassPosition": class_pos[PLAYER_IDX],
-            "PlayerCarMyIncidentCount": f["incidents"], "PlayerCarIdx": PLAYER_IDX,
-            "SessionNum": 2, "SessionTime": 2410.0 + t, "SessionTimeRemain": 604800.0,
+            "PlayerCarMyIncidentCount": f["incidents"],
+            "PlayerCarIdx": PLAYER_IDX,
+            "SessionNum": 2,
+            "SessionTime": 2410.0 + t,
+            "SessionTimeRemain": 604800.0,
             "SessionLapsRemainEx": max(0, FINAL_LAP - laps_done),
-            "SessionFlags": f["flags"], "SessionState": f["state"],
-            "OnPitRoad": f["on_pit_road"], "PlayerCarInPitStall": f["in_stall"],
-            "IsOnTrack": f["on_track"], "PlayerTrackSurface": f["surface"],
-            "TrackTempCrew": 34.1 - t / 600, "AirTemp": 24.4, "TrackWetness": 1,
-            **arrays, **tyres,
+            "SessionFlags": f["flags"],
+            "SessionState": f["state"],
+            "OnPitRoad": f["on_pit_road"],
+            "PlayerCarInPitStall": f["in_stall"],
+            "IsOnTrack": f["on_track"],
+            "PlayerTrackSurface": f["surface"],
+            "TrackTempCrew": 34.1 - t / 600,
+            "AirTemp": 24.4,
+            "TrackWetness": 1,
+            **arrays,
+            **tyres,
         }
         update = 2 if f["state"] == STATE_COOLDOWN else 1
         return IRacingFrame(variables, self.session_info(), update)
 
     def session_info(self) -> dict[str, Any]:
         drivers: list[dict[str, Any]] = [
-            {"CarIdx": 0, "UserName": "Pace Car", "Initials": "", "CarNumber": "0",
-             "IRating": 0, "LicString": "", "LicColor": 0xFFFFFF, "CarClassID": 11,
-             "CarClassShortName": "Safety Car", "CarClassColor": 0xFFFFFF,
-             "CarScreenNameShort": "Safety Car", "IsSpectator": 0, "CarIsPaceCar": 1},
-            {"CarIdx": PLAYER_IDX, "UserName": PLAYER_NAME, "Initials": "SC", "CarNumber": "44",
-             "IRating": 2874, "LicString": "A 3.41", "LicColor": 0x0153DB,
-             "CarClassID": CLASSES["GT3"][0], "CarClassShortName": "GT3",
-             "CarClassColor": 0xFFDA59, "CarScreenNameShort": CLASSES["GT3"][2],
-             "IsSpectator": 0, "CarIsPaceCar": 0},
+            {
+                "CarIdx": 0,
+                "UserName": "Pace Car",
+                "Initials": "",
+                "CarNumber": "0",
+                "IRating": 0,
+                "LicString": "",
+                "LicColor": 0xFFFFFF,
+                "CarClassID": 11,
+                "CarClassShortName": "Safety Car",
+                "CarClassColor": 0xFFFFFF,
+                "CarScreenNameShort": "Safety Car",
+                "IsSpectator": 0,
+                "CarIsPaceCar": 1,
+            },
+            {
+                "CarIdx": PLAYER_IDX,
+                "UserName": PLAYER_NAME,
+                "Initials": "SC",
+                "CarNumber": "44",
+                "IRating": 2874,
+                "LicString": "A 3.41",
+                "LicColor": 0x0153DB,
+                "CarClassID": CLASSES["GT3"][0],
+                "CarClassShortName": "GT3",
+                "CarClassColor": 0xFFDA59,
+                "CarScreenNameShort": CLASSES["GT3"][2],
+                "IsSpectator": 0,
+                "CarIsPaceCar": 0,
+            },
         ]
         for o in self.opponents:
             cid, colour, car, _ = CLASSES[o.cls]
             first, last = o.name.split(" ", 1)
             drivers.append(
-                {"CarIdx": o.idx, "UserName": o.name, "Initials": first[0] + last[0],
-                 "CarNumber": o.number, "IRating": o.irating, "LicString": o.licence,
-                 "LicColor": "0x0153db" if o.licence[0] == "A" else "0x00c702",
-                 "CarClassID": cid, "CarClassShortName": o.cls,
-                 "CarClassColor": f"0x{colour[1:]}", "CarScreenNameShort": car,
-                 "IsSpectator": 0, "CarIsPaceCar": 0}
+                {
+                    "CarIdx": o.idx,
+                    "UserName": o.name,
+                    "Initials": first[0] + last[0],
+                    "CarNumber": o.number,
+                    "IRating": o.irating,
+                    "LicString": o.licence,
+                    "LicColor": "0x0153db" if o.licence[0] == "A" else "0x00c702",
+                    "CarClassID": cid,
+                    "CarClassShortName": o.cls,
+                    "CarClassColor": f"0x{colour[1:]}",
+                    "CarScreenNameShort": car,
+                    "IsSpectator": 0,
+                    "CarIsPaceCar": 0,
+                }
             )
         return {
             "WeekendInfo": {
-                "TrackName": "roadatlanta full", "TrackDisplayName": "Road Atlanta",
-                "TrackConfigName": "Full Course", "TrackLength": "4.09 km",
-                "TrackCity": "Braselton", "TrackCountry": "USA", "TrackSkies": "Partly Cloudy",
-                "TrackSurfaceTemp": "34.12 C", "TrackAirTemp": "24.40 C",
-                "TrackWindVel": "2.10 m/s", "EventType": "Race", "Official": 1,
+                "TrackName": "roadatlanta full",
+                "TrackDisplayName": "Road Atlanta",
+                "TrackConfigName": "Full Course",
+                "TrackLength": "4.09 km",
+                "TrackCity": "Braselton",
+                "TrackCountry": "USA",
+                "TrackSkies": "Partly Cloudy",
+                "TrackSurfaceTemp": "34.12 C",
+                "TrackAirTemp": "24.40 C",
+                "TrackWindVel": "2.10 m/s",
+                "EventType": "Race",
+                "Official": 1,
                 "WeekendOptions": {"IncidentLimit": 17},
             },
-            "SessionInfo": {"Sessions": [
-                {"SessionNum": 0, "SessionType": "Practice", "SessionName": "PRACTICE",
-                 "SessionLaps": "unlimited", "SessionTime": "600.0000 sec"},
-                {"SessionNum": 1, "SessionType": "Lone Qualify", "SessionName": "QUALIFY",
-                 "SessionLaps": "2", "SessionTime": "unlimited"},
-                {"SessionNum": 2, "SessionType": "Race", "SessionName": "RACE",
-                 "SessionLaps": FINAL_LAP, "SessionTime": "unlimited"},
-            ]},
+            "SessionInfo": {
+                "Sessions": [
+                    {
+                        "SessionNum": 0,
+                        "SessionType": "Practice",
+                        "SessionName": "PRACTICE",
+                        "SessionLaps": "unlimited",
+                        "SessionTime": "600.0000 sec",
+                    },
+                    {
+                        "SessionNum": 1,
+                        "SessionType": "Lone Qualify",
+                        "SessionName": "QUALIFY",
+                        "SessionLaps": "2",
+                        "SessionTime": "unlimited",
+                    },
+                    {
+                        "SessionNum": 2,
+                        "SessionType": "Race",
+                        "SessionName": "RACE",
+                        "SessionLaps": FINAL_LAP,
+                        "SessionTime": "unlimited",
+                    },
+                ]
+            },
             "DriverInfo": {
-                "DriverCarIdx": PLAYER_IDX, "DriverCarSLFirstRPM": SHIFT_FIRST,
-                "DriverCarSLShiftRPM": SHIFT_AT, "DriverCarSLLastRPM": SHIFT_LAST,
-                "DriverCarSLBlinkRPM": SHIFT_BLINK, "DriverCarRedLine": REDLINE,
-                "DriverCarFuelMaxLtr": FUEL_MAX, "Drivers": drivers,
+                "DriverCarIdx": PLAYER_IDX,
+                "DriverCarSLFirstRPM": SHIFT_FIRST,
+                "DriverCarSLShiftRPM": SHIFT_AT,
+                "DriverCarSLLastRPM": SHIFT_LAST,
+                "DriverCarSLBlinkRPM": SHIFT_BLINK,
+                "DriverCarRedLine": REDLINE,
+                "DriverCarFuelMaxLtr": FUEL_MAX,
+                "Drivers": drivers,
             },
         }
 
@@ -432,8 +569,11 @@ KT = 1 / 3600  # nm per second per knot
 TAXI_OUT = ((49.20720, -2.18980), (49.20790, -2.18600), (49.20640, -2.18140))
 RUNWAY_OUT = ((49.20640, -2.18140), (49.20975, -2.21900))
 AIR = (
-    (49.20975, -2.21900), (49.23200, -2.30500), (49.33500, -2.39500),
-    (49.43980, -2.46600), (49.43470, -2.59450),
+    (49.20975, -2.21900),
+    (49.23200, -2.30500),
+    (49.33500, -2.39500),
+    (49.43980, -2.46600),
+    (49.43470, -2.59450),
 )
 WAYPOINTS = (("EGJJ", 0), ("PIXEL", 1), ("HUBSY", 2), ("GUR27", 3), ("EGJB", 4))
 LANDING_ROLL = ((49.43470, -2.59450), (49.43560, -2.60950))
@@ -447,7 +587,10 @@ WIND_FROM, WIND_KT = 260.0, 11.0
 
 def _dist_nm(a: tuple[float, float], b: tuple[float, float]) -> float:
     la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
-    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    h = (
+        math.sin((la2 - la1) / 2) ** 2
+        + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    )
     return 2 * EARTH_NM * math.asin(math.sqrt(h))
 
 
@@ -529,7 +672,11 @@ class ShortHop:
                 if t >= 24:
                     phase, brake = "taxi", False
             elif phase == "taxi":
-                gs = min(14.0, gs + 1.5 * self.dt) if d < ground.length - 0.05 else max(4.0, gs - 2 * self.dt)
+                gs = (
+                    min(14.0, gs + 1.5 * self.dt)
+                    if d < ground.length - 0.05
+                    else max(4.0, gs - 2 * self.dt)
+                )
                 d += gs * KT * self.dt
                 lat, lon, hdg, _ = ground.at(d)
                 if d >= ground.length:
@@ -605,44 +752,124 @@ class ShortHop:
                 engines = 2 if t - self._shutdown_at < 10 else 0
                 if t - self._shutdown_at > 20:
                     break
-            on_ground = phase in ("parked", "taxi", "lineup", "takeoff", "rollout", "taxi_in", "shutdown")
+            on_ground = phase in (
+                "parked",
+                "taxi",
+                "lineup",
+                "takeoff",
+                "rollout",
+                "taxi_in",
+                "shutdown",
+            )
             if phase == "takeoff":
                 alt = ELEV_DEP
             headwind = WIND_KT * math.cos(math.radians(WIND_FROM - hdg))
             ias = 0.0 if gs < 2 and on_ground else max(0.0, gs + headwind)
             tas = ias * (1 + (alt / 1000) * 0.02)
-            flow = 0.0 if engines == 0 else (55.0 if phase in ("climb", "takeoff") else 38.0 if phase == "cruise" else 24.0 if not on_ground else 12.0) * engines / 2
+            flow = (
+                0.0
+                if engines == 0
+                else (
+                    55.0
+                    if phase in ("climb", "takeoff")
+                    else 38.0
+                    if phase == "cruise"
+                    else 24.0
+                    if not on_ground
+                    else 12.0
+                )
+                * engines
+                / 2
+            )
             fuel = max(0.0, fuel - flow * self.dt / 3600)
-            wp = self._next_waypoint(d) if phase in ("climb", "cruise", "descent", "approach") else 1
+            wp = (
+                self._next_waypoint(d) if phase in ("climb", "cruise", "descent", "approach") else 1
+            )
             next_pt = AIR[min(wp, len(AIR) - 1)]
             wp_nm = _dist_nm((lat, lon), next_pt)
-            to_go = self.air.length - d if phase in ("climb", "cruise", "descent", "approach") else (
-                self.air.length if phase in ("parked", "taxi", "lineup", "takeoff") else 0.0
+            to_go = (
+                self.air.length - d
+                if phase in ("climb", "cruise", "descent", "approach")
+                else (self.air.length if phase in ("parked", "taxi", "lineup", "takeoff") else 0.0)
             )
-            self._track.append((t, {
-                "lat": lat, "lon": lon, "altitude_ft": alt, "indicated_altitude_ft": alt - 20,
-                "agl_ft": max(0.0, alt - (ELEV_ARR if phase in ("descent", "approach", "rollout", "taxi_in", "shutdown") else ELEV_DEP)),
-                "ias_kt": ias, "tas_kt": tas, "gs_kt": gs, "vs_fpm": vs if not on_ground else 0.0,
-                "fast_vs_fpm": fast_vs, "heading_true_deg": hdg, "heading_mag_deg": (hdg + 2.0) % 360,
-                "on_ground": 1 if on_ground else 0, "parking_brake": 1 if brake else 0,
-                "gear_down": 1 if gear else 0, "flaps_index": flaps,
-                "fuel_gal": fuel / 6.7, "fuel_lb": fuel, "ff1": flow / 2 / 6.7 if engines else 0.0,
-                "ff2": flow / 2 / 6.7 if engines > 1 else 0.0, "ff3": 0.0, "ff4": 0.0,
-                "eng1": 1 if engines >= 1 else 0, "eng2": 1 if engines >= 2 else 0, "eng3": 0, "eng4": 0,
-                "engines": 2, "ap_master": 1 if ap else 0, "ap_heading": 0, "ap_altitude": 1 if ap and phase == "cruise" else 0,
-                "ap_nav": 1 if ap else 0, "ap_approach": 1 if ap and phase == "approach" else 0,
-                "ap_vs": 1 if ap and phase in ("climb", "descent") else 0, "ap_speed": 0,
-                "ap_alt_set": CRUISE_FT if phase in ("climb", "cruise", "taxi", "lineup", "takeoff") else 2000.0,
-                "ap_hdg_set": 263.0, "com1": 120.455 if wp < 2 else 119.950, "com1_sb": 119.950 if wp < 2 else 118.900,
-                "com2": 121.500, "nav1": 109.100 if phase in ("descent", "approach") else 112.200, "nav2": 112.200,
-                "xpdr": 0x4621 if not on_ground or phase in ("lineup", "takeoff") else 0x7000,
-                "gps_plan": 1, "gps_wp_m": wp_nm * 1852.0, "gps_wp_ete": wp_nm / max(gs, 1) * 3600 if gs > 30 else 0.0,
-                "gps_ete": to_go / max(gs, 1) * 3600 if gs > 30 else 0.0,
-                "gps_index": wp, "gps_count": len(WAYPOINTS),
-                "next_wp": WAYPOINTS[min(wp, len(WAYPOINTS) - 1)][0], "prev_wp": WAYPOINTS[max(0, wp - 1)][0],
-                "approach_airport": "EGJB", "touchdown_fps": abs(TOUCHDOWN_FPM) / 60 if touchdown_t is not None else 0.0,
-                "g": 1.18 if touchdown_t is not None and 0 <= t - touchdown_t < 0.3 else 1.0, "phase": phase,
-            }))
+            self._track.append(
+                (
+                    t,
+                    {
+                        "lat": lat,
+                        "lon": lon,
+                        "altitude_ft": alt,
+                        "indicated_altitude_ft": alt - 20,
+                        "agl_ft": max(
+                            0.0,
+                            alt
+                            - (
+                                ELEV_ARR
+                                if phase
+                                in ("descent", "approach", "rollout", "taxi_in", "shutdown")
+                                else ELEV_DEP
+                            ),
+                        ),
+                        "ias_kt": ias,
+                        "tas_kt": tas,
+                        "gs_kt": gs,
+                        "vs_fpm": vs if not on_ground else 0.0,
+                        "fast_vs_fpm": fast_vs,
+                        "heading_true_deg": hdg,
+                        "heading_mag_deg": (hdg + 2.0) % 360,
+                        "on_ground": 1 if on_ground else 0,
+                        "parking_brake": 1 if brake else 0,
+                        "gear_down": 1 if gear else 0,
+                        "flaps_index": flaps,
+                        "fuel_gal": fuel / 6.7,
+                        "fuel_lb": fuel,
+                        "ff1": flow / 2 / 6.7 if engines else 0.0,
+                        "ff2": flow / 2 / 6.7 if engines > 1 else 0.0,
+                        "ff3": 0.0,
+                        "ff4": 0.0,
+                        "eng1": 1 if engines >= 1 else 0,
+                        "eng2": 1 if engines >= 2 else 0,
+                        "eng3": 0,
+                        "eng4": 0,
+                        "engines": 2,
+                        "ap_master": 1 if ap else 0,
+                        "ap_heading": 0,
+                        "ap_altitude": 1 if ap and phase == "cruise" else 0,
+                        "ap_nav": 1 if ap else 0,
+                        "ap_approach": 1 if ap and phase == "approach" else 0,
+                        "ap_vs": 1 if ap and phase in ("climb", "descent") else 0,
+                        "ap_speed": 0,
+                        "ap_alt_set": CRUISE_FT
+                        if phase in ("climb", "cruise", "taxi", "lineup", "takeoff")
+                        else 2000.0,
+                        "ap_hdg_set": 263.0,
+                        "com1": 120.455 if wp < 2 else 119.950,
+                        "com1_sb": 119.950 if wp < 2 else 118.900,
+                        "com2": 121.500,
+                        "nav1": 109.100 if phase in ("descent", "approach") else 112.200,
+                        "nav2": 112.200,
+                        "xpdr": 0x4621
+                        if not on_ground or phase in ("lineup", "takeoff")
+                        else 0x7000,
+                        "gps_plan": 1,
+                        "gps_wp_m": wp_nm * 1852.0,
+                        "gps_wp_ete": wp_nm / max(gs, 1) * 3600 if gs > 30 else 0.0,
+                        "gps_ete": to_go / max(gs, 1) * 3600 if gs > 30 else 0.0,
+                        "gps_index": wp,
+                        "gps_count": len(WAYPOINTS),
+                        "next_wp": WAYPOINTS[min(wp, len(WAYPOINTS) - 1)][0],
+                        "prev_wp": WAYPOINTS[max(0, wp - 1)][0],
+                        "approach_airport": "EGJB",
+                        "touchdown_fps": abs(TOUCHDOWN_FPM) / 60
+                        if touchdown_t is not None
+                        else 0.0,
+                        "g": 1.18
+                        if touchdown_t is not None and 0 <= t - touchdown_t < 0.3
+                        else 1.0,
+                        "phase": phase,
+                    },
+                )
+            )
             t += self.dt
 
     _marks: dict[str, float]
@@ -672,6 +899,10 @@ class ShortHop:
         return dict(self._track[i][1])
 
     TEXT = {
-        "title": "ATR 72-600 Pixel Air", "atc_id": "G-PHUB", "atc_model": "AT76",
-        "atc_type": "ATR", "atc_airline": "Pixel Air", "atc_flight_number": "214",
+        "title": "ATR 72-600 Pixel Air",
+        "atc_id": "G-PHUB",
+        "atc_model": "AT76",
+        "atc_type": "ATR",
+        "atc_airline": "Pixel Air",
+        "atc_flight_number": "214",
     }

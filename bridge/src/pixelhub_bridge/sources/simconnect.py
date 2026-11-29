@@ -43,8 +43,18 @@ STRING64 = 7
 STRING128 = 8
 STRING256 = 9
 STRING260 = 10
-SIZES = {INT32: 4, INT64: 8, FLOAT32: 4, FLOAT64: 8, STRING8: 8, STRING32: 32,
-         STRING64: 64, STRING128: 128, STRING256: 256, STRING260: 260}
+SIZES = {
+    INT32: 4,
+    INT64: 8,
+    FLOAT32: 4,
+    FLOAT64: 8,
+    STRING8: 8,
+    STRING32: 32,
+    STRING64: 64,
+    STRING128: 128,
+    STRING256: 256,
+    STRING260: 260,
+}
 FORMATS = {INT32: "<i", INT64: "<q", FLOAT32: "<f", FLOAT64: "<d"}
 
 # SIMCONNECT_PERIOD
@@ -74,7 +84,9 @@ class SimConnectApi(Protocol):
         """Connect to a running simulator; ``OSError`` if none answers."""
         ...
 
-    def add_to_data_definition(self, define_id: int, datum: str, units: str, datatype: int) -> None: ...
+    def add_to_data_definition(
+        self, define_id: int, datum: str, units: str, datatype: int
+    ) -> None: ...
 
     def request_data_on_sim_object(
         self, request_id: int, define_id: int, period: int, flags: int = 0, interval: int = 0
@@ -113,28 +125,48 @@ class CtypesSimConnect:
         dll = self._dll
         dll.SimConnect_Open.restype = hresult
         dll.SimConnect_Open.argtypes = [
-            ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p, ctypes.c_void_p,
-            ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_char_p,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
         ]
         dll.SimConnect_Close.restype = hresult
         dll.SimConnect_Close.argtypes = [ctypes.c_void_p]
         dll.SimConnect_AddToDataDefinition.restype = hresult
         dll.SimConnect_AddToDataDefinition.argtypes = [
-            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_char_p,
-            ctypes.c_uint32, ctypes.c_float, ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_float,
+            ctypes.c_uint32,
         ]
         dll.SimConnect_RequestDataOnSimObject.restype = hresult
         dll.SimConnect_RequestDataOnSimObject.argtypes = [
-            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
-            ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
         ]
         dll.SimConnect_SubscribeToSystemEvent.restype = hresult
         dll.SimConnect_SubscribeToSystemEvent.argtypes = [
-            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_char_p,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_char_p,
         ]
         dll.SimConnect_GetNextDispatch.restype = hresult
         dll.SimConnect_GetNextDispatch.argtypes = [
-            ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint32),
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_uint32),
         ]
 
     def _check(self, result: int, call: str) -> None:

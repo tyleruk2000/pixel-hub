@@ -8,6 +8,7 @@ replay time in seconds; past the end of the recording the sim is "closed".
 
 from __future__ import annotations
 
+import struct
 from collections import deque
 from collections.abc import Callable
 from typing import Any
@@ -95,7 +96,7 @@ class FakeSimConnect:
         self.opened = True
         raw = bytearray(sc.RECV_HEADER.pack(284, 6, sc.RECV_OPEN))
         raw += b"KittyHawk".ljust(256, b"\0")
-        raw += sc.struct.pack("<IIII", 11, 0, 282174, 999)
+        raw += struct.pack("<IIII", 11, 0, 282174, 999)
         self._queue.append((sc.RECV_OPEN, bytes(raw)))
 
     def add_to_data_definition(self, define_id: int, datum: str, units: str, datatype: int) -> None:

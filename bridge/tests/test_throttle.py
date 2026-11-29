@@ -12,10 +12,10 @@ def s(kind: str, data: dict[str, object], at: float) -> Sample:
 
 def test_telemetry_is_capped_and_change_based_with_a_keepalive() -> None:
     throttle = Throttle(Rates(telemetry_hz=10))
-    sent = [t / 100 for t in range(0, 300) if throttle.admit(s("telemetry", {"rpm": t // 5}, t / 100))]
+    sent = [t / 100 for t in range(300) if throttle.admit(s("telemetry", {"rpm": t // 5}, t / 100))]
     assert len(sent) == 30  # 3 s at 10 Hz: changing every 50 ms, capped by the rate
     quiet = Throttle(Rates(telemetry_hz=10, keepalive_s=1.0))
-    times = [t / 100 for t in range(0, 300) if quiet.admit(s("telemetry", {"rpm": 1}, t / 100))]
+    times = [t / 100 for t in range(300) if quiet.admit(s("telemetry", {"rpm": 1}, t / 100))]
     assert times == [0.0, 1.0, 2.0]  # unchanged: once a second, so the server knows it is alive
 
 

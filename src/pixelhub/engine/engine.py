@@ -31,7 +31,7 @@ from pixelhub.sdk import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Collection
+    from collections.abc import AsyncIterator, Callable, Collection
     from datetime import datetime
 
     from pixelhub.clock import Clock
@@ -161,6 +161,20 @@ class Engine:
             except AppStartError:
                 continue  # recorded in the app's health; retried when the set changes
             self._background.add(app_id)
+
+    async def hold(self, app_id: str, wake: Callable[[], None]) -> None:
+        """Keep the app running for a consumer that reads ``state()`` but draws nothing
+        (a browser dashboard). ``wake`` is called whenever the app asks to be redrawn.
+        Reference counted with sessions; raises ``AppStartError`` if it cannot start."""
+        if self._closed:
+            raise EngineClosedError("engine is shut down")
+        await self._runtimes[self.registry.resolve(app_id).manifest.id].acquire(wake)
+
+    async def release(self, app_id: str, wake: Callable[[], None]) -> None:
+        """Undo ``hold``; the app stops if nothing else uses it."""
+        runtime = self._runtimes.get(app_id)
+        if runtime is not None:
+            await runtime.release(wake)
 
     def provider_keys(self, app_id: str) -> tuple[ProviderKey, ...]:
         """Provider keys the app subscribed to in its current or last run."""

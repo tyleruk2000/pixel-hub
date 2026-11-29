@@ -19,13 +19,14 @@ not tested here, see docs/flight-sim.md).
 from __future__ import annotations
 
 import logging
+import struct
 from collections.abc import Callable
 from typing import Any
 
 from pixelhub_bridge.protocol import Sample, clean
 from pixelhub_bridge.sources import simconnect as sc
 from pixelhub_bridge.sources.base import SourceLostError
-from pixelhub_bridge.sources.simconnect import FLOAT64, INT32, STRING64, STRING256, Datum
+from pixelhub_bridge.sources.simconnect import INT32, STRING64, STRING256, Datum
 
 log = logging.getLogger(__name__)
 
@@ -110,7 +111,9 @@ def transponder(value: Any) -> str | None:  # noqa: ANN401
 
 
 def _mhz(value: Any) -> float | None:  # noqa: ANN401
-    return round(float(value), 3) if isinstance(value, (int, float)) and 100 <= value <= 200 else None  # noqa: PLR2004
+    return (
+        round(float(value), 3) if isinstance(value, (int, float)) and 100 <= value <= 200 else None
+    )
 
 
 def _seconds(value: Any) -> float | None:  # noqa: ANN401
@@ -309,7 +312,7 @@ class MsfsSource:
     def version(self) -> str | None:
         return self._version
 
-    def read(self, now: float) -> list[Sample]:
+    def read(self, now: float) -> list[Sample]:  # noqa: PLR0912 - one branch per record
         api = self._api
         if api is None:
             raise SourceLostError("not connected")
@@ -321,15 +324,15 @@ class MsfsSource:
             kind, raw = received
             if kind == sc.RECV_QUIT:
                 raise SourceLostError("the simulator closed")
-            if kind == sc.RECV_OPEN and len(raw) >= 284:  # noqa: PLR2004
-                major, minor = sc.struct.unpack_from("<II", raw, 268)
+            if kind == sc.RECV_OPEN and len(raw) >= 284:
+                major, minor = struct.unpack_from("<II", raw, 268)
                 self._version = f"{major}.{minor}"
-            elif kind == sc.RECV_EVENT and len(raw) >= 24:  # noqa: PLR2004
-                _group, event_id, value = sc.struct.unpack_from("<III", raw, 12)
+            elif kind == sc.RECV_EVENT and len(raw) >= 24:
+                _group, event_id, value = struct.unpack_from("<III", raw, 12)
                 if event_id == EVENT_PAUSE:
                     self._paused = bool(value)
-            elif kind == sc.RECV_EXCEPTION and len(raw) >= 24:  # noqa: PLR2004
-                code, send_id, index = sc.struct.unpack_from("<III", raw, 12)
+            elif kind == sc.RECV_EXCEPTION and len(raw) >= 24:
+                code, send_id, index = struct.unpack_from("<III", raw, 12)
                 log.warning("SimConnect exception %d (send %d, parameter %d)", code, send_id, index)
             elif kind == sc.RECV_SIMOBJECT_DATA and len(raw) >= sc.DATA_OFFSET:
                 define_id = sc.SIMOBJECT_HEADER.unpack_from(raw, sc.RECV_HEADER.size)[2]

@@ -36,6 +36,7 @@ def discover(timeout: float = 3.0) -> list[str]:
             self.add_service(zc, type_, name)
 
         def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
+            del zc, type_
             found.pop(name, None)
 
     zc = Zeroconf()

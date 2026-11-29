@@ -147,7 +147,9 @@ class Transport:
                 attempt = 0
             except AuthRejectedError:
                 self.status.state, self.status.detail = "unauthorized", "token rejected"
-                log.error("the server rejected the bridge token; run `pixelhub-sim-bridge setup`")
+                log.error(  # noqa: TRY400 - no traceback wanted
+                    "the server rejected the bridge token; run `pixelhub-sim-bridge setup`"
+                )
                 await self._sleep(AUTH_BACKOFF_S)
                 continue
             except (OSError, TimeoutError, ConnectionError, _WsUnusableError) as exc:
@@ -184,8 +186,13 @@ class Transport:
         headers = {"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT}
         try:
             async with connect(
-                url, additional_headers=headers, open_timeout=10, max_size=2**20,
-                ping_interval=20, ping_timeout=20, user_agent_header=USER_AGENT,
+                url,
+                additional_headers=headers,
+                open_timeout=10,
+                max_size=2**20,
+                ping_interval=20,
+                ping_timeout=20,
+                user_agent_header=USER_AGENT,
             ) as ws:
                 welcome = json.loads(await asyncio.wait_for(ws.recv(), timeout=10))
                 if welcome.get("type") != "welcome" or welcome.get("protocol") != 1:
@@ -210,11 +217,11 @@ class Transport:
                             receive.cancel()
         except InvalidStatus as exc:
             code = exc.response.status_code
-            if code == 401:  # noqa: PLR2004
+            if code == 401:
                 raise AuthRejectedError from exc
             raise _WsUnusableError(f"server answered {code} to the WebSocket upgrade") from exc
         except ConnectionClosed as exc:
-            if exc.rcvd is not None and exc.rcvd.code == 4001:  # noqa: PLR2004
+            if exc.rcvd is not None and exc.rcvd.code == 4001:
                 raise AuthRejectedError from exc
             raise ConnectionError(f"connection closed ({exc})") from exc
 
@@ -244,7 +251,7 @@ class Transport:
             with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
                 response.read(4096)
         except urllib.error.HTTPError as exc:
-            if exc.code == 401:  # noqa: PLR2004
+            if exc.code == 401:
                 raise AuthRejectedError from exc
             raise ConnectionError(f"server answered {exc.code}") from exc
 

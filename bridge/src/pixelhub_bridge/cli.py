@@ -56,7 +56,9 @@ def sources_for(config: BridgeConfig) -> list[SimSource]:
 async def _serve(runner: Runner, transport: Transport, clock: Any = time.time) -> None:  # noqa: ANN401
     stop = threading.Event()
     sender = asyncio.create_task(transport.run())
-    poller = asyncio.create_task(asyncio.to_thread(run_thread, runner, transport.offer, stop, clock))
+    poller = asyncio.create_task(
+        asyncio.to_thread(run_thread, runner, transport.offer, stop, clock)
+    )
     try:
         await asyncio.wait({sender, poller}, return_when=asyncio.FIRST_COMPLETED)
     finally:
@@ -76,10 +78,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     if problems := config.validate():
         print("Configuration problems:\n  " + "\n  ".join(problems))
         return 2
-    setup_logging(Path(config.log_file) if config.log_file else config_dir() / "bridge.log",
-                  verbose=args.verbose)
-    log.info("PixelHub Sim Bridge %s -> %s (%s)", __version__, config.server_url,
-             ", ".join(config.sims))
+    setup_logging(
+        Path(config.log_file) if config.log_file else config_dir() / "bridge.log",
+        verbose=args.verbose,
+    )
+    log.info(
+        "PixelHub Sim Bridge %s -> %s (%s)", __version__, config.server_url, ", ".join(config.sims)
+    )
     for source in sources_for(config):
         ok, why = source.available()
         log.info("%s: %s", source.sim, why if ok else f"unavailable ({why})")
@@ -113,8 +118,13 @@ def cmd_replay(args: argparse.Namespace) -> int:
         return 2
     runner, duration = replay_runner(args.sim, clock, rates)
     transport = Transport(config.server_url, config.token, mode=config.transport)  # type: ignore[arg-type]
-    log.info("replaying the synthetic %s recording (%.0f s at %.1fx) to %s",
-             args.sim, duration, args.speed, config.server_url)
+    log.info(
+        "replaying the synthetic %s recording (%.0f s at %.1fx) to %s",
+        args.sim,
+        duration,
+        args.speed,
+        config.server_url,
+    )
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_replay(runner, transport, clock, duration))
     return 0
@@ -184,7 +194,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print("Found PixelHub on your network:")
         for i, url in enumerate(servers, 1):
             print(f"  {i}. {url}")
-    url = input(f"Server address [{config.server_url or (servers[0] if servers else '')}]: ").strip()
+    url = input(
+        f"Server address [{config.server_url or (servers[0] if servers else '')}]: "
+    ).strip()
     if url.isdigit() and servers and 1 <= int(url) <= len(servers):
         url = servers[int(url) - 1]
     config.server_url = (url or config.server_url or (servers[0] if servers else "")).rstrip("/")
@@ -236,8 +248,12 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     commands = {
-        "run": cmd_run, "setup": cmd_setup, "check": cmd_check,
-        "replay": cmd_replay, "export": cmd_export, None: cmd_run,
+        "run": cmd_run,
+        "setup": cmd_setup,
+        "check": cmd_check,
+        "replay": cmd_replay,
+        "export": cmd_export,
+        None: cmd_run,
     }
     return commands[args.command](args)
 

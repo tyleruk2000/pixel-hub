@@ -20,12 +20,24 @@ def vars_get(values: dict[str, Any]) -> norm.Get:
 
 
 def test_invalid_markers_become_none() -> None:
-    data = norm.telemetry(vars_get({
-        "Speed": 50.0, "Gear": 4, "RPM": 7000.0, "LapLastLapTime": -1.0, "LapBestLapTime": 0.0,
-        "LapDeltaToBestLap": 0.4, "LapDeltaToBestLap_OK": False, "SessionTimeRemain": 604800.0,
-        "SessionLapsRemainEx": 32767, "SessionFlags": 0x8 | 0x100, "PlayerCarInPitStall": False,
-        "LFwearM": 0.5,
-    }))
+    data = norm.telemetry(
+        vars_get(
+            {
+                "Speed": 50.0,
+                "Gear": 4,
+                "RPM": 7000.0,
+                "LapLastLapTime": -1.0,
+                "LapBestLapTime": 0.0,
+                "LapDeltaToBestLap": 0.4,
+                "LapDeltaToBestLap_OK": False,
+                "SessionTimeRemain": 604800.0,
+                "SessionLapsRemainEx": 32767,
+                "SessionFlags": 0x8 | 0x100,
+                "PlayerCarInPitStall": False,
+                "LFwearM": 0.5,
+            }
+        )
+    )
     assert data["lap_last_s"] is None and data["lap_best_s"] is None
     assert data["delta_best_s"] is None
     assert data["session_time_remain_s"] is None and data["session_laps_remain"] is None

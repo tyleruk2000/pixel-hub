@@ -69,7 +69,9 @@ def test_adapter_reads_the_fake_simulator_end_to_end() -> None:
     assert source.open()
     assert set(sim.events.values()) == {"Pause", "Sim"}
     assert [n for n, _, _ in sim.definitions[2]][:3] == [
-        "PLANE LATITUDE", "PLANE LONGITUDE", "PLANE ALTITUDE",
+        "PLANE LATITUDE",
+        "PLANE LONGITUDE",
+        "PLANE ALTITUDE",
     ]
     samples = source.read(1.5)
     assert source.version() == "11.0"

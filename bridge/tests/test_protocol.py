@@ -63,7 +63,10 @@ def test_sequence_numbers_increase_and_floats_are_clean() -> None:
     a = seq.envelope(Sample("iracing", "event", {"type": "lap"}, 1.23456))
     b = seq.envelope(Sample("iracing", "event", {"type": "lap"}, 2.0))
     assert (a["seq"], b["seq"], a["t"]) == (0, 1, 1.235)
-    assert clean({"x": float("nan"), "y": [1.23456, float("inf")]}) == {"x": None, "y": [1.235, None]}
+    assert clean({"x": float("nan"), "y": [1.23456, float("inf")]}) == {
+        "x": None,
+        "y": [1.235, None],
+    }
 
 
 @pytest.mark.parametrize(("sim", "name"), [("iracing", "iracing_race"), ("msfs", "msfs_flight")])

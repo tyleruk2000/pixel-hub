@@ -164,7 +164,7 @@ def driver(raw: Mapping[str, Any], player_idx: int | None) -> dict[str, Any] | N
         "name": _text(raw.get("UserName")),
         "abbrev": _text(raw.get("Initials"), 8),
         "car_number": _text(raw.get("CarNumber"), 8),
-        "irating": irating if irating is not None and 0 <= irating <= 20000 else None,  # noqa: PLR2004
+        "irating": irating if irating is not None and 0 <= irating <= 20000 else None,
         "licence": _text(raw.get("LicString"), 12),
         "licence_color": _colour(raw.get("LicColor")),
         "class_id": max(0, _int(raw.get("CarClassID"), 0) or 0),
@@ -182,7 +182,8 @@ def session(info: Mapping[str, Any], session_num: int | None) -> dict[str, Any]:
     drivers_info = info.get("DriverInfo") or {}
     sessions = (info.get("SessionInfo") or {}).get("Sessions") or []
     current = next(
-        (s for s in sessions if _int(s.get("SessionNum")) == session_num), sessions[-1] if sessions else {}
+        (s for s in sessions if _int(s.get("SessionNum")) == session_num),
+        sessions[-1] if sessions else {},
     )
     player = _int(drivers_info.get("DriverCarIdx"))
     options = weekend.get("WeekendOptions") or {}
@@ -232,8 +233,14 @@ def standings(get: Get, excluded: set[int]) -> dict[str, Any]:
     cols = {
         name: column(name)
         for name in (
-            "CarIdxClassPosition", "CarIdxLap", "CarIdxLapDistPct", "CarIdxF2Time",
-            "CarIdxEstTime", "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxOnPitRoad",
+            "CarIdxClassPosition",
+            "CarIdxLap",
+            "CarIdxLapDistPct",
+            "CarIdxF2Time",
+            "CarIdxEstTime",
+            "CarIdxLastLapTime",
+            "CarIdxBestLapTime",
+            "CarIdxOnPitRoad",
         )
     }
 
@@ -254,7 +261,9 @@ def standings(get: Get, excluded: set[int]) -> dict[str, Any]:
             {
                 "car_idx": idx,
                 "position": max(0, min(MAX_CARS, pos)),
-                "class_position": max(0, min(MAX_CARS, _int(at("CarIdxClassPosition", idx), 0) or 0)),
+                "class_position": max(
+                    0, min(MAX_CARS, _int(at("CarIdxClassPosition", idx), 0) or 0)
+                ),
                 "lap": max(-1, _int(at("CarIdxLap", idx), 0) or 0),
                 "lap_dist_pct": max(-1.0, min(1.0, pct)) if pct is not None else 0.0,
                 "f2_time_s": _num(at("CarIdxF2Time", idx)),
