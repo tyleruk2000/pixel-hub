@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
+from pixelhub.sdk.events import AppEvent, PriorityName
+
 if TYPE_CHECKING:
     from pixelhub.providers import Provider, ProviderKey, ProviderStatus, Snapshot
 
@@ -122,6 +124,10 @@ def _no_secrets(_name: str) -> str | None:
     return None
 
 
+def _no_events(_event: AppEvent) -> None:
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class AppContext:
     """Passed to ``AppPlugin.start``: where an app gets its data and credentials.
@@ -140,6 +146,9 @@ class AppContext:
     _secret: Callable[[str], str | None] = field(default=_no_secrets, repr=False)
     required_providers: tuple[str, ...] = ()
     """From the manifest; subscribing to any other provider id is refused."""
+    _emit_event: Callable[[AppEvent], None] = field(default=_no_events, repr=False)
+    app_id: str = "app"
+    """The app this context belongs to (the ``source`` of the events it emits)."""
 
     def __post_init__(self) -> None:
         _require_aware(self.now)
@@ -167,6 +176,35 @@ class AppContext:
         made in the web UI restarts running apps.
         """
         return self._secret(name)
+
+    def emit_event(
+        self,
+        kind: str,
+        title: str,
+        *,
+        detail: str | None = None,
+        priority: int | PriorityName = "normal",
+        hold_s: int | None = None,
+        dedupe_key: str | None = None,
+    ) -> None:
+        """Tell the scheduler something happened (``kind`` is a slug such as ``overhead``).
+
+        The owner's event triggers decide whether it interrupts the display. Safe to
+        call from ``update`` or a subscription callback, as often as data arrives:
+        repeats with the same ``dedupe_key`` extend one interruption. Raises
+        ``pydantic.ValidationError`` for invalid values.
+        """
+        self._emit_event(
+            AppEvent(
+                source=self.app_id,
+                kind=kind,
+                title=title,
+                detail=detail,
+                priority=priority,
+                hold_s=hold_s,
+                dedupe_key=dedupe_key,
+            )
+        )
 
     def request_render(self) -> None:
         self._request_render()
