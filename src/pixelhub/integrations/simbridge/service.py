@@ -191,7 +191,8 @@ class SimBridgeService:
         """The token id for an ``Authorization: Bearer phsb1_…`` header."""
         now = self._now()
         recent = [
-            at for at in self._auth_failures.get(client, ())
+            at
+            for at in self._auth_failures.get(client, ())
             if (now - at).total_seconds() < AUTH_WINDOW_S
         ]
         if len(recent) >= AUTH_FAILURES:

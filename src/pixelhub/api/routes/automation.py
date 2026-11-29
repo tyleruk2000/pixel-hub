@@ -6,6 +6,8 @@ the same event model apps emit with ``ctx.emit_event``.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
@@ -45,6 +47,7 @@ def _interruption(item: Interruption) -> InterruptionOut:
         app=item.app,
         arrived=item.arrived,
         until=item.until,
+        starts_at=item.starts_at,
     )
 
 
@@ -68,6 +71,7 @@ def scheduler_out(hub: Hub) -> SchedulerOut:
         else None,
         interruption=_interruption(s.interruption) if s.interruption else None,
         queued=[_interruption(i) for i in s.queued],
+        pending=_interruption(s.pending) if s.pending else None,
         playlist=s.playlist,
         playlist_index=s.playlist_index,
         rule=s.rule,
@@ -117,3 +121,11 @@ def dismiss_event(hub: HubDep) -> None:
     """End the current interruption now (a queued one may follow)."""
     if not hub.dismiss_event():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no interruption is showing")
+
+
+@router.post("/events/pending/{choice}", tags=["events"])
+def pending_event(choice: Literal["stay", "go"], hub: HubDep) -> SchedulerOut:
+    """The takeover being announced: ``stay`` cancels it, ``go`` shows it now."""
+    if not hub.pending_choice(choice, "api"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no takeover is being announced")
+    return scheduler_out(hub)

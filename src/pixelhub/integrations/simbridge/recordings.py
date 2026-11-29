@@ -68,7 +68,11 @@ class RecordedSim:
             stamped = Stamped(message.data, _at(now, offset, message), message.seq)
             state = _with(state, kind, stamped)
         return SimState(
-            self.sim, state.status, state.telemetry, state.session, state.standings,
+            self.sim,
+            state.status,
+            state.telemetry,
+            state.session,
+            state.standings,
             tuple(events[-16:]),
         )
 
@@ -89,8 +93,10 @@ def _at(now: datetime, offset: float, message: Message) -> datetime:
 
 def _with(state: SimState, kind: str, stamped: Stamped[object]) -> SimState:
     fields = {
-        "status": state.status, "telemetry": state.telemetry,
-        "session": state.session, "standings": state.standings,
+        "status": state.status,
+        "telemetry": state.telemetry,
+        "session": state.session,
+        "standings": state.standings,
     }
     fields[kind] = stamped
     return SimState(state.sim, **fields)  # type: ignore[arg-type]

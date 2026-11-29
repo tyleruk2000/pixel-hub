@@ -15,6 +15,7 @@ from pixelhub.engine.runtime import (
     AppServices,
     AppStartError,
     ErrorListener,
+    Overlay,
     RenderEnvironment,
 )
 from pixelhub.engine.session import RenderSession, SessionKey
@@ -132,6 +133,11 @@ class Engine:
     def set_preferences(self, preferences: Preferences) -> None:
         """New system-wide preferences; every session re-renders with them now."""
         self._env.preferences = preferences
+        self._wake_all()
+
+    def set_overlay(self, overlay: Overlay | None) -> None:
+        """What every session draws over its app's frame (None: nothing)."""
+        self._env.overlay = overlay
         self._wake_all()
 
     def _wake_all(self) -> None:

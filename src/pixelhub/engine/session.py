@@ -140,6 +140,8 @@ class RenderSession:
         canvas = Canvas(k.width, k.height)
         try:
             self._runtime.app.plugin.render(canvas, ctx)
+            if self._env.overlay is not None:
+                self._env.overlay(canvas, ctx, k.app_id)
         except Exception as exc:
             if self._runtime.record_render(exc):
                 log.exception(

@@ -175,6 +175,8 @@ class InterruptionOut(BaseModel):
     """What the display shows for it (``alert`` is the takeover screen)."""
     arrived: datetime
     until: datetime
+    starts_at: datetime | None = None
+    """While announced: when the display switches to it (Stay cancels, Go now starts it)."""
 
 
 class PinOut(BaseModel):
@@ -193,6 +195,8 @@ class SchedulerOut(BaseModel):
     override: OverrideOut | None
     interruption: InterruptionOut | None
     queued: list[InterruptionOut]
+    pending: InterruptionOut | None = None
+    """A takeover announced on the current screen (``POST /api/events/pending/stay|go``)."""
     playlist: str | None
     playlist_index: int | None
     rule: str | None

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from pixelhub.clock import Clock
     from pixelhub.providers import ProviderKey, ProviderManager, Snapshot, Subscription
     from pixelhub.registry import InstalledApp
+    from pixelhub.render import Canvas
+    from pixelhub.sdk import RenderContext
     from pixelhub.sdk import AppAction, AppCache, DataSubscription, Provider
     from pixelhub.sdk.events import AppEvent
     from pixelhub.sdk.sources import JsonValue, SourceRef
@@ -38,6 +40,12 @@ class RenderEnvironment:
 
     brightness: int = 100
     preferences: Preferences = field(default_factory=Preferences)
+    overlay: Overlay | None = None
+    """Drawn over every app's frame after it renders (the takeover announcement)."""
+
+
+Overlay = Callable[["Canvas", "RenderContext", str], None]
+"""``(canvas, ctx, app_id)``: draws on top of a rendered frame; must be cheap and pure."""
 
 
 def _no_secrets(_name: str) -> str | None:

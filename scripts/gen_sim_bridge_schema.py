@@ -12,7 +12,13 @@ from pathlib import Path
 
 from pixelhub.integrations.simbridge.protocol import json_schema
 
-OUT = Path(__file__).resolve().parent.parent / "protocol" / "sim-bridge" / "v1" / "messages.schema.json"
+OUT = (
+    Path(__file__).resolve().parent.parent
+    / "protocol"
+    / "sim-bridge"
+    / "v1"
+    / "messages.schema.json"
+)
 
 
 def render() -> str:

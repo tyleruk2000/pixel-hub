@@ -399,8 +399,12 @@ class RaceStint:
             arrays["CarIdxF2Time"][idx] = (leader - dist) * lap_s
             arrays["CarIdxEstTime"][idx] = (dist % 1.0) * lap_s
             jitter = ((idx * 31 + int(dist)) % 9) * 0.07
-            arrays["CarIdxLastLapTime"][idx] = (f["last"] or -1.0) if opponent is None else lap_s + jitter
-            arrays["CarIdxBestLapTime"][idx] = (f["best"] or -1.0) if opponent is None else lap_s - 0.21
+            arrays["CarIdxLastLapTime"][idx] = (
+                (f["last"] or -1.0) if opponent is None else lap_s + jitter
+            )
+            arrays["CarIdxBestLapTime"][idx] = (
+                (f["best"] or -1.0) if opponent is None else lap_s - 0.21
+            )
             arrays["CarIdxOnPitRoad"][idx] = on_pit
             arrays["CarIdxTrackSurface"][idx] = 2 if on_pit else 3
         laps_done = int(f["dist"])

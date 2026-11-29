@@ -380,8 +380,11 @@ def json_schema() -> dict[str, Any]:
     variants: list[dict[str, Any]] = []
     pairs: list[tuple[str, str, type[_Data]]] = [
         *((sim, kind, model) for (sim, kind), model in DATA_MODELS.items()),
-        *((sim, kind, model) for sim in ("iracing", "msfs", "xplane") for kind, model in (
-            ("status", Status), ("event", Event))),
+        *(
+            (sim, kind, model)
+            for sim in ("iracing", "msfs", "xplane")
+            for kind, model in (("status", Status), ("event", Event))
+        ),
     ]
     for sim, kind, model in sorted(pairs, key=lambda p: (p[0], p[1])):
         schema = TypeAdapter(model).json_schema(ref_template="#/$defs/{model}")
