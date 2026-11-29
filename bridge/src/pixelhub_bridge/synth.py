@@ -90,8 +90,8 @@ class Opponent:
 
 
 CLASSES = {
-    "GTP": (4029, "#ff5888", "Cadillac V-Series.R", 73.4),
-    "GT3": (4083, "#ffda59", "Porsche 911 GT3 R", 85.2),
+    "GTP": (4029, "#ff5888", "Cadillac V-Series.R", 70.6),
+    "GT3": (4083, "#ffda59", "Porsche 911 GT3 R", 81.1),
 }
 _NAMES = (
     "Ava Lindqvist", "Ben Okafor", "Chiara Russo", "Dev Patel", "Elena Moreau", "Finn Byrne",
@@ -138,7 +138,7 @@ class _Player:
     t: float = 0.0
     dist: float = START_LAP - 1 + START_PCT
     """Laps travelled (integer part completed)."""
-    lap_start_t: float = -START_PCT * 85.0
+    lap_start_t: float = -START_PCT * 80.7
     lap_times: dict[int, float] = field(default_factory=dict)
     traces: dict[int, list[float]] = field(default_factory=dict)
     stall_left: float = STALL_S
@@ -168,7 +168,7 @@ class RaceStint:
 
     def _simulate(self) -> None:
         p = _Player()
-        best: float | None = 84.31
+        best: float | None = 80.92
         best_trace: list[float] | None = self._reference(best)
         incidents = 0
         while True:
@@ -250,7 +250,7 @@ class RaceStint:
             if int(p.dist) > int(before):
                 done = int(before) + 1
                 p.lap_times[done] = p.t - p.lap_start_t
-                if done not in (PIT_LAP, PIT_LAP + 1) and (best is None or p.lap_times[done] < best):
+                if done not in (START_LAP, PIT_LAP, PIT_LAP + 1) and (best is None or p.lap_times[done] < best):
                     best = p.lap_times[done]
                     best_trace = p.traces.get(done)
                 p.lap_start_t = p.t
