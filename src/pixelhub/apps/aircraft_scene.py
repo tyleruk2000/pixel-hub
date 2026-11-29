@@ -58,7 +58,7 @@ DIM_EMISSIVE = 0.62
 CAPTION: RGB = (236, 238, 242)
 REFERENCE_M = 40.0
 """An aircraft this long fills ``SPAN`` of the frame width."""
-SPAN = 0.4
+SPAN = 0.34
 MAX_PITCH = 6.0
 
 
@@ -160,6 +160,16 @@ def _clouds(canvas: Canvas, b: Backdrop, sky: tuple[RGB, RGB, RGB]) -> None:
     canvas.image.paste(tone, (0, 0), layer.point(lambda v: v * 0.55))
 
 
+def _glow(pen: Pen, centre: tuple[float, float], radius: float, colour: RGB, strength: float) -> None:
+    """A soft radial glow (a blurred disc), on the pen's own supersampled image."""
+    mask = Image.new("L", pen.image.size)
+    x, y = pen.xy(*centre)
+    rr = radius * pen.ss / 2
+    ImageDraw.Draw(mask).ellipse((x - rr, y - rr, x + rr, y + rr), fill=round(255 * strength))
+    mask = mask.filter(ImageFilter.GaussianBlur(rr * 0.7))
+    pen.image.paste(colour, (0, 0), mask)
+
+
 def _sun_or_moon(pen: Pen, b: Backdrop, style: Style) -> None:
     r = min(b.width, b.height) * 0.024
     if b.elevation > -2:  # noqa: PLR2004
@@ -169,10 +179,8 @@ def _sun_or_moon(pen: Pen, b: Backdrop, style: Style) -> None:
         if b.paper:
             pen.circle(x, y, r, outline=style.text, width=1)
             return
-        _, _, low = sky_colours(b.elevation)
         core = mix((255, 206, 140), (255, 250, 236), max(0.0, min(1.0, b.elevation / 20)))
-        for k, f in ((5.0, 0.05), (3.2, 0.09), (2.0, 0.16)):
-            pen.circle(x, y, r * k, fill=mix(mix(low, (255, 255, 255), 0.1), core, f))
+        _glow(pen, (x, y), r * 4.5, core, 0.28)
         pen.circle(x, y, r, fill=core)
     elif b.moon_lit:
         x, y, rr = b.width * 0.12, b.ground * 0.2, r * 0.8
@@ -184,7 +192,7 @@ def _sun_or_moon(pen: Pen, b: Backdrop, style: Style) -> None:
             pen.circle(x, y, rr, outline=style.text, width=1)
             return
         zenith = sky_colours(b.elevation)[0]
-        pen.circle(x, y, rr * 2.2, fill=mix(zenith, (220, 222, 210), 0.05))
+        _glow(pen, (x, y), rr * 5, (200, 204, 214), 0.12)
         pen.circle(x, y, rr, fill=mix(zenith, (220, 222, 210), 0.1))
         pen.polygon(shape, fill=(224, 224, 212))
 
@@ -234,7 +242,7 @@ def place(canvas: Canvas, scene: Scene, art: Rect, sightings: list[Sighting]) ->
     for i, s in enumerate(sightings):
         p = profile_for(s.aircraft)
         k = 1.0 if i == 0 else 0.55
-        length = round(max(art.width * 0.14, min(art.width * (0.62 if not m.tall else 0.85), p.length_m * ppm * k)))
+        length = round(max(art.width * 0.07, min(art.width * (0.62 if not m.tall else 0.85), p.length_m * ppm * k)))
         image = _drawing(s, length, paper=scene.style.eink)
         if len(sightings) == 1:
             level = 0.55
@@ -281,7 +289,10 @@ def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect) -> None:
     ty = int(box.y - m.gap * 2) if above else int(box.bottom + m.gap * 2 + cap(size))
     ink = style.text if style.eink else CAPTION
     with Pen(canvas, style, Rect(art.x, art.y, art.width, art.height)) as pen:
-        end = (tx - 3, ty - cap(size) // 2)
+        if anchor[0] < tx - 3:
+            end = (tx - 3, ty - cap(size) // 2)
+        else:  # the text sits over the anchor: the leader stops just short of it
+            end = (anchor[0], ty + 4 if above else ty - cap(size) - 4)
         pen.line([anchor, (anchor[0] + (end[0] - anchor[0]) * 0.4, end[1]), end], mix(ink, (0, 0, 0), 0.25) if not style.eink else ink, 1)
         pen.dot(*anchor, 1.6, ink)
     draw_text(canvas, style, tx, ty, text, size=size, color=ink, weight="semibold")

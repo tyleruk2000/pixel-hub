@@ -20,13 +20,13 @@ if TYPE_CHECKING:
     from pixelhub.render import RGB, Canvas
     from pixelhub.sdk.hires import Style
 
-SUN: RGB = (255, 190, 50)
-MOON: RGB = (226, 226, 200)
-CLOUD: RGB = (196, 202, 210)
-CLOUD_DARK: RGB = (118, 124, 136)
-RAIN: RGB = (96, 160, 255)
-SNOW: RGB = (230, 240, 255)
-BOLT: RGB = (255, 214, 60)
+SUN: RGB = (232, 182, 88)
+MOON: RGB = (210, 210, 196)
+CLOUD: RGB = (172, 179, 191)
+CLOUD_DARK: RGB = (118, 126, 140)
+RAIN: RGB = (116, 158, 208)
+SNOW: RGB = (214, 222, 234)
+BOLT: RGB = (226, 192, 92)
 
 
 class IconName(StrEnum):
@@ -51,7 +51,7 @@ class _Icon:
     def __init__(self, pen: Pen, x: float, y: float, size: float) -> None:
         self.pen, self.x, self.y, self.s = pen, x, y, size
         self.style = pen.style
-        self.stroke = max(1.5, size / 16)
+        self.stroke = max(1.2, size / 22) if not pen.style.eink else max(1.5, size / 16)
 
     def p(self, u: float, v: float) -> tuple[float, float]:
         return self.x + u * self.s, self.y + v * self.s
@@ -62,7 +62,7 @@ class _Icon:
         st = self.style
         if rays:
             for deg in range(0, 360, 45):
-                a, b = polar(cx, cy, rr * 1.45, deg), polar(cx, cy, rr * 1.95, deg)
+                a, b = polar(cx, cy, rr * 1.5, deg), polar(cx, cy, rr * (1.9 if st.eink else 1.8), deg)
                 self.pen.line([a, b], st.text if st.eink else SUN, self.stroke)
         if st.eink:
             self.pen.circle(cx, cy, rr, fill=st.panel, outline=st.text, width=self.stroke)
@@ -80,8 +80,8 @@ class _Icon:
         self, du: float = 0.0, dv: float = 0.0, k: float = 1.0, *, dark: bool = False
     ) -> None:
         """A cloud in the lower part of the square (optionally shifted and scaled)."""
-        circles = ((0.36, 0.55, 0.17), (0.57, 0.45, 0.22), (0.76, 0.58, 0.14))
-        base = (0.16, 0.55, 0.9, 0.78)
+        circles = ((0.36, 0.58, 0.15), (0.56, 0.5, 0.19), (0.75, 0.6, 0.12))
+        base = (0.14, 0.6, 0.9, 0.76)
         st = self.style
 
         def shapes(grow: float, color: RGB) -> None:

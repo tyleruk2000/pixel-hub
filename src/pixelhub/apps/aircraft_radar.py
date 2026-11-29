@@ -74,10 +74,9 @@ def draw_scope(canvas: Canvas, scene: Scene, rect: Rect, *, labels: bool = True)
         pen.circle(plot.cx, plot.cy, max(6.0, plot.r / 18), outline=style.text, width=1.5)
         for i, s in reversed(list(enumerate(scene.sky.in_range))):
             x, y = plot.xy(s.bearing, min(1.0, s.distance_km / scene.radius_km))
-            glyph = plot.r / (8 if i == 0 else 11)
+            glyph = plot.r / (12 if i == 0 else 16)
             heading = s.aircraft.track_deg if s.aircraft.track_deg is not None else 0.0
             if not style.eink:
-                pen.circle(x, y, glyph * 0.95, fill=style.panel)
             plane_glyph(pen, x, y, glyph, heading, color=tint(scene, s))
     if labels:
         _labels(canvas, scene, plot, rect)
@@ -101,11 +100,11 @@ def _sweep(canvas: Canvas, scene: Scene, plot: Polar) -> None:
         for k in range(steps):
             a0 = angle - SWEEP_TRAIL * (k + 1) / steps
             a1 = angle - SWEEP_TRAIL * k / steps
-            shade = mix(scene.style.panel, SWEEP, 0.2 * (1 - k / steps))
+            shade = mix(scene.style.panel, SWEEP, 0.1 * (1 - k / steps))
             pts = [(plot.cx, plot.cy), *(plot.xy(a0 + (a1 - a0) * j / 4, 1.0) for j in range(5))]
             pen.polygon(pts, fill=shade)
         pen.line(
-            [(plot.cx, plot.cy), plot.xy(angle, 1.0)], mix(scene.style.panel, SWEEP, 0.55), 1.5
+            [(plot.cx, plot.cy), plot.xy(angle, 1.0)], mix(scene.style.panel, SWEEP, 0.4), 1.0
         )
 
 
@@ -131,11 +130,11 @@ def _labels(canvas: Canvas, scene: Scene, plot: Polar, rect: Rect) -> None:
     )
     glyphs = [
         Rect(
-            round(r.x - plot.r / 12), round(r.y - plot.r / 12), round(plot.r / 6), round(plot.r / 6)
+            round(r.x - plot.r / 16), round(r.y - plot.r / 16), round(plot.r / 8), round(plot.r / 8)
         )
         for r in requests
     ]
-    boxes = place_labels(requests, rect, gap=round(plot.r / 12) + 3, obstacles=[hub, *glyphs])
+    boxes = place_labels(requests, rect, gap=round(plot.r / 16) + 3, obstacles=[hub, *glyphs])
     for (name, alt), box in zip(texts, boxes, strict=True):
         if box is None:
             continue

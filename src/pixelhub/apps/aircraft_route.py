@@ -11,20 +11,25 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass
+
+from PIL import ImageChops, ImageFilter
 from typing import TYPE_CHECKING
 
 from pixelhub.apps.aircraft_hires import Scene, altitude, altitude_unit, plane_glyph, tint
 from pixelhub.apps.aircraft_status import accent
+from pixelhub.apps.world_map import world_map
 from pixelhub.providers.geo import KM_PER_NM, distance_km
 from pixelhub.render import Align
 from pixelhub.sdk import load_font
 from pixelhub.sdk.hires import Metrics, cap, draw_fitted, draw_label, draw_text, width_of
 from pixelhub.sdk.labels import LabelRequest, place_labels
+from pixelhub.sdk.mapping import land_region
 from pixelhub.sdk.panels import panel, stack
 from pixelhub.sdk.screen import FAINT, LABEL, TEXT, Rect
-from pixelhub.sdk.vector import Pen
+from pixelhub.sdk.vector import Pattern, Pen, pattern_mask
 
 if TYPE_CHECKING:
+    from pixelhub.sdk.hires import Style
     from collections.abc import Sequence
 
     from pixelhub.apps.aircraft_sky import Sighting, Units
@@ -32,6 +37,7 @@ if TYPE_CHECKING:
     from pixelhub.sdk.vector import Point
 
 ARC_POINTS = 64
+MAP = world_map(124, 46)
 
 
 def great_circle(
@@ -144,8 +150,9 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
     plane = proj.xy(a.latitude, a.longitude)
     home = proj.xy(*scene.home)
     ink = tint(scene, s)
+    _basemap(canvas, style, rect, proj)
     with Pen(canvas, style, rect) as pen:
-        _graticule(pen, proj, rect, arc, style.muted if not style.eink else style.text)
+        _graticule(pen, proj, rect, arc, style.faint if not style.eink else style.text)
         rest = pts[split:]
         for i, (p, q) in enumerate(itertools.pairwise(rest)):
             if i % 2 == 0:  # the way still to go, dashed
@@ -218,6 +225,32 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
                 weight="semibold",
                 color=color,
             )
+
+
+LAND: tuple[int, int, int] = (30, 40, 37)
+MIN_BASEMAP_DEGREES = 8.0
+"""Below this longitude span the bundled land map is too coarse to show."""
+
+
+def _basemap(canvas: Canvas, style: Style, rect: Rect, proj: Projection) -> None:
+    """Muted land under the arc (from the bundled coarse map), when the view is wide enough."""
+    k = math.cos(math.radians(proj.lat0))
+    west = proj.lon0 + ((rect.x - proj.cx) / proj.scale + proj.mx) / k
+    east = proj.lon0 + ((rect.right - proj.cx) / proj.scale + proj.mx) / k
+    north = -((rect.y - proj.cy) / proj.scale + proj.my)
+    south = -((rect.bottom - proj.cy) / proj.scale + proj.my)
+    if east - west < MIN_BASEMAP_DEGREES or west < -180 or east > 180:  # noqa: PLR2004
+        return
+    top = MAP.top_latitude
+    world = (top, top - MAP.height * MAP.degrees_per_pixel)
+    mask = land_region(MAP.land, world, (west, east, north, south), (rect.width, rect.height))
+    if style.eink:
+        dots = ImageChops.multiply(mask, pattern_mask(Pattern.DOTS, rect.width, rect.height, (rect.x, rect.y)))
+        canvas.image.paste(style.text, (rect.x, rect.y), dots)
+        coast = mask.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v else 0)
+        canvas.image.paste(style.text, (rect.x, rect.y), coast)
+    else:
+        canvas.image.paste(LAND, (rect.x, rect.y), mask)
 
 
 def _graticule(

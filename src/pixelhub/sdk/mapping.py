@@ -67,3 +67,29 @@ def land_outline(land: Bitmap, width: int, height: int) -> Image.Image:
     """The coastline of the scaled land as a 1-px mask (for paper's outlined continents)."""
     mask = land_mask(land, width, height)
     return mask.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 0 else 0)
+
+
+def land_region(
+    land: Bitmap,
+    world: tuple[float, float],
+    view: tuple[float, float, float, float],
+    size: tuple[int, int],
+) -> Image.Image:
+    """The land between longitudes ``view[0]``..``view[1]`` and latitudes ``view[2]`` (north)
+    ..``view[3]`` (south), smoothly scaled to ``size`` (1-bit L mask). ``world`` is the
+    (top, bottom) latitude the bitmap spans, longitudes -180..180 across it."""
+    source = land.mask(1).convert("L")
+    top, bottom = world
+    west, east, north, south = view
+
+    def sx(lon: float) -> float:
+        return (lon + 180.0) / 360.0 * source.width
+
+    def sy(lat: float) -> float:
+        return (top - lat) / (top - bottom) * source.height
+
+    box = (sx(west), sy(north), sx(east), sy(south))
+    soft = source.transform(size, Image.Transform.EXTENT, box, Image.Resampling.BICUBIC)
+    blur = max(0.8, size[0] / max(1.0, box[2] - box[0]) / 3)
+    soft = soft.filter(ImageFilter.GaussianBlur(blur))
+    return soft.point(lambda v: 255 if v >= 128 else 0)  # noqa: PLR2004
