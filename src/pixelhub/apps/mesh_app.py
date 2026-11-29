@@ -34,13 +34,28 @@ from pixelhub.sdk.widgets import page_index
 if TYPE_CHECKING:
     from pixelhub.providers.mesh import MeshState
     from pixelhub.render import Canvas
-    from pixelhub.sdk import AppContext, DataSubscription, Location, RenderContext, UpdateContext
+    from pixelhub.sdk import (
+        AppContext,
+        DataSubscription,
+        Location,
+        RenderContext,
+        TopicLink,
+        UpdateContext,
+    )
     from pixelhub.sdk.events import PriorityName
     from pixelhub.sdk.panels import Cell
 
 log = logging.getLogger(__name__)
 ConfigT = TypeVar("ConfigT", bound=BaseModel)
 MAX_KNOWN = 1000
+
+
+def topic_link(ctx: AppContext) -> TopicLink | None:
+    """The shared MQTT connection, or None where PixelHub has none (tests, ``render``)."""
+    try:
+        return ctx.topic_link()
+    except RuntimeError:
+        return None
 
 
 class MeshApp(AppPlugin[ConfigT], Generic[ConfigT]):

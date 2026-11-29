@@ -142,9 +142,9 @@ class FakeBus:
     _changed: asyncio.Event = field(default_factory=asyncio.Event)
 
     def watch(
-        self, topic_filter: str, callback: Callable[[Any], None], *, replay: bool = True
+        self, topic_filter: str, callback: Callable[[Any], None], *, raw: bool = False
     ) -> Any:
-        assert replay is False
+        assert raw is False
         self.watchers[topic_filter] = callback
         bus = self
 
@@ -157,8 +157,9 @@ class FakeBus:
     async def changed(self) -> None:
         await self._changed.wait()
 
-    def status(self) -> Any:
-        return type("S", (), {"last_error": "connection refused"})()
+    @property
+    def last_error(self) -> str | None:
+        return "connection refused"
 
 
 @dataclass

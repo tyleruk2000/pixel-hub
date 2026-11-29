@@ -13,9 +13,8 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from pixelhub.apps.mesh_app import MeshApp
+from pixelhub.apps.mesh_app import MeshApp, topic_link
 from pixelhub.apps.mesh_screens import MeshOptions
-from pixelhub.apps.mqtt_link import mqtt_bus
 from pixelhub.providers.meshtastic import (
     ATTRIBUTION,
     ATTRIBUTION_URL,
@@ -23,6 +22,7 @@ from pixelhub.providers.meshtastic import (
     topic_filters,
 )
 from pixelhub.sdk import AppCategory, AppManifest, RenderProfile
+from pixelhub.sdk.topics import MQTT_PROVIDER
 
 if TYPE_CHECKING:
     from pixelhub.providers.mesh import MeshState
@@ -139,7 +139,7 @@ class MeshtasticApp(MeshApp[MeshtasticConfig]):
         frame_interval=1.0,
         profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
         suits=("led_matrix", "browser", "eink", "lcd"),
-        required_providers=(MeshtasticMqtt.id,),
+        required_providers=(MeshtasticMqtt.id, MQTT_PROVIDER),
         attribution=ATTRIBUTION,
         attribution_url=ATTRIBUTION_URL,
     )
@@ -163,7 +163,7 @@ class MeshtasticApp(MeshApp[MeshtasticConfig]):
     def _subscribe(self, ctx: AppContext) -> DataSubscription[MeshState] | str:
         home = ctx.preferences.location
         provider = MeshtasticMqtt(
-            mqtt_bus(ctx),
+            topic_link(ctx),
             topic_filters(self.config.root_topic, tuple(self.config.channels)),
             latitude=home.latitude if home else None,
             longitude=home.longitude if home else None,

@@ -5,8 +5,8 @@ PixelHub's MQTT client (``pixelhub.integrations.mqtt``) keeps only the newest
 value per topic for tiles; mesh gateways publish a stream of packets on many
 topics (``msh/EU_868/2/json/LongFast/!a1b2c3d4``), so these providers watch a
 wildcard filter on the same shared connection and keep their own bounded
-picture. The client is passed in as an ``MqttBus`` (structural type), so this
-module does not depend on the integration package.
+picture. The connection is the app's ``ctx.topic_link()`` (``pixelhub.sdk.topics``),
+taken here as the structural ``MqttBus`` so this module does not import the SDK.
 """
 
 from __future__ import annotations
@@ -45,21 +45,17 @@ class _Closable(Protocol):
     def close(self) -> None: ...
 
 
-class _LinkStatus(Protocol):
-    @property
-    def last_error(self) -> str | None: ...
-
-
 class MqttBus(Protocol):
-    """What these providers need from PixelHub's MQTT client."""
+    """What these providers need of ``pixelhub.sdk.topics.TopicLink``."""
 
     @property
     def connected(self) -> bool: ...
+    @property
+    def last_error(self) -> str | None: ...
     def watch(
-        self, topic_filter: str, callback: Callable[[MqttMessage], None], *, replay: bool = True
+        self, topic_filter: str, callback: Callable[[MqttMessage], None], *, raw: bool = False
     ) -> _Closable: ...
     async def changed(self) -> None: ...
-    def status(self) -> _LinkStatus: ...
 
 
 def _utcnow() -> datetime:
@@ -113,7 +109,7 @@ class MeshMqttFeed(PushProvider[MeshState]):
         bus = self.bus
         if bus is None:
             raise ConnectionError("MQTT is not set up (Settings → MQTT)")
-        watches = [bus.watch(f, self._received, replay=False) for f in self.filters]
+        watches = [bus.watch(f, self._received) for f in self.filters]
         last: datetime | None = None
         try:
             while True:
@@ -125,7 +121,7 @@ class MeshMqttFeed(PushProvider[MeshState]):
                         self._dirty = False
                         last = now
                 else:
-                    sink.fail(bus.status().last_error or "not connected to the MQTT broker")
+                    sink.fail(bus.last_error or "not connected to the MQTT broker")
                 wake = asyncio.ensure_future(self._wake.wait())
                 link = asyncio.ensure_future(bus.changed())
                 try:

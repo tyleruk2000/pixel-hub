@@ -47,6 +47,7 @@ STALL_S = 28.0
 FUEL_PER_LAP = 3.05
 FUEL_MAX = 104.0
 FILL_RATE = 3.6
+FUEL_FILL_TO = 14.5
 START_LAP, START_PCT, FINAL_LAP = 12, 0.70, 16
 YELLOW_LAP, YELLOW_FROM, YELLOW_TO = 13, 0.36, 0.53
 OFF_TRACK_LAP, OFF_TRACK_PCT = 13, 0.30
@@ -112,8 +113,8 @@ def _opponents() -> tuple[Opponent, ...]:
         if cls == "GTP":
             start = player_start + 2.05 + (5 - i) * 0.09
         else:
-            start = player_start + (9 - i) * 0.018 + (0.25 if i in (6, 7) else 0.0)
-        pit = player_start + 1.6 + i * 0.07 if i in (9, 12, 15) else None
+            start = player_start + (10 - i) * 0.062
+        pit = player_start + 0.35 + ((i * 5) % 13) * 0.24 if cls == "GT3" and i not in (8, 13) else None
         out.append(
             Opponent(
                 idx, name, str(10 + (i * 7) % 89), 1400 + (i * 523) % 3600,
@@ -141,7 +142,7 @@ class _Player:
     lap_times: dict[int, float] = field(default_factory=dict)
     traces: dict[int, list[float]] = field(default_factory=dict)
     stall_left: float = STALL_S
-    fuel: float = 27.4
+    fuel: float = 10.2
     finished_at: float | None = None
     parked_at: float | None = None
 
@@ -167,8 +168,8 @@ class RaceStint:
 
     def _simulate(self) -> None:
         p = _Player()
-        best_trace: list[float] | None = None
-        best: float | None = None
+        best: float | None = 84.31
+        best_trace: list[float] | None = self._reference(best)
         incidents = 0
         while True:
             lap = int(p.dist) + 1
@@ -199,7 +200,7 @@ class RaceStint:
                     p.parked_at = p.t
                 if not entering:
                     p.stall_left -= self.dt
-                    p.fuel = min(FUEL_MAX, p.fuel + FILL_RATE * self.dt) if p.stall_left < 24 else p.fuel
+                    p.fuel = min(FUEL_FILL_TO, p.fuel + FILL_RATE * self.dt) if p.stall_left < 24 else p.fuel
             flags = FLAG_GREEN
             if lap == YELLOW_LAP and YELLOW_FROM - 0.03 <= pct <= YELLOW_TO:
                 flags = FLAG_YELLOW | FLAG_YELLOW_WAVING
@@ -255,6 +256,16 @@ class RaceStint:
                 p.lap_start_t = p.t
                 if done == FINAL_LAP:
                     p.finished_at = p.t
+
+    def _reference(self, lap_s: float) -> list[float]:
+        """Elapsed time at each 1/200 of a lap on a clean lap of ``lap_s`` (the best lap
+        from before the recording starts)."""
+        step = TRACK_M / 200
+        times = [0.0]
+        for i in range(199):
+            times.append(times[-1] + step / self.speed_at((i + 0.5) / 200))
+        scale = lap_s / (times[-1] + step / self.speed_at(0.9975))
+        return [t * scale for t in times]
 
     @staticmethod
     def _gear(v: float, in_stall: bool) -> tuple[int, float]:
@@ -415,7 +426,7 @@ class RaceStint:
 EARTH_NM = 3440.065
 KT = 1 / 3600  # nm per second per knot
 
-TAXI_OUT = ((49.20745, -2.19860), (49.20800, -2.19020), (49.20640, -2.18140))
+TAXI_OUT = ((49.20720, -2.18980), (49.20790, -2.18600), (49.20640, -2.18140))
 RUNWAY_OUT = ((49.20640, -2.18140), (49.20975, -2.21900))
 AIR = (
     (49.20975, -2.21900), (49.23200, -2.30500), (49.33500, -2.39500),
