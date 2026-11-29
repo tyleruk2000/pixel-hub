@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -72,8 +74,21 @@ class BridgeConfig:
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(self), indent=2) + "\n", encoding="utf-8")
-        if os.name != "nt":
-            tmp.chmod(0o600)
-        tmp.replace(path)
+        tmp: Path | None = None
+        try:
+            # Exclusive creation is private before writing, even with a permissive
+            # umask. Keep the file beside its destination for atomic replacement.
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=path.parent, prefix=".tmp-", delete=False
+            ) as stream:
+                tmp = Path(stream.name)
+                if sys.platform != "win32":
+                    # Restore owner access if the umask removed it at creation.
+                    os.fchmod(stream.fileno(), 0o600)
+                stream.write(json.dumps(asdict(self), indent=2) + "\n")
+            # Windows requires the temporary file to be closed before replacement.
+            tmp.replace(path)
+            tmp = None
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)

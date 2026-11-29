@@ -95,8 +95,8 @@ Windows and builds `pixelhub-sim-bridge.exe` with PyInstaller as an artifact:
 > uv run --project bridge pyinstaller --onefile --console --name pixelhub-sim-bridge bridge/src/pixelhub_bridge/__main__.py
 ```
 
-**The Windows build and the Windows test job have not been run by us** (no
-Windows machine was available); treat the first CI run as their verification.
+The Windows test job and PyInstaller build passed on GitHub Actions on 2026-11-29
+(run 46320953866). This verifies tests and executable packaging, not operation with real simulators.
 zeroconf (LGPL) is never bundled; the build prompts for the server address.
 
 ## The protocol (version 1)
@@ -166,7 +166,10 @@ A bridge token authorises one thing: sending telemetry to `/api/bridge/v1`. It
 is stored as its SHA-256 (setting `sim_bridge`), is not part of backups, and
 management endpoints ignore it (they need the session cookie). Failed
 authentications are limited to 5 a minute per address (`429`). The token sits
-in plain text in the bridge's config file. POSIX saves use mode `0600`.
+in plain text in the bridge's config file. Saves use an exclusively created
+temporary file in the same directory, then atomically replace the config;
+failed saves preserve the previous config and clean up the temporary file.
+On POSIX, the temporary file has mode `0600` before any token is written.
 On Windows, the default location is `%APPDATA%\PixelHub\Sim Bridge\config.json`;
 new files inherit the containing directory's ACLs. The bridge does not inspect
 or set Windows ACLs, so keep this directory private to your Windows account,
@@ -284,7 +287,7 @@ sims. Notes only: **not implemented**.
 | Tyre data only in the pit stall | Community reports; not in official docs we could read |
 | SimConnect ctypes client, structure layouts, SimVar names/units | From the MSFS SDK documentation; tested against a fake that packs data the documented way; **unverified against MSFS 2020/2024** |
 | SimConnect coexisting with Volanta | Expected from SimConnect's design; **not tested** |
-| Windows test job and PyInstaller build | **Not run** yet (no Windows machine) |
+| Windows test job and PyInstaller build | **Passed** on GitHub Actions, 2026-11-29 (run 46320953866); real simulator operation remains unverified |
 | mDNS discovery in the bridge | Written against zeroconf's documented API; not exercised in tests |
 | Bridge CPU use on the gaming PC | **Unmeasured** |
 | Replay sessions | Synthetic, generated deterministically; not captured from real sims |
