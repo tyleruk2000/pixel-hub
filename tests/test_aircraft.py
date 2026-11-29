@@ -25,7 +25,13 @@ import pytest
 
 from pixelhub.apps.aircraft import AircraftApp, AircraftConfig
 from pixelhub.apps.aircraft_art import Silhouette, arrow, silhouette
-from pixelhub.apps.aircraft_sky import Filters, route_progress, silhouette_for, sky
+from pixelhub.apps.aircraft_sky import (
+    Filters,
+    distance_text,
+    route_progress,
+    silhouette_for,
+    sky,
+)
 from pixelhub.providers import ProviderManager
 from pixelhub.providers.adsb import (
     AdsbExchangeTraffic,
@@ -282,6 +288,12 @@ def test_great_circle_helpers() -> None:
     assert distance_km(51.0, 0.0, lat, lon) == pytest.approx(100.0, abs=0.01)
     assert compass_point(359) == "N"
     assert compass_point(134) == "SE"
+
+
+def test_distance_text_switches_to_whole_units_at_ten() -> None:
+    assert distance_text(9.94, "metric") == "9.9KM"
+    assert distance_text(9.97, "metric") == "10KM"
+    assert distance_text(18.52, "imperial") == "10NM"
 
 
 def test_airline_from_callsign() -> None:

@@ -127,7 +127,7 @@ def to_feet(value: int | None, units: Units) -> int | None:
 
 def distance_text(km: float, units: Units) -> str:
     value, unit = (km / KM_PER_NM, "NM") if units == "imperial" else (km, "KM")
-    return f"{value:.1f}{unit}" if value < 10 else f"{value:.0f}{unit}"  # noqa: PLR2004
+    return f"{value:.1f}{unit}" if round(value, 1) < 10 else f"{value:.0f}{unit}"  # noqa: PLR2004
 
 
 def altitude_text(feet: int | None, units: Units, *, unit: bool = True) -> str | None:
