@@ -9,6 +9,7 @@ const NAV: readonly { section: Section; label: string; short: string }[] = [
   { section: "overview", label: "Overview", short: "Overview" },
   { section: "apps", label: "Applications", short: "Apps" },
   { section: "displays", label: "Displays", short: "Display" },
+  { section: "devices", label: "Devices", short: "Devices" },
   { section: "automation", label: "Automation", short: "Auto" },
   { section: "settings", label: "Settings", short: "Settings" },
 ];
@@ -89,7 +90,7 @@ export function AppShell({ section, children }: { readonly section: Section; rea
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-panel-900 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {NAV.map((item) => {
             const current = item.section === section;
             return (

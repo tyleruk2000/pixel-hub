@@ -37,8 +37,9 @@ MAX_RADIUS_NM = 250
 """adsb.lol and ADS-B Exchange answer radius queries up to 250 nm."""
 MAX_AIRCRAFT = 400
 """Entries kept from one answer (a busy receiver tracks a few hundred)."""
-MAX_POSITION_AGE_S = 60.0
-"""Positions older than this are dropped (readsb keeps aircraft for a while after)."""
+MAX_POSITION_AGE_S = 300.0
+"""Positions older than this are dropped here (readsb keeps aircraft for a while after
+losing them); the app applies its own, stricter, configurable limit."""
 ADSB_LOL_UNKEYED_MIN = timedelta(seconds=180)
 """500 requests a day per IP without a key: never poll faster than every 3 minutes."""
 ADSB_LOL_KEYED_MIN = timedelta(seconds=15)
@@ -72,6 +73,8 @@ class Aircraft(_Frozen):
     emergency: str | None = None
     """``emergency``/``radio``/``hijack`` (from the squawk) or the ADS-B emergency status."""
     military: bool = False
+    seen_s: float | None = None
+    """How old the position was when the source answered (readsb ``seen_pos``)."""
 
 
 class Traffic(_Frozen):
@@ -102,7 +105,8 @@ class Traffic(_Frozen):
                 alt = max(0, round(alt + a.vertical_rate_fpm * seconds / 60.0))
             update = {"latitude": lat, "longitude": lon, "altitude_ft": alt}
             moved.append(a.model_copy(update=update))
-        return self.model_copy(update={"aircraft": tuple(moved)})
+        observed = self.observed_at + timedelta(seconds=seconds) if self.observed_at else None
+        return self.model_copy(update={"aircraft": tuple(moved), "observed_at": observed})
 
 
 # -- the readsb format ---------------------------------------------------------------------
@@ -177,6 +181,7 @@ def _aircraft(w: _WireAircraft) -> Aircraft | None:
         squawk=squawk,
         emergency=emergency,
         military=bool((w.dbFlags or 0) & 1),
+        seen_s=w.seen_pos,
     )
 
 

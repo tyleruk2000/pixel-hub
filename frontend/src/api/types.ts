@@ -441,7 +441,7 @@ export interface TargetSettings {
   readonly accept_input: boolean;
 }
 
-export interface Target {
+export interface DisplayTarget {
   readonly id: string;
   readonly name: string;
   readonly group: string;
@@ -517,8 +517,19 @@ export interface PendingDevice {
   readonly expires_at: string;
 }
 
+/** A device's `POST status` report (docs/display-protocol.md §5.5). */
+export interface StatusReport {
+  readonly firmware_version: string;
+  readonly uptime_s: number;
+  readonly wake_reason: string;
+  readonly free_heap_bytes: number;
+  readonly rssi_dbm: number | null;
+  readonly battery_pct: number | null;
+  readonly frame_id_shown: number | null;
+}
+
 export interface TargetDiagnostics {
-  readonly statuses: readonly { readonly at: string; readonly report: JsonObject }[];
+  readonly statuses: readonly { readonly at: string; readonly report: StatusReport }[];
   readonly log: readonly string[];
   readonly pending_commands: readonly JsonObject[];
 }

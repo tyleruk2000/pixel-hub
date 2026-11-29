@@ -55,7 +55,10 @@ class PullCycle {
  private:
   template <typename F>
   ApiResult with_retry(F&& call);
-  void note_response(const ApiResult& r, Settings& settings, WakeState& state);
+  // `authenticated`: the request carried the device token (only those reset
+  // the §3.5 401 counter).
+  void note_response(const ApiResult& r, Settings& settings, WakeState& state,
+                     bool authenticated = true);
   // Handles a 401; true if the token was erased.
   bool handle_unauthorized(const ApiResult& r, Settings& settings, WakeState& state);
   bool fetch_config(Settings& settings, WakeState& state, ApiResult& r);

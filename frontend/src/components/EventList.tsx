@@ -10,6 +10,7 @@ const KIND_LABEL: Record<PixelEvent["kind"], string> = {
   auth: "Access",
   "display.panel": "Panel",
   automation: "Event",
+  "device.pairing": "Pair",
 };
 
 /** A compact event log, newest first, like an annunciator history. */

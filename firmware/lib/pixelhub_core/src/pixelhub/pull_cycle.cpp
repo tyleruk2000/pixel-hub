@@ -42,7 +42,8 @@ ApiResult PullCycle::with_retry(F&& call) {
   }
 }
 
-void PullCycle::note_response(const ApiResult& r, Settings& settings, WakeState& state) {
+void PullCycle::note_response(const ApiResult& r, Settings& settings, WakeState& state,
+                              bool authenticated) {
   if (r.http <= 0) return;
   // Set the clock from the HTTP Date header (1 s resolution is enough, §4).
   if (r.meta.has_date) {
@@ -53,8 +54,7 @@ void PullCycle::note_response(const ApiResult& r, Settings& settings, WakeState&
   if (r.meta.has_config_version &&
       (!settings.has_config || r.meta.config_version != settings.config.config_version))
     state.config_dirty = true;
-  if (r.outcome != ApiOutcome::TokenRevoked && r.outcome != ApiOutcome::Unauthorized)
-    token_guard_on_success(state.token_guard);
+  if (authenticated && r.http >= 200 && r.http < 400) token_guard_on_success(state.token_guard);
 }
 
 bool PullCycle::handle_unauthorized(const ApiResult& r, Settings& settings, WakeState& state) {
@@ -227,7 +227,7 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
   // 0. Same server as at pairing? (§11) — before the token is sent anywhere.
   ServerInfo info;
   ApiResult r = with_retry([&] { return d_.api.get_info(info); });
-  note_response(r, settings, state);
+  note_response(r, settings, state, false);
   if (r.outcome != ApiOutcome::Ok) return fail(settings, state, "info_failed");
   if (std::strcmp(info.server_id, settings.server_id) != 0) {
     if (!state.server_changed_shown) {

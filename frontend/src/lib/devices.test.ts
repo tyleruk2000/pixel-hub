@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Target } from "../api/types";
+import type { DisplayTarget } from "../api/types";
 import {
   assignmentLabel,
   codeComplete,
@@ -15,8 +15,8 @@ import {
   toDisplayPixels,
 } from "./devices";
 
-function target(id: string, group: string, kind: Target["kind"] = "virtual"): Target {
-  return { id, group, kind } as unknown as Target;
+function target(id: string, group: string, kind: DisplayTarget["kind"] = "virtual"): DisplayTarget {
+  return { id, group, kind } as unknown as DisplayTarget;
 }
 
 describe("pairing codes", () => {
@@ -65,7 +65,7 @@ describe("labels and grouping", () => {
   });
 
   it("labels resolution and assignment", () => {
-    const paper = { capabilities: { native_width: 792, native_height: 272 }, settings: { orientation: 90 } } as unknown as Target;
+    const paper = { capabilities: { native_width: 792, native_height: 272 }, settings: { orientation: 90 } } as unknown as DisplayTarget;
     expect(resolutionLabel(paper)).toBe("792×272 (upright 272×792)");
     const name = (id: string) => id.toUpperCase();
     expect(assignmentLabel({ kind: "app", app: "clock" }, name, name)).toBe("CLOCK");

@@ -30,8 +30,13 @@ class Filters:
     min_altitude_ft: int | None = None
     max_altitude_ft: int | None = None
     hide_ground: bool = True
+    max_seen_s: float | None = None
+    """Drop aircraft whose position was older than this when the source answered."""
 
     def admits(self, aircraft: Aircraft) -> bool:
+        seen = aircraft.seen_s
+        if self.max_seen_s is not None and seen is not None and seen > self.max_seen_s:
+            return False
         if aircraft.on_ground:
             return not self.hide_ground
         alt = aircraft.altitude_ft

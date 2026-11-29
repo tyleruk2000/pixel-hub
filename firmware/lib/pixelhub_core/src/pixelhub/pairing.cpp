@@ -38,20 +38,22 @@ PairingOutcome PairingFlow::run(const Capabilities& caps, Settings& settings) {
   ui_.show_pairing_code(reg_.code, settings.server_name[0] ? settings.server_name : settings.server_url);
 
   uint32_t interval_s = reg_.poll_interval_s;
-  uint32_t start_ms = clock_.uptime_ms();
-  uint32_t expires_s = reg_.expires_in_s;
+  const uint32_t start_ms = clock_.uptime_ms();
+  // Deadline in seconds after start. Pending answers may shorten it but never
+  // extend it, so a misbehaving server cannot keep the device awake forever.
+  uint32_t deadline_s = reg_.expires_in_s;
   for (;;) {
     clock_.sleep_ms(pairing_poll_delay_ms(interval_s, rng_));
-    if ((clock_.uptime_ms() - start_ms) / 1000u >= expires_s) return PairingOutcome::Expired;
+    const uint32_t elapsed_s = (clock_.uptime_ms() - start_ms) / 1000u;
+    if (elapsed_s >= deadline_s) return PairingOutcome::Expired;
     PairingStatus ps;
     r = api_.poll_pairing(reg_.pairing_id, reg_.poll_secret, ps);
     switch (r.outcome) {
       case ApiOutcome::Ok:
         if (ps.kind == PairingStatus::Kind::Pending) {
           interval_s = ps.poll_interval_s;
-          start_ms = clock_.uptime_ms();
-          expires_s = ps.expires_in_s;
-          if (expires_s == 0) return PairingOutcome::Expired;
+          if (ps.expires_in_s == 0) return PairingOutcome::Expired;
+          if (elapsed_s + ps.expires_in_s < deadline_s) deadline_s = elapsed_s + ps.expires_in_s;
           break;
         }
         // Approved: store token, server_id, base URL; `paired` written last.

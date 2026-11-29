@@ -10,6 +10,8 @@ const PATHS: Record<Section, string> = {
   apps: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
   // An LED panel with pixel rows.
   displays: "M2 6h20v12H2z M5 9h1 M8 9h1 M11 9h1 M14 9h1 M17 9h1 M5 12h1 M8 12h1 M11 12h1 M14 12h1 M17 12h1 M5 15h1 M8 15h1 M11 15h1 M14 15h1 M17 15h1",
+  // A tablet and a small screen: displays on the network.
+  devices: "M3 5h12v14H3z M18 9h4v10h-4z M8 16h2 M19.5 17h1",
   // A cycle with a timing mark.
   automation: "M20 12a8 8 0 1 1-2.3-5.6 M20 4v4h-4 M12 8v4l3 2",
   // Adjustment sliders.

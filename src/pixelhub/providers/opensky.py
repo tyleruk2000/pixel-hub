@@ -51,7 +51,7 @@ _ICAO24, _CALLSIGN, _LON, _LAT, _BARO, _GROUND, _VELOCITY, _TRACK, _VRATE = (
     10,
     11,
 )
-_GEO, _SQUAWK, _CATEGORY = 13, 14, 17
+_GEO, _SQUAWK, _CATEGORY, _POSITION_TIME = 13, 14, 17, 3
 _CATEGORIES = {2: "A1", 3: "A2", 4: "A3", 5: "A4", 6: "A5", 7: "A6", 8: "A7", 9: "B1", 10: "B2"}
 _CATEGORIES |= {11: "B3", 12: "B4", 14: "B6", 15: "B7", 16: "C1", 17: "C2", 18: "C3"}
 """OpenSky's numeric category -> the ADS-B emitter category letters readsb uses."""
@@ -81,7 +81,7 @@ def _text(row: list[Any], index: int) -> str | None:
     return value.strip().upper() or None if isinstance(value, str) else None
 
 
-def _aircraft(row: list[Any]) -> Aircraft | None:
+def _aircraft(row: list[Any], now: int) -> Aircraft | None:
     lat, lon = _num(row, _LAT), _num(row, _LON)
     icao = _text(row, _ICAO24)
     if lat is None or lon is None or icao is None:
@@ -103,6 +103,7 @@ def _aircraft(row: list[Any]) -> Aircraft | None:
         track_deg=_num(row, _TRACK),
         vertical_rate_fpm=None if vrate is None else round(vrate * FPM_PER_MS),
         squawk=_text(row, _SQUAWK),
+        seen_s=None if (at := _num(row, _POSITION_TIME)) is None else max(0.0, now - at),
     )
 
 
@@ -111,7 +112,9 @@ def parse_opensky_json(text: str | bytes) -> Traffic:
 
 
 def _traffic(wire: _WireStates) -> Traffic:
-    aircraft = [a for a in (_aircraft(row) for row in wire.states or []) if a is not None]
+    aircraft = [
+        a for a in (_aircraft(row, wire.time) for row in wire.states or []) if a is not None
+    ]
     return Traffic(aircraft=tuple(aircraft), observed_at=datetime.fromtimestamp(wire.time, UTC))
 
 

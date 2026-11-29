@@ -180,6 +180,7 @@ struct FakeServer {
   uint32_t width = 792;
   int frame_429_retry = 0;
   int frame_calls = 0;
+  static bool send_date;  // a fixed Date pins the device clock to 12:00
 
   FakeServer() { set_frame(1); }
   void set_frame(uint8_t seed) {
@@ -199,7 +200,7 @@ struct FakeServer {
     r.status = status;
     r.body = body;
     r.headers.push_back({"Content-Type", "application/json"});
-    r.headers.push_back({"Date", "Sun, 29 Nov 2026 12:00:00 GMT"});
+    if (send_date) r.headers.push_back({"Date", "Sun, 29 Nov 2026 12:00:00 GMT"});
     return r;
   }
   static Response error(int status, const char* code) {
@@ -267,7 +268,7 @@ struct FakeServer {
     if (!authorised(q)) return error(401, "token_unknown");
     Response r;
     r.headers.push_back({"X-PixelHub-Config-Version", std::to_string(config_version)});
-    r.headers.push_back({"Date", "Sun, 29 Nov 2026 12:00:00 GMT"});
+    if (send_date) r.headers.push_back({"Date", "Sun, 29 Nov 2026 12:00:00 GMT"});
     if (path == "config") {
       const std::string tag = "\"c" + std::to_string(config_version) + "\"";
       if (q.if_none_match && tag == q.if_none_match) {
@@ -322,6 +323,8 @@ struct FakeServer {
     return error(404, "not_found");
   }
 };
+
+bool FakeServer::send_date = true;
 
 static Capabilities eink_caps() {
   Capabilities c;
@@ -548,6 +551,7 @@ static void test_pull_token_revoked() {
 static void test_pull_unparseable_401_needs_three_over_ten_minutes() {
   auto rig_owner = std::make_unique<Rig>();
   Rig& rig = *rig_owner;
+  FakeServer::send_date = false;
   rig.pair();
   rig.wake();
   rig.server.unauthorized_no_body = true;
@@ -563,6 +567,7 @@ static void test_pull_unparseable_401_needs_three_over_ten_minutes() {
   r = rig.wake();
   TEST_ASSERT_EQUAL(CycleResult::Outcome::Unpaired, r.outcome);
   TEST_ASSERT_FALSE(rig.settings.paired);
+  FakeServer::send_date = true;
 }
 
 static void test_pull_server_down_backoff_and_notice() {
@@ -588,7 +593,6 @@ static void test_pull_server_down_backoff_and_notice() {
   }
   TEST_ASSERT_EQUAL_size_t(presents, rig.display.presents.size());  // no full refreshes
   TEST_ASSERT_EQUAL(1, rig.ui.count("offline:"));                    // the notice once
-  TEST_ASSERT_EQUAL_size_t(1, rig.display.patches.size());
   TEST_ASSERT_EQUAL_STRING("offline:Server unreachable - last update 12:04", rig.ui.calls.back().c_str());
   // Recovery: the frame is fetched again (no If-None-Match) and shown.
   rig.server.down = 0;

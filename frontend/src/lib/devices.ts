@@ -1,6 +1,6 @@
 /** Display targets in the UI: status lamps, labels, pairing codes, gestures, the paper look. */
 
-import type { Assignment, OperatorEvent, Target, TargetStatus, Technology } from "../api/types";
+import type { Assignment, OperatorEvent, DisplayTarget, TargetStatus, Technology } from "../api/types";
 
 export type LampColour = "green" | "amber" | "red" | "off";
 
@@ -27,7 +27,7 @@ export function technologyLabel(technology: Technology): string {
 }
 
 /** "792×272", with the upright size when the display is mounted on its side. */
-export function resolutionLabel(target: Pick<Target, "capabilities" | "settings">): string {
+export function resolutionLabel(target: Pick<DisplayTarget, "capabilities" | "settings">): string {
   const { native_width: w, native_height: h } = target.capabilities;
   const sideways = target.settings.orientation === 90 || target.settings.orientation === 270;
   return sideways ? `${w}×${h} (upright ${h}×${w})` : `${w}×${h}`;
@@ -60,7 +60,7 @@ export function signalBars(rssi: number | null): number {
 }
 
 export function assignmentLabel(
-  assignment: Target["assignment"],
+  assignment: DisplayTarget["assignment"],
   appName: (id: string) => string,
   playlistName: (id: string) => string,
 ): string {
@@ -83,8 +83,8 @@ export function sameAssignment(a: Assignment, b: Assignment): boolean {
 }
 
 /** Targets grouped for the list: the main display's group first, then by group name. */
-export function groupTargets(targets: readonly Target[]): { readonly group: string; readonly targets: readonly Target[] }[] {
-  const groups = new Map<string, Target[]>();
+export function groupTargets(targets: readonly DisplayTarget[]): { readonly group: string; readonly targets: readonly DisplayTarget[] }[] {
+  const groups = new Map<string, DisplayTarget[]>();
   for (const target of targets) {
     const list = groups.get(target.group) ?? [];
     list.push(target);
@@ -179,4 +179,26 @@ export function screenLook(technology: Technology): ScreenLook {
   if (technology === "led_matrix" || technology === "browser") return "led";
   if (technology === "eink") return "paper";
   return "panel";
+}
+
+export interface EmulatorSource {
+  /** A managed display target. */
+  readonly target?: string | undefined;
+  /** Or a profile such as `eink-792x272`, previewed without a stored target. */
+  readonly profile?: string | undefined;
+  readonly app?: string | undefined;
+  readonly orientation?: number | undefined;
+}
+
+/** Parses `?profile=&app=&o=` for profile previews on `/display/matrix`. */
+export function emulatorQuery(search: string): EmulatorSource | null {
+  const params = new URLSearchParams(search);
+  const profile = params.get("profile");
+  if (!profile) return null;
+  const o = Number(params.get("o"));
+  return {
+    profile,
+    app: params.get("app") ?? undefined,
+    orientation: [0, 90, 180, 270].includes(o) && params.has("o") ? o : undefined,
+  };
 }

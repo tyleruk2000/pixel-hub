@@ -1,0 +1,333 @@
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import type { AppInfo, Automation, DisplayProfile, PendingDevice, DisplayTarget } from "../api/types";
+import { DeviceLamp, SignalBars } from "../components/devices";
+import { Button, Field, Loading, Notice, PageHeader, Panel, Select, TextInput } from "../components/ui";
+import { useApi } from "../hooks/useApi";
+import { navigate, useLinkHandler } from "../hooks/useLocation";
+import { useNow } from "../hooks/useNow";
+import { useResource } from "../hooks/useResource";
+import { assignmentLabel, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
+import { formatAge } from "../lib/format";
+
+export function DevicesPage() {
+  const { api } = useApi();
+  const targets = useResource<DisplayTarget[]>(() => api.targets(), "targets", 5000);
+  const pending = useResource<PendingDevice[]>(() => api.pendingDevices(), "pending", 3000);
+  const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
+  const automation = useResource<Automation>(() => api.automation(), "automation");
+
+  useEffect(() => {
+    document.title = "Devices · PixelHub";
+  }, []);
+
+  const appName = (id: string) => apps.resource.data?.find((a) => a.id === id)?.manifest.name ?? id;
+  const playlistName = (id: string) => automation.resource.data?.settings.playlists.find((p) => p.id === id)?.name ?? id;
+
+  return (
+    <>
+      <PageHeader kicker="Output" title="Devices">
+        <a
+          href="#add-virtual"
+          className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:border-hairline-strong hover:text-ink"
+        >
+          Add virtual display
+        </a>
+      </PageHeader>
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
+          {targets.resource.data ? (
+            <TargetList targets={targets.resource.data} appName={appName} playlistName={playlistName} />
+          ) : targets.resource.error ? (
+            <Notice tone="error">{targets.resource.error.message}</Notice>
+          ) : (
+            <Loading />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5">
+          <PairPanel
+            pending={pending.resource.data ?? []}
+            targets={targets.resource.data ?? []}
+            onPaired={(target) => {
+              pending.reload();
+              targets.reload();
+              navigate(`/devices/${target.id}`);
+            }}
+            onRejected={pending.reload}
+          />
+          <AddVirtualPanel
+            onAdded={(target) => {
+              targets.reload();
+              navigate(`/devices/${target.id}`);
+            }}
+          />
+          <p className="px-1 text-xs leading-relaxed text-ink-faint">
+            Network displays pair over plain HTTP on your LAN: anyone on the same network can read what they show
+            and could impersonate a paired display. Keep sensitive content off shared networks, or put PixelHub behind
+            TLS. See docs/devices.md.
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TargetList({
+  targets,
+  appName,
+  playlistName,
+}: {
+  readonly targets: readonly DisplayTarget[];
+  readonly appName: (id: string) => string;
+  readonly playlistName: (id: string) => string;
+}) {
+  const now = useNow(5000);
+  return (
+    <>
+      {groupTargets(targets).map(({ group, targets: members }) => (
+        <section key={group || "-"} aria-label={group || "Displays"} className="flex flex-col gap-2.5">
+          <h2 className="label-engraved flex items-center gap-3 text-ink-dim">
+            {group || "Displays"}
+            <span className="text-ink-faint">{members.length}</span>
+            <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+          </h2>
+          <ul className="flex flex-col gap-2.5">
+            {members.map((target) => (
+              <TargetRow key={target.id} target={target} now={now} appName={appName} playlistName={playlistName} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function ago(iso: string | null, now: number): string {
+  return iso ? `${formatAge(now - new Date(iso).getTime())} ago` : "—";
+}
+
+function TargetRow({
+  target,
+  now,
+  appName,
+  playlistName,
+}: {
+  readonly target: DisplayTarget;
+  readonly now: number;
+  readonly appName: (id: string) => string;
+  readonly playlistName: (id: string) => string;
+}) {
+  const onLink = useLinkHandler();
+  const t = target.telemetry;
+  const device = target.kind === "device";
+  const refresh = target.effective.mode === "pull" ? `${target.settings.refresh_interval_s} s poll` : target.effective.mode === "push" ? `${target.effective.max_frame_rate} fps` : "live";
+  const brightness = target.effective.brightness;
+  return (
+    <li className="surface rounded-sm">
+      <a href={`/devices/${target.id}`} onClick={onLink} className="group flex min-w-0 flex-col gap-3 p-4 hover:bg-panel-850">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="truncate font-medium text-ink group-hover:text-amber">{target.name}</h3>
+            <p className="mt-0.5 truncate font-mono text-[11px] text-ink-faint">
+              {technologyLabel(target.technology)} · {resolutionLabel(target)} · {target.model}
+              {target.kind === "virtual" && " · virtual"}
+            </p>
+          </div>
+          <DeviceLamp status={target.status} />
+        </div>
+        <dl className="grid grid-cols-2 gap-px bg-hairline font-mono text-[11px] sm:grid-cols-4">
+          <Cell label="Showing" value={target.app ? appName(target.app) : "—"} tone="amber" />
+          <Cell label="Assignment" value={assignmentLabel(target.assignment, appName, playlistName)} />
+          <Cell label="Refresh" value={refresh} />
+          <Cell label="Brightness" value={brightness === null ? "n/a" : `${brightness}%`} />
+          {device && (
+            <>
+              <Cell label="Last seen" value={ago(t.last_seen, now)} />
+              <Cell label="Address" value={t.address ?? "—"} />
+              <Cell label="Wi-Fi" value={t.rssi_dbm === null ? "—" : <SignalBars rssi={t.rssi_dbm} />} />
+              <Cell label="Battery" value={t.battery_pct === null ? "—" : `${t.battery_pct}%${t.charging ? " ⚡" : ""}`} />
+              <Cell label="Firmware" value={t.firmware_version ?? target.capabilities.firmware_version} />
+              <Cell label="Last frame" value={ago(t.last_frame_at, now)} />
+              <Cell label="Format" value={`${target.effective.pixel_format} · ${target.effective.compression}`} />
+              <Cell label="Mode" value={target.effective.mode} />
+            </>
+          )}
+        </dl>
+      </a>
+    </li>
+  );
+}
+
+function Cell({ label, value, tone = "ink" }: { readonly label: string; readonly value: ReactNode; readonly tone?: "ink" | "amber" }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 bg-panel-900 px-3 py-2">
+      <dt className="label-engraved">{label}</dt>
+      <dd className={`truncate tabular-nums ${tone === "amber" ? "text-amber" : "text-ink-dim"}`}>{value}</dd>
+    </div>
+  );
+}
+
+function PairPanel({
+  pending,
+  targets,
+  onPaired,
+  onRejected,
+}: {
+  readonly pending: readonly PendingDevice[];
+  readonly targets: readonly DisplayTarget[];
+  readonly onPaired: (target: DisplayTarget) => void;
+  readonly onRejected: () => void;
+}) {
+  const { api } = useApi();
+  const now = useNow(1000);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [group, setGroup] = useState("");
+  const [replace, setReplace] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const replaceable = targets.filter((t) => t.kind !== "main");
+
+  const approve = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (!codeComplete(code) || !name.trim()) return;
+    setBusy(true);
+    setError(null);
+    api.approveDevice(code, name.trim(), group.trim(), replace || null).then(
+      (target) => {
+        setBusy(false);
+        setCode("");
+        setName("");
+        onPaired(target);
+      },
+      (e: unknown) => {
+        setBusy(false);
+        setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  };
+
+  return (
+    <Panel title="Pair a display" aside={pending.length > 0 && <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-amber">{pending.length} waiting</span>}>
+      <form onSubmit={approve} noValidate className="flex flex-col gap-3">
+        <Field
+          label="Code on the display"
+          htmlFor="pair-code"
+          hint="A new display shows a six-character code on its own screen. Type it here: picking a waiting display without its code cannot pair it."
+        >
+          <TextInput
+            id="pair-code"
+            value={code}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="K7Q-M4R"
+            className="font-mono text-lg tracking-[0.3em]"
+            onChange={(e) => {
+              setCode(formatCode(e.target.value));
+            }}
+          />
+        </Field>
+        <Field label="Name" htmlFor="pair-name">
+          <TextInput id="pair-name" value={name} maxLength={64} placeholder="Hallway e-paper" onChange={(e) => { setName(e.target.value); }} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Group" htmlFor="pair-group">
+            <TextInput id="pair-group" value={group} maxLength={40} placeholder="Optional" onChange={(e) => { setGroup(e.target.value); }} />
+          </Field>
+          <Field label="Replaces" htmlFor="pair-replace">
+            <Select id="pair-replace" value={replace} onChange={(e) => { setReplace(e.target.value); }}>
+              <option value="">Nothing (new)</option>
+              {replaceable.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          </Field>
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div>
+          <Button type="submit" variant="primary" busy={busy} disabled={!codeComplete(code) || !name.trim()}>
+            Pair display
+          </Button>
+        </div>
+      </form>
+      <div className="mt-4 border-t border-hairline pt-3">
+        <p className="label-engraved mb-2">Waiting to pair</p>
+        {pending.length === 0 ? (
+          <p className="text-sm text-ink-faint">No display is waiting. Power one on, or run <code className="font-mono text-ink-dim">pixelhub virtual-device</code>.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {pending.map((p) => (
+              <li key={p.pairing_id} className="flex items-center justify-between gap-2 border border-hairline bg-panel-950 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-[12px] text-ink">
+                    {p.model} <span className="text-ink-faint">(reported by device)</span>
+                  </p>
+                  <p className="truncate font-mono text-[10.5px] text-ink-faint">
+                    {technologyLabel(p.technology)} · {p.native_width}×{p.native_height} · {p.address} · expires in{" "}
+                    {formatAge(new Date(p.expires_at).getTime() - now)}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => {
+                    api.rejectDevice(p.pairing_id).then(onRejected, onRejected);
+                  }}
+                >
+                  Reject
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget) => void }) {
+  const { api } = useApi();
+  const profiles = useResource<DisplayProfile[]>(() => api.profiles(), "profiles");
+  const [profile, setProfile] = useState("eink-792x272");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = profiles.resource.data?.find((p) => p.id === profile);
+
+  const add = (event: SyntheticEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    api.addVirtual(profile, name.trim() || null).then(
+      (target) => {
+        setBusy(false);
+        setName("");
+        onAdded(target);
+      },
+      (e: unknown) => {
+        setBusy(false);
+        setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  };
+
+  return (
+    <Panel title="Add virtual display" id="add-virtual">
+      <form onSubmit={add} noValidate className="flex flex-col gap-3">
+        <p className="text-sm leading-relaxed text-ink-dim">Try layouts on a display you do not own yet: it renders and previews exactly like the real one.</p>
+        <Field label="Profile" htmlFor="virtual-profile" hint={chosen?.description}>
+          <Select id="virtual-profile" value={profile} onChange={(e) => { setProfile(e.target.value); }}>
+            {(profiles.resource.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Name" htmlFor="virtual-name">
+          <TextInput id="virtual-name" value={name} maxLength={64} placeholder={chosen?.label ?? "Virtual display"} onChange={(e) => { setName(e.target.value); }} />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div>
+          <Button type="submit" busy={busy} disabled={!profiles.resource.data}>
+            Add virtual display
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

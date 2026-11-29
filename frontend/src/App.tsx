@@ -10,6 +10,10 @@ import { matchRoute, type Route } from "./lib/routes";
 import { AppDetailPage } from "./pages/AppDetailPage";
 import { AppsPage } from "./pages/AppsPage";
 import { AutomationPage } from "./pages/AutomationPage";
+import { DeviceDetailPage } from "./pages/DeviceDetailPage";
+import { emulatorQuery } from "./lib/devices";
+import { DeviceEmulatorPage } from "./pages/DeviceEmulatorPage";
+import { DevicesPage } from "./pages/DevicesPage";
 import { DisplayPage } from "./pages/DisplayPage";
 import { DisplaysPage } from "./pages/DisplaysPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -21,7 +25,12 @@ import { SetupPage } from "./pages/SetupPage";
 /** Display pages are public and chrome-less; everything else is the management UI. */
 export function App() {
   const route = matchRoute(usePathname());
-  if (route.page === "display") return <DisplayPage app={route.app} />;
+  if (route.page === "device") return <DeviceEmulatorPage source={{ target: route.target }} />;
+  if (route.page === "display") {
+    const preview = emulatorQuery(window.location.search);
+    if (preview) return <DeviceEmulatorPage source={{ ...preview, app: preview.app ?? route.app }} />;
+    return <DisplayPage app={route.app} />;
+  }
   if (route.page === "not-found") return <NotFoundPage />;
   return <Management route={route} />;
 }
@@ -85,6 +94,8 @@ function Management({ route }: { readonly route: Extract<Route, { page: "manage"
         {route.section === "overview" && <OverviewPage />}
         {route.section === "apps" && (route.app ? <AppDetailPage appId={route.app} /> : <AppsPage />)}
         {route.section === "displays" && <DisplaysPage />}
+        {route.section === "devices" &&
+          (route.target ? <DeviceDetailPage key={route.target} targetId={route.target} /> : <DevicesPage />)}
         {route.section === "automation" && <AutomationPage />}
         {route.section === "settings" && <SettingsPage />}
       </AppShell>
