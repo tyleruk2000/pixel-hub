@@ -3,14 +3,15 @@
  * fields, and form input back into a config object.
  *
  * Supported: string, number/integer with bounds, boolean, enum, colour
- * (`format: "color"`), IANA time zone (`format: "timezone"`), and nullable
- * variants of each (`anyOf: [X, {type: "null"}]`). Anything else becomes a
+ * (`format: "color"`), IANA time zone (`format: "timezone"`), lists of strings
+ * (typed comma-separated), sets of enum values (`uniqueItems`; toggles), and
+ * nullable variants (`anyOf: [X, {type: "null"}]`). Anything else becomes a
  * JSON text field that must parse. The server validates again either way.
  */
 
 import type { JsonObject, JsonValue } from "../api/types";
 
-export type FieldKind = "string" | "number" | "integer" | "boolean" | "enum" | "color" | "timezone" | "json";
+export type FieldKind = "string" | "number" | "integer" | "boolean" | "enum" | "color" | "timezone" | "list" | "multi" | "json";
 
 export interface EnumOption {
   /** `JSON.stringify` of the value, so 12 and "12" stay distinct in a <select>. */
@@ -34,6 +35,10 @@ export interface FieldSpec {
   readonly exclusiveMaximum: number | undefined;
   readonly minLength: number | undefined;
   readonly maxLength: number | undefined;
+  /** Item count bounds for "list" and "multi". */
+  readonly minItems: number | undefined;
+  readonly maxItems: number | undefined;
+  /** Choices of an "enum", or the item choices of a "multi". */
   readonly options: readonly EnumOption[];
 }
 
@@ -82,7 +87,11 @@ function unwrapNullable(schema: Schema, root: Schema): { inner: Schema; nullable
   return { inner: schema, nullable: false };
 }
 
-function kindOf(schema: Schema): FieldKind {
+function itemsOf(schema: Schema, root: Schema): Schema | undefined {
+  return isSchema(schema.items) ? resolve(schema.items, root) : undefined;
+}
+
+function kindOf(schema: Schema, root: Schema): FieldKind {
   if (Array.isArray(schema.enum)) return "enum";
   if (schema.const !== undefined) return "enum";
   const format = str(schema.format);
@@ -97,6 +106,14 @@ function kindOf(schema: Schema): FieldKind {
       return "number";
     case "boolean":
       return "boolean";
+    case "array": {
+      const items = itemsOf(schema, root);
+      // A set of choices (order and repeats meaningless) is declared with uniqueItems.
+      if (schema.uniqueItems === true && items && Array.isArray(items.enum) && items.enum.every((v) => typeof v === "string"))
+        return "multi";
+      if (items?.type === "string" && items.format === undefined && !Array.isArray(items.enum)) return "list";
+      return "json";
+    }
     default:
       return "json";
   }
@@ -123,7 +140,7 @@ export function describeSchema(root: JsonObject): FieldSpec[] {
   return Object.entries(properties).flatMap(([name, raw]) => {
     if (!isSchema(raw)) return [];
     const { inner, nullable } = unwrapNullable(resolve(raw, root), root);
-    const kind = kindOf(inner);
+    const kind = kindOf(inner, root);
     const spec: FieldSpec = {
       name,
       label: str(raw.title) ?? str(inner.title) ?? humanise(name),
@@ -138,7 +155,9 @@ export function describeSchema(root: JsonObject): FieldSpec[] {
       exclusiveMaximum: num(inner.exclusiveMaximum),
       minLength: num(inner.minLength),
       maxLength: num(inner.maxLength),
-      options: kind === "enum" ? optionsOf(inner) : [],
+      minItems: num(inner.minItems),
+      maxItems: num(inner.maxItems),
+      options: kind === "enum" ? optionsOf(inner) : kind === "multi" ? optionsOf(itemsOf(inner, root) ?? {}) : [],
     };
     return [spec];
   });
@@ -151,6 +170,9 @@ export function toFormValue(spec: FieldSpec, value: JsonValue | undefined): Form
   switch (spec.kind) {
     case "enum":
       return JSON.stringify(value);
+    case "list":
+    case "multi":
+      return Array.isArray(value) ? value.map(String).join(spec.kind === "list" ? ", " : ",") : "";
     case "json":
       return JSON.stringify(value, null, 2);
     default:
@@ -180,7 +202,7 @@ export function parseField(spec: FieldSpec, raw: FormValue): Parsed {
   if (spec.kind === "boolean") return ok(raw === true);
   const text = typeof raw === "string" ? raw : "";
   const trimmed = text.trim();
-  if (trimmed === "" && spec.kind !== "string") {
+  if (trimmed === "" && spec.kind !== "string" && spec.kind !== "list" && spec.kind !== "multi") {
     if (spec.nullable) return ok(null);
     if (spec.defaultValue !== undefined && !spec.required) return ok(spec.defaultValue);
     return fail("Required.");
@@ -198,6 +220,15 @@ export function parseField(spec: FieldSpec, raw: FormValue): Parsed {
     case "enum": {
       const option = spec.options.find((o) => o.key === trimmed);
       return option ? ok(option.value) : fail("Choose one of the options.");
+    }
+    case "list":
+    case "multi": {
+      const items = trimmed.split(spec.kind === "list" ? /[\s,]+/ : ",").filter((item) => item !== "");
+      const values = spec.kind === "multi" ? spec.options.map((o) => o.value).filter((v) => typeof v === "string" && items.includes(v)) : items;
+      if (spec.minItems !== undefined && values.length < spec.minItems)
+        return fail(spec.minItems === 1 ? "Choose at least one." : `At least ${spec.minItems} items.`);
+      if (spec.maxItems !== undefined && values.length > spec.maxItems) return fail(`At most ${spec.maxItems} items.`);
+      return ok(values);
     }
     case "json": {
       try {

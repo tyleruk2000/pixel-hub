@@ -17,6 +17,8 @@ from pixelhub.registry import (
 from pixelhub.sdk import AppPlugin, NoConfig
 from tests.fakes import StaticApp, manifest
 
+BUILTIN_IDS = {cls.manifest.id for cls in BUILTIN_APPS}
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -47,7 +49,13 @@ def write_plugin(directory: Path, name: str, source: str) -> Path:
 
 def test_builtins() -> None:
     registry = build_registry(BUILTIN_APPS)
-    assert [app.manifest.id for app in registry] == ["clock", "testpattern"]
+    assert [app.manifest.id for app in registry] == [
+        "clock",
+        "weather",
+        "metar",
+        "hf-conditions",
+        "testpattern",
+    ]
     assert all(app.source == BUILTIN_SOURCE for app in registry)
     assert "clock" in registry
     assert registry.problems == []
@@ -78,7 +86,13 @@ def test_invalid_stored_config_falls_back_to_defaults() -> None:
 def test_reconfigure_and_system_apps() -> None:
     setup = SetupScreenApp(SetupScreenConfig(address="pi:8080", code="AAAA-BBBB"))
     registry = build_registry(BUILTIN_APPS, system=[setup])
-    assert [a.manifest.id for a in registry] == ["clock", "testpattern"]
+    assert [a.manifest.id for a in registry] == [
+        "clock",
+        "weather",
+        "metar",
+        "hf-conditions",
+        "testpattern",
+    ]
     assert registry.resolve("setup").plugin is setup
     with pytest.raises(UnknownAppError):
         registry.get("setup")
@@ -132,19 +146,20 @@ def test_broken_local_plugins_are_reported_and_skipped(
     write_plugin(
         plugins,
         "g_provider.py",
-        GOOD_PLUGIN.format(app_id="weather").replace(
+        GOOD_PLUGIN.format(app_id="rainfall").replace(
             'version="0.1.0"', 'version="0.1.0", required_providers=("openmeteo",)'
         ),
     )
     registry = build_registry(BUILTIN_APPS, plugin_dir=plugins)
-    assert sorted(registry.apps) == ["clock", "okay", "testpattern"]
+    assert sorted(set(registry.apps) - BUILTIN_IDS) == ["okay", "rainfall"]
     messages = {p.source.rsplit("/", 1)[-1]: p.message for p in registry.problems}
     assert "SyntaxError" in messages["a_syntax.py"]
     assert "must define PLUGIN" in messages["b_noplugin.py"]
     assert "not an AppPlugin subclass" in messages["c_notaclass.py"]
     assert "already provided by builtin" in messages["d_dupe.py"]
     assert "missing dependency" in messages["e_raises.py"]
-    assert "unavailable providers: openmeteo" in messages["g_provider.py"]
+    assert "g_provider.py" not in messages  # providers are available since Phase 4
+    assert registry.apps["rainfall"].manifest.required_providers == ("openmeteo",)
     assert "plugin" in caplog.text
 
 

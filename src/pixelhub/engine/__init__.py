@@ -10,10 +10,11 @@ from pixelhub.engine.engine import (
     UnsupportedGeometryError,
 )
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
-from pixelhub.engine.runtime import next_boundary
+from pixelhub.engine.runtime import AppServices, next_boundary
 from pixelhub.engine.session import RenderSession, SessionKey
 
 __all__ = [
+    "AppServices",
     "Attachment",
     "Engine",
     "EngineClosedError",

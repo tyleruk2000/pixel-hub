@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.schemas import SECRET_NAME_PATTERN, SecretIn, SecretOut
 from pixelhub.core.backup import Backup, RestoreResult, backup_filename
-from pixelhub.settings import GeneralSettings
+from pixelhub.settings import DataSettings, GeneralSettings
 
 router = APIRouter(
     prefix="/api/settings",
@@ -30,6 +30,18 @@ async def put_general(body: GeneralSettings, hub: HubDep) -> GeneralSettings:
     """Applied live: apps that follow the system time zone or units re-render."""
     await hub.set_general(body)
     return hub.general
+
+
+@router.get("/data")
+def get_data(hub: HubDep) -> DataSettings:
+    return hub.data
+
+
+@router.put("/data")
+async def put_data(body: DataSettings, hub: HubDep) -> DataSettings:
+    """Live or simulated data, globally and per provider. Switching drops cached data."""
+    await hub.set_data(body)
+    return hub.data
 
 
 @router.get("/secrets")

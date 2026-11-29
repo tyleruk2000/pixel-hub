@@ -13,7 +13,7 @@ from pixelhub import __version__
 from pixelhub.api import ws
 from pixelhub.api.frontend import DEFAULT_STATIC_DIR, frontend_router
 from pixelhub.api.limits import BodySizeLimit
-from pixelhub.api.routes import apps, manage, public, session, settings
+from pixelhub.api.routes import apps, manage, panel, providers, public, session, settings
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.clock import Clock, FixedClock, SystemClock
 from pixelhub.core.hub import ConfigInvalidError, SettingsError, open_hub
@@ -83,12 +83,21 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    app.state.hub = hub  # also set before serving: the CLI starts the LED panel driver first
     app.add_middleware(BodySizeLimit)
     app.add_exception_handler(ConfigInvalidError, _config_invalid)
     app.add_exception_handler(SettingsError, _settings_error)
     app.add_exception_handler(StoreError, _store_error)
     app.add_exception_handler(UnknownAppError, _unknown_app)
-    for router in (public.router, session.router, apps.router, manage.router, settings.router):
+    for router in (
+        public.router,
+        session.router,
+        apps.router,
+        manage.router,
+        panel.router,
+        providers.router,
+        settings.router,
+    ):
         app.include_router(router)
     app.include_router(ws.router)
     app.include_router(frontend_router(static_dir))

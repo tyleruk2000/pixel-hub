@@ -48,10 +48,11 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
         "status": "ok",
         "version": __version__,
         "apps": {
-            "clock": {"status": "ok", "message": None},
-            "testpattern": {"status": "ok", "message": None},
+            app: {"status": "ok", "message": None}
+            for app in ("clock", "weather", "metar", "hf-conditions", "testpattern")
         },
         "problems": [],
+        "provider_errors": [],
     }
     client.cookies.clear()
     assert client.get("/api/health").json() == {"status": "ok", "version": __version__}

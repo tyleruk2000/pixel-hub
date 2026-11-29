@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { AppInfo, Automation, DisplayClient, SystemInfo } from "../api/types";
+import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo } from "../api/types";
+import { DataLine, SimBadge } from "../components/DataStatus";
 import { EventList } from "../components/EventList";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { Lamp } from "../components/panel";
@@ -26,6 +27,7 @@ export function OverviewPage() {
   const automation = useResource<Automation>(() => api.automation(), "automation", 15000);
   const system = useResource<SystemInfo>(() => api.system(), "system", 5000);
   const clients = useResource<DisplayClient[]>(() => api.displayClients(), "clients", 10000);
+  const providers = useResource<ProvidersOverview>(() => api.providers(), "providers", 30000);
   const latest = feed.events[0]?.id;
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export function OverviewPage() {
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <SystemPanel system={system.resource.data} error={system.resource.error?.message} clients={clients.resource.data} />
+          <DataPanel overview={providers.resource.data} />
           <Panel
             title="Recent events"
             bodyClassName="p-0"
@@ -230,4 +233,49 @@ function describeAgent(agent: string): string {
   if (/Chrome/.test(agent)) return "Chrome";
   if (/Safari/.test(agent)) return "Safari";
   return agent ? agent.slice(0, 24) : "Unknown client";
+}
+
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  "open-meteo": "Open-Meteo",
+  aviationweather: "AviationWeather.gov",
+  "noaa-swpc": "NOAA SWPC",
+};
+
+/** Data health: one line per provider; errors here also make /api/health "degraded". */
+function DataPanel({ overview }: { readonly overview: ProvidersOverview | null }) {
+  const onLink = useLinkHandler();
+  if (!overview || overview.providers.length === 0) return null;
+  const failing = overview.providers.filter((p) => p.entries.some((e) => e.state === "error")).length;
+  return (
+    <Panel
+      title="Data sources"
+      bodyClassName="p-0"
+      aside={
+        <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+          {overview.simulate && <SimBadge />}
+          <span className={failing ? "text-red" : "text-ink-faint"}>{failing ? `${failing} failing` : "No errors"}</span>
+        </span>
+      }
+    >
+      <ul className="divide-y divide-hairline">
+        {overview.providers.map((provider) => (
+          <li key={provider.id} className="flex min-w-0 items-center justify-between gap-3 px-4 py-2.5">
+            <span className="min-w-0 truncate text-sm text-ink-dim">{PROVIDER_NAMES[provider.id] ?? provider.id}</span>
+            {provider.entries.length > 0 ? (
+              <DataLine statuses={provider.entries} />
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
+                Not used yet {provider.simulated && <SimBadge />}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-hairline px-4 py-2 text-xs text-ink-faint">
+        <a href="/settings#data" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
+          Live or simulated data →
+        </a>
+      </p>
+    </Panel>
+  );
 }

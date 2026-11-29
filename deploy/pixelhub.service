@@ -1,0 +1,88 @@
+# PixelHub with a HUB75 LED panel (rpi-rgb-led-matrix). Installed by scripts/install.sh.
+#
+# Privilege model: the service starts as root only because the LED matrix driver
+# must map /dev/mem and start a realtime refresh thread. PixelHub opens its data
+# directory as the pixelhub user, binds the socket, starts the driver, then drops
+# to pixelhub for good (groups, gid, uid; verified) before serving any request.
+# See src/pixelhub/privileges.py and docs/raspberry-pi.md. Without --user it would
+# refuse to start the driver rather than keep running as root.
+#
+# For installs without a panel, use pixelhub-browser.service instead (runs as
+# pixelhub from the start, with no capabilities at all).
+#
+# Not yet verified on a Raspberry Pi: written from systemd.exec(5) and the
+# driver's source. Report problems with `systemctl status pixelhub` and
+# `journalctl -u pixelhub`.
+
+[Unit]
+Description=PixelHub display service (LED panel)
+Documentation=https://github.com/tyleruk2000/pixel-hub/blob/main/docs/raspberry-pi.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+# Give up after 10 failed starts in 10 minutes (a broken install, not a crash loop).
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=exec
+Environment=PIXELHUB_HOST=0.0.0.0
+Environment=PIXELHUB_PORT=8080
+Environment=PIXELHUB_DATA_DIR=/var/lib/pixelhub
+ExecStart=/opt/pixelhub/venv/bin/pixelhub run --user pixelhub
+
+# Restart on crashes with a growing delay: 2 s, then up to 60 s. RestartSteps and
+# RestartMaxDelaySec need systemd 254+ (Trixie); Bookworm's 252 logs "unknown key"
+# and keeps the fixed 2 s delay, which the start limit above still bounds.
+Restart=on-failure
+RestartSec=2
+RestartSteps=6
+RestartMaxDelaySec=60
+# "Restart PixelHub" in the web UI exits with 75: restart, and do not count it as a failure.
+RestartForceExitStatus=75
+SuccessExitStatus=75
+# SIGTERM makes uvicorn close connections and run shutdown, which blanks the panel.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# -- Hardening, chosen to stay compatible with the driver -------------------------
+# Root keeps only what the start-up needs; setuid() to pixelhub then clears all of it:
+#   CAP_SYS_RAWIO      open and mmap /dev/mem (GPIO, PWM and clock registers)
+#   CAP_SYS_NICE       SCHED_FIFO priority for the driver's refresh thread
+#   CAP_SETUID/SETGID  switch to the pixelhub user (seteuid, setgroups, setresuid)
+# Add CAP_NET_BIND_SERVICE only if you move the port below 1024.
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_NICE CAP_SETUID CAP_SETGID
+# Safe with our own drop: no_new_privs only stops gaining privileges through
+# execve() of setuid/file-capability programs; setuid() *down* from root is unaffected.
+NoNewPrivileges=yes
+# The driver needs the GPIO register devices, so no PrivateDevices; allow just these.
+# (Pi 5 uses the RP1 backends and may need other device nodes: experimental, unverified.)
+DevicePolicy=closed
+DeviceAllow=/dev/mem rw
+DeviceAllow=/dev/gpiomem rw
+# Read-only OS; the data directory is the only writable place. PrivateTmp gives a
+# private /tmp (nothing in PixelHub needs the shared one).
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pixelhub
+PrivateTmp=yes
+ProtectHome=yes
+# /proc/sys and /sys stay read-only. The driver would like to lower realtime
+# throttling (kernel.sched_rt_runtime_us); the installer sets that via
+# /etc/sysctl.d/90-pixelhub.conf instead, so the service needs no write access.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# Deliberately not set: RestrictRealtime (the refresh thread is SCHED_FIFO);
+# MemoryDenyWriteExecute (libffi closures used by Python extensions need W+X);
+# SystemCallFilter (not yet tested against the driver; see pixelhub-browser.service).
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

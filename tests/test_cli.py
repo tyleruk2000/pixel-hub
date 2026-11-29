@@ -94,7 +94,7 @@ def test_apps_lists_installed(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert main(["--data-dir", str(data), "apps"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].split()[:3] == ["clock", "1.0.0", "enabled"]
-    assert lines[1].split()[:3] == ["testpattern", "1.0.0", "disabled"]
+    assert lines[-1].split()[:3] == ["testpattern", "1.0.0", "disabled"]
 
 
 def test_reset_password(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

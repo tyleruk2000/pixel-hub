@@ -33,8 +33,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 BUILTIN_SOURCE = "builtin"
-AVAILABLE_PROVIDERS: frozenset[str] = frozenset()
-"""Data providers arrive in Phase 4; until then no plugin may require one."""
 PLUGIN_ATTRIBUTE = "PLUGIN"
 
 
@@ -138,11 +136,6 @@ def validate_plugin_class(candidate: object) -> type[AppPlugin[Any]]:
     config_cls = getattr(candidate, "Config", None)
     if not (inspect.isclass(config_cls) and issubclass(config_cls, BaseModel)):
         raise PluginError(f"{candidate.__name__}.Config must be a pydantic BaseModel subclass")
-    unknown = sorted(set(manifest.required_providers) - AVAILABLE_PROVIDERS)
-    if unknown:
-        raise PluginError(
-            f"app {manifest.id!r} requires unavailable providers: {', '.join(unknown)}"
-        )
     return candidate
 
 

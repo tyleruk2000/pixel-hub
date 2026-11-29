@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
     from pixelhub.render.canvas import Canvas
-    from pixelhub.sdk.context import RenderContext, UpdateContext
+    from pixelhub.sdk.context import AppContext, RenderContext, UpdateContext
     from pixelhub.sdk.manifest import AppManifest
 
 
@@ -70,8 +70,11 @@ class AppPlugin(ABC, Generic[ConfigT]):
     def config_schema(cls) -> dict[str, Any]:
         return cls.Config.model_json_schema()
 
-    async def start(self) -> None:
-        """Called before the first ``update`` when the app gains its first consumer."""
+    async def start(self, ctx: AppContext) -> None:
+        """Called before the first ``update`` when the app gains its first consumer.
+
+        Subscribe to data providers and read credentials here, through ``ctx``.
+        """
 
     async def stop(self) -> None:
         """Called when the app's last consumer leaves. Release resources here."""

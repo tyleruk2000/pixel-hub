@@ -29,6 +29,7 @@ from tests.providers.fakes import (
     SimulatedWeather,
     hang,
     reading,
+    settle,
 )
 
 LONDON = (51.5, -0.12)
@@ -448,3 +449,42 @@ def test_snapshot_requires_aware_time_and_clamps_negative_age() -> None:
         Snapshot(1, T0.replace(tzinfo=None), "live", timedelta(seconds=1))
     snapshot = Snapshot(1, T0, "live", timedelta(seconds=1))
     assert snapshot.age(T0 - timedelta(seconds=5)) == timedelta(0)
+
+
+async def test_simulation_switches_at_runtime_and_drops_cached_data(
+    manager: ProviderManager, api: FakeAPI
+) -> None:
+    changes: list[str] = []
+    sub = manager.subscribe(ExampleWeather(*LONDON), on_change=lambda s: changes.append(s.source))
+    await settle()
+    assert sub.snapshot is not None
+    assert not sub.snapshot.simulated
+    assert len(api.requests) == 1
+
+    assert manager.set_simulation(True)
+    assert manager.is_simulated("example-weather")
+    await settle()
+    assert sub.snapshot is not None
+    assert sub.snapshot.simulated
+    assert sub.status().source == "simulated"
+    assert len(api.requests) == 1  # no network while simulated
+
+    assert not manager.set_simulation(True)  # nothing changed
+    assert manager.set_simulation(True, {"example-weather": False})  # per-provider override
+    await settle()
+    assert sub.snapshot is not None
+    assert not sub.snapshot.simulated
+    assert len(api.requests) == 2
+    assert changes == ["weather.example.test", "simulated", "weather.example.test"]
+
+
+async def test_switching_an_idle_entry_drops_its_cache(manager: ProviderManager) -> None:
+    with manager.subscribe(ExampleWeather(*LONDON)) as sub:
+        await settle()
+        key = sub.key
+    manager.set_simulation(True)
+    assert manager.snapshot(key) is None
+    status = manager.status(key)
+    assert status is not None
+    assert status.source == "simulated"
+    assert status.state == "idle"

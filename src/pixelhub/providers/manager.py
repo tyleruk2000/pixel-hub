@@ -13,7 +13,7 @@ import email.utils
 import logging
 import random
 from collections import OrderedDict
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
@@ -243,8 +243,9 @@ class ProviderManager:
     called before ``start``; polling begins once started.
 
     ``simulate`` is ``True`` for global simulation mode, or a collection of
-    provider ids to simulate individually. ``clock``, ``transport`` and ``rng``
-    exist so tests run with virtual time, ``httpx.MockTransport`` and fixed jitter.
+    provider ids to simulate individually; ``set_simulation`` changes it while
+    running. ``clock``, ``transport`` and ``rng`` exist so tests run with virtual
+    time, ``httpx.MockTransport`` and fixed jitter.
     """
 
     def __init__(
@@ -261,8 +262,10 @@ class ProviderManager:
             raise ValueError("max_entries must be at least 1")
         self._clock: Clock = clock or SystemClock()
         self._transport = transport
-        self._simulate_all = simulate is True
-        self._simulate_ids = frozenset() if isinstance(simulate, bool) else frozenset(simulate)
+        self._simulate_default = simulate is True
+        self._simulate_overrides: dict[str, bool] = (
+            {} if isinstance(simulate, bool) else dict.fromkeys(simulate, True)
+        )
         self._max_entries = max_entries
         self._user_agent = user_agent
         self._rng = rng
@@ -314,7 +317,50 @@ class ProviderManager:
     # -- public API --------------------------------------------------------------
 
     def is_simulated(self, provider_id: str) -> bool:
-        return self._simulate_all or provider_id in self._simulate_ids
+        return self._simulate_overrides.get(provider_id, self._simulate_default)
+
+    def set_simulation(self, default: bool, overrides: Mapping[str, bool] | None = None) -> bool:  # noqa: FBT001
+        """Switch simulation mode at runtime: ``default`` for every provider id,
+        ``overrides`` (id -> simulated?) for individual ones.
+
+        Entries whose mode changes drop their cached snapshot and fetch status (live
+        and simulated data are never mixed) and, if subscribed, attempt again at once.
+        Subscribers are not called until the new data arrives, so callers that show
+        data should re-render after this. Returns True if any entry changed mode.
+        """
+        self._simulate_default = default
+        self._simulate_overrides = dict(overrides or {})
+        changed = False
+        for entry in self._entries.values():
+            simulated = self.is_simulated(entry.provider.id)
+            if simulated == (entry.simulation is not None):
+                continue
+            changed = True
+            entry.simulation = entry.provider.simulated() if simulated else None
+            entry.snapshot = None
+            entry.failures = 0
+            entry.last_error = None
+            entry.last_attempt = None
+            entry.next_attempt = None
+            if entry.task is not None:
+                entry.task.cancel()  # aclose() still awaits it via self._tasks
+                entry.task = None
+            if self._running and entry.subscribers:
+                self._ensure_polling(entry)
+            log.info("provider %s now %s", entry.key, "simulated" if simulated else "live")
+        return changed
+
+    async def wait_for_data(self, timeout: float) -> None:  # noqa: ASYNC109 - real-time bound
+        """Wait (in real time) until every subscribed entry has data or has failed once.
+
+        For one-shot renders (``pixelhub render``); the service never needs it.
+        """
+        async with asyncio.timeout(timeout):
+            while any(  # noqa: ASYNC110 - CLI only; polling is simpler than an event here
+                e.subscribers and e.snapshot is None and not e.failures
+                for e in self._entries.values()
+            ):
+                await asyncio.sleep(0.02)
 
     def subscribe(
         self,

@@ -108,8 +108,12 @@ async def get_json(
     params: Mapping[str, str | int | float] | None = None,
     headers: Mapping[str, str] | None = None,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    no_content: ModelT | None = None,
 ) -> ModelT:
     """GET ``url`` and validate the JSON body with ``model``.
+
+    ``no_content`` is returned for a ``204 No Content`` answer (some APIs use it
+    for "valid request, nothing to report"); without it a 204 is a failure.
 
     Raises ``httpx.HTTPStatusError`` on a 4xx/5xx (the manager reads its
     ``Retry-After``), ``ResponseTooLargeError`` past ``max_bytes``, and
@@ -118,5 +122,7 @@ async def get_json(
     request_headers = {"Accept": "application/json", **(headers or {})}
     async with client.stream("GET", url, params=params, headers=request_headers) as response:
         response.raise_for_status()
+        if response.status_code == 204 and no_content is not None:  # noqa: PLR2004
+            return no_content
         body = await read_limited(response, max_bytes)
     return model.model_validate_json(body)

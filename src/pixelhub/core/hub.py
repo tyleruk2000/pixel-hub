@@ -23,17 +23,21 @@ from pixelhub.core.applogs import AppLogs
 from pixelhub.core.backup import AppBackup, Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
 from pixelhub.core.events import EventLog
+from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.watch import Watched
-from pixelhub.engine import Engine, UnsupportedGeometryError
+from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
+from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
 from pixelhub.scheduler import Override, Plan, Scheduler, Step
 from pixelhub.sdk import Location, Preferences
 from pixelhub.settings import (
     IDLE_APP,
+    DataSettings,
     DisplaySettings,
     GeneralSettings,
+    PanelSettings,
     RotationSettings,
     SelectedApp,
 )
@@ -171,6 +175,7 @@ class Hub:
         registry: AppRegistry,
         auth: AuthService,
         clock: Clock,
+        providers: ProviderManager | None = None,
     ) -> None:
         self.boot = boot
         self.store = store
@@ -182,6 +187,9 @@ class Hub:
         self.general = load_setting(stored, "general", GeneralSettings)
         self.rotation = load_setting(stored, "rotation", RotationSettings)
         self.selected = load_setting(stored, "selected", SelectedApp)
+        self.data = load_setting(stored, "data", DataSettings)
+        self.providers = providers or ProviderManager(clock=clock)
+        self.providers.set_simulation(self.data.simulate, self.data.overrides())
         records = store.apps()
         self._enabled = {
             app_id: records[app_id].enabled if app_id in records else True
@@ -197,23 +205,35 @@ class Hub:
             brightness=self.display_settings.brightness,
             preferences=preferences_from(self.general),
             on_error=self._app_error,
+            services=AppServices(self.providers, self._secret),
         )
         self.scheduler = Scheduler(
             self._plan(), clock=clock, idle_app=IDLE_APP, on_switch=self._switched
         )
         self.display = Watched(self._display_state())
+        self.panel = PanelService(
+            load_setting(stored, "panel", PanelSettings),
+            self.display_settings,
+            engine=self.engine,
+            display=self.display,
+            events=self.events,
+        )
         self._scheduler_task: asyncio.Task[None] | None = None
 
     # -- lifecycle -----------------------------------------------------------------------
 
     async def start(self) -> None:
         logging.getLogger().addHandler(self.app_logs)
+        self.providers.start()
         self._scheduler_task = spawn(self.scheduler.run(), name="pixelhub-scheduler")
+        self.panel.start()
 
     async def stop(self) -> None:
         if self._scheduler_task is not None:
             await cancel_and_wait(self._scheduler_task)
+        await self.panel.stop()
         await self.engine.shutdown()
+        await self.providers.aclose()
         logging.getLogger().removeHandler(self.app_logs)
         self.store.close()
 
@@ -260,6 +280,43 @@ class Hub:
     def app(self, app_id: str) -> InstalledApp:
         return self.registry.get(app_id)
 
+    # -- data providers ------------------------------------------------------------------
+
+    def _secret(self, name: str) -> str | None:
+        """For apps, through ``AppContext.secret``; values never leave the process."""
+        return self.store.secret(name)
+
+    def provider_ids(self) -> list[str]:
+        """Every provider id an installed app declares, in catalogue order."""
+        ids: dict[str, None] = {}
+        for app in self.registry.apps.values():
+            ids.update(dict.fromkeys(app.manifest.required_providers))
+        return list(ids)
+
+    def app_provider_statuses(self, app_id: str) -> list[ProviderStatus]:
+        """Status of each provider key the app used in its current or last run."""
+        statuses = (self.providers.status(key) for key in self.engine.provider_keys(app_id))
+        return [status for status in statuses if status is not None]
+
+    def provider_problems(self) -> list[str]:
+        """One line per subscribed provider whose last attempt failed (for health)."""
+        return [
+            f"{s.key}: {s.last_error}"
+            for s in self.providers.statuses()
+            if s.state is ProviderState.ERROR and s.last_error
+        ]
+
+    async def set_data(self, settings: DataSettings) -> None:
+        await self._put("data", settings)
+        changed = settings != self.data
+        self.data = settings
+        if self.providers.set_simulation(settings.simulate, settings.overrides()):
+            self.engine.request_render_all()  # cached data was dropped: show "waiting"
+        if changed:
+            mode = "simulated" if settings.simulate else "live"
+            extra = f", {len(settings.providers)} override(s)" if settings.providers else ""
+            self.events.emit("settings.changed", f"Data sources: {mode}{extra}")
+
     # -- first-run setup -----------------------------------------------------------------
 
     async def complete_setup(self, client: str, code: str, password: str) -> tuple[str, datetime]:
@@ -274,7 +331,7 @@ class Hub:
     async def _put(self, key: str, value: BaseModel) -> None:
         await asyncio.to_thread(self.store.put_setting, key, value.model_dump(mode="json"))
 
-    async def set_display(self, settings: DisplaySettings) -> None:
+    def _check_display(self, settings: DisplaySettings, panel: PanelSettings) -> None:
         width, height = settings.logical_size
         if not self.can_render(IDLE_APP, width, height):
             minimum = self.registry.get(IDLE_APP).manifest
@@ -282,9 +339,18 @@ class Hub:
                 f"the display must be at least {minimum.min_width}x{minimum.min_height} "
                 f"(upright) so the idle clock fits; {width}x{height} is too small"
             )
+        if panel.enabled and (settings.width, settings.height) != panel.size:
+            raise SettingsError(
+                f"the LED panel output is on and its layout is {panel.describe()}; change the "
+                "size in the LED panel settings, or turn the output off first"
+            )
+
+    async def set_display(self, settings: DisplaySettings) -> None:
+        self._check_display(settings, self.panel.settings)
         await self._put("display", settings)
         old, self.display_settings = self.display_settings, settings
         self.engine.set_brightness(settings.brightness)
+        self.panel.update(self.panel.settings, settings)
         self._replan()
         if old != settings:
             self.events.emit(
@@ -293,11 +359,35 @@ class Hub:
                 f"{settings.brightness}% brightness",
             )
 
+    async def set_panel(self, settings: PanelSettings) -> None:
+        """Save the LED panel settings; while its output is on, the display size follows them."""
+        display = self.display_settings
+        if settings.enabled:
+            width, height = settings.size
+            display = display.model_copy(update={"width": width, "height": height})
+        self._check_display(display, settings)
+        await asyncio.to_thread(
+            self.store.replace_configuration,
+            {"panel": settings.model_dump(mode="json"), "display": display.model_dump(mode="json")},
+            {},
+        )
+        old = self.panel.settings
+        resized, self.display_settings = display != self.display_settings, display
+        self.panel.update(settings, display)
+        if resized:
+            self._replan()
+        if old != settings:
+            restart = " (restart required)" if self.panel.restart_reasons() else ""
+            self.events.emit("settings.changed", f"LED panel settings saved{restart}")
+
     async def set_general(self, settings: GeneralSettings) -> None:
         await self._put("general", settings)
         changed = settings != self.general
+        moved = settings.location != self.general.location
         self.general = settings
         self.engine.set_preferences(preferences_from(settings))
+        if moved:  # apps subscribe for a place in start(): let them subscribe again
+            await self.engine.restart_running()
         if changed:
             self.events.emit("settings.changed", "Location, time zone and units updated")
 
@@ -379,11 +469,13 @@ class Hub:
     async def set_secret(self, name: str, value: str) -> None:
         await asyncio.to_thread(self.store.put_secret, name, value, self.clock.now())
         self.events.emit("settings.changed", f"Credential {name} set")
+        await self.engine.restart_running()  # apps read credentials in start()
 
     async def delete_secret(self, name: str) -> bool:
         deleted = await asyncio.to_thread(self.store.delete_secret, name)
         if deleted:
             self.events.emit("settings.changed", f"Credential {name} cleared")
+            await self.engine.restart_running()
         return deleted
 
     # -- backup and restore --------------------------------------------------------------
@@ -393,7 +485,9 @@ class Hub:
             created_at=self.clock.now(),
             pixelhub_version=__version__,
             display=self.display_settings,
+            panel=self.panel.settings,
             general=self.general,
+            data=self.data,
             rotation=self.rotation,
             selected=self.selected,
             apps={
@@ -430,13 +524,20 @@ class Hub:
         width, height = backup.display.logical_size
         if not self.can_render(IDLE_APP, width, height):
             raise SettingsError(f"the backup's display size {width}x{height} is too small")
+        panel = backup.panel
+        if panel.enabled and (backup.display.width, backup.display.height) != panel.size:
+            raise SettingsError(
+                f"the backup's display size does not match its LED panel layout {panel.describe()}"
+            )
         unknown = sorted({i.app for i in backup.rotation.items} - set(self.registry.apps))
         rotation = backup.rotation.model_copy(
             update={"items": tuple(i for i in backup.rotation.items if i.app not in unknown)}
         )
         settings: dict[str, BaseModel] = {
             "display": backup.display,
+            "panel": panel,
             "general": backup.general,
+            "data": backup.data,
             "rotation": rotation,
             "selected": backup.selected,
         }
@@ -451,7 +552,11 @@ class Hub:
             self._enabled[app_id] = record.enabled
             await self.engine.reconfigure(updated[app_id])
         self.engine.set_brightness(backup.display.brightness)
+        self.panel.update(panel, backup.display)
         self.engine.set_preferences(preferences_from(backup.general))
+        self.data = backup.data
+        if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
+            self.engine.request_render_all()
         self._replan()
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")

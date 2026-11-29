@@ -22,11 +22,22 @@ def health(request: Request, hub: HubDep) -> HealthOut | HealthBrief:
     """Liveness. Anonymous callers get status and version only."""
     apps = {app_id: hub.engine.health(app_id) for app_id in hub.registry.apps}
     problems = [PluginProblemOut(source=p.source, message=p.message) for p in hub.registry.problems]
-    healthy = not problems and all(h.status is HealthState.OK for h in apps.values())
+    provider_errors = hub.provider_problems()
+    healthy = (
+        not problems
+        and not provider_errors
+        and all(h.status is HealthState.OK for h in apps.values())
+    )
     status: Literal["ok", "degraded"] = "ok" if healthy else "degraded"
     if not is_authenticated(request, hub):
         return HealthBrief(status=status, version=__version__)
-    return HealthOut(status=status, version=__version__, apps=apps, problems=problems)
+    return HealthOut(
+        status=status,
+        version=__version__,
+        apps=apps,
+        problems=problems,
+        provider_errors=provider_errors,
+    )
 
 
 @router.get("/display")

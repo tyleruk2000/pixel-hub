@@ -1,5 +1,6 @@
 /** Line pictograms for navigation and LED-pixel glyphs for apps. */
 
+import { validArt } from "../lib/catalogue";
 import type { Section } from "../lib/routes";
 
 const PATHS: Record<Section, string> = {
@@ -30,8 +31,19 @@ const GLYPHS: Record<string, readonly string[]> = {
   app: ["#######", "#.....#", "#.###.#", "#.#.#.#", "#.###.#", "#.....#", "#######"],
 };
 
-export function AppGlyph({ icon, lit = true, className = "size-9" }: { readonly icon: string; readonly lit?: boolean; readonly className?: string }) {
-  const rows = GLYPHS[icon] ?? GLYPHS.app ?? [];
+export function AppGlyph({
+  icon,
+  art,
+  lit = true,
+  className = "size-9",
+}: {
+  readonly icon: string;
+  /** A manifest's own 7×7 pictogram; preferred over the named glyph. */
+  readonly art?: readonly string[] | null | undefined;
+  readonly lit?: boolean;
+  readonly className?: string;
+}) {
+  const rows = validArt(art) ?? GLYPHS[icon] ?? GLYPHS.app ?? [];
   return (
     <svg viewBox="0 0 35 35" className={className} aria-hidden="true">
       <rect width="35" height="35" className="fill-black" />

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pixelhub.render.color import AMBER, scale
 from pixelhub.sdk import (
     RGB,
+    AppCategory,
     AppManifest,
     AppPlugin,
     BitmapFont,
@@ -82,6 +83,7 @@ def _styles() -> tuple[_Style, ...]:
 
 class ClockApp(AppPlugin[ClockConfig]):
     manifest = AppManifest(
+        category=AppCategory.UTILITIES,
         id="clock",
         name="Clock",
         description="Large retro LED clock with date and seconds ticker.",

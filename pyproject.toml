@@ -14,6 +14,7 @@ dependencies = [
     "pillow>=11.0",
     "tzdata>=2024.2",
     "psutil>=6.0",
+    "httpx>=0.27",
 ]
 
 [project.scripts]
@@ -23,7 +24,6 @@ pixelhub = "pixelhub.cli:main"
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
-    "httpx>=0.27",
     "ruff>=0.8",
     "mypy>=1.13",
     "types-psutil>=7.2.2.20261122",

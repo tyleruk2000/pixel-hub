@@ -5,7 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
+
+if TYPE_CHECKING:
+    from pixelhub.providers import Provider, ProviderKey, ProviderStatus, Snapshot
+
+T = TypeVar("T")
 
 
 def _require_aware(now: datetime) -> None:
@@ -76,4 +81,92 @@ class RenderContext:
 
     def request_render(self) -> None:
         """Render this session again as soon as possible (e.g. for animation)."""
+        self._request_render()
+
+
+class DataSubscription(Protocol[T]):
+    """An app's handle on one provider's shared data (see ``AppContext.subscribe``)."""
+
+    @property
+    def key(self) -> ProviderKey: ...
+
+    @property
+    def snapshot(self) -> Snapshot[T] | None:
+        """The latest value with its age and source, or None before any data arrived."""
+        ...
+
+    def status(self) -> ProviderStatus:
+        """Fetch health: state, last success, next attempt, last error."""
+        ...
+
+    def close(self) -> None:
+        """Unsubscribe (idempotent). The engine also closes leftovers after ``stop()``."""
+        ...
+
+
+class Subscriber(Protocol):
+    def __call__(
+        self, provider: Provider[T], on_change: Callable[[Snapshot[T]], None] | None, /
+    ) -> DataSubscription[T]: ...
+
+
+class _NoProviders:
+    def __call__(
+        self, provider: Provider[T], on_change: Callable[[Snapshot[T]], None] | None
+    ) -> DataSubscription[T]:
+        del on_change
+        raise RuntimeError(f"no data providers here (subscribing to {provider.id!r})")
+
+
+def _no_secrets(_name: str) -> str | None:
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class AppContext:
+    """Passed to ``AppPlugin.start``: where an app gets its data and credentials.
+
+    ``subscribe`` shares a provider's data with every other app that uses the same
+    provider key; new data re-renders the app. ``secret`` reads a credential the
+    owner stored under Settings -> API credentials. Both are only for ``start``:
+    keep the returned subscription and read ``subscription.snapshot`` in
+    ``render``/``update``/``state``; close it in ``stop``.
+    """
+
+    now: datetime
+    preferences: Preferences
+    _request_render: Callable[[], None] = field(repr=False)
+    _subscribe: Subscriber = field(default_factory=_NoProviders, repr=False)
+    _secret: Callable[[str], str | None] = field(default=_no_secrets, repr=False)
+    required_providers: tuple[str, ...] = ()
+    """From the manifest; subscribing to any other provider id is refused."""
+
+    def __post_init__(self) -> None:
+        _require_aware(self.now)
+
+    def subscribe(
+        self, provider: Provider[T], *, render_on_change: bool = True
+    ) -> DataSubscription[T]:
+        """Share ``provider``'s data. Its id must be listed in ``manifest.required_providers``.
+
+        With ``render_on_change`` (the default) every new snapshot re-renders the app.
+        """
+        if provider.id not in self.required_providers:
+            raise ValueError(
+                f"provider {provider.id!r} is not in the manifest's required_providers"
+            )
+        on_change: Callable[[Snapshot[T]], None] | None = (
+            (lambda _snapshot: self._request_render()) if render_on_change else None
+        )
+        return self._subscribe(provider, on_change)
+
+    def secret(self, name: str) -> str | None:
+        """The stored credential ``name``, or None if the owner has not set it.
+
+        Never log it, put it in ``state()`` or draw it. Read it in ``start``: a change
+        made in the web UI restarts running apps.
+        """
+        return self._secret(name)
+
+    def request_render(self) -> None:
         self._request_render()

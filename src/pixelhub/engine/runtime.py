@@ -9,14 +9,18 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from pixelhub.engine.tasks import cancel_and_wait, spawn
-from pixelhub.sdk import HealthStatus, Preferences, UpdateContext
+from pixelhub.sdk import AppContext, HealthStatus, Preferences, UpdateContext
 
 if TYPE_CHECKING:
     from pixelhub.clock import Clock
+    from pixelhub.providers import ProviderKey, ProviderManager, Snapshot, Subscription
     from pixelhub.registry import InstalledApp
+    from pixelhub.sdk import DataSubscription, Provider
+
+T = TypeVar("T")
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +34,18 @@ class RenderEnvironment:
 
     brightness: int = 100
     preferences: Preferences = field(default_factory=Preferences)
+
+
+def _no_secrets(_name: str) -> str | None:
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class AppServices:
+    """What ``AppContext`` hands to apps: shared data providers and stored credentials."""
+
+    providers: ProviderManager | None = None
+    secrets: Callable[[str], str | None] = _no_secrets
 
 
 class AppStartError(RuntimeError):
@@ -58,11 +74,16 @@ class AppRuntime:
         clock: Clock,
         env: RenderEnvironment,
         on_error: ErrorListener | None = None,
+        services: AppServices | None = None,
     ) -> None:
         self.app = app
         self._clock = clock
         self._env = env
         self._on_error = on_error
+        self._services = services or AppServices()
+        self._subscriptions: list[Subscription[Any]] = []
+        self.provider_keys: tuple[ProviderKey, ...] = ()
+        """Provider keys the app subscribed to in its current (or last) run."""
         self._lock = asyncio.Lock()
         self._listeners: set[Callable[[], None]] = set()
         self._update_task: asyncio.Task[None] | None = None
@@ -109,12 +130,45 @@ class AppRuntime:
                     await self._start()
         self.request_render()
 
+    async def restart(self) -> None:
+        """Stop and start the running instance again (it re-reads preferences and secrets)."""
+        await self.replace(self.app)
+
+    def _subscribe(
+        self, provider: Provider[T], on_change: Callable[[Snapshot[T]], None] | None
+    ) -> DataSubscription[T]:
+        if self._services.providers is None:
+            raise RuntimeError("no provider manager is configured")
+        subscription = self._services.providers.subscribe(provider, on_change)
+        self._subscriptions.append(subscription)
+        if subscription.key not in self.provider_keys:
+            self.provider_keys = (*self.provider_keys, subscription.key)
+        return subscription
+
+    def _close_subscriptions(self) -> None:
+        """Safety net: apps should close their own subscriptions in ``stop()``."""
+        subscriptions, self._subscriptions = self._subscriptions, []
+        for subscription in subscriptions:
+            subscription.close()
+
+    def _app_context(self) -> AppContext:
+        return AppContext(
+            self._clock.now(),
+            self._env.preferences,
+            self.request_render,
+            self._subscribe,
+            self._services.secrets,
+            self.app.manifest.required_providers,
+        )
+
     async def _start(self) -> None:
         plugin = self.app.plugin
+        self.provider_keys = ()
         try:
-            await plugin.start()
+            await plugin.start(self._app_context())
             await plugin.update(self._update_context())
         except Exception as exc:
+            self._close_subscriptions()
             self._start_error = f"start failed: {exc!r}"
             log.exception("app %s failed to start", self.app_id, extra=self._log_extra)
             self._report(self._start_error)
@@ -137,6 +191,7 @@ class AppRuntime:
                 await self.app.plugin.stop()
             except Exception:
                 log.exception("app %s raised in stop()", self.app_id, extra=self._log_extra)
+        self._close_subscriptions()
         log.info("app %s stopped", self.app_id, extra=self._log_extra)
 
     async def _update_loop(self, interval: float) -> None:

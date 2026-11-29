@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
 import type { AppInfo, LogLine } from "../api/types";
+import { Attribution, ProviderList, SimBadge } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { SchemaForm } from "../components/SchemaForm";
@@ -14,7 +15,7 @@ import { buildConfig, describeSchema, isDirty, toFormValues, type FormValue } fr
 
 export function AppDetailPage({ appId }: { readonly appId: string }) {
   const { api } = useApi();
-  const { resource, set } = useResource<AppInfo>(() => api.app(appId), `app:${appId}`);
+  const { resource, set } = useResource<AppInfo>(() => api.app(appId), `app:${appId}`, 15000);
   const onLink = useLinkHandler();
   // Held here so it survives the form re-mounting after a save.
   const [message, setMessage] = useState<Message | null>(null);
@@ -66,6 +67,7 @@ function AppDetail({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const onLink = useLinkHandler();
   const status = appStatus(app);
   const dirty = isDirty(loaded, values);
 
@@ -124,10 +126,11 @@ function AppDetail({
     <>
       {back}
       <div className="mb-5 mt-4 flex flex-wrap items-center gap-4">
-        <AppGlyph icon={app.manifest.icon} lit={app.enabled} className="size-12 shrink-0" />
+        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-12 shrink-0" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{app.manifest.name}</h1>
           <p className="mt-0.5 text-sm text-ink-dim">{app.manifest.description}</p>
+          <Attribution text={app.manifest.attribution} url={app.manifest.attribution_url} className="mt-1" />
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <StatusTag status={status.status}>{status.text}</StatusTag>
@@ -183,6 +186,21 @@ function AppDetail({
           <Panel title="Preview · saved settings" bodyClassName="p-0">
             {app.renderable ? <MatrixPreview app={app.id} label={`Preview of ${app.manifest.name}`} /> : <p className="p-4 text-sm text-ink-faint">No preview at this display size.</p>}
           </Panel>
+          {(app.manifest.required_providers?.length ?? 0) > 0 && (
+            <Panel title="Data sources" aside={app.providers?.some((p) => p.source === "simulated") ? <SimBadge /> : undefined}>
+              <ProviderList
+                statuses={app.providers ?? []}
+                empty="Data is fetched while the app is shown or previewed; nothing has been fetched since start-up."
+              />
+              <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+                Live or simulated data is chosen under{" "}
+                <a href="/settings#data" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
+                  Settings → Data sources
+                </a>
+                .
+              </p>
+            </Panel>
+          )}
           <AppLogs appId={app.id} />
           <Panel title="About">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">

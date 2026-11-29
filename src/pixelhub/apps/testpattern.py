@@ -8,7 +8,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.render.color import BLACK, BLUE, CYAN, GREEN, MAGENTA, RED, WHITE, YELLOW, scale
-from pixelhub.sdk import Align, AppManifest, AppPlugin, Canvas, RenderContext, load_font
+from pixelhub.sdk import (
+    Align,
+    AppCategory,
+    AppManifest,
+    AppPlugin,
+    Canvas,
+    RenderContext,
+    load_font,
+)
 
 FRAME_INTERVAL = 0.1
 PANEL = 64
@@ -48,6 +56,7 @@ class TestPatternConfig(BaseModel):
 
 class TestPatternApp(AppPlugin[TestPatternConfig]):
     manifest = AppManifest(
+        category=AppCategory.DIAGNOSTICS,
         id="testpattern",
         name="Test pattern",
         description="Colour bars, solid fills, panel grid, gradients and a pixel walk.",

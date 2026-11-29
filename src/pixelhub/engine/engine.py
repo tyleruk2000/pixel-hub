@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
-from pixelhub.engine.runtime import AppRuntime, ErrorListener, RenderEnvironment
+from pixelhub.engine.runtime import AppRuntime, AppServices, ErrorListener, RenderEnvironment
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
 from pixelhub.sdk import DisplayMode, HealthStatus, Preferences
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from pixelhub.clock import Clock
+    from pixelhub.providers import ProviderKey
     from pixelhub.registry import AppRegistry, InstalledApp
 
 log = logging.getLogger(__name__)
@@ -67,12 +68,14 @@ class Engine:
         brightness: int = 100,
         preferences: Preferences | None = None,
         on_error: ErrorListener | None = None,
+        services: AppServices | None = None,
     ) -> None:
         self.registry = registry
         self.clock = clock
         self._env = RenderEnvironment(brightness, preferences or Preferences())
         self._runtimes = {
-            app.manifest.id: AppRuntime(app, clock, self._env, on_error) for app in registry.all()
+            app.manifest.id: AppRuntime(app, clock, self._env, on_error, services)
+            for app in registry.all()
         }
         self._sessions: dict[SessionKey, RenderSession] = {}
         self._stopping: set[asyncio.Task[None]] = set()
@@ -98,6 +101,21 @@ class Engine:
     def _wake_all(self) -> None:
         for session in self._sessions.values():
             session.wake()
+
+    def request_render_all(self) -> None:
+        """Re-render every session now (e.g. after data was switched to simulation)."""
+        self._wake_all()
+
+    async def restart_running(self) -> None:
+        """Restart every running app so ``start()`` sees new preferences or credentials."""
+        for runtime in self._runtimes.values():
+            if runtime.running:
+                await runtime.restart()
+
+    def provider_keys(self, app_id: str) -> tuple[ProviderKey, ...]:
+        """Provider keys the app subscribed to in its current or last run."""
+        self.registry.resolve(app_id)
+        return self._runtimes[app_id].provider_keys
 
     async def reconfigure(self, app: InstalledApp) -> None:
         """Swap in a new instance of an installed app (new config) without dropping clients."""

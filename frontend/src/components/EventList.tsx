@@ -8,6 +8,7 @@ const KIND_LABEL: Record<PixelEvent["kind"], string> = {
   "display.disconnected": "Unlink",
   "settings.changed": "Config",
   auth: "Access",
+  "display.panel": "Panel",
 };
 
 /** A compact event log, newest first, like an annunciator history. */

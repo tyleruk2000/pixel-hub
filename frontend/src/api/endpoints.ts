@@ -4,13 +4,17 @@ import { ApiClient } from "./client";
 import type {
   AppInfo,
   Automation,
+  DataSettings,
   DisplayClient,
   DisplaySettings,
   GeneralSettings,
   Health,
   JsonObject,
   LogLine,
+  PanelSettings,
+  PanelStatus,
   PixelEvent,
+  ProvidersOverview,
   PublicDisplay,
   RestoreResult,
   RotationSettings,
@@ -46,6 +50,10 @@ export function endpoints(client: ApiClient) {
       client.request<DisplaySettings>("PUT", "/api/display/settings", settings),
     selectApp: (app: string) => client.request<SchedulerStatus>("POST", "/api/display/active", { app }),
     displayClients: () => client.get<DisplayClient[]>("/api/display/clients"),
+    panel: () => client.get<PanelSettings>("/api/display/panel"),
+    putPanel: (settings: PanelSettings) => client.request<PanelSettings>("PUT", "/api/display/panel", settings),
+    panelStatus: () => client.get<PanelStatus>("/api/display/panel/status"),
+    restart: () => client.request<{ restarting: true }>("POST", "/api/system/restart", {}),
 
     automation: () => client.get<Automation>("/api/automation"),
     putRotation: (rotation: RotationSettings) => client.request<Automation>("PUT", "/api/automation/rotation", rotation),
@@ -56,6 +64,10 @@ export function endpoints(client: ApiClient) {
 
     system: () => client.get<SystemInfo>("/api/system"),
     events: () => client.get<PixelEvent[]>("/api/events"),
+
+    providers: () => client.get<ProvidersOverview>("/api/providers"),
+    dataSettings: () => client.get<DataSettings>("/api/settings/data"),
+    putDataSettings: (settings: DataSettings) => client.request<DataSettings>("PUT", "/api/settings/data", settings),
 
     general: () => client.get<GeneralSettings>("/api/settings/general"),
     putGeneral: (settings: GeneralSettings) => client.request<GeneralSettings>("PUT", "/api/settings/general", settings),

@@ -8,7 +8,14 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from pixelhub.sdk.manifest import APP_ID_PATTERN
-from pixelhub.settings import DisplaySettings, GeneralSettings, RotationSettings, SelectedApp
+from pixelhub.settings import (
+    DataSettings,
+    DisplaySettings,
+    GeneralSettings,
+    PanelSettings,
+    RotationSettings,
+    SelectedApp,
+)
 
 MAX_APPS = 200
 
@@ -32,7 +39,11 @@ class Backup(BaseModel):
     created_at: AwareDatetime
     pixelhub_version: str = Field(max_length=40)
     display: DisplaySettings
+    panel: PanelSettings = Field(default_factory=PanelSettings)
+    """Absent in backups from before the LED panel driver (Phase 3)."""
     general: GeneralSettings
+    data: DataSettings = Field(default_factory=DataSettings)
+    """Absent in backups from before data providers (Phase 4)."""
     rotation: RotationSettings
     selected: SelectedApp
     apps: dict[AppId, AppBackup] = Field(max_length=MAX_APPS)

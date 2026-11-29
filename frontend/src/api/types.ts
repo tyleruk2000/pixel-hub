@@ -15,15 +15,61 @@ export interface HealthStatus {
   readonly message: string | null;
 }
 
+export type AppCategory = "utilities" | "weather" | "aviation" | "radio-space" | "transport" | "sport" | "diagnostics" | "other";
+
 export interface Manifest {
   readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly icon: string;
+  /** Optional 7×7 pictogram: rows of "#" (lit) and "." (dark). */
+  readonly icon_art?: readonly string[] | null;
+  readonly category?: AppCategory;
   readonly version: string;
   readonly author: string;
   readonly min_width: number;
   readonly min_height: number;
+  readonly required_providers?: readonly string[];
+  readonly attribution?: string;
+  readonly attribution_url?: string | null;
+}
+
+export type ProviderState = "idle" | "pending" | "ok" | "stale" | "error";
+
+/** One cached provider key (`ProviderStatus` in docs/providers.md). */
+export interface ProviderStatus {
+  readonly key: string;
+  readonly provider_id: string;
+  readonly state: ProviderState;
+  /** "simulated" or the live source label. */
+  readonly source: string;
+  readonly subscribers: number;
+  readonly stale: boolean;
+  readonly last_success: string | null;
+  readonly last_attempt: string | null;
+  readonly last_error: string | null;
+  readonly consecutive_failures: number;
+  readonly next_attempt: string | null;
+}
+
+export type ProviderMode = "default" | "live" | "simulated";
+
+export interface ProviderInfo {
+  readonly id: string;
+  readonly mode: ProviderMode;
+  readonly simulated: boolean;
+  readonly apps: readonly string[];
+  readonly entries: readonly ProviderStatus[];
+}
+
+export interface ProvidersOverview {
+  readonly simulate: boolean;
+  readonly providers: readonly ProviderInfo[];
+}
+
+export interface DataSettings {
+  readonly simulate: boolean;
+  readonly providers: Readonly<Record<string, "live" | "simulated">>;
 }
 
 export interface AppInfo {
@@ -37,6 +83,8 @@ export interface AppInfo {
   readonly running: boolean;
   readonly active: boolean;
   readonly renderable: boolean;
+  /** Data providers the app used in its current or last run. */
+  readonly providers?: readonly ProviderStatus[];
 }
 
 export interface LogLine {
@@ -52,6 +100,50 @@ export interface DisplaySettings {
   readonly height: number;
   readonly brightness: number;
   readonly rotation: Rotation;
+}
+
+export type HardwareMapping = "adafruit-hat" | "adafruit-hat-pwm" | "regular";
+export type PanelType = "" | "FM6126A" | "FM6127";
+export type RgbSequence = "RGB" | "RBG" | "GRB" | "GBR" | "BRG" | "BGR";
+
+export interface ColourCorrection {
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+  readonly gamma: number;
+}
+
+/** HUB75 driver settings (`PUT /api/display/panel`); names follow rpi-rgb-led-matrix. */
+export interface PanelSettings {
+  readonly enabled: boolean;
+  readonly hardware_mapping: HardwareMapping;
+  readonly rows: number;
+  readonly cols: number;
+  readonly chain_length: number;
+  readonly parallel: number;
+  readonly gpio_slowdown: number;
+  readonly panel_type: PanelType;
+  readonly row_address_type: number;
+  readonly multiplexing: number;
+  readonly pwm_bits: number;
+  readonly pwm_lsb_nanoseconds: number;
+  readonly led_rgb_sequence: RgbSequence;
+  readonly disable_hardware_pulsing: boolean;
+  readonly colour: ColourCorrection;
+}
+
+export type DriverState = "not_installed" | "disabled" | "running" | "error";
+
+export interface PanelStatus {
+  readonly state: DriverState;
+  readonly message: string | null;
+  readonly library_version: string | null;
+  readonly running_as: string;
+  readonly restart_required: boolean;
+  readonly restart_reasons: readonly string[];
+  readonly active: PanelSettings | null;
+  readonly frames_shown: number;
+  readonly frames_dropped: number;
 }
 
 export interface Location {
@@ -135,6 +227,8 @@ export interface Health {
   readonly version: string;
   readonly apps?: Readonly<Record<string, HealthStatus>>;
   readonly problems?: readonly PluginProblem[];
+  /** Data providers whose last fetch failed: "key: message". */
+  readonly provider_errors?: readonly string[];
 }
 
 export type EventKind =
@@ -143,7 +237,8 @@ export type EventKind =
   | "display.connected"
   | "display.disconnected"
   | "settings.changed"
-  | "auth";
+  | "auth"
+  | "display.panel";
 
 export interface PixelEvent {
   readonly id: number;

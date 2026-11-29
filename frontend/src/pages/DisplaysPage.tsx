@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
-import type { AppInfo, Automation, DisplaySettings, Rotation } from "../api/types";
+import type { AppInfo, Automation, DisplaySettings, PanelSettings, Rotation } from "../api/types";
+import { LedPanelSettings } from "../components/LedPanelSettings";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { PanelButton } from "../components/panel";
 import { Button, CopyField, Field, Loading, Notice, PageHeader, Panel, Select, TextInput } from "../components/ui";
@@ -16,6 +17,7 @@ const ROTATIONS: readonly Rotation[] = [0, 90, 180, 270];
 export function DisplaysPage() {
   const { api } = useApi();
   const settings = useResource<DisplaySettings>(() => api.displaySettings(), "display-settings");
+  const panel = useResource<PanelSettings>(() => api.panel(), "panel-settings");
   const [previewBrightness, setPreviewBrightness] = useState<number | undefined>(undefined);
 
   useEffect(() => {
@@ -33,7 +35,18 @@ export function DisplaysPage() {
           {settings.resource.data ? (
             <>
               <BrightnessPanel settings={settings.resource.data} onSaved={settings.set} onPreview={setPreviewBrightness} />
-              <GeometryPanel settings={settings.resource.data} onSaved={settings.set} />
+              {panel.resource.data ? (
+                <LedPanelSettings
+                  saved={panel.resource.data}
+                  display={settings.resource.data}
+                  onSaved={(next) => {
+                    panel.set(next);
+                    settings.reload();
+                  }}
+                />
+              ) : (
+                panel.resource.error && <Notice tone="error">{panel.resource.error.message}</Notice>
+              )}
             </>
           ) : settings.resource.error ? (
             <Notice tone="error">{settings.resource.error.message}</Notice>
@@ -43,13 +56,15 @@ export function DisplaysPage() {
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <DiagnosticsPanel />
+          {settings.resource.data && (
+            <GeometryPanel
+              key={`${settings.resource.data.width}x${settings.resource.data.height}`}
+              settings={settings.resource.data}
+              onSaved={settings.set}
+              lockedBy={panel.resource.data?.enabled ? panel.resource.data : null}
+            />
+          )}
           <LinksPanel />
-          <Panel title="Hardware">
-            <p className="text-sm leading-relaxed text-ink-dim">
-              HUB75 driver options — GPIO mapping, scan rate, colour correction and night dimming — arrive with hardware
-              support. Until then the browser emulator is the display.
-            </p>
-          </Panel>
         </div>
       </div>
     </>
@@ -139,7 +154,16 @@ function BrightnessPanel({
   );
 }
 
-function GeometryPanel({ settings, onSaved }: { readonly settings: DisplaySettings; readonly onSaved: (s: DisplaySettings) => void }) {
+function GeometryPanel({
+  settings,
+  onSaved,
+  lockedBy,
+}: {
+  readonly settings: DisplaySettings;
+  readonly onSaved: (s: DisplaySettings) => void;
+  /** While the LED panel output is on, its layout sets the size. */
+  readonly lockedBy: PanelSettings | null;
+}) {
   const { api } = useApi();
   const initial = guessLayout(settings.width, settings.height);
   const standard = PANEL_SIZES.includes(initial.panelWidth) && PANEL_SIZES.includes(initial.panelHeight);
@@ -182,42 +206,50 @@ function GeometryPanel({ settings, onSaved }: { readonly settings: DisplaySettin
   return (
     <Panel title="Matrix geometry">
       <form onSubmit={save} noValidate className="flex flex-col gap-4">
-        <div role="group" aria-label="Enter size as" className="flex gap-1">
-          <PanelButton pressed={mode === "panels"} onClick={() => { setMode("panels"); }}>
-            Panels
-          </PanelButton>
-          <PanelButton pressed={mode === "pixels"} onClick={() => { setMode("pixels"); }}>
-            Pixels
-          </PanelButton>
-        </div>
-        {mode === "panels" ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Field label="Panel width" htmlFor="pw">
-              <Select id="pw" value={panelWidth} onChange={(e) => { setPanelWidth(Number(e.target.value)); }}>
-                {PANEL_SIZES.map((s) => <option key={s} value={s}>{s} px</option>)}
-              </Select>
-            </Field>
-            <Field label="Panel height" htmlFor="ph">
-              <Select id="ph" value={panelHeight} onChange={(e) => { setPanelHeight(Number(e.target.value)); }}>
-                {PANEL_SIZES.map((s) => <option key={s} value={s}>{s} px</option>)}
-              </Select>
-            </Field>
-            <Field label="Chained" htmlFor="chain" hint="Side by side">
-              <TextInput id="chain" inputMode="numeric" value={chain} onChange={(e) => { setChain(e.target.value); }} />
-            </Field>
-            <Field label="Rows" htmlFor="rows" hint="Stacked">
-              <TextInput id="rows" inputMode="numeric" value={rows} onChange={(e) => { setRows(e.target.value); }} />
-            </Field>
-          </div>
+        {lockedBy ? (
+          <Notice>
+            The LED panel output is on, so the size follows its layout: {lockedBy.cols * lockedBy.chain_length}×{lockedBy.rows * lockedBy.parallel}. Change it in the LED panel section.
+          </Notice>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Width" htmlFor="w">
-              <TextInput id="w" inputMode="numeric" value={width} onChange={(e) => { setWidth(e.target.value); }} />
-            </Field>
-            <Field label="Height" htmlFor="h">
-              <TextInput id="h" inputMode="numeric" value={height} onChange={(e) => { setHeight(e.target.value); }} />
-            </Field>
-          </div>
+          <>
+            <div role="group" aria-label="Enter size as" className="flex gap-1">
+              <PanelButton pressed={mode === "panels"} onClick={() => { setMode("panels"); }}>
+                Panels
+              </PanelButton>
+              <PanelButton pressed={mode === "pixels"} onClick={() => { setMode("pixels"); }}>
+                Pixels
+              </PanelButton>
+            </div>
+            {mode === "panels" ? (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Panel width" htmlFor="pw">
+                  <Select id="pw" value={panelWidth} onChange={(e) => { setPanelWidth(Number(e.target.value)); }}>
+                    {PANEL_SIZES.map((s) => <option key={s} value={s}>{s} px</option>)}
+                  </Select>
+                </Field>
+                <Field label="Panel height" htmlFor="ph">
+                  <Select id="ph" value={panelHeight} onChange={(e) => { setPanelHeight(Number(e.target.value)); }}>
+                    {PANEL_SIZES.map((s) => <option key={s} value={s}>{s} px</option>)}
+                  </Select>
+                </Field>
+                <Field label="Chained" htmlFor="chain" hint="Side by side">
+                  <TextInput id="chain" inputMode="numeric" value={chain} onChange={(e) => { setChain(e.target.value); }} />
+                </Field>
+                <Field label="Rows" htmlFor="rows" hint="Stacked">
+                  <TextInput id="rows" inputMode="numeric" value={rows} onChange={(e) => { setRows(e.target.value); }} />
+                </Field>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Width" htmlFor="w">
+                  <TextInput id="w" inputMode="numeric" value={width} onChange={(e) => { setWidth(e.target.value); }} />
+                </Field>
+                <Field label="Height" htmlFor="h">
+                  <TextInput id="h" inputMode="numeric" value={height} onChange={(e) => { setHeight(e.target.value); }} />
+                </Field>
+              </div>
+            )}
+          </>
         )}
         <Field label="Mounting rotation" htmlFor="rotation" hint="Clockwise. Apps always render upright; the panel driver turns the image.">
           <Select id="rotation" value={rotation} onChange={(e) => { setRotation(Number(e.target.value) as Rotation); }}>

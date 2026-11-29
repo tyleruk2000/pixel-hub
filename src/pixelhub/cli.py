@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
+import os
 import sys
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pixelhub import __version__
 from pixelhub.config import (
@@ -20,13 +24,25 @@ from pixelhub.config import (
     parse_port,
     resolve_boot_config,
 )
+from pixelhub.privileges import PrivilegeError, ServiceUser, acting_as, drop_to, lookup_user
 from pixelhub.registry import PluginError, UnknownAppError
 from pixelhub.settings import MAX_DISPLAY_SIZE, MIN_DISPLAY_SIZE
 from pixelhub.store import StoreError
 
+if TYPE_CHECKING:
+    import uvicorn
+
+    from pixelhub.core.hub import Hub
+    from pixelhub.engine import Engine, Frame
+    from pixelhub.providers import ProviderManager
+
+RENDER_DATA_TIMEOUT = 15.0
+"""Seconds ``pixelhub render`` waits for an app's data providers."""
 EXIT_OK = 0
 EXIT_RENDER_FAILED = 1
 EXIT_USAGE = 2
+EXIT_RESTART = 75
+"""Asked to restart from the web UI; the systemd unit restarts on it (RestartForceExitStatus)."""
 
 
 def _port_arg(value: str) -> int:
@@ -70,6 +86,16 @@ def build_parser() -> argparse.ArgumentParser:
     run = commands.add_parser("run", help="serve the web UI, API and display stream")
     run.add_argument("--host", help="bind address (default: $PIXELHUB_HOST, else 127.0.0.1)")
     run.add_argument("--port", type=_port_arg, help="TCP port (default: $PIXELHUB_PORT, else 8080)")
+    run.add_argument(
+        "--user",
+        help="when started as root: start the LED panel driver, then run as this user "
+        "(the systemd service passes --user pixelhub)",
+    )
+    run.add_argument(
+        "--allow-root",
+        action="store_true",
+        help="allow the LED panel driver to start while staying root (not recommended)",
+    )
     run.set_defaults(handler=_run)
 
     render = commands.add_parser(
@@ -77,6 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render.add_argument("--app", required=True, help="app id, e.g. clock")
     render.add_argument("--out", type=Path, required=True, help="PNG file to write")
+    render.add_argument(
+        "--simulate",
+        action="store_true",
+        help="use simulated data for every data provider (no network access)",
+    )
     render.add_argument("--at", type=_time_arg, help="ISO 8601 time with offset to render")
     render.add_argument("--width", type=_display_size, help="default: the display's upright width")
     render.add_argument("--height", type=_display_size, help="default: its upright height")
@@ -101,19 +132,53 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         code: int = args.handler(args)
-    except (ConfigError, PluginError, StoreError) as exc:
+    except (ConfigError, PluginError, PrivilegeError, StoreError) as exc:
         print(f"pixelhub: {exc}", file=sys.stderr)
         return EXIT_USAGE
     return code
 
 
+def _service_user(args: argparse.Namespace) -> ServiceUser | None:
+    """The user to drop to after starting the panel driver, or None to stay as we are."""
+    user = lookup_user(args.user) if args.user else None
+    if os.geteuid() != 0:
+        if user is not None and user.uid != os.geteuid():
+            raise PrivilegeError(f"--user {user.name} needs PixelHub to be started as root")
+        return None
+    return user
+
+
+def _start_panel(hub: Hub, user: ServiceUser | None, *, allow_root: bool) -> None:
+    """Start the LED panel driver, unless that would leave us running as root unasked."""
+    log = logging.getLogger(__name__)
+    if user is None and os.geteuid() == 0 and not allow_root and hub.panel.settings.enabled:
+        log.warning("not starting the LED panel driver as root without --user")
+        hub.panel.refuse(
+            "PixelHub was started as root without --user, so the driver was not started (it "
+            "would keep the whole service running as root). Use the systemd service, which "
+            "passes --user pixelhub, or start PixelHub with --allow-root."
+        )
+        return
+    hub.panel.initialise()
+    if user is not None:
+        drop_to(user)
+        log.info("running as %s from now on", user.name)
+    elif os.geteuid() == 0:
+        log.warning("running as root (--allow-root)")
+
+
 def _run(args: argparse.Namespace) -> int:
+    """Serve. Started as root with ``--user``: open the store as that user, bind the socket and
+    start the LED panel driver as root, then drop to that user for good (``pixelhub.privileges``).
+    """
     import uvicorn  # noqa: PLC0415 - keep the other commands' start-up light
 
     from pixelhub.api import create_app  # noqa: PLC0415
 
     boot = resolve_boot_config(host=args.host, port=args.port, data_dir=args.data_dir)
-    app = create_app(boot)
+    user = _service_user(args)
+    with acting_as(user) if user else nullcontext():
+        app = create_app(boot)
     config = uvicorn.Config(
         app,
         host=boot.host,
@@ -122,9 +187,27 @@ def _run(args: argparse.Namespace) -> int:
         log_level=args.log_level,
         lifespan="on",
     )
+    sock = config.bind_socket()
+    _start_panel(app.state.hub, user, allow_root=args.allow_root)
+    server = uvicorn.Server(config)
+    restart = _RestartRequest(server)
+    if os.environ.get("INVOCATION_ID"):  # set by systemd: it starts us again after EXIT_RESTART
+        app.state.restart = restart
     # uvicorn handles SIGINT/SIGTERM: stops accepting, closes connections, runs lifespan shutdown.
-    uvicorn.Server(config).run()
-    return EXIT_OK
+    server.run(sockets=[sock])
+    return EXIT_RESTART if restart.requested else EXIT_OK
+
+
+class _RestartRequest:
+    """Stops the server gracefully and remembers that a restart was asked for."""
+
+    def __init__(self, server: uvicorn.Server) -> None:
+        self._server = server
+        self.requested = False
+
+    def __call__(self) -> None:
+        self.requested = True
+        self._server.should_exit = True
 
 
 def _render(args: argparse.Namespace) -> int:
@@ -132,9 +215,10 @@ def _render(args: argparse.Namespace) -> int:
     from pixelhub.clock import FixedClock, SystemClock  # noqa: PLC0415
     from pixelhub.core.hub import load_setting, preferences_from  # noqa: PLC0415
     from pixelhub.displays import HeadlessDisplay  # noqa: PLC0415
-    from pixelhub.engine import Engine, UnsupportedGeometryError  # noqa: PLC0415
+    from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError  # noqa: PLC0415
+    from pixelhub.providers import ProviderManager  # noqa: PLC0415
     from pixelhub.registry import build_registry  # noqa: PLC0415
-    from pixelhub.settings import DisplaySettings, GeneralSettings  # noqa: PLC0415
+    from pixelhub.settings import DataSettings, DisplaySettings, GeneralSettings  # noqa: PLC0415
     from pixelhub.store import Store  # noqa: PLC0415
 
     boot = resolve_boot_config(data_dir=args.data_dir)
@@ -142,13 +226,20 @@ def _render(args: argparse.Namespace) -> int:
     try:
         stored = store.settings()
         configs = {app_id: record.config for app_id, record in store.apps().items()}
+        secrets = {s.name: store.secret(s.name) for s in store.secrets()}
     finally:
         store.close()
     display = load_setting(stored, "display", DisplaySettings)
     general = load_setting(stored, "general", GeneralSettings)
+    data = load_setting(stored, "data", DataSettings)
     registry = build_registry(BUILTIN_APPS, plugin_dir=boot.plugin_dir, configs=configs)
     at: datetime | None = args.at or boot.fixed_time
     clock = FixedClock(at) if at is not None else SystemClock()
+    providers = ProviderManager(clock=clock)
+    if args.simulate:
+        providers.set_simulation(True)
+    else:
+        providers.set_simulation(data.simulate, data.overrides())
     logical_width, logical_height = display.logical_size
     width = args.width or logical_width
     height = args.height or logical_height
@@ -159,12 +250,9 @@ def _render(args: argparse.Namespace) -> int:
             clock=clock,
             brightness=display.brightness,
             preferences=preferences_from(general),
+            services=AppServices(providers, secrets.get),
         )
-        try:
-            registry.get(args.app)
-            frame = await engine.snapshot(args.app, width, height)
-        finally:
-            await engine.shutdown()
+        frame = await _render_with_data(engine, providers, args.app, width, height)
         HeadlessDisplay(args.out, width, height).submit(frame)
         return not frame.error
 
@@ -219,3 +307,28 @@ def _reset_password(args: argparse.Namespace) -> int:
         "complete setup with the new code it shows"
     )
     return EXIT_OK
+
+
+class _DiscardSink:
+    def submit(self, frame: object) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+async def _render_with_data(
+    engine: Engine, providers: ProviderManager, app_id: str, width: int, height: int
+) -> Frame:
+    """One frame, taken once the app's data providers have answered (or failed once)."""
+    providers.start()
+    try:
+        engine.registry.get(app_id)
+        async with engine.attached(app_id, width, height, _DiscardSink()):
+            with contextlib.suppress(TimeoutError):
+                await providers.wait_for_data(RENDER_DATA_TIMEOUT)
+            await asyncio.sleep(0.1)  # let the re-render that new data asked for run
+            return await engine.snapshot(app_id, width, height)
+    finally:
+        await engine.shutdown()
+        await providers.aclose()

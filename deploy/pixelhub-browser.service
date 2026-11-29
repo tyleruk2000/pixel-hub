@@ -1,0 +1,64 @@
+# PixelHub without an LED panel: browser displays, HDMI kiosks, any Linux box.
+# Installed as pixelhub.service by `scripts/install.sh --browser-only`.
+#
+# Runs as the pixelhub user from the start, with no capabilities and a strict
+# sandbox. Nothing here is specific to the Raspberry Pi.
+
+[Unit]
+Description=PixelHub display service (browser displays)
+Documentation=https://github.com/tyleruk2000/pixel-hub/blob/main/docs/raspberry-pi.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=exec
+User=pixelhub
+Group=pixelhub
+Environment=PIXELHUB_HOST=0.0.0.0
+Environment=PIXELHUB_PORT=8080
+Environment=PIXELHUB_DATA_DIR=/var/lib/pixelhub
+ExecStart=/opt/pixelhub/venv/bin/pixelhub run
+
+# See pixelhub.service for the restart policy (RestartSteps/RestartMaxDelaySec need systemd 254+).
+Restart=on-failure
+RestartSec=2
+RestartSteps=6
+RestartMaxDelaySec=60
+RestartForceExitStatus=75
+SuccessExitStatus=75
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# -- Hardening --------------------------------------------------------------------
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pixelhub
+PrivateTmp=yes
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Not set: MemoryDenyWriteExecute (libffi closures used by Python extensions need W+X).
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
+from pixelhub.providers import ProviderStatus
 from pixelhub.scheduler import Mode
 from pixelhub.sdk import AppManifest, HealthStatus
 from pixelhub.sdk.manifest import APP_ID_PATTERN
@@ -44,6 +45,8 @@ class HealthOut(HealthBrief):
 
     apps: dict[str, HealthStatus]
     problems: list[PluginProblemOut]
+    provider_errors: list[str] = []
+    """Data providers whose last fetch failed: ``key: message``."""
 
 
 class DisplayOut(BaseModel):
@@ -98,6 +101,8 @@ class AppOut(BaseModel):
     """On the main display right now."""
     renderable: bool
     """Fits the display's current (upright) size."""
+    providers: list[ProviderStatus] = []
+    """Data providers the app used in its current or last run."""
 
 
 class AppStateOut(BaseModel):
@@ -156,3 +161,23 @@ class SecretOut(BaseModel):
 
 class SecretIn(_In):
     value: str = Field(min_length=1, max_length=MAX_SECRET_LENGTH)
+
+
+# -- data providers ----------------------------------------------------------------------
+
+
+class ProviderOut(BaseModel):
+    id: str
+    mode: Literal["default", "live", "simulated"]
+    """The per-provider override; ``default`` follows the global setting."""
+    simulated: bool
+    """What the provider uses now."""
+    apps: list[str]
+    """Installed apps that declare this provider."""
+    entries: list[ProviderStatus]
+    """One per cached key (e.g. per location), subscribed or idle."""
+
+
+class ProvidersOut(BaseModel):
+    simulate: bool
+    providers: list[ProviderOut]

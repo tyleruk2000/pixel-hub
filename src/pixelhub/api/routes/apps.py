@@ -34,6 +34,7 @@ def app_out(hub: Hub, app: InstalledApp) -> AppOut:
         running=hub.engine.is_running(app_id),
         active=state.app == app_id,
         renderable=hub.can_render(app_id, state.width, state.height),
+        providers=hub.app_provider_statuses(app_id),
     )
 
 

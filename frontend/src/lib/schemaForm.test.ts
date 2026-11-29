@@ -107,3 +107,34 @@ describe("swatchHex", () => {
     expect(swatchHex("amber")).toBe("#000000");
   });
 });
+
+describe("list fields", () => {
+  // Abridged from the airport-weather and HF-conditions apps' Pydantic schemas.
+  const LISTS: JsonObject = {
+    properties: {
+      stations: { items: { type: "string" }, maxItems: 3, title: "Stations", type: "array" },
+      bands: { items: { enum: ["80-40", "30-20", "17-15"], type: "string" }, minItems: 1, uniqueItems: true, title: "Bands", type: "array" },
+      matrix: { items: { type: "array", items: { type: "integer" } }, type: "array", default: [] },
+    },
+    type: "object",
+  };
+  const [stations, bands, matrix] = describeSchema(LISTS);
+
+  it("recognises string lists, enum sets and leaves the rest as JSON", () => {
+    expect([stations?.kind, bands?.kind, matrix?.kind]).toEqual(["list", "multi", "json"]);
+    expect(bands?.options.map((o) => o.value)).toEqual(["80-40", "30-20", "17-15"]);
+  });
+
+  it("round-trips comma-separated text and keeps option order", () => {
+    if (!stations || !bands) throw new Error("specs missing");
+    expect(toFormValues([stations, bands], { stations: ["EGLL", "KJFK"], bands: ["17-15", "80-40"] })).toEqual({
+      stations: "EGLL, KJFK",
+      bands: "17-15,80-40",
+    });
+    expect(parseField(stations, " egll,kjfk  EDDF ")).toEqual({ ok: true, value: ["egll", "kjfk", "EDDF"] });
+    expect(parseField(stations, "")).toEqual({ ok: true, value: [] });
+    expect(parseField(stations, "A,B,C,D")).toEqual({ ok: false, error: "At most 3 items." });
+    expect(parseField(bands, "17-15,80-40,nonsense")).toEqual({ ok: true, value: ["80-40", "17-15"] });
+    expect(parseField(bands, "")).toEqual({ ok: false, error: "Choose at least one." });
+  });
+});

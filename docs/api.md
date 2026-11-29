@@ -73,9 +73,34 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /api/display/settings` | | `{width, height, brightness, rotation}` |
-| `PUT /api/display/settings` | same | Width and height 8–512, brightness 0–100, rotation 0/90/180/270. Applied live: display clients get a new hello. `422` if the idle clock would not fit |
+| `PUT /api/display/settings` | same | Width and height 8–512, brightness 0–100, rotation 0/90/180/270. Applied live: display clients get a new hello. `422` if the idle clock would not fit, or if the LED panel output is on and the size differs from its layout |
 | `POST /api/display/active` | `{app}` | Shows the app now and keeps it: rotation turns off and any override ends. Returns the scheduler status. `422` if the app is disabled or does not fit |
 | `GET /api/display/clients` | | Connected stream clients: `[{id, kind, app, address, user_agent, connected_at}]`; `kind` is `main`, `preview` or `monitor` |
+
+## LED panel (HUB75)
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/display/panel` | | The LED panel settings (below) |
+| `PUT /api/display/panel` | same | Saves them. While `enabled`, the display's `width`/`height` are set to the panel layout (`cols × chain_length` by `rows × parallel`). Brightness, rotation, `colour` and `enabled` (once the driver is running) apply live; the other options take effect after a restart. `422` for invalid values |
+| `GET /api/display/panel/status` | | `{state, message, library_version, running_as, restart_required, restart_reasons, active, frames_shown, frames_dropped}`. `state`: `not_installed`, `disabled`, `running` or `error`; `restart_reasons` lists the settings that differ from those the driver started with; `active` is those settings (or `null`) |
+| `POST /api/system/restart` | `{}` | `202 {restarting: true}`: PixelHub exits with status 75 and systemd starts it again. `409` when not running under the systemd service |
+
+Panel settings, named after the driver's `RGBMatrixOptions`:
+
+| Field | Values (default) |
+|---|---|
+| `enabled` | `false` |
+| `hardware_mapping` | `adafruit-hat` (default), `adafruit-hat-pwm`, `regular` |
+| `rows`, `cols` | rows per panel 8–64, even (`64`); columns per panel 16–256 (`64`) |
+| `chain_length`, `parallel` | 1–16 (`2`); 1–3, and 1 for the Adafruit mappings (`1`) |
+| `gpio_slowdown` | 0–10 (`2`) |
+| `panel_type` | `""` (default), `FM6126A`, `FM6127` |
+| `row_address_type`, `multiplexing` | 0–5 (`0`); 0–30 (`0`) |
+| `pwm_bits`, `pwm_lsb_nanoseconds` | 1–11 (`11`); 50–3000 (`130`) |
+| `led_rgb_sequence` | a permutation of `RGB` (`RGB`) |
+| `disable_hardware_pulsing` | `false` |
+| `colour` | `{red, green, blue}` gains 0–100 % (`100`), `gamma` 0.5–3.0 (`1.0`); panel output only |
 
 ## Automation
 
@@ -100,7 +125,7 @@ the clock is shown) or `setup`.
 | Method and path | Result |
 |---|---|
 | `GET /api/system` | Version, host name, platform, Python, uptime, CPU %, load, memory (PixelHub's RSS and the host's), free space on the data directory's disk, network interfaces. Sampled on request |
-| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `settings.changed`, `auth`. Identical events within 10 s are merged (`repeats` counts them, same `id`) |
+| `GET /api/events` | The last 200 events, newest first: `[{id, at, kind, level, message, app, repeats}]`. Kinds: `app.switched`, `app.error`, `display.connected`, `display.disconnected`, `display.panel`, `settings.changed`, `auth`. Identical events within 10 s are merged (`repeats` counts them, same `id`) |
 | `WS /ws/events` | Session cookie and same origin required (closes with `1008` otherwise). Sends `{"type":"snapshot","events":[…]}`, then `{"type":"event","event":{…}}` for each new or merged event |
 
 ## Settings

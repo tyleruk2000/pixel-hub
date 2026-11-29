@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 from pixelhub.engine import Frame
 from pixelhub.sdk import (
+    AppContext,
     AppManifest,
     AppPlugin,
     Canvas,
@@ -98,7 +99,7 @@ class SecondsApp(AppPlugin[NoConfig]):
         self.render_requests: list[RenderContext] = []
         self.update_requests: list[UpdateContext] = []
 
-    async def start(self) -> None:
+    async def start(self, ctx: AppContext) -> None:
         self.events.append("start")
 
     async def stop(self) -> None:
@@ -135,7 +136,7 @@ class FlakyApp(AppPlugin[NoConfig]):
 class BrokenStartApp(AppPlugin[NoConfig]):
     manifest = manifest("brokenstart")
 
-    async def start(self) -> None:
+    async def start(self, ctx: AppContext) -> None:
         raise OSError("device missing")
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:

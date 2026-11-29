@@ -17,6 +17,8 @@ the default.
 | `--host` (on `run`) | `PIXELHUB_HOST` | `127.0.0.1` | Address to listen on. `127.0.0.1` keeps PixelHub private to this machine; `0.0.0.0` serves your LAN |
 | `--port` (on `run`) | `PIXELHUB_PORT` | `8080` | TCP port |
 | `--data-dir` (before the command) | `PIXELHUB_DATA_DIR` | see below | Database, plugins and the pending setup code |
+| `--user` (on `run`) | | none | When started as root: start the LED panel driver, then run as this user for good. The systemd service passes `--user pixelhub` |
+| `--allow-root` (on `run`) | | off | Let the LED panel driver start while PixelHub stays root. Not recommended |
 
 ```bash
 uv run pixelhub run --host 0.0.0.0 --port 8080
@@ -43,8 +45,18 @@ Default location, per user:
 | Windows | `%LOCALAPPDATA%\PixelHub` |
 
 A system service should pass an explicit directory owned by its service user,
-for example `--data-dir /var/lib/pixelhub` (the Raspberry Pi installer in
-Phase 3 will do this).
+for example `--data-dir /var/lib/pixelhub` (the Raspberry Pi installer does
+this; see [raspberry-pi.md](raspberry-pi.md)).
+
+## LED panel
+
+The HUB75 driver's options (wiring, panel size and chaining, GPIO slowdown,
+panel chip, PWM timing, colour order) and colour correction are on the
+Displays page under **LED panel**; [api.md](api.md#led-panel-hub75) lists
+them with their ranges. They live in the database like every other setting.
+The driver starts only while PixelHub starts (it needs root at that moment),
+so changes other than brightness, rotation, colour and on/off show
+"restart required", with a button that restarts the systemd service.
 
 Contents:
 

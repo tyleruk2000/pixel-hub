@@ -20,6 +20,7 @@ EventKind = Literal[
     "display.disconnected",
     "settings.changed",
     "auth",
+    "display.panel",
 ]
 Level = Literal["info", "warning", "error"]
 

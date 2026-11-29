@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
 import { BACKUP_URL } from "../api/endpoints";
 import type { GeneralSettings, Health, Secret, SystemInfo } from "../api/types";
+import { DataSourcesPanel } from "../components/DataSourcesPanel";
 import { GeneralForm } from "../components/GeneralForm";
 import { Button, Field, Loading, Notice, PageHeader, Panel, StatusTag, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
@@ -34,6 +35,7 @@ export function SettingsPage() {
               <Loading />
             )}
           </Panel>
+          <DataSourcesPanel />
           <SecretsPanel />
           <BackupPanel onRestored={general.reload} />
         </div>
@@ -116,7 +118,7 @@ function SecretsPanel() {
           ))}
         </ul>
       ) : (
-        <p className="mb-4 text-sm text-ink-faint">No credentials stored. Built-in apps do not need any yet.</p>
+        <p className="mb-4 text-sm text-ink-faint">No credentials stored. The built-in apps need none.</p>
       )}
       <form onSubmit={save} noValidate className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start">
         <Field label="Name" htmlFor="secret-name" error={errors.name}>
@@ -212,6 +214,7 @@ function BackupPanel({ onRestored }: { readonly onRestored: () => void }) {
 function AboutPanel({ system, health }: { readonly system: SystemInfo | null; readonly health: Health | null }) {
   const problems = health?.problems ?? [];
   const unhealthy = Object.entries(health?.apps ?? {}).filter(([, h]) => h.status !== "ok");
+  const dataErrors = health?.provider_errors ?? [];
   return (
     <Panel title="Software & diagnostics" aside={health && <StatusTag status={health.status === "ok" ? "ok" : "degraded"}>{health.status === "ok" ? "Nominal" : "Degraded"}</StatusTag>}>
       {!system ? (
@@ -236,13 +239,18 @@ function AboutPanel({ system, health }: { readonly system: SystemInfo | null; re
           </dd>
         </dl>
       )}
-      {(problems.length > 0 || unhealthy.length > 0) && (
+      {(problems.length > 0 || unhealthy.length > 0 || dataErrors.length > 0) && (
         <ul className="mt-3 flex flex-col gap-2">
           {unhealthy.map(([id, h]) => (
             <li key={id}>
               <Notice tone={h.status === "failed" ? "error" : "warn"}>
                 <span className="font-mono">{id}</span>: {h.message}
               </Notice>
+            </li>
+          ))}
+          {dataErrors.map((line) => (
+            <li key={line}>
+              <Notice tone="warn">Data source {line}</Notice>
             </li>
           ))}
           {problems.map((p) => (

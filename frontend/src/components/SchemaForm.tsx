@@ -116,6 +116,49 @@ export function SchemaForm({ idPrefix, specs, values, errors, onChange, disabled
               </div>
             );
             break;
+          case "list":
+            control = (
+              <TextInput
+                {...common}
+                value={text}
+                placeholder="Separate with commas"
+                spellCheck={false}
+                autoCapitalize="characters"
+                onChange={(e) => { set(e.target.value); }}
+              />
+            );
+            break;
+          case "multi": {
+            const chosen = new Set(text.split(",").filter(Boolean));
+            control = (
+              <div id={id} role="group" aria-describedby={described} className="flex flex-wrap gap-1.5">
+                {spec.options.map((option) => {
+                  const key = typeof option.value === "string" ? option.value : option.key;
+                  const on = chosen.has(key);
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={disabled}
+                      onClick={() => {
+                        const next = new Set(chosen);
+                        if (on) next.delete(key);
+                        else next.add(key);
+                        set(spec.options.map((o) => (typeof o.value === "string" ? o.value : o.key)).filter((v) => next.has(v)).join(","));
+                      }}
+                      className={`h-9 rounded-xs border px-3 font-mono text-xs transition-colors disabled:opacity-40 ${
+                        on ? "border-amber-dim bg-panel-700 text-amber" : "border-hairline bg-panel-950 text-ink-faint hover:text-ink-dim"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+            break;
+          }
           case "json":
             control = (
               <textarea
