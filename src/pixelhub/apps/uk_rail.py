@@ -405,7 +405,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             body = draw_frame(
                 canvas,
                 ctx,
-                title=board_title(board),
+                title=board.crs if compact else board_title(board),
                 context=clock,
                 rule=ALERT if problem == "cancelled" else CAUTION if problem else GOOD,
                 footer=(reason or footer_calling(s, operator=c.show_operator)).upper(),
@@ -413,7 +413,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             )
             draw_detail(canvas, body, s, operator=c.show_operator, compact=compact)
             return
-        title = board_title(board)
+        title = board.crs if compact else board_title(board)
         if board.kind == "arrivals":
             title = f"{title} ARR"
         body = draw_frame(

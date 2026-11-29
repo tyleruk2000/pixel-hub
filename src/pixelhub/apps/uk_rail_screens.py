@@ -61,17 +61,19 @@ def board_rows(services: list[Service], *, compact: bool) -> list[list[str | Cel
     rows: list[list[str | Cell | None]] = []
     for s in services:
         text, color = expected(s, compact=compact)
+        if compact:  # no room for two times: when it actually goes, coloured by status
+            shown = text if estimate_is_time(text) else s.scheduled
+            rows.append([Cell(shown, color), s.place.upper()])
+            continue
         row: list[str | Cell | None] = [s.scheduled, s.place.upper()]
-        if not compact:
-            row.append(platform_text(s))
-        row.append(Cell(text, color))
+        row += [platform_text(s), Cell(text, color)]
         rows.append(row)
     return rows
 
 
 def board_columns(*, compact: bool) -> list[Column]:
     if compact:
-        return [Column(20), Column(0), Column(16, Align.RIGHT)]
+        return [Column(20), Column(0)]
     return [Column(20), Column(0), Column(12, Align.RIGHT), Column(36, Align.RIGHT)]
 
 
