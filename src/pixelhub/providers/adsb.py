@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict
 
 from pixelhub.providers.adsb_routes import Airport, Route, RouteLookup
 from pixelhub.providers.base import Provider, get_json
-from pixelhub.providers.geo import KM_PER_NM, destination, distance_km
+from pixelhub.providers.geo import KM_PER_NM, bearing_deg, destination, distance_km
 from pixelhub.providers.netguard import fetch_json, guarded_client
 
 if TYPE_CHECKING:
@@ -251,8 +251,9 @@ class SimulatedTraffic:
             fraction = (t / f.period_s + f.phase) % 1.0
             along = (fraction - 0.5) * span_km
             elapsed_s = fraction * f.period_s
-            lat, lon = destination(self.latitude, self.longitude, f.track + 90.0, f.offset_km)
-            lat, lon = destination(lat, lon, f.track, along)
+            base = destination(self.latitude, self.longitude, f.track + 90.0, f.offset_km)
+            lat, lon = destination(*base, f.track, along)
+            track = bearing_deg(lat, lon, *destination(*base, f.track, along + 1.0))
             altitude = max(500, round(f.altitude_ft + f.vertical_rate_fpm * (elapsed_s / 60 - 2)))
             aircraft.append(
                 Aircraft(
@@ -265,7 +266,7 @@ class SimulatedTraffic:
                     longitude=lon,
                     altitude_ft=altitude,
                     ground_speed_kt=f.ground_speed_kt,
-                    track_deg=f.track,
+                    track_deg=track,
                     vertical_rate_fpm=f.vertical_rate_fpm,
                     squawk=f"{4000 + i * 111:04d}",
                     military=f.military,

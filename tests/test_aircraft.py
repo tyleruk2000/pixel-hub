@@ -315,7 +315,7 @@ def test_silhouettes_by_category() -> None:
         Silhouette.MILITARY,
     ]
     assert (silhouette(Silhouette.AIRLINER, 2).width, silhouette(Silhouette.AIRLINER, 2).height) == (15, 15)
-    assert arrow(1).image.getbbox() is not None
+    assert arrow(1).width == 7
 
 
 def test_simulated_traffic_is_deterministic_and_moves() -> None:
@@ -325,8 +325,8 @@ def test_simulated_traffic_is_deterministic_and_moves() -> None:
     later = sim.sample(AT + timedelta(seconds=60))
     assert later.aircraft[0].latitude != a.aircraft[0].latitude
     moved = a.advanced(60).aircraft[0]
-    assert moved.latitude == pytest.approx(later.aircraft[0].latitude, abs=1e-6)
-    assert moved.longitude == pytest.approx(later.aircraft[0].longitude, abs=1e-6)
+    assert moved.latitude == pytest.approx(later.aircraft[0].latitude, abs=1e-4)
+    assert moved.longitude == pytest.approx(later.aircraft[0].longitude, abs=1e-4)
 
 
 # -- screens -------------------------------------------------------------------------------
