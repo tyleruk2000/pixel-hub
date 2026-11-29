@@ -161,8 +161,8 @@ def draw_timetable(
     capacity = max(1, body.height // row_h)
     first = 0
     if nxt is not None and len(sessions) > capacity:
-        first = min(sessions.index(nxt), len(sessions) - capacity)
-        first = max(0, first - 1)
+        # One finished session for context, then the next ones; never past the end.
+        first = max(0, min(sessions.index(nxt) - 1, len(sessions) - capacity))
     for i, s in enumerate(sessions[first : first + capacity]):
         y = body.y + i * row_h
         done = s.start is not None and s.start <= now

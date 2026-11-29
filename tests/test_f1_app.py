@@ -118,6 +118,18 @@ async def test_countdown_during_a_session_and_stale(tmp_path: Path) -> None:
     assert_golden(tester.render(128, 64).image, "f1_countdown_onnow_stale_128x64", tmp_path)
 
 
+async def test_compact_timetable_keeps_the_next_session_in_view(tmp_path: Path) -> None:
+    saturday = datetime(2026, 11, 28, 21, 0, tzinfo=UTC)
+    tester = AppTester(
+        F1App(F1Config(screens=["timetable"])),
+        now=saturday,
+        preferences=LONDON,
+        data={"jolpica": season()},
+    )
+    await tester.start()
+    assert_golden(tester.render(64, 32).image, "f1_timetable_race_next_64x32", tmp_path)
+
+
 @pytest.mark.parametrize(("state", "data"), [("waiting", None), ("error", TimeoutError("x"))])
 async def test_season_without_data(tmp_path: Path, state: str, data: object) -> None:
     tester = await started(F1Config(), {"jolpica": data})

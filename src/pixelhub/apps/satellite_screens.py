@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 from PIL import Image
 
-from pixelhub.apps.orbit import CIVIL_TWILIGHT, julian_date, solar_elevation_at, subsolar_point
+from pixelhub.apps.orbit import CIVIL_TWILIGHT, UNIX_EPOCH_JD, solar_elevation_at, subsolar_point
 from pixelhub.apps.passes import Pass, TrackPoint, position_at
-from pixelhub.apps.world_map import WorldMap, world_map
+from pixelhub.apps.world_map import world_map
 from pixelhub.render import Bitmap
 from pixelhub.sdk.screen import FAINT, LABEL, TEXT
 
@@ -27,28 +27,27 @@ SATELLITE: RGB = (255, 255, 255)
 HOME: RGB = (110, 185, 255)
 VISIBLE: RGB = (255, 190, 60)
 """Sunlit (could be seen): the same warm colour as the track."""
-SHADING_MINUTES = 5
+SHADING_SECONDS = 300
 """The day/night shading moves this often (the terminator moves 1.25 degrees)."""
 
 
 @lru_cache(maxsize=4)
-def _night(width: int, height: int, slot: int) -> Bitmap:
-    """Pixels of the map where the Sun is below civil twilight at time slot ``slot``."""
+def _night_land(width: int, height: int, slot: int) -> Bitmap:
+    """Land where the Sun is below civil twilight, for the ``slot``-th shading interval."""
     chart = world_map(width, height)
-    subsolar = subsolar_point(julian_date_of_slot(slot))
+    subsolar = subsolar_point(UNIX_EPOCH_JD + slot * SHADING_SECONDS / 86400.0)
     mask = Image.new("1", (chart.width, chart.height), 0)
     mask.putdata(
         [
-            1 if solar_elevation_at(*chart.latlon(x, y), subsolar) < CIVIL_TWILIGHT else 0
+            1
+            if chart.rows[y][x] == "#"
+            and solar_elevation_at(*chart.latlon(x, y), subsolar) < CIVIL_TWILIGHT
+            else 0
             for y in range(chart.height)
             for x in range(chart.width)
         ]
     )
     return Bitmap(mask)
-
-
-def julian_date_of_slot(slot: int) -> float:
-    return slot * SHADING_MINUTES * 60 / 86400.0 + 2440587.5
 
 
 def draw_map(
@@ -64,9 +63,8 @@ def draw_map(
     x0 = area.x + (area.width - chart.width) // 2
     y0 = area.y + (area.height - chart.height) // 2
     canvas.blit(chart.land, x0, y0, LAND_DAY)
-    slot = int(julian_to_slot(now))
-    land_night = _intersect(chart, _night(chart.width, chart.height, slot))
-    canvas.blit(land_night, x0, y0, LAND_NIGHT)
+    slot = int(now.timestamp() // SHADING_SECONDS)
+    canvas.blit(_night_land(chart.width, chart.height, slot), x0, y0, LAND_NIGHT)
     for point in track:
         xy = chart.xy(point.latitude, point.longitude)
         if xy is not None:
@@ -77,23 +75,6 @@ def draw_map(
     if here is not None and (xy := chart.xy(here.latitude, here.longitude)) is not None:
         _plus(canvas, x0 + xy[0], y0 + xy[1], SATELLITE, arm=1 if chart.width < 100 else 2)  # noqa: PLR2004
     return here
-
-
-def julian_to_slot(now: datetime) -> float:
-    return (julian_date(now) - 2440587.5) * 86400.0 / (SHADING_MINUTES * 60)
-
-
-@lru_cache(maxsize=4)
-def _intersect_cached(rows: tuple[str, ...], night: Bitmap) -> Bitmap:
-    land = Image.new("1", (len(rows[0]), len(rows)), 0)
-    land.putdata([1 if c == "#" else 0 for row in rows for c in row])
-    from PIL import ImageChops  # noqa: PLC0415
-
-    return Bitmap(ImageChops.logical_and(land, night.image))
-
-
-def _intersect(chart: WorldMap, night: Bitmap) -> Bitmap:
-    return _intersect_cached(chart.rows, night)
 
 
 def _plus(canvas: Canvas, x: int, y: int, color: RGB, *, arm: int) -> None:
@@ -111,9 +92,10 @@ def dome_xy(cx: int, cy: int, radius: int, azimuth: float, elevation: float) -> 
 
 
 def draw_dome(
-    canvas: Canvas, cx: int, cy: int, radius: int, sky_pass: Pass, now: datetime
+    canvas: Canvas, centre: tuple[int, int], radius: int, sky_pass: Pass, now: datetime
 ) -> None:
     """A polar plot of the sky (zenith in the centre, north up) with the pass track."""
+    cx, cy = centre
     for ring, step in ((radius, 8), (radius * 2 // 3, 15), (radius // 3, 30)):
         for degrees in range(0, 360, step):
             x, y = dome_xy(cx, cy, ring, degrees, 0.0)

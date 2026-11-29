@@ -1,17 +1,17 @@
 # A bare ESP32-S3 dev board wired to a HUB75 panel with the library's default ESP32-S3 pins.
 id: generic-esp32-s3-devkitc-hub75
 manufacturer: Espressif (dev board) + generic HUB75 wiring
-model: ESP32-S3-DevKitC-1 (N8R8 or N16R8) with hand-wired HUB75
+model: ESP32-S3-DevKitC-1 (N16R8 or N32R16V) with hand-wired HUB75
 sku: unknown
 hardware_revision: unknown
 product_url: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html
 status: experimental
 processor:
   soc: ESP32-S3
-  module: "ESP32-S3-WROOM-1-N8R8 or -N16R8 recommended (octal PSRAM); others work with internal-RAM DMA buffers"
+  module: "ESP32-S3-WROOM-1 (DevKitC-1-N16R8) or ESP32-S3-WROOM-2-N32R16V (DevKitC-1-N32R16V); the N8 and N8R2 variants are end of life"
   cpu: Xtensa LX7 dual core, up to 240 MHz
-flash: "depends on module (8 or 16 MB for the recommended ones)"
-psram: "8 MB octal for N8R8/N16R8"
+flash: "16 MB (N16R8) or 32 MB (N32R16V)"
+psram: "8 MB (N16R8) or 16 MB (N32R16V)"
 display:
   technology: led_matrix
   resolution: "unknown"
@@ -41,9 +41,9 @@ gpio_mapping:
     oe: 2
     clk: 41
 usb:
-  interface: "DevKitC-1 has both a USB-UART bridge port and a native USB port"
-  download_mode: "Automatic via the UART port; BOOT + RESET buttons otherwise"
-power: "Panels need their own 5 V supply (about 4 A per 64x64 panel at full white is a common rule of thumb; measure)."
+  interface: "Two ports: USB-to-UART (bridge chip not named by Espressif) and the ESP32-S3 native USB (USB 1.1 OTG, also JTAG)"
+  download_mode: "Hold Boot and press Reset (Espressif user guide). Automatic reset into download mode is not described there."
+power: "Panels need their own 5 V supply; Brian Lough recommends about 4 A per 64x64 panel with headroom (ESP32 Trinity setup guide); measure your panels."
 battery_support: none
 firmware_target:
   platformio_env: esp32s3-hub75
@@ -58,9 +58,9 @@ required_libraries:
 flashing:
   - "Any esptool or Web Serial flasher; merged image at offset 0x0 (display-protocol.md does not cover flashing; see docs/firmware-libraries.md)."
 known_limitations:
-  - "HUB75 inputs are nominally 5 V logic; many panels accept 3.3 V, but level shifting (e.g. 74HCT245) is unverified by this project for any panel."
-  - "Do not use the octal PSRAM pins (GPIO35-37 on OPI modules); the library's defaults already avoid them."
-  - "Long ribbon cables and Wi-Fi together can corrupt the image; keep the HUB75 lines short."
+  - "Panels are powered at 5 V and the ESP32-S3 drives 3.3 V logic; whether level shifting is needed depends on the panel and is unverified by this project."
+  - "On modules with octal PSRAM, GPIO35, GPIO36 and GPIO37 are taken by the PSRAM (ESP32-S3-WROOM-1 datasheet); the library's defaults avoid them."
+  - "The library warns that its high-frequency DMA signals may interfere with Wi-Fi on some board designs; a hand-wired build is untested."
 unknowns:
   - "Whether the reference Waveshare P2.5 64x64 panels work at 3.3 V logic from an ESP32-S3."
 evidence:
@@ -70,4 +70,10 @@ evidence:
   - url: https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA
     revision: 4f0cb20b727cc5780857be44a80a8e2b379a0e45
     supports: "README: S3 support, octal-only PSRAM DMA buffers, E pin required for 64x64, resolutions above 128x64 may exhaust internal SRAM, high-frequency DMA can interfere with Wi-Fi on some designs"
+  - url: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+    supports: "Ordering options (N32R16V, N16R8, EOL N8/N8R2), USB-to-UART and native USB ports, Boot/Reset download mode"
+  - url: https://github.com/witnessmenow/ESP32-Trinity/blob/master/setup.md
+    supports: "About 3 A for a 64x32 and 4 A for a 64x64 panel recommended, with headroom"
+  - url: https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf
+    supports: "IO35-IO37 connect to the octal PSRAM on R8 modules and are not available for other uses"
 last_verified: "2026-11-29"
