@@ -539,44 +539,35 @@ class AircraftApp(AppPlugin[AircraftConfig]):
     def _draw_table(self, canvas: Canvas, ctx: RenderContext, view: Sky, data: Freshness) -> None:
         units = self._units
         compact = frame_layout(canvas.width, canvas.height).compact
-        rows_shown = 3 if compact else TABLE_ROWS
-        nearest = view.in_range[:rows_shown]
+        nearest = view.in_range[: 3 if compact else TABLE_ROWS]
         alt_unit = "FT" if units == "imperial" else "M"
+        dist_unit = distance_text(0, units)[-2:]
+        radius = radius_text(self.config.radius, units)
         body = draw_frame(
             canvas,
             ctx,
             title="NEAREST",
-            context=f"ALT {alt_unit}"
+            context=f"DIST {dist_unit}"
             if compact
-            else f"ALT {alt_unit}  {len(view.in_range)} IN "
-            f"{radius_text(self.config.radius, units)}",
-            footer=f"{SOURCE_LABELS[self.config.source]}  DIST {distance_text(0, units)[-2:]}",
+            else f"ALT {alt_unit}  {len(view.in_range)} IN {radius}",
+            footer=f"{SOURCE_LABELS[self.config.source]}  DIST {dist_unit}",
             data=data,
         )
-        font = load_font("4x6")
         rows: list[list[str | None]] = []
         for s in nearest:
             a = s.aircraft
             alt = "GND" if a.on_ground else altitude_text(a.altitude_ft, units, unit=False)
             dist = distance_text(s.distance_km, units)[:-2]
-            rows.append([s.label, alt, dist, "" if compact else compass_point(s.bearing)])
-        widths = [26, 18, 0] if compact else [34, 28, 24, 0]
-        aligns = (
-            [Align.LEFT, Align.RIGHT, Align.RIGHT]
-            if compact
-            else [Align.LEFT, Align.RIGHT, Align.RIGHT, Align.RIGHT]
-        )
-        columns = [Column(w, al) for w, al in zip(widths, aligns, strict=True)]
+            point = compass_point(s.bearing)
+            rows.append([s.label, dist, point] if compact else [s.label, alt, dist, point])
+        if compact:  # no room for altitude: callsigns are never cut short
+            columns = [Column(28), Column(14, Align.RIGHT), Column(0, Align.RIGHT)]
+        else:
+            columns = [Column(34), Column(28, Align.RIGHT), Column(24, Align.RIGHT)]
+            columns.append(Column(0, Align.RIGHT))
         height = 8 if compact else 9
-        draw_table(
-            canvas,
-            body,
-            columns,
-            [r[: len(columns)] for r in rows],
-            font=font,
-            row_height=height,
-            gap=3,
-        )
+        font = load_font("4x6")
+        draw_table(canvas, body, columns, rows, font=font, row_height=height, gap=3)
         if compact:
             return
         for i, s in enumerate(nearest):  # a bearing arrow before the compass point
