@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import zoneinfo
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -47,13 +47,6 @@ def season() -> Any:
     )
 
 
-@pytest.fixture(autouse=True)
-def fresh_transport() -> Iterator[None]:
-    transport._TRANSPORTS.clear()
-    yield
-    transport._TRANSPORTS.clear()
-
-
 def replay_data() -> dict[str, object]:
     return {
         "jolpica": snapshot(season(), NOW),
@@ -63,11 +56,19 @@ def replay_data() -> dict[str, object]:
 
 
 async def started(
-    config: F1Config, data: Mapping[str, object], secrets: Mapping[str, str] | None = None
+    config: F1Config,
+    data: Mapping[str, object],
+    secrets: Mapping[str, str] | None = None,
+    actions: Sequence[str] = (),
 ) -> AppTester:
     tester = AppTester(F1App(config), now=NOW, preferences=LONDON, data=data, secrets=secrets or {})
     await tester.start()
+    for action in actions:
+        await tester.action(action)
     return tester
+
+
+PLAY = ("play",)
 
 
 def slot_time(at: datetime, slot: int, slots: int, seconds: int = 10) -> datetime:
@@ -168,7 +169,7 @@ async def test_replay_screens(
     tmp_path: Path, name: str, t: float, slot: int, size: tuple[int, int]
 ) -> None:
     width, height = size
-    tester = await started(F1Config(playback="playing", map_every=1), replay_data())
+    tester = await started(F1Config(map_every=1), replay_data(), actions=PLAY)
     # Playback started at NOW (the data was ready), so wall time NOW + t shows offset t;
     # page slots move that by under 10 s (cards show on every slot).
     at = NOW + timedelta(seconds=t)
@@ -180,31 +181,31 @@ async def test_replay_screens(
 
 async def test_replay_top_five_to_leader_paused(tmp_path: Path) -> None:
     tester = await started(
-        F1Config(playback="playing", rows="top", gap="leader", map_every=0), replay_data()
+        F1Config(rows="top", gap="leader", map_every=0), replay_data(), actions=PLAY
     )
     plugin = tester.app
     assert isinstance(plugin, F1App)
     # Pause 40 minutes in: the frozen position no longer moves.
     later = NOW + timedelta(minutes=40)
-    plugin.config = F1Config(playback="paused", rows="top", gap="leader", map_every=0)
     tester.now = later
-    await tester.start()
+    await tester.action("pause")
     canvas = tester.render(128, 64, now=later + timedelta(hours=1))
     assert_golden(canvas.image, "f1_replay_paused_top_128x64", tmp_path)
     assert plugin.state()["session"]["lap"] == 22  # 40 minutes in, under the safety car
 
 
 async def test_replay_loading_and_failed(tmp_path: Path) -> None:
-    tester = await started(F1Config(playback="playing"), {"jolpica": season(), "openf1": None})
+    tester = await started(F1Config(), {"jolpica": season(), "openf1": None}, actions=PLAY)
     assert_golden(tester.render(128, 64).image, "f1_replay_waiting_128x64", tmp_path)
     tester = await started(
-        F1Config(playback="playing"), {"jolpica": season(), "openf1": OSError("no route")}
+        F1Config(), {"jolpica": season(), "openf1": OSError("no route")}, actions=PLAY
     )
     assert_golden(tester.render(64, 32).image, "f1_replay_error_64x32", tmp_path)
 
 
 async def test_replay_waits_for_a_positive_sync_delay(tmp_path: Path) -> None:
-    tester = await started(F1Config(playback="playing", delay_s=30), replay_data())
+    sync = ("delay_up_10",) * 3
+    tester = await started(F1Config(), replay_data(), actions=(*PLAY, *sync))
     canvas = tester.render(128, 64, now=NOW + timedelta(seconds=12))
     assert_golden(canvas.image, "f1_replay_delay_128x64", tmp_path)
 
@@ -249,53 +250,92 @@ async def test_live_board_during_a_session(tmp_path: Path) -> None:
 # -- playback timing -----------------------------------------------------------------------
 
 
+SESSION = F1Config().spec.params
+
+
+def playing_at(now: datetime) -> transport.Transport:
+    return transport.play(transport.stopped(SESSION), REC, now).anchor(now)
+
+
 def test_delay_change_shifts_without_reanchoring() -> None:
-    first = transport.reconcile(None, F1Config(playback="playing"), REC, NOW).anchor(NOW)
+    first = playing_at(NOW)
     at = NOW + timedelta(minutes=10)
     assert first.position(REC, at) == pytest.approx(600)
-    later = transport.reconcile(first, F1Config(playback="playing", delay_s=8), REC, at)
+    later = transport.with_delay(first, 8)
     assert later.anchor_wall == first.anchor_wall
     assert later.position(REC, at) == pytest.approx(592)
+    assert transport.with_delay(first, 10_000).delay == transport.MAX_DELAY
 
 
 def test_speed_change_continues_from_here() -> None:
-    first = transport.reconcile(None, F1Config(playback="playing"), REC, NOW).anchor(NOW)
+    first = playing_at(NOW)
     at = NOW + timedelta(seconds=100)
-    fast = transport.reconcile(first, F1Config(playback="playing", speed=10), REC, at)
+    fast = transport.with_speed(first, 1, REC, at)
+    assert fast.speed == 2
     assert fast.position(REC, at) == pytest.approx(100)
-    assert fast.position(REC, at + timedelta(seconds=10)) == pytest.approx(200)
+    assert fast.position(REC, at + timedelta(seconds=10)) == pytest.approx(120)
+    assert transport.with_speed(first, -1, REC, at) == first  # already the slowest
 
 
-def test_pause_resume_and_stop() -> None:
-    playing = transport.reconcile(None, F1Config(playback="playing", speed=5), REC, NOW)
-    assert playing.anchor_wall is None  # pending until the data is in
+def test_pause_resume_restart_and_stop() -> None:
+    playing = transport.play(transport.stopped(SESSION), REC, NOW)
+    assert playing.pending  # until the data is in
     assert playing.position(REC, NOW + timedelta(hours=1)) == 0
-    playing = playing.anchor(NOW)
+    playing = transport.with_speed(playing.anchor(NOW), 1, REC, NOW)
+    playing = transport.with_speed(playing, 1, REC, NOW)  # 5x
     at = NOW + timedelta(seconds=60)
-    paused = transport.reconcile(playing, F1Config(playback="paused", speed=5), REC, at)
+    paused = transport.pause(playing, REC, at)
     assert paused.position(REC, at + timedelta(hours=1)) == pytest.approx(300)
-    resumed = transport.reconcile(paused, F1Config(playback="playing", speed=5), REC, at + YEAR)
+    resumed = transport.play(paused, REC, at + YEAR)
     assert resumed.position(REC, at + YEAR + timedelta(seconds=2)) == pytest.approx(310)
-    stopped = transport.reconcile(resumed, F1Config(playback="stopped"), REC, at)
-    restarted = transport.reconcile(stopped, F1Config(playback="playing"), REC, at)
+    restarted = transport.restart(resumed, REC, at)
     assert restarted.anchor(at).position(REC, at) == 0
-    other = transport.reconcile(
-        resumed, F1Config(playback="playing", replay_season=2025, speed=5), REC, at
-    )
-    assert other.anchor_wall is None  # a different session starts from the beginning
+    stopped = transport.stop(resumed, REC, at)
+    assert (stopped.state, stopped.speed) == ("stopped", 5)  # the speed is kept
+    other = transport.adopt(resumed, F1Config(replay_season=2025).spec.params)
+    assert other.state == "stopped"  # a different session starts afresh
+    assert transport.from_json(transport.to_json(resumed)) == resumed
 
 
 def test_speed_change_before_the_data_is_cached_keeps_the_place() -> None:
-    first = transport.reconcile(None, F1Config(playback="playing"), REC, NOW).anchor(NOW)
+    first = playing_at(NOW)
     at = NOW + timedelta(seconds=100)
-    fast = transport.reconcile(first, F1Config(playback="playing", speed=2), None, at)
+    fast = transport.with_speed(first, 1, None, at)
     assert fast.position(REC, at) == pytest.approx(100)
 
 
 def test_negative_delay_leads_and_the_end_holds() -> None:
-    early = transport.reconcile(None, F1Config(playback="playing", delay_s=-30), REC, NOW)
+    early = transport.with_delay(transport.play(transport.stopped(SESSION), REC, NOW), -30)
     assert early.anchor(NOW).position(REC, NOW) == pytest.approx(30)
     assert early.anchor(NOW).position(REC, NOW + YEAR) == REC.end
+
+
+async def test_replay_actions_and_their_availability() -> None:
+    tester = await started(F1Config(), replay_data())
+    offered = {a.id for a in tester.app.manifest.actions if a.available(tester.app.state())}
+    assert offered == {"play"}
+    assert "openf1" not in tester.subscriptions  # nothing is downloaded until play
+    await tester.action("play")
+    offered = {a.id for a in tester.app.manifest.actions if a.available(tester.app.state())}
+    assert {"pause", "faster", "stop", "delay_up_1"} <= offered
+    assert "play" not in offered
+    await tester.action("stop")
+    assert tester.subscriptions["openf1"].closed
+
+
+async def test_the_replay_survives_a_restart() -> None:
+    tester = await started(F1Config(), replay_data(), actions=PLAY)
+    await tester.stop()
+    tester.app = F1App(F1Config(gap="leader"))  # a settings change: a new instance
+    tester.now = NOW + timedelta(minutes=10)
+    await tester.start()
+    assert tester.app.state()["playback"]["state"] == "playing"
+    assert tester.app.state()["session"]["time"] == REC.time(600).isoformat()
+
+
+def test_old_configs_with_playback_fields_still_load() -> None:
+    old = {"playback": "playing", "speed": 10, "delay_s": 5, "gap": "leader"}
+    assert F1Config.model_validate(old).gap == "leader"
 
 
 def test_config_validation_and_spec() -> None:
@@ -315,7 +355,7 @@ def test_config_validation_and_spec() -> None:
 async def test_events_for_safety_car_finish_and_sessions() -> None:
     events: list[AppEvent] = []
     tester = AppTester(
-        F1App(F1Config(playback="playing", speed=60, session_alert_minutes=10)),
+        F1App(F1Config(session_alert_minutes=10)),
         now=NOW,
         preferences=LONDON,
         data=replay_data(),
@@ -327,6 +367,8 @@ async def test_events_for_safety_car_finish_and_sessions() -> None:
 
     tester.context = with_events  # type: ignore[method-assign]
     await tester.start()
+    for action in ("play", "faster", "faster", "faster", "faster", "faster"):  # 60x
+        await tester.action(action)
     plugin = tester.app
     for minute in range(5):
         tester.now = NOW + timedelta(minutes=minute)
