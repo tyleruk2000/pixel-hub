@@ -99,7 +99,13 @@ def decode(blob: bytes) -> Basemap:
         name = r.bytes(int(length)).decode("utf-8", errors="replace")
         lon, lat = r.varint() * float(quantum), r.varint() * float(quantum)
         places.append(Place(name, lat, lon, int(rank)))
-    return Basemap("", layers.get("land", ()), layers.get("coast", ()), layers.get("borders", ()), tuple(places))
+    return Basemap(
+        "",
+        layers.get("land", ()),
+        layers.get("coast", ()),
+        layers.get("borders", ()),
+        tuple(places),
+    )
 
 
 @cache

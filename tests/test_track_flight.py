@@ -150,10 +150,10 @@ async def test_lookup_requests_and_recorded_answers(ident: Ident, fixture: str, 
 
 def test_empty_answer_and_picking_the_freshest() -> None:
     empty = parse_readsb_json('{"ac": [], "msg": "No error", "now": 1795924395501, "total": 0}')
-    assert pick(empty, Ident("callsign", "BAW118")) is None
+    assert pick(empty) is None
     a = Aircraft(hex="aaaaaa", latitude=0, longitude=0, seen_s=40)
     b = Aircraft(hex="bbbbbb", latitude=0, longitude=0, seen_s=2)
-    assert pick(Traffic(aircraft=(a, b)), Ident("callsign", "X")) is b
+    assert pick(Traffic(aircraft=(a, b))) is b
 
 
 def test_quota_floor_and_budget() -> None:
@@ -271,10 +271,10 @@ async def test_events_come_from_observations_and_are_raised_once() -> None:
     first = phase_at(0.02)
     tester = EventTester(AircraftApp(config), now=first, preferences=PREFS, data={"adsb-lol": None})
     await tester.start()
-    (track,) = tester.app._tracks.tracks
+    (track,) = tester.app._tracks.tracks  # type: ignore[attr-defined]
     for f in (0.02, 0.1, 0.8, 0.85, 0.86, 0.97, 0.98):
         at = phase_at(f)
-        track.sub.set(snapshot(SIM.sample(at), at, simulated=True))  # type: ignore[attr-defined]
+        track.sub.set(snapshot(SIM.sample(at), at, simulated=True))
         tester.now = at
         await tester.app.update(UpdateContext(at, lambda: None, PREFS))
     assert [e.kind for e in tester.events] == [
@@ -421,7 +421,7 @@ async def page(state: str, name: str, *, flights: Mapping[str, object] = FLIGHT)
         now = at + timedelta(minutes=40)
     elif state == "waiting":
         data = {"adsb-lol": None}
-    config = AircraftConfig(view="track", tracked=[TrackedFlight(**flights)])  # type: ignore[arg-type]
+    config = AircraftConfig(view="track", tracked=[TrackedFlight(**flights)])
     tester = AppTester(AircraftApp(config), now=at, preferences=PREFS, data=data)
     await tester.start()
     image = tester.render(width, height, now, profile=profile).image

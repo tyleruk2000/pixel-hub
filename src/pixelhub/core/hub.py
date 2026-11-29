@@ -41,8 +41,8 @@ from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
 from pixelhub.integrations.ratelimit import TokenBucket
 from pixelhub.integrations.service import Integrations
-from pixelhub.integrations.simbridge import service as sim_bridge
 from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
+from pixelhub.integrations.simbridge import service as sim_bridge
 from pixelhub.net.address import WILDCARD_HOSTS, PublicAddress, in_container
 from pixelhub.net.settings import NetworkSettings, TlsSettings
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus

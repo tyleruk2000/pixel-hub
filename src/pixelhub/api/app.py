@@ -17,7 +17,6 @@ from pixelhub.api.routes import (
     apps,
     automation,
     hooks,
-    simbridge,
     integrations,
     manage,
     network,
@@ -26,6 +25,7 @@ from pixelhub.api.routes import (
     public,
     session,
     settings,
+    simbridge,
     targets,
 )
 from pixelhub.apps import BUILTIN_APPS

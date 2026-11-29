@@ -96,7 +96,9 @@ def _map(canvas: Canvas, style: Style, box: Rect, view: SatView) -> None:
     area = Rect(
         rect.x + (rect.width - width) // 2, rect.y + (rect.height - height) // 2, width, height
     )
-    proj = EquirectView(0.0, 0.0, 5.0, area.width / 360.0, area.x + area.width / 2, area.y + area.height / 2)
+    proj = EquirectView(
+        0.0, 0.0, 5.0, area.width / 360.0, area.x + area.width / 2, area.y + area.height / 2
+    )
     draw_basemap(canvas, style, area, proj)
     if style.eink:
         canvas.rect(area.x, area.y, area.width, area.height, style.text)

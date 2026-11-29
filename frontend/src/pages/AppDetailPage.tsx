@@ -154,13 +154,26 @@ function AppDetail({
         </Notice>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+      {/* Controls first on phones; beside the form on wide screens. */}
+      <div className="grid gap-4 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-5">
+        {(app.actions?.length ?? 0) > 0 && (
+          <Panel title="Controls" id="controls" className="lg:col-span-5 lg:col-start-8 lg:row-start-1" aside={app.running ? <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-green">Running</span> : undefined}>
+            {app.enabled ? (
+              <AppActions app={app} onChange={onChange} />
+            ) : (
+              <p className="text-sm text-ink-faint">Enable the app to use its controls.</p>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+              Also on the Overview while this app is showing, over MQTT and the API, and from a touch display’s buttons.
+            </p>
+          </Panel>
+        )}
         {app.id === "tiles" ? (
-          <div className="min-w-0 lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             <TilesEditor app={app} onSaved={onChange} message={message} setMessage={setMessage} />
           </div>
         ) : (
-        <Panel title="Configuration" className="lg:col-span-7" id="config">
+        <Panel title="Configuration" className="lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1" id="config">
           {specs.length === 0 ? (
             <p className="text-sm text-ink-faint">This app has no settings.</p>
           ) : (
@@ -190,19 +203,7 @@ function AppDetail({
           )}
         </Panel>
         )}
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
-          {(app.actions?.length ?? 0) > 0 && (
-            <Panel title="Controls" id="controls" aside={app.running ? <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-green">Running</span> : undefined}>
-              {app.enabled ? (
-                <AppActions app={app} onChange={onChange} />
-              ) : (
-                <p className="text-sm text-ink-faint">Enable the app to use its controls.</p>
-              )}
-              <p className="mt-3 text-xs leading-relaxed text-ink-faint">
-                Also on the Overview while this app is showing, over MQTT and the API, and from a touch display’s buttons.
-              </p>
-            </Panel>
-          )}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:col-start-8 lg:gap-5">
           <Panel title="Preview · saved settings" bodyClassName="p-0">
             {app.renderable ? <MatrixPreview app={app.id} label={`Preview of ${app.manifest.name}`} /> : <p className="p-4 text-sm text-ink-faint">No preview at this display size.</p>}
           </Panel>

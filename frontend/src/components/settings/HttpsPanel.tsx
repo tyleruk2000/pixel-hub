@@ -63,8 +63,8 @@ function HttpsBody({ status, restart, onChange }: { readonly status: HttpsStatus
         </Field>
         <Field label="Certificate" htmlFor="https-mode">
           <Select id="https-mode" value={draft.mode} onChange={(e) => { setDraft({ ...draft, mode: e.target.value === "imported" ? "imported" : "generated" }); }}>
-            <option value="generated">Generate one here (local CA)</option>
-            <option value="imported">Use my own certificate</option>
+            <option value="generated">Generated here</option>
+            <option value="imported">My own certificate</option>
           </Select>
         </Field>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
@@ -114,8 +114,17 @@ function CertDetails({ cert, title }: { readonly cert: CertInfo; readonly title:
     <section aria-label={title} className="border border-hairline bg-panel-950 p-3">
       <h3 className="label-engraved mb-2 text-ink-dim">{title}</h3>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
-        <dt className="text-ink-faint">Names</dt>
-        <dd className="break-all font-mono text-ink-dim">{[...cert.dns_names, ...cert.ip_addresses].join(", ") || cert.subject}</dd>
+        {cert.dns_names.length + cert.ip_addresses.length > 0 ? (
+          <>
+            <dt className="text-ink-faint">Names</dt>
+            <dd className="break-all font-mono text-ink-dim">{[...cert.dns_names, ...cert.ip_addresses].join(", ")}</dd>
+          </>
+        ) : (
+          <>
+            <dt className="text-ink-faint">Name</dt>
+            <dd className="break-words text-ink-dim">{cert.subject.split(",").find((part) => part.startsWith("CN="))?.slice(3) ?? cert.subject}</dd>
+          </>
+        )}
         <dt className="text-ink-faint">Expires</dt>
         <dd className={`font-mono ${days < 30 ? "text-amber" : "text-ink-dim"}`}>{cert.not_after.slice(0, 10)} · {days} days</dd>
         <dt className="text-ink-faint">SHA-256</dt>

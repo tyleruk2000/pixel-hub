@@ -64,7 +64,7 @@ class Ident:
     value: str
 
 
-def parse_ident(text: str) -> Ident:
+def parse_ident(text: str) -> Ident:  # noqa: PLR0911
     """A flight number, callsign, registration or ICAO address, as the owner typed it.
 
     ``BA118`` and ``BA 0118`` become the ICAO callsign ``BAW118`` (the first ICAO
@@ -100,8 +100,8 @@ def daily_requests(tracked: int, poll: timedelta, area_poll: timedelta | None) -
     return total
 
 
-def pick(traffic: Traffic, ident: Ident) -> Aircraft | None:
-    """The aircraft the answer is about (callsigns can be shared: the freshest)."""
+def pick(traffic: Traffic) -> Aircraft | None:
+    """The aircraft the answer is about (a callsign can be on several: the freshest)."""
     if not traffic.aircraft:
         return None
     return min(traffic.aircraft, key=lambda a: (a.seen_s if a.seen_s is not None else 1e9, a.hex))
@@ -138,16 +138,24 @@ class TrackedFlightProvider(Provider[Traffic]):
 
     @property
     def params(self) -> tuple[Hashable, ...]:
-        return ("track", self.ident.kind, self.ident.value, self.with_routes, int(self.refresh_interval.total_seconds()))
+        return (
+            "track",
+            self.ident.kind,
+            self.ident.value,
+            self.with_routes,
+            int(self.refresh_interval.total_seconds()),
+        )
 
     async def fetch(self, client: httpx.AsyncClient) -> Traffic:
         url = LOOKUP_URL.format(kind=self.ident.kind, value=quote(self.ident.value, safe=""))
         headers = {"x-api-key": self._api_key} if self._api_key else None
         traffic = traffic_from_wire(await get_json(client, url, _WireFeed, headers=headers))
-        found = pick(traffic, self.ident)
+        found = pick(traffic)
         traffic = traffic.model_copy(update={"aircraft": (found,) if found else ()})
         if self.with_routes and found is not None and found.callsign:
-            traffic = traffic.model_copy(update={"routes": await self._routes.lookup(client, [found.callsign])})
+            traffic = traffic.model_copy(
+                update={"routes": await self._routes.lookup(client, [found.callsign])}
+            )
         return traffic
 
     def simulated(self) -> SimulatedTrackedFlight:
@@ -173,10 +181,25 @@ class SimulatedTrackedFlight:
         if ends[0] is None or ends[1] is None:
             ends = [find_airport("BLR"), find_airport("LHR")]
         a, b = ends
-        assert a is not None and b is not None  # noqa: S101 - bundled airports
+        assert a is not None  # noqa: S101 - bundled airports
+        assert b is not None  # noqa: S101
         self.leg = _Leg(
-            Airport(icao=a.icao, iata=a.iata, name=a.name, city=a.city, latitude=a.latitude, longitude=a.longitude),
-            Airport(icao=b.icao, iata=b.iata, name=b.name, city=b.city, latitude=b.latitude, longitude=b.longitude),
+            Airport(
+                icao=a.icao,
+                iata=a.iata,
+                name=a.name,
+                city=a.city,
+                latitude=a.latitude,
+                longitude=a.longitude,
+            ),
+            Airport(
+                icao=b.icao,
+                iata=b.iata,
+                name=b.name,
+                city=b.city,
+                latitude=b.latitude,
+                longitude=b.longitude,
+            ),
         )
         hours = distance_km(a.latitude, a.longitude, b.latitude, b.longitude) / (480 * 1.852) + 0.4
         self.period_s = hours * 3600 / (1 - self.BEFORE - self.AFTER)
@@ -193,13 +216,25 @@ class SimulatedTrackedFlight:
         if flying <= 0 or flying >= 1:
             at = o if flying <= 0 else d
             plane = Aircraft(
-                hex=hexid, callsign=callsign, registration=registration, type_code="B789",
-                category="A5", latitude=at.latitude, longitude=at.longitude, on_ground=True,
-                ground_speed_kt=0.0, seen_s=1.0,
+                hex=hexid,
+                callsign=callsign,
+                registration=registration,
+                type_code="B789",
+                category="A5",
+                latitude=at.latitude,
+                longitude=at.longitude,
+                on_ground=True,
+                ground_speed_kt=0.0,
+                seen_s=1.0,
             )
             return Traffic(aircraft=(plane,), observed_at=now, routes=(route,))
         km = total * flying
-        lat, lon = destination(o.latitude, o.longitude, bearing_deg(o.latitude, o.longitude, d.latitude, d.longitude), km)
+        lat, lon = destination(
+            o.latitude,
+            o.longitude,
+            bearing_deg(o.latitude, o.longitude, d.latitude, d.longitude),
+            km,
+        )
         to_go = total - km
         climb = min(1.0, km / 250.0)
         descent = min(1.0, to_go / 220.0)
@@ -207,8 +242,17 @@ class SimulatedTrackedFlight:
         rate = 2200 if climb < 1 else (-1800 if descent < 1 else 0)
         speed = 480.0 if min(climb, descent) >= 1 else 300.0 + 180.0 * min(climb, descent)
         plane = Aircraft(
-            hex=hexid, callsign=callsign, registration=registration, type_code="B789", category="A5",
-            latitude=lat, longitude=lon, altitude_ft=int(altitude), ground_speed_kt=speed,
-            track_deg=bearing_deg(lat, lon, d.latitude, d.longitude), vertical_rate_fpm=rate, seen_s=1.0,
+            hex=hexid,
+            callsign=callsign,
+            registration=registration,
+            type_code="B789",
+            category="A5",
+            latitude=lat,
+            longitude=lon,
+            altitude_ft=int(altitude),
+            ground_speed_kt=speed,
+            track_deg=bearing_deg(lat, lon, d.latitude, d.longitude),
+            vertical_rate_fpm=rate,
+            seen_s=1.0,
         )
         return Traffic(aircraft=(plane,), observed_at=now, routes=(route,))

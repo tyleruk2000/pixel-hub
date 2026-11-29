@@ -177,9 +177,13 @@ class HttpsService:
             log.info("generated a new local certificate authority")
             self._path(SERVER_CERT).unlink(missing_ok=True)
         uncovered = tls.ca_permits(ca, [*dns, *ips])
+        # Global addresses on an interface (IPv6 especially) are simply left out; only
+        # the owner's public address deserves a warning.
+        public = (self._public_host() or "").strip("[]")
         self._warnings = [
-            f"{host} is outside what the local CA may vouch for; regenerate the CA to add it"
+            f"{host} is outside what the local CA may vouch for; make a new CA to add it"
             for host in uncovered
+            if host == public
         ]
         dns = [d for d in dns if d not in uncovered]
         ips = [i for i in ips if i not in uncovered]

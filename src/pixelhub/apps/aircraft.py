@@ -20,11 +20,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pixelhub.apps import aircraft_cards as cards
 from pixelhub.apps import aircraft_idle as idle
 from pixelhub.apps import aircraft_radar, aircraft_route, aircraft_views
+from pixelhub.apps import aircraft_track_view as track_view
 from pixelhub.apps.aircraft_art import arrow
 from pixelhub.apps.aircraft_events import fields_near, movements
-from pixelhub.apps import aircraft_track_view as track_view
 from pixelhub.apps.aircraft_hires import Scene, View, plain
-from pixelhub.apps.aircraft_track import TrackedFlight, TrackSet
 from pixelhub.apps.aircraft_sky import (
     Filters,
     Sighting,
@@ -39,6 +38,7 @@ from pixelhub.apps.aircraft_sky import (
     to_km,
 )
 from pixelhub.apps.aircraft_status import SEPARATOR, accent, status
+from pixelhub.apps.aircraft_track import TrackedFlight, TrackSet
 from pixelhub.providers.adsb import (
     ADSB_LOL_ATTRIBUTION,
     ADSB_LOL_ATTRIBUTION_URL,
@@ -216,7 +216,10 @@ class AircraftConfig(BaseModel):
         "minutes is about 840, so add an adsb_lol_api_key or poll less).",
     )
     landing_soon_minutes: int = Field(
-        default=20, ge=5, le=120, description="Raise aircraft.tracked_landing_soon this long before the estimate."
+        default=20,
+        ge=5,
+        le=120,
+        description="Raise aircraft.tracked_landing_soon this long before the estimate.",
     )
     keep_landed_minutes: int = Field(
         default=45, ge=5, le=720, description="Keep a landed flight's summary this long."
@@ -579,7 +582,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     # -- pixels ------------------------------------------------------------------------
 
-    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:  # noqa: PLR0911
         self._units = self.config.units or ctx.preferences.units
         if self._show_tracked(ctx):
             self._render_tracked(canvas, ctx)
@@ -750,7 +753,12 @@ class AircraftApp(AppPlugin[AircraftConfig]):
     def _render_tracked(self, canvas: Canvas, ctx: RenderContext) -> None:
         shown = self._tracks.statuses(ctx.now, ctx.preferences)
         paper = ctx.profile is RenderProfile.EINK
-        index = 0 if paper else (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step) % len(shown)
+        index = (
+            0
+            if paper
+            else (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step)
+            % len(shown)
+        )
         track, st = shown[index]
         data = Freshness.of(track.sub, ctx.now)
         snap = track.sub.snapshot
@@ -760,7 +768,15 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             track_view.draw_matrix(canvas, body, st, ctx.now)
             return
         style = style_for(ctx)
-        track_view.draw(canvas, style, ctx, st, data, units=self._units, fetched_at=snap.fetched_at if snap else None)
+        track_view.draw(
+            canvas,
+            style,
+            ctx,
+            st,
+            data,
+            units=self._units,
+            fetched_at=snap.fetched_at if snap else None,
+        )
         apply_burn_in_shift(canvas, ctx)
 
     def on_input(self, event: InputEvent) -> bool:

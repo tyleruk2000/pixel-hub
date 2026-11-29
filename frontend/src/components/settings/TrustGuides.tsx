@@ -41,7 +41,7 @@ export function TrustGuides({ fingerprint }: { readonly fingerprint: string | nu
           <div className="flex flex-col gap-1">
             <p className="label-engraved text-ink-faint">Or from a terminal</p>
             {guide.commands.map((command) => (
-              <pre key={command} className="overflow-x-auto border border-hairline bg-panel-950 px-3 py-2 font-mono text-[11px] text-ink">{command}</pre>
+              <pre key={command} className="whitespace-pre-wrap break-all border border-hairline bg-panel-950 px-3 py-2 font-mono text-[11px] text-ink">{command}</pre>
             ))}
           </div>
         )}

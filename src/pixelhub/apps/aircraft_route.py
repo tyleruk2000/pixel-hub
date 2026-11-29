@@ -26,7 +26,6 @@ from pixelhub.sdk.screen import FAINT, LABEL, TEXT, Rect
 from pixelhub.sdk.vector import Pen
 
 if TYPE_CHECKING:
-
     from pixelhub.apps.aircraft_sky import Sighting, Units
     from pixelhub.render import Canvas
 

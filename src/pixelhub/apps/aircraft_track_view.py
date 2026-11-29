@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from pixelhub.apps.aircraft_profiles import fit_length, profile_for, render
 from pixelhub.apps.aircraft_sky import FEET_PER_M, Units
 from pixelhub.apps.aircraft_status import ACCENTS, CIVIL
-from pixelhub.apps.aircraft_track import Status
+from pixelhub.apps.aircraft_track import ON_TIME_MIN, Status
 from pixelhub.providers.airlines import airline_for
 from pixelhub.providers.geo import KM_PER_NM
 from pixelhub.render import Align
@@ -29,7 +29,6 @@ from pixelhub.sdk.hires import (
     Style,
     cap,
     draw_fitted,
-    draw_label,
     draw_text,
     fit_size,
     width_of,
@@ -53,6 +52,8 @@ MILES_PER_KM = 0.621371
 DETAIL_SPAN = 28.0
 """Views spanning fewer degrees than this use the 1:50m basemap."""
 ROUTE: RGB = (255, 176, 0)
+LEVEL_FPM = 300
+"""Vertical rate (ft/min) beyond which the aircraft is climbing or descending."""
 MAX_DELAY_SHOWN = 180
 """A bigger difference from the schedule is more likely another day's flight: not shown."""
 
@@ -66,7 +67,7 @@ def duration(minutes: float, *, paper: bool) -> str:
     return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"  # noqa: PLR2004
 
 
-def headline(st: Status, ctx: RenderContext, *, paper: bool) -> tuple[str, bool]:
+def headline(st: Status, ctx: RenderContext, *, paper: bool) -> tuple[str, bool]:  # noqa: PLR0911
     """The sentence at the top and whether it holds an estimate."""
     f, name = st.flight, st.flight.name
     # Paper counts from the start of the five-minute window so the page holds until the
@@ -117,7 +118,8 @@ def facts(st: Status, ctx: RenderContext, units: Units) -> tuple[list[str], list
         dep = st.departed_at or st.departs
         arr = st.landed_at or st.eta
         o = f"{_city(route.origin)}{(' ' + clock_text(dep, ctx)) if dep else ''}"
-        d = f"{_city(route.destination)}{(' ' + clock_text(arr, ctx)) if arr else ''}{' est' if arr is st.eta and arr else ''}"
+        estimated = " est" if arr is not None and arr is st.eta else ""
+        d = f"{_city(route.destination)}{(' ' + clock_text(arr, ctx)) if arr else ''}{estimated}"
         left.append(f"{o} → {d}")
     a = st.aircraft
     if a is not None and st.phase in {"airborne", "lost"}:
@@ -135,13 +137,19 @@ def facts(st: Status, ctx: RenderContext, units: Units) -> tuple[list[str], list
             )
         rate = a.vertical_rate_fpm or 0
         parts.append(
-            "climbing" if rate >= 300 else "descending" if rate <= -300 else "in level flight"
-        )  # noqa: PLR2004
+            "climbing"
+            if rate >= LEVEL_FPM
+            else "descending"
+            if rate <= -LEVEL_FPM
+            else "in level flight"
+        )
         if st.delay_min is not None and abs(st.delay_min) <= MAX_DELAY_SHOWN:
-            d = st.delay_min
+            late = st.delay_min
             parts.append(
-                "on time" if abs(d) < 5 else f"{abs(d)} min {'early' if d < 0 else 'late'}"
-            )  # noqa: PLR2004
+                "on time"
+                if abs(late) < ON_TIME_MIN
+                else f"{abs(late)} min {'early' if late < 0 else 'late'}"
+            )
         left.append(" · ".join(parts))
     right: list[str] = []
     if st.flown_km is not None and st.left_km is not None and route is not None:
@@ -149,7 +157,8 @@ def facts(st: Status, ctx: RenderContext, units: Units) -> tuple[list[str], list
             right.append(f"{distance_text(st.flown_km, units)} flown")
         else:
             right.append(
-                f"{distance_text(st.flown_km, units)} flown · {distance_text(st.left_km, units)} to {_city(route.destination)}"
+                f"{distance_text(st.flown_km, units)} flown · "
+                f"{distance_text(st.left_km, units)} to {_city(route.destination)}"
             )
     if st.near:
         right.append(st.near)
@@ -259,8 +268,8 @@ def draw(
             size=m.em,
         )
         return
-    lines = max(len(left), len(rightf)) if not m.tall else len(left) + len(rightf)
-    foot_h = lines * (cap(size) + m.gap) + m.gap
+    rows = max(len(left), len(rightf)) if not m.tall else len(left) + len(rightf)
+    foot_h = rows * (cap(size) + m.gap) + m.gap
     bottom = canvas.height - m.margin - foot_h
     height = max(m.em * 3, bottom - top)
     if m.tall:
@@ -273,7 +282,7 @@ def draw(
     _footer(canvas, style, foot, left, rightf, tall=m.tall)
 
 
-def _stamp(
+def _stamp(  # noqa: PLR0917
     canvas: Canvas,
     style: Style,
     ctx: RenderContext,
@@ -330,7 +339,7 @@ def view_for(st: Status, rect: Rect, pad: float) -> tuple[EquirectView, list[tup
     return fit_equirect(points, rect, pad=pad, min_span=14.0), arc
 
 
-def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:
+def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:  # noqa: PLR0912
     m = Metrics.of(canvas.width, canvas.height)
     paper = style.eink
     view, arc = view_for(st, rect, pad=m.em * 2.2)
@@ -359,7 +368,7 @@ def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:
                 pen.line(done, ink, 3.0 if paper else 2.5)
             rest = pts[split:]
             for i in range(0, len(rest) - 1, 2):
-                pen.line([rest[i], rest[i + 1]], later, 1.5)
+                pen.line([rest[i], rest[i + 1]], later, 2.2 if paper else 1.5)
             for i, (px, py) in enumerate((pts[0], pts[-1])):
                 r = 4.5
                 if i == 0:
@@ -375,8 +384,9 @@ def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:
                     )
                     pen.circle(px, py, 1.8, fill=ink)
             obstacles += [Rect(round(x) - 6, round(y) - 6, 12, 12) for x, y in pts[::4]]
-    if plane is not None:
-        obstacles.append(_plane(canvas, style, rect, st, plane, pts, split))
+    if plane is not None and (st.phase in {"airborne", "lost"} or st.route is None):
+        # On the ground at an airport the marker says it: a profile would hide the code.
+        obstacles.append(_plane(canvas, style, st, at=plane, pts=pts, split=split))
     labels = []
     if st.route is not None:
         size = round(m.em * 1.05)
@@ -425,8 +435,8 @@ def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:
 def _plane(
     canvas: Canvas,
     style: Style,
-    rect: Rect,
     st: Status,
+    *,
     at: tuple[float, float],
     pts: list[tuple[float, float]],
     split: int,
@@ -438,8 +448,8 @@ def _plane(
     nxt = (
         pts[min(len(pts) - 1, split + 2)]
         if pts
-        else (at[0] + (1 if (a.track_deg or 90) < 180 else -1), at[1])
-    )  # noqa: PLR2004
+        else (at[0] + (1 if (a.track_deg or 90) < 180 else -1), at[1])  # noqa: PLR2004
+    )
     right = nxt[0] >= at[0]
     profile = profile_for(a)
     length = fit_length(profile, round(m.em * 4.2), round(m.em * 1.6))

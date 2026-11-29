@@ -16,11 +16,12 @@ Coordinates in are (latitude, longitude) in degrees; screen points out are
 from __future__ import annotations
 
 import math
+from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from pixelhub.sdk.screen import Rect
     from pixelhub.sdk.vector import Point
@@ -34,7 +35,13 @@ def wrap(delta: float) -> float:
     return (delta + 180.0) % 360.0 - 180.0
 
 
-class View(Protocol):
+class View(Hashable, Protocol):
+    """A map projection: screen position of a latitude and longitude about ``cx``, ``cy``."""
+
+    @property
+    def cx(self) -> float: ...
+    @property
+    def cy(self) -> float: ...
     def xy(self, latitude: float, longitude: float) -> Point: ...
 
 
@@ -66,7 +73,9 @@ class EquirectView:
         return self.cy - (latitude - self.lat_c) * self.scale
 
     def latlon(self, x: float, y: float) -> LatLon:
-        return self.lat_c - (y - self.cy) / self.scale, self.lon0 + (x - self.cx) / (self.k * self.scale)
+        return self.lat_c - (y - self.cy) / self.scale, self.lon0 + (x - self.cx) / (
+            self.k * self.scale
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +124,10 @@ def great_circle(a: LatLon, b: LatLon, n: int = 64) -> list[LatLon]:
         if omega < 1e-9:  # noqa: PLR2004
             w1, w2 = 1 - t, t
         else:
-            w1, w2 = math.sin((1 - t) * omega) / math.sin(omega), math.sin(t * omega) / math.sin(omega)
+            w1, w2 = (
+                math.sin((1 - t) * omega) / math.sin(omega),
+                math.sin(t * omega) / math.sin(omega),
+            )
         x, y, z = (w1 * p + w2 * q for p, q in zip(v1, v2, strict=True))
         out.append((math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))))
     return out
@@ -125,12 +137,12 @@ def unwrap(points: Sequence[LatLon], reference: float | None = None) -> list[Lat
     """Longitudes made continuous (no jumps of more than 180 between neighbours), the first
     brought within 180 of ``reference``: a path across the antimeridian stays in one piece."""
     out: list[LatLon] = []
-    for lat, lon in points:
+    for lat, raw in points:
         if not out:
-            lon = (reference + wrap(lon - reference)) if reference is not None else lon
+            lon = (reference + wrap(raw - reference)) if reference is not None else raw
         else:
             prev = out[-1][1]
-            lon = prev + wrap(lon - prev)
+            lon = prev + wrap(raw - prev)
         out.append((lat, lon))
     return out
 
@@ -156,7 +168,9 @@ def split_antimeridian(points: Sequence[LatLon]) -> list[list[LatLon]]:
 # -- fitting and clipping ----------------------------------------------------------------------
 
 
-def fit_equirect(points: Sequence[LatLon], rect: Rect, *, pad: float, min_span: float = 10.0) -> EquirectView:
+def fit_equirect(
+    points: Sequence[LatLon], rect: Rect, *, pad: float, min_span: float = 10.0
+) -> EquirectView:
     """The equirectangular view that shows ``points`` inside ``rect`` with ``pad`` pixels
     to spare and at least ``min_span`` degrees of latitude (the aspect is kept)."""
     lats = [p[0] for p in points]
@@ -169,17 +183,21 @@ def fit_equirect(points: Sequence[LatLon], rect: Rect, *, pad: float, min_span: 
     span_x = max((max(lons) - min(lons)) * k, min_span * 0.5)
     scale = min((rect.width - 2 * pad) / span_x, (rect.height - 2 * pad) / span_y)
     lat_c = (min(lats) + max(lats)) / 2
-    return EquirectView(wrap(lon0), lat_ts, lat_c, scale, rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return EquirectView(
+        wrap(lon0), lat_ts, lat_c, scale, rect.x + rect.width / 2, rect.y + rect.height / 2
+    )
 
 
-def fit_azimuthal(points: Sequence[LatLon], rect: Rect, *, pad: float, centre: LatLon | None = None) -> AzimuthalView:
+def fit_azimuthal(
+    points: Sequence[LatLon], rect: Rect, *, pad: float, centre: LatLon | None = None
+) -> AzimuthalView:
     """The azimuthal equidistant view about ``centre`` (default: the middle of the first
     and last point's great circle) that shows ``points`` inside ``rect``."""
     c = centre or great_circle(points[0], points[-1], 2)[1]
     probe = AzimuthalView(c[0], c[1], 1.0, 0.0, 0.0)
     xy = [probe.xy(*p) for p in points]
-    half_w = max(1.0, max(abs(x) for x, _ in xy))
-    half_h = max(1.0, max(abs(y) for _, y in xy))
+    half_w = max(1.0, *(abs(x) for x, _ in xy))
+    half_h = max(1.0, *(abs(y) for _, y in xy))
     scale = min((rect.width / 2 - pad) / half_w, (rect.height / 2 - pad) / half_h)
     return AzimuthalView(c[0], c[1], scale, rect.x + rect.width / 2, rect.y + rect.height / 2)
 
@@ -188,7 +206,7 @@ def clip_polygon(points: Sequence[Point], box: tuple[float, float, float, float]
     """Sutherland-Hodgman: ``points`` (a closed ring) clipped to ``box`` (x0, y0, x1, y1)."""
     x0, y0, x1, y1 = box
     out = list(points)
-    edges = (
+    edges: tuple[tuple[Callable[[Point], bool], Callable[[Point, Point], Point]], ...] = (
         (lambda p: p[0] >= x0, lambda a, b: _at_x(a, b, x0)),
         (lambda p: p[0] <= x1, lambda a, b: _at_x(a, b, x1)),
         (lambda p: p[1] >= y0, lambda a, b: _at_y(a, b, y0)),

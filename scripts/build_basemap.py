@@ -49,9 +49,11 @@ Point = tuple[float, float]
 def load(source: Path | None, scale: str, stem: str) -> dict[str, Any]:
     name = f"ne_{scale}_{stem}.geojson"
     if source is not None:
-        return json.loads((source / name).read_text(encoding="utf-8"))
+        data: dict[str, Any] = json.loads((source / name).read_text(encoding="utf-8"))
+        return data
     with urllib.request.urlopen(REPO + name, timeout=120) as response:  # noqa: S310 - fixed https URL
-        return json.loads(response.read())
+        loaded: dict[str, Any] = json.loads(response.read())
+        return loaded
 
 
 def simplify(points: list[Point], tolerance: float) -> list[Point]:
@@ -86,9 +88,13 @@ def rings(feature: dict[str, Any], kind: str) -> list[list[Point]]:
     kind_name = geometry.get("type")
     coords = geometry.get("coordinates") or []
     if kind == "polygon":
-        polygons = [coords] if kind_name == "Polygon" else coords if kind_name == "MultiPolygon" else []
+        polygons = (
+            [coords] if kind_name == "Polygon" else coords if kind_name == "MultiPolygon" else []
+        )
         return [[(x, y) for x, y, *_ in ring] for polygon in polygons for ring in polygon[:1]]
-    lines = [coords] if kind_name == "LineString" else coords if kind_name == "MultiLineString" else []
+    lines = (
+        [coords] if kind_name == "LineString" else coords if kind_name == "MultiLineString" else []
+    )
     return [[(x, y) for x, y, *_ in line] for line in lines]
 
 
@@ -141,12 +147,19 @@ def build(scale: str, source: Path | None) -> bytes:
         rank = int(props.get("scalerank", 99))
         if rank <= max_rank:
             lon, lat = feature["geometry"]["coordinates"][:2]
-            places.append((rank, -int(props.get("pop_max") or 0), str(props.get("name", "")), lat, lon))
+            places.append(
+                (rank, -int(props.get("pop_max") or 0), str(props.get("name", "")), lat, lon)
+            )
     places.sort()
     blob = bytearray(struct.pack("<I", len(places)))
-    for rank, _, name, lat, lon in places:
-        text = name.encode("utf-8")[:60]
-        blob += struct.pack("<BB", rank, len(text)) + text + varint(round(lon / quantum)) + varint(round(lat / quantum))
+    for rank, _, label, lat, lon in places:
+        text = label.encode("utf-8")[:60]
+        blob += (
+            struct.pack("<BB", rank, len(text))
+            + text
+            + varint(round(lon / quantum))
+            + varint(round(lat / quantum))
+        )
     body += blob
     return zlib.compress(bytes(body), 9)
 

@@ -60,10 +60,18 @@ class TrackedFlight(BaseModel):
     )
     label: str | None = Field(default=None, max_length=16, description='Who is on it, e.g. "Papa".')
     verb: Literal["lands", "arrives"] = "lands"
-    origin: str | None = Field(default=None, description="IATA or ICAO code; empty: from the route lookup.")
-    destination: str | None = Field(default=None, description="IATA or ICAO code; empty: from the route lookup.")
-    departs: str | None = Field(default=None, description="Scheduled departure HH:MM in your time zone.")
-    arrives: str | None = Field(default=None, description="Scheduled arrival HH:MM in your time zone.")
+    origin: str | None = Field(
+        default=None, description="IATA or ICAO code; empty: from the route lookup."
+    )
+    destination: str | None = Field(
+        default=None, description="IATA or ICAO code; empty: from the route lookup."
+    )
+    departs: str | None = Field(
+        default=None, description="Scheduled departure HH:MM in your time zone."
+    )
+    arrives: str | None = Field(
+        default=None, description="Scheduled arrival HH:MM in your time zone."
+    )
 
     @field_validator("flight")
     @classmethod
@@ -99,11 +107,27 @@ class TrackedFlight(BaseModel):
         return (self.origin, self.destination) if self.origin and self.destination else None
 
 
+def given_route(flight: TrackedFlight) -> Route | None:
+    """The route the owner typed in (origin and destination), if both are known."""
+    codes = flight.manual_route()
+    if codes is None:
+        return None
+    o, d = to_airport(codes[0]), to_airport(codes[1])
+    return Route(callsign="", origin=o, destination=d) if o and d else None
+
+
 def to_airport(code: str) -> Airport | None:
     info = find_airport(code)
     if info is None:
         return None
-    return Airport(icao=info.icao, iata=info.iata, name=info.name, city=info.city, latitude=info.latitude, longitude=info.longitude)
+    return Airport(
+        icao=info.icao,
+        iata=info.iata,
+        name=info.name,
+        city=info.city,
+        latitude=info.latitude,
+        longitude=info.longitude,
+    )
 
 
 @dataclass(slots=True)
@@ -140,7 +164,10 @@ class Tracker:
             self.landed_at = None
         else:
             self.seen_on_ground = True
-        if plane.on_ground and (self.was_airborne or (route is not None and _near(plane, route.destination, LANDED_NEAR_KM))):
+        if plane.on_ground and (
+            self.was_airborne
+            or (route is not None and _near(plane, route.destination, LANDED_NEAR_KM))
+        ):
             if self.landed_at is None:
                 self.landed_at = seen
                 events.append("landed")
@@ -202,8 +229,10 @@ def near_text(a: Aircraft) -> str | None:
     return f"near {name or found[0].code}"
 
 
-def status(flight: TrackedFlight, tracker: Tracker, now: datetime, preferences: Preferences) -> Status:
-    a, route = tracker.last, tracker.route
+def status(
+    flight: TrackedFlight, tracker: Tracker, now: datetime, preferences: Preferences
+) -> Status:
+    a, route = tracker.last, tracker.route or given_route(flight)
     phase: Phase = "unknown"
     if tracker.landed_at is not None:
         phase = "landed"
@@ -216,7 +245,11 @@ def status(flight: TrackedFlight, tracker: Tracker, now: datetime, preferences: 
     if a is not None and route is not None:
         o, d = route.origin, route.destination
         flown = distance_km(o.latitude, o.longitude, a.latitude, a.longitude)
-        left = 0.0 if phase == "landed" else distance_km(a.latitude, a.longitude, d.latitude, d.longitude)
+        left = (
+            0.0
+            if phase == "landed"
+            else distance_km(a.latitude, a.longitude, d.latitude, d.longitude)
+        )
     eta = None
     if phase == "airborne" and a is not None and left is not None and tracker.seen_at is not None:
         minutes = eta_minutes(left, a.ground_speed_kt)
@@ -228,7 +261,21 @@ def status(flight: TrackedFlight, tracker: Tracker, now: datetime, preferences: 
     if tracker.departed_at is None and phase in {"unknown", "ground"}:
         departs = scheduled(flight.departs, now, preferences)
     near = near_text(a) if a is not None and phase in {"airborne", "lost"} else None
-    return Status(flight, phase, a, tracker.seen_at, route, flown, left, eta, delay, departs, near, tracker.landed_at, tracker.departed_at)
+    return Status(
+        flight,
+        phase,
+        a,
+        tracker.seen_at,
+        route,
+        flown,
+        left,
+        eta,
+        delay,
+        departs,
+        near,
+        tracker.landed_at,
+        tracker.departed_at,
+    )
 
 
 @dataclass(slots=True)
@@ -241,7 +288,9 @@ class Track:
 class TrackSet:
     """The tracked flights of one app: subscriptions, observations, events, statuses."""
 
-    def __init__(self, flights: list[TrackedFlight], *, keep_landed: timedelta, landing_soon: timedelta) -> None:
+    def __init__(
+        self, flights: list[TrackedFlight], *, keep_landed: timedelta, landing_soon: timedelta
+    ) -> None:
         self.flights = flights
         self.keep_landed = keep_landed
         self.landing_soon = landing_soon
@@ -249,7 +298,9 @@ class TrackSet:
 
     def start(self, ctx: AppContext, *, api_key: str | None, poll: timedelta, routes: bool) -> None:
         for f in self.flights:
-            provider = TrackedFlightProvider(f.ident, api_key=api_key, poll=poll, routes=routes, simulated_route=f.manual_route())
+            provider = TrackedFlightProvider(
+                f.ident, api_key=api_key, poll=poll, routes=routes, simulated_route=f.manual_route()
+            )
             self.tracks.append(Track(f, ctx.subscribe(provider)))
 
     def stop(self) -> None:
@@ -263,23 +314,39 @@ class TrackSet:
             snap = t.sub.snapshot
             if snap is None:
                 continue
-            manual = None
-            if (codes := t.flight.manual_route()) is not None:
-                o, d = to_airport(codes[0]), to_airport(codes[1])
-                manual = Route(callsign="", origin=o, destination=d) if o and d else None
+            manual = given_route(t.flight)
             name = t.flight.name
             key = f"track:{t.flight.flight}"
             for event in t.tracker.observe(snap.value, snap.fetched_at, manual):
                 if event == "departed":
-                    emit("aircraft.tracked_departed", f"{key}:dep", f"{name} has departed", t.flight.flight)
+                    emit(
+                        "aircraft.tracked_departed",
+                        f"{key}:dep",
+                        f"{name} has departed",
+                        t.flight.flight,
+                    )
                     t.tracker.fired.discard("soon")
                 else:
-                    emit("aircraft.tracked_landed", f"{key}:land", f"{name} has landed", t.flight.flight)
+                    emit(
+                        "aircraft.tracked_landed",
+                        f"{key}:land",
+                        f"{name} has landed",
+                        t.flight.flight,
+                    )
             st = status(t.flight, t.tracker, now, preferences)
-            if st.eta is not None and st.eta - now <= self.landing_soon and "soon" not in t.tracker.fired:
+            if (
+                st.eta is not None
+                and st.eta - now <= self.landing_soon
+                and "soon" not in t.tracker.fired
+            ):
                 t.tracker.fired.add("soon")
                 minutes = max(1, round((st.eta - now).total_seconds() / 60))
-                emit("aircraft.tracked_landing_soon", f"{key}:soon", f"{name} {t.flight.verb} in ~{minutes} min", f"{t.flight.flight} EST")
+                emit(
+                    "aircraft.tracked_landing_soon",
+                    f"{key}:soon",
+                    f"{name} {t.flight.verb} in ~{minutes} min",
+                    f"{t.flight.flight} EST",
+                )
 
     def statuses(self, now: datetime, preferences: Preferences) -> list[tuple[Track, Status]]:
         """Flights worth showing: not landed longer ago than ``keep_landed``; airborne first."""

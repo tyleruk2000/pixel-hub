@@ -90,7 +90,10 @@ def _visible(points: Sequence[Point], w: float, h: float) -> bool:
 
 
 @lru_cache(maxsize=12)
-def _layer(view: View, w: int, h: int, scale: Scale, look: MapLook, paper: bool) -> Image.Image:
+def _layer(
+    view: View, size: tuple[int, int], scale: Scale, look: MapLook, *, paper: bool
+) -> Image.Image:
+    w, h = size
     ss = 1 if paper else SUPERSAMPLE
     big = (w * ss, h * ss)
     data = basemap(scale)
@@ -112,13 +115,23 @@ def _layer(view: View, w: int, h: int, scale: Scale, look: MapLook, paper: bool)
                 run: list[Point] = []
                 for p in pts:
                     if run and abs(p[0] - run[-1][0]) > w:  # wrapped round the world
-                        dl.line([(x * ss, y * ss) for x, y in run], fill=(*colour, 255), width=width * ss)
+                        dl.line(
+                            [(x * ss, y * ss) for x, y in run],
+                            fill=(*colour, 255),
+                            width=width * ss,
+                        )
                         run = []
                     run.append(p)
                 if len(run) > 1:
-                    dl.line([(x * ss, y * ss) for x, y in run], fill=(*colour, 255), width=width * ss)
+                    dl.line(
+                        [(x * ss, y * ss) for x, y in run], fill=(*colour, 255), width=width * ss
+                    )
     image = Image.new("RGB", big, look.sea)
-    mask = land if look.pattern is None else ImageChops.multiply(land, pattern_mask(look.pattern, *big, (0, 0)))
+    mask = (
+        land
+        if look.pattern is None
+        else ImageChops.multiply(land, pattern_mask(look.pattern, *big, (0, 0)))
+    )
     if not paper or look.pattern is not None:
         image.paste(look.land, (0, 0), mask)
     image.paste(lines, (0, 0), lines)
@@ -131,20 +144,36 @@ def local(view: View, rect: Rect) -> View:
 
 
 def draw_basemap(
-    canvas: Canvas, style: Style, rect: Rect, view: View, *, scale: Scale = "110m", look: MapLook | None = None
+    canvas: Canvas,
+    style: Style,
+    rect: Rect,
+    view: View,
+    *,
+    scale: Scale = "110m",
+    look: MapLook | None = None,
 ) -> None:
     """Sea, land, coasts and borders inside ``rect`` (cached per view and size)."""
     chosen = look or map_look(style)
-    layer = _layer(_rounded(local(view, rect)), rect.width, rect.height, scale, chosen, style.eink)
+    layer = _layer(
+        _rounded(local(view, rect)), (rect.width, rect.height), scale, chosen, paper=style.eink
+    )
     canvas.image.paste(layer, (rect.x, rect.y))
 
 
 def _rounded(view: View) -> View:
     """Views that differ by less than a pixel share a cached layer."""
     if isinstance(view, EquirectView):
-        return dataclasses.replace(view, lon0=round(view.lon0, 3), lat_ts=round(view.lat_ts, 2), lat_c=round(view.lat_c, 3), scale=round(view.scale, 3))
+        return dataclasses.replace(
+            view,
+            lon0=round(view.lon0, 3),
+            lat_ts=round(view.lat_ts, 2),
+            lat_c=round(view.lat_c, 3),
+            scale=round(view.scale, 3),
+        )
     if isinstance(view, AzimuthalView):
-        return dataclasses.replace(view, lat0=round(view.lat0, 3), lon0=round(view.lon0, 3), scale=round(view.scale, 6))
+        return dataclasses.replace(
+            view, lat0=round(view.lat0, 3), lon0=round(view.lon0, 3), scale=round(view.scale, 6)
+        )
     return view
 
 
@@ -168,7 +197,9 @@ def draw_places(
         x, y = view.xy(place.latitude, place.longitude)
         if rect.x + 4 <= x <= rect.right - 4 and rect.y + 4 <= y <= rect.bottom - 4:
             candidates.append((place.name, x, y))
-    requests = [LabelRequest(x, y, width_of(name, size) + 2, cap(size) + 4) for name, x, y in candidates]
+    requests = [
+        LabelRequest(x, y, width_of(name, size) + 2, cap(size) + 4) for name, x, y in candidates
+    ]
     dots = [Rect(round(x) - 2, round(y) - 2, 5, 5) for _, x, y in candidates]
     boxes = place_labels(requests, rect.inset(2, 2), gap=4, obstacles=[*obstacles, *dots])
     used: list[Rect] = []

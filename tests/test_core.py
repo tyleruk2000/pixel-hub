@@ -13,10 +13,10 @@ from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.core.applogs import LINES_PER_APP, AppLogs
 from pixelhub.core.events import HISTORY, SUBSCRIBER_BUFFER, EventLog
 from pixelhub.core.hub import setup_address
-from pixelhub.net.address import PublicAddress
 from pixelhub.core.watch import Watched
 from pixelhub.displays import to_panel
 from pixelhub.engine import Frame
+from pixelhub.net.address import PublicAddress
 from pixelhub.render import Canvas
 from pixelhub.sdk import RenderContext
 from tests.fakes import T0, settle
