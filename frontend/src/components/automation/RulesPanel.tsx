@@ -1,7 +1,7 @@
-import type { Dispatch } from "react";
-import type { AppInfo, AutomationSettings, SchedulerStatus } from "../../api/types";
-import { errorIndices, errorsUnder, MAX_RULES, newRule, targetLabel, type Action } from "../../lib/automation/form";
-import { describeDays, overlapWarnings, ruleColour } from "../../lib/automation/timeline";
+import { useMemo, useState, type Dispatch } from "react";
+import type { AppInfo, AutomationSettings, ScheduleRule, SchedulerStatus, Weekday } from "../../api/types";
+import { errorIndices, errorsUnder, MAX_RULES, newRule, RAIL_APP, targetLabel, trainRule, type Action } from "../../lib/automation/form";
+import { describeDays, overlapWarnings, planWeek, ruleColour, WEEKEND } from "../../lib/automation/timeline";
 import { Button, Field, Panel, TextInput, Toggle } from "../ui";
 import { DayPicker, EditorRow, TargetSelect, TimeField } from "./controls";
 import { WeekTimeline } from "./WeekTimeline";
@@ -28,105 +28,164 @@ export function RulesPanel({
   readonly open: number | null;
   readonly onOpen: (index: number | null) => void;
 }) {
-  const warnings = overlapWarnings(settings.rules);
+  const [day, setDay] = useState<Weekday | null>(null);
+  const plan = useMemo(() => planWeek(settings, apps), [settings, apps]);
+  const warnings = useMemo(() => overlapWarnings(plan.rules), [plan.rules]);
   const invalid = errorIndices(errors, "rules");
-  const defaultLabel = `Default · ${targetLabel(settings.default, settings, name).replace("▸ ", "")}`;
+  const canAdd = settings.rules.length < MAX_RULES;
+  const train = trainRule();
+  const canStartTrains = apps.some((app) => app.id === RAIL_APP) && !settings.rules.some((rule) => rule.name === train.name);
+
+  const edit = (index: number) => {
+    onOpen(index);
+    window.requestAnimationFrame(() => {
+      const field = document.getElementById(`rule-${index}-name`);
+      field?.scrollIntoView({ block: "center" });
+      field?.focus({ preventScroll: true });
+    });
+  };
+
+  const add = (rule: Omit<ScheduleRule, "id">) => {
+    dispatch({ type: "rule.add", rule });
+    setDay(rule.days[0] ?? null);
+    edit(settings.rules.length);
+  };
+
+  const basicRule = () => ({ ...newRule(settings, apps[0]?.id ?? "clock"), target: plan.fallback.target });
 
   return (
-    <Panel title="Schedule" id="schedule" bodyClassName="p-0" aside={<span className="font-mono text-[10.5px] text-ink-faint">{timeZone}</span>}>
-      <div className="border-b border-hairline px-3 py-4 sm:px-4">
-        <WeekTimeline rules={settings.rules} night={settings.night} timeZone={timeZone} defaultLabel={defaultLabel} selected={open} onSelect={onOpen} />
+    <Panel title="Main display schedule" id="schedule" className="scroll-mt-20" bodyClassName="p-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-3 pt-4 pb-3 sm:px-4">
+        <p className="max-w-lg text-sm leading-relaxed text-ink-dim">
+          The main display and devices set to Follow main use this schedule. Independent devices can use their own app or playlist.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" disabled={!canAdd} onClick={() => { add(basicRule()); }}>+ Add rule</Button>
+          <a href="#playlists" className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-dim transition-colors hover:border-hairline-strong hover:text-ink">
+            Edit playlists <span aria-hidden="true" className="ml-1.5">↓</span>
+          </a>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 px-3 pb-4 sm:px-4" aria-label="Rule starters" role="group">
+        {canStartTrains && (
+          <Button size="sm" disabled={!canAdd} onClick={() => { add(train); }}>
+            Morning trains <span className="tracking-normal text-ink-dim">Mon–Fri · 09:00–10:00</span>
+          </Button>
+        )}
+        <Button size="sm" disabled={!canAdd} onClick={() => { add({ ...basicRule(), name: "Weekend", days: WEEKEND, start: "10:00", end: "12:00" }); }}>
+          Weekend rule
+        </Button>
+      </div>
+      <div className="border-b border-hairline px-3 pb-4 sm:px-4">
+        <WeekTimeline plan={plan} settings={settings} day={day} onDay={setDay} timeZone={timeZone} name={name} onSelect={edit} />
+        {settings.night.enabled && settings.night.app && (
+          <p className="pt-2 text-xs text-ink-dim">Night mode can show {name(settings.night.app)} during its window.</p>
+        )}
       </div>
       {settings.rules.length === 0 ? (
-        <p className="px-4 py-5 text-sm leading-relaxed text-ink-faint">
-          No rules yet: the display shows the default all week. Add a rule such as “weekdays 06:30–08:30 → Morning”.
-        </p>
+        <p className="px-4 py-4 text-sm text-ink-dim">No scheduled rules. Add one to choose when an app or playlist plays.</p>
       ) : (
-        <ol className="divide-y divide-hairline" aria-label="Schedule rules, highest priority first">
-          {settings.rules.map((rule, index) => {
-            const err = errorsUnder(errors, `rules.${index}.`);
-            const ruleWarnings = warnings.get(index) ?? [];
-            const live = status.rule === rule.id;
-            return (
-              <EditorRow
-                key={rule.id}
-                open={open === index}
-                invalid={invalid.has(index)}
-                onToggle={() => {
-                  onOpen(open === index ? null : index);
-                }}
-                marker={
-                  <span className="flex w-5 flex-col items-center gap-1">
-                    <span aria-hidden="true" className="size-2.5 rounded-xs" style={{ backgroundColor: rule.enabled ? ruleColour(index) : "transparent", border: rule.enabled ? undefined : `1px solid ${ruleColour(index)}` }} />
-                    <span className="font-mono text-[9.5px] text-ink-faint tabular-nums">{index + 1}</span>
-                  </span>
-                }
-                summary={
-                  <>
-                    <span className={`flex items-center gap-2 truncate text-sm ${rule.enabled ? "text-ink" : "text-ink-faint line-through"}`}>
-                      {rule.name}
-                      {live && <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-green no-underline">● Now</span>}
-                      {ruleWarnings.length > 0 && <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber">⚠ Overlap</span>}
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-hairline px-4 py-3">
+            <h3 className="text-sm font-medium text-ink">Schedule rules</h3>
+            <p className="text-xs text-ink-dim">Higher rules win when times overlap.</p>
+          </div>
+          <ol className="divide-y divide-hairline" aria-label="Schedule rules, highest priority first">
+            {settings.rules.map((rule, index) => {
+              const err = errorsUnder(errors, `rules.${index}.`);
+              const ruleWarnings = warnings.get(index) ?? [];
+              const live = status.mode === "schedule" && status.rule === rule.id;
+              const skipped = rule.enabled && !plan.rules[index]?.enabled;
+              return (
+                <EditorRow
+                  key={rule.id}
+                  open={open === index}
+                  invalid={invalid.has(index)}
+                  onToggle={() => {
+                    onOpen(open === index ? null : index);
+                  }}
+                  marker={
+                    <span className="flex w-5 flex-col items-center gap-1">
+                      <span aria-hidden="true" className="size-2.5 rounded-xs" style={{ backgroundColor: rule.enabled ? ruleColour(index) : "transparent", border: rule.enabled ? undefined : `1px solid ${ruleColour(index)}` }} />
+                      <span className="font-mono text-[9.5px] text-ink-faint tabular-nums">{index + 1}</span>
                     </span>
-                    <span className="block truncate font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-faint">
-                      {describeDays(rule.days)} · {rule.start}–{rule.end}
-                      {rule.end <= rule.start ? " (+1)" : ""} → {targetLabel(rule.target, settings, name)}
-                    </span>
-                  </>
-                }
-              >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Name" htmlFor={`rule-${index}-name`} error={err.name}>
-                    <TextInput id={`rule-${index}-name`} value={rule.name} maxLength={40} invalid={Boolean(err.name)} onChange={(e) => { dispatch({ type: "rule.update", index, patch: { name: e.target.value } }); }} />
-                  </Field>
-                  <TargetSelect
-                    id={`rule-${index}-target`}
-                    label="Shows"
-                    value={rule.target}
-                    playlists={settings.playlists}
-                    apps={apps}
-                    error={err["target.playlist"] ?? err["target.app"] ?? err.target}
-                    onChange={(target) => { dispatch({ type: "rule.update", index, patch: { target } }); }}
-                  />
-                  <div className="sm:col-span-2">
-                    <DayPicker value={rule.days} error={err.days} onChange={(days) => { dispatch({ type: "rule.update", index, patch: { days } }); }} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:max-w-sm">
-                    <TimeField id={`rule-${index}-start`} label="From" value={rule.start} error={err.start} onChange={(start) => { dispatch({ type: "rule.update", index, patch: { start } }); }} />
-                    <TimeField id={`rule-${index}-end`} label="Until" value={rule.end} error={err.end} onChange={(end) => { dispatch({ type: "rule.update", index, patch: { end } }); }} />
-                  </div>
-                  <p className="text-xs leading-relaxed text-ink-faint sm:col-span-2">
-                    {rule.end === rule.start
-                      ? "Runs all day."
-                      : rule.end < rule.start
-                        ? "Ends the next morning: the days are when it starts."
-                        : "Times are local to the display's time zone."}{" "}
-                    Rules higher in the list win where they overlap.
-                  </p>
-                  {err[""] && <p role="alert" className="text-xs text-red sm:col-span-2">{err[""]}</p>}
-                  {ruleWarnings.map((w) => (
-                    <p key={w} className="border-l-2 border-amber bg-panel-950 px-2.5 py-1.5 text-xs text-amber sm:col-span-2">
-                      {w}
+                  }
+                  summary={
+                    <>
+                      <span className={`flex flex-wrap items-center gap-x-2 text-sm ${rule.enabled ? "text-ink" : "text-ink-faint line-through"}`}>
+                        <span className="min-w-0 wrap-break-word">{rule.name || "Untitled rule"}</span>
+                        {live && <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-green no-underline">● Now</span>}
+                        {skipped && <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber">Unavailable</span>}
+                        {ruleWarnings.length > 0 && <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber">⚠ Overlap</span>}
+                      </span>
+                      <span className="flex flex-wrap gap-x-2 font-mono text-[10.5px] leading-relaxed text-ink-dim">
+                        <span>{describeDays(rule.days)} · {rule.start}–{rule.end}{rule.end <= rule.start ? " (+1 day)" : ""}</span>
+                        <span className="min-w-0 wrap-break-word">→ {targetLabel(rule.target, settings, name)}</span>
+                      </span>
+                    </>
+                  }
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Name" htmlFor={`rule-${index}-name`} error={err.name}>
+                      <TextInput id={`rule-${index}-name`} value={rule.name} maxLength={40} invalid={Boolean(err.name)} onChange={(e) => { dispatch({ type: "rule.update", index, patch: { name: e.target.value } }); }} />
+                    </Field>
+                    <TargetSelect
+                      id={`rule-${index}-target`}
+                      label="Shows"
+                      value={rule.target}
+                      playlists={settings.playlists}
+                      apps={apps}
+                      hint="Choose one app or a playlist to rotate several apps."
+                      error={err["target.playlist"] ?? err["target.app"] ?? err.target}
+                      onChange={(target) => { dispatch({ type: "rule.update", index, patch: { target } }); }}
+                    />
+                    <div className="sm:col-span-2">
+                      <DayPicker value={rule.days} error={err.days} onChange={(days) => {
+                        dispatch({ type: "rule.update", index, patch: { days } });
+                        setDay((current) => current && days.includes(current) ? current : days[0] ?? null);
+                      }} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:max-w-sm">
+                      <TimeField id={`rule-${index}-start`} label="From" value={rule.start} error={err.start} onChange={(start) => { dispatch({ type: "rule.update", index, patch: { start } }); }} />
+                      <TimeField id={`rule-${index}-end`} label="Until" value={rule.end} error={err.end} onChange={(end) => { dispatch({ type: "rule.update", index, patch: { end } }); }} />
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-dim sm:col-span-2">
+                      {rule.end === rule.start
+                        ? "Runs for 24 hours from the start time."
+                        : rule.end < rule.start
+                          ? "Ends the next day. The selected days are when it starts."
+                          : `Times are in ${timeZone}.`}
                     </p>
-                  ))}
-                </div>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <Toggle checked={rule.enabled} label={`Rule ${rule.name}`} onChange={(enabled) => { dispatch({ type: "rule.update", index, patch: { enabled } }); }} />
-                  <span className="flex-1" />
-                  <Button size="sm" aria-label={`Raise ${rule.name}`} disabled={index === 0} onClick={() => { dispatch({ type: "rule.move", index, delta: -1 }); onOpen(index - 1); }}>
-                    ↑ Higher
-                  </Button>
-                  <Button size="sm" aria-label={`Lower ${rule.name}`} disabled={index === settings.rules.length - 1} onClick={() => { dispatch({ type: "rule.move", index, delta: 1 }); onOpen(index + 1); }}>
-                    ↓ Lower
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={() => { dispatch({ type: "rule.remove", index }); onOpen(null); }}>
-                    Delete
-                  </Button>
-                </div>
-              </EditorRow>
-            );
-          })}
-        </ol>
+                    {skipped && (
+                      <p className="border-l-2 border-amber bg-panel-950 px-2.5 py-1.5 text-xs text-amber sm:col-span-2">
+                        {rule.target.kind === "playlist" ? "Add an enabled app that fits the main display to this playlist to use the rule." : "This rule needs an enabled app that fits the main display."}
+                      </p>
+                    )}
+                    {err[""] && <p role="alert" className="text-xs text-red sm:col-span-2">{err[""]}</p>}
+                    {ruleWarnings.map((w) => (
+                      <p key={w} className="border-l-2 border-amber bg-panel-950 px-2.5 py-1.5 text-xs text-amber sm:col-span-2">
+                        {w}
+                      </p>
+                    ))}
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Toggle checked={rule.enabled} label={`Rule ${rule.name}`} onChange={(enabled) => { dispatch({ type: "rule.update", index, patch: { enabled } }); }} />
+                    <span className="flex-1" />
+                    <Button size="sm" aria-label={`Raise ${rule.name}`} disabled={index === 0} onClick={() => { dispatch({ type: "rule.move", index, delta: -1 }); onOpen(index - 1); }}>
+                      ↑ Higher
+                    </Button>
+                    <Button size="sm" aria-label={`Lower ${rule.name}`} disabled={index === settings.rules.length - 1} onClick={() => { dispatch({ type: "rule.move", index, delta: 1 }); onOpen(index + 1); }}>
+                      ↓ Lower
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={() => { dispatch({ type: "rule.remove", index }); onOpen(null); }}>
+                      Delete
+                    </Button>
+                  </div>
+                </EditorRow>
+              );
+            })}
+          </ol>
+        </>
       )}
       <div className="flex flex-wrap items-end gap-3 border-t border-hairline px-4 py-3">
         <TargetSelect
@@ -136,19 +195,10 @@ export function RulesPanel({
           playlists={settings.playlists}
           apps={apps}
           error={errors["default.playlist"] ?? errors["default.app"]}
-          className="min-w-48 flex-1"
+          hint={plan.fallback.source === "idle" ? `The selected default is unavailable. The display will use ${targetLabel(plan.fallback.target, settings, name)} between rules.` : undefined}
+          className="w-full sm:max-w-sm"
           onChange={(target) => { dispatch({ type: "default", target }); }}
         />
-        <Button
-          variant="primary"
-          disabled={settings.rules.length >= MAX_RULES}
-          onClick={() => {
-            dispatch({ type: "rule.add", rule: newRule(settings, apps[0]?.id ?? "clock") });
-            onOpen(settings.rules.length);
-          }}
-        >
-          + Add rule
-        </Button>
       </div>
     </Panel>
   );

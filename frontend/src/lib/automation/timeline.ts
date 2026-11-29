@@ -4,10 +4,13 @@
  * Monday-first indices (0 = Mon). DST is ignored here: this is for drawing.
  */
 
-import type { ScheduleRule, Weekday } from "../../api/types";
+import type { AppInfo, AutomationSettings, ScheduleRule, Target, Weekday } from "../../api/types";
 
 export const DAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export const DAY_SHORT: Readonly<Record<Weekday, string>> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+export const DAY_NAME: Readonly<Record<Weekday, string>> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+export const WEEKDAYS = DAYS.slice(0, 5);
+export const WEEKEND = DAYS.slice(5);
 export const DAY_MINUTES = 1440;
 
 /** Distinct, panel-friendly hues for rules, in list order. */
@@ -28,6 +31,17 @@ export interface Block extends Span {
   readonly rule: number;
 }
 
+export interface DayBlock extends Span {
+  /** Rule index, or null when the default (or idle app) fills the time. */
+  readonly rule: number | null;
+}
+
+export interface WeekPlan {
+  readonly rules: readonly ScheduleRule[];
+  readonly days: readonly (readonly DayBlock[])[];
+  readonly fallback: { readonly source: "default" | "idle"; readonly target: Target };
+}
+
 export function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
   return (h ?? 0) * 60 + (m ?? 0);
@@ -36,6 +50,10 @@ export function toMinutes(time: string): number {
 export function formatMinutes(minutes: number): string {
   const m = ((Math.round(minutes) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+export function formatSpan({ start, end }: Span): string {
+  return `${formatMinutes(start)}–${end === DAY_MINUTES ? "24:00" : formatMinutes(end)}`;
 }
 
 /** The rule's periods cut at midnight: an overnight period continues on the next row
@@ -80,6 +98,31 @@ export function effectiveBlocks(rules: readonly ScheduleRule[]): Block[] {
   return blocks;
 }
 
+/** A typical week of scheduled content, before pins, night mode or interruptions. */
+export function planWeek(settings: AutomationSettings, apps: readonly Pick<AppInfo, "id" | "enabled" | "renderable">[]): WeekPlan {
+  const appsAvailable = new Set(apps.filter((app) => app.enabled && app.renderable).map((app) => app.id));
+  const playlistsAvailable = new Set(settings.playlists.filter((playlist) => playlist.items.some((item) => appsAvailable.has(item.app))).map((playlist) => playlist.id));
+  const usable = (target: Target) => target.kind === "app" ? appsAvailable.has(target.app) : playlistsAvailable.has(target.playlist);
+  const rules = settings.rules.map((rule) => rule.enabled && !usable(rule.target) ? { ...rule, enabled: false } : rule);
+  const blocks = effectiveBlocks(rules);
+  const fallback: WeekPlan["fallback"] = usable(settings.default)
+    ? { source: "default", target: settings.default }
+    : { source: "idle", target: { kind: "app", app: appsAvailable.values().next().value ?? "clock" } };
+
+  const days = DAYS.map((_, day) => {
+    const dayBlocks: DayBlock[] = [];
+    let start = 0;
+    for (const block of blocks.filter((b) => b.day === day)) {
+      if (block.start > start) dayBlocks.push({ day, start, end: block.start, rule: null });
+      dayBlocks.push(block);
+      start = block.end;
+    }
+    if (start < DAY_MINUTES) dayBlocks.push({ day, start, end: DAY_MINUTES, rule: null });
+    return dayBlocks;
+  });
+  return { rules, days, fallback };
+}
+
 function intersect(a: readonly Span[], b: readonly Span[]): Span[] {
   const out: Span[] = [];
   for (const x of a)
@@ -114,8 +157,8 @@ export function overlaps(rules: readonly ScheduleRule[]): Overlap[] {
 }
 
 /** Enabled rules that never take effect because earlier rules cover all of their time. */
-export function hiddenRules(rules: readonly ScheduleRule[]): number[] {
-  const shown = new Set(effectiveBlocks(rules).map((b) => b.rule));
+export function hiddenRules(rules: readonly ScheduleRule[], blocks = effectiveBlocks(rules)): number[] {
+  const shown = new Set(blocks.map((b) => b.rule));
   return rules.flatMap((rule, index) => (rule.enabled && !shown.has(index) ? [index] : []));
 }
 
@@ -136,17 +179,25 @@ export function overlapWarnings(rules: readonly ScheduleRule[]): Map<number, str
   const add = (index: number, text: string) => {
     warnings.set(index, [...(warnings.get(index) ?? []), text]);
   };
-  for (const index of hiddenRules(rules)) add(index, "Never shows: rules above it cover all of its time.");
-  for (const { higher, lower, spans } of overlaps(rules)) {
-    const name = rules[higher]?.name ?? "another rule";
-    const times = new Map<string, Weekday[]>();
-    for (const s of spans) {
-      const key = `${formatMinutes(s.start)}–${s.end === DAY_MINUTES ? "24:00" : formatMinutes(s.end)}`;
-      times.set(key, [...(times.get(key) ?? []), DAYS[s.day] ?? "mon"]);
+  const blocks = effectiveBlocks(rules);
+  const winners = rules.map((_, index) => blocks.filter((block) => block.rule === index));
+  for (const index of hiddenRules(rules, blocks)) add(index, "Never shows: rules above it cover all of its time.");
+  rules.forEach((rule, lower) => {
+    if (!rule.enabled) return;
+    const periods = ruleSpans(rule);
+    for (const [higher, won] of winners.slice(0, lower).entries()) {
+      const shared = intersect(won, periods);
+      if (!shared.length) continue;
+      const name = rules[higher]?.name || "Untitled rule";
+      const times = new Map<string, Weekday[]>();
+      for (const span of shared) {
+        const key = formatSpan(span);
+        times.set(key, [...(times.get(key) ?? []), DAYS[span.day] ?? "mon"]);
+      }
+      const where = [...times].map(([time, days]) => `${describeDays(days)} ${time}`).join("; ");
+      add(lower, `Overlaps “${name}” (${where}); “${name}” wins there.`);
     }
-    const where = [...times].map(([time, days]) => `${describeDays(days)} ${time}`).join("; ");
-    add(lower, `Overlaps “${name}” (${where}); “${name}” wins there.`);
-  }
+  });
   return warnings;
 }
 

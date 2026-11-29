@@ -97,18 +97,20 @@ function Editor({
       <PageHeader kicker="Scheduling" title="Automation" />
       <div className="flex flex-col gap-4 lg:gap-5">
         <WhyStrip status={status} name={name} onChanged={reload} />
-        <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
-          <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
-            <RulesPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} status={status} timeZone={automation.timezone} open={openRule} onOpen={setOpenRule} />
-            <PlaylistsPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} status={status} />
-            <TriggersPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} open={openTrigger} onOpen={setOpenTrigger} />
+        <fieldset disabled={busy} aria-label="Automation settings" className="flex min-w-0 flex-col gap-4 lg:gap-5">
+          <RulesPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} status={status} timeZone={automation.timezone} open={openRule} onOpen={setOpenRule} />
+          <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+            <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
+              <PlaylistsPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} status={status} />
+              <TriggersPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} open={openTrigger} onOpen={setOpenTrigger} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5">
+              <NightPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} active={status.night} />
+              <BrightnessPanel settings={settings} dispatch={dispatch} errors={errors} sun={automation.sun} timeZone={automation.timezone} fallback={display.resource.data?.brightness ?? 100} current={status.brightness} />
+              <TestEventPanel apps={apps} dirty={dirty} onSent={reload} />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5">
-            <NightPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} active={status.night} />
-            <BrightnessPanel settings={settings} dispatch={dispatch} errors={errors} sun={automation.sun} timeZone={automation.timezone} fallback={display.resource.data?.brightness ?? 100} current={status.brightness} />
-            <TestEventPanel apps={apps} dirty={dirty} onSent={reload} />
-          </div>
-        </div>
+        </fieldset>
       </div>
       {(dirty || message) && (
         <div className="sticky bottom-20 z-20 mt-5 lg:bottom-4">

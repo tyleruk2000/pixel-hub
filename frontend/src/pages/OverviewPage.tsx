@@ -1,17 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo } from "../api/types";
 import { AppActions } from "../components/AppActions";
 import { DataLine, SimBadge } from "../components/DataStatus";
 import { EventList } from "../components/EventList";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { WhyStrip } from "../components/automation/WhyStrip";
+import { NavIcon } from "../components/icons";
 import { Lamp } from "../components/panel";
 import { Gauge, Loading, Notice, PageHeader, Panel, Readout } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useEventFeed } from "../hooks/useEventFeed";
 import { useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
+import { targetLabel } from "../lib/automation/form";
 import { appName } from "../lib/automation/status";
+import { describeDays, planWeek, ruleColour } from "../lib/automation/timeline";
 import { formatBytes, formatDuration } from "../lib/format";
 
 const MODE_TEXT = {
@@ -74,6 +77,7 @@ export function OverviewPage() {
               </div>
             )}
           </Panel>
+          <ScheduleSummary automation={automation.resource.data} apps={apps.resource.data} error={automation.resource.error?.message ?? apps.resource.error?.message} />
           <Panel title="Show now" bodyClassName="p-3">
             <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onSwitched={(a) => { automation.set(a); reloadApps(); }} />
           </Panel>
@@ -104,6 +108,55 @@ function ModeTag({ automation }: { readonly automation: Automation | null }) {
   const { mode } = automation.status;
   const colour = mode === "event" ? "text-red" : mode === "override" || mode === "pin" ? "text-amber" : mode === "night" ? "text-violet" : "text-green";
   return <span className={`truncate font-mono text-[10.5px] uppercase tracking-[0.14em] ${colour}`}>{MODE_TEXT[mode]}</span>;
+}
+
+function ScheduleSummary({ automation, apps, error }: { readonly automation: Automation | null; readonly apps: AppInfo[] | null; readonly error: string | undefined }) {
+  const onLink = useLinkHandler();
+  const settings = automation?.settings;
+  const plan = useMemo(() => settings && apps ? planWeek(settings, apps) : null, [settings, apps]);
+  const names = new Map((apps ?? []).map((app) => [app.id, app]));
+  const name = (id: string) => appName(names, id);
+  const shown = new Set(plan?.days.flatMap((day) => day.map((block) => block.rule)));
+  const highlights = settings?.rules.flatMap((rule, index) => shown.has(index) ? [{ rule, index }] : []) ?? [];
+
+  return (
+    <Panel title="Main display schedule" id="overview-schedule" bodyClassName="p-0" aside={
+      <a href="/automation" onClick={onLink} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs border border-amber-dim bg-amber/8 px-2.5 font-mono text-[10.5px] font-medium whitespace-nowrap text-amber transition-colors hover:border-amber hover:bg-amber/15">
+        <NavIcon section="automation" className="size-3.5" /> Manage schedule <span aria-hidden="true">→</span>
+      </a>
+    }>
+      {settings && plan ? (
+        <>
+          {highlights.length ? (
+            <ul className="divide-y divide-hairline">
+              {highlights.slice(0, 3).map(({ rule, index }) => (
+                <li key={rule.id} className="flex items-start gap-3 px-4 py-2.5">
+                  <span aria-hidden="true" className="mt-1.5 size-2 shrink-0" style={{ backgroundColor: ruleColour(index) }} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <p className="text-sm wrap-break-word text-ink">{rule.name}</p>
+                      <span className="font-mono text-[10.5px] text-ink-dim tabular-nums">{describeDays(rule.days)} · {rule.start}–{rule.end}{rule.end <= rule.start ? " (+1 day)" : ""}</span>
+                    </div>
+                    <p className="text-xs wrap-break-word text-ink-dim">{targetLabel(rule.target, settings, name)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-4 py-3 text-sm leading-relaxed text-ink-dim">
+              {settings.rules.length ? "No rules can play with the current settings." : "No scheduled rules. Set time windows for apps or rotating playlists."}
+            </p>
+          )}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-hairline px-4 py-2 text-xs text-ink-dim">
+            <span className="min-w-0 wrap-break-word">Between rules · <span className="text-ink">{targetLabel(plan.fallback.target, settings, name)}</span></span>
+            <span className="font-mono text-[10.5px]">{automation.timezone}</span>
+          </div>
+        </>
+      ) : (
+        <div className="px-4">{error ? <Notice tone="error" className="my-3">{error}</Notice> : <Loading label="Reading schedule" />}</div>
+      )}
+    </Panel>
+  );
 }
 
 function QuickSwitch({
@@ -171,10 +224,7 @@ function QuickSwitch({
         </div>
       )}
       <p className="text-xs leading-relaxed text-ink-faint">
-        {pinned ? "Pinned until the next schedule change, or until you resume the schedule. " : "Choosing an app pins it until the next schedule change. "}
-        <a href="/automation" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
-          Schedules and triggers →
-        </a>
+        {pinned ? "Pinned until the next schedule change, or until you resume the schedule." : "Choosing an app pins it until the next schedule change."}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
     </div>

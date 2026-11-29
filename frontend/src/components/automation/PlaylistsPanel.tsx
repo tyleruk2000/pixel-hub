@@ -42,11 +42,15 @@ export function PlaylistsPanel({
     <Panel
       title="Playlists"
       id="playlists"
+      className="scroll-mt-20"
       bodyClassName="p-0"
       aside={
-        <Button size="sm" disabled={settings.playlists.length >= MAX_PLAYLISTS} onClick={create}>
-          + New
-        </Button>
+        <>
+          <a href="#schedule" aria-label="Back to schedule" className="px-1.5 py-2 font-mono text-[10.5px] uppercase tracking-wider text-ink-dim hover:text-ink">Schedule ↑</a>
+          <Button size="sm" disabled={settings.playlists.length >= MAX_PLAYLISTS} onClick={create}>
+            + New
+          </Button>
+        </>
       }
     >
       <div role="tablist" aria-label="Playlists" className="flex gap-1 overflow-x-auto border-b border-hairline px-3 py-2">
@@ -107,7 +111,10 @@ function PlaylistEditor({
   const update = (patch: Extract<Action, { type: "playlist.update" }>["patch"]) => {
     dispatch({ type: "playlist.update", index, patch });
   };
-  const playable = items.filter((i) => byId.get(i.app)?.enabled);
+  const playable = items.filter((item) => {
+    const app = byId.get(item.app);
+    return app?.enabled && app.renderable;
+  });
   const live = status.playlist === playlist.id;
 
   return (
@@ -119,7 +126,7 @@ function PlaylistEditor({
         <NumberField id={`pl-${index}-dwell`} label="Default time" unit="s" min={5} max={86400} value={playlist.default_dwell_s} error={errors.default_dwell_s} onChange={(default_dwell_s) => { update({ default_dwell_s }); }} />
       </div>
       <p className="px-4 pt-2 pb-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-faint">
-        Cycle {formatDuration(cycleSeconds(playable, playlist.default_dwell_s))} · {users.length ? `used by ${users.join(", ")}` : "not used by any rule"}
+        Main display cycle {formatDuration(cycleSeconds(playable, playlist.default_dwell_s))} · {users.length ? `used by ${users.join(", ")}` : "available to add to a rule"}
       </p>
       {items.length === 0 ? (
         <p className="border-t border-hairline px-4 py-5 text-sm text-ink-faint">Empty. Add apps below; a playlist with nothing available is skipped.</p>
@@ -136,7 +143,7 @@ function PlaylistEditor({
                 <div className="min-w-[7rem] flex-1">
                   <p className="truncate text-sm text-ink">{app?.manifest.name ?? item.app}</p>
                   <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
-                    {current ? <span className="text-green">On screen</span> : !app ? "Not installed" : app.enabled ? "Ready" : "Disabled · skipped"}
+                    {current ? <span className="text-green">On screen</span> : !app ? "Not installed" : !app.enabled ? "Disabled · skipped" : app.renderable ? "Ready" : "Doesn’t fit main display"}
                   </p>
                 </div>
                 <label className="flex items-center gap-1">
@@ -153,7 +160,7 @@ function PlaylistEditor({
                     }}
                     className="h-8 w-16 rounded-xs border border-hairline bg-panel-950 px-2 text-right font-mono text-sm text-ink aria-[invalid=true]:border-red/70"
                   />
-                  <span className="font-mono text-[10.5px] text-ink-faint">s</span>
+                  <span aria-hidden="true" className="font-mono text-[10.5px] text-ink-faint">s</span>
                 </label>
                 <div className="flex gap-1">
                   <Button size="sm" aria-label={`Move ${item.app} up`} disabled={i === 0} onClick={() => { update({ items: moveItem(items, i, -1) }); }}>↑</Button>

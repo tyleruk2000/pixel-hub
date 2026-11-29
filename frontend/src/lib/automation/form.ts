@@ -11,11 +11,13 @@ import type {
   TakeoverSettings,
   Target,
 } from "../../api/types";
+import { WEEKDAYS } from "./timeline";
 
 export const MAX_PLAYLISTS = 20;
 export const MAX_RULES = 50;
 export const MAX_TRIGGERS = 30;
 export const MAX_POINTS = 12;
+export const RAIL_APP = "uk_rail";
 
 export const PRIORITY_LEVELS = [
   { name: "low", value: 10 },
@@ -149,7 +151,11 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
 export function newRule(settings: AutomationSettings, fallbackApp: string): Omit<ScheduleRule, "id"> {
   const playlist = settings.playlists[0];
   const target: Target = playlist ? { kind: "playlist", playlist: playlist.id } : { kind: "app", app: fallbackApp };
-  return { name: `Rule ${settings.rules.length + 1}`, enabled: true, days: ["mon", "tue", "wed", "thu", "fri"], start: "07:00", end: "09:00", target };
+  return { name: `Rule ${settings.rules.length + 1}`, enabled: true, days: WEEKDAYS, start: "07:00", end: "09:00", target };
+}
+
+export function trainRule(): Omit<ScheduleRule, "id"> {
+  return { name: "Morning trains", enabled: true, days: WEEKDAYS, start: "09:00", end: "10:00", target: { kind: "app", app: RAIL_APP } };
 }
 
 export function newTrigger(settings: AutomationSettings): Omit<EventTrigger, "id"> {

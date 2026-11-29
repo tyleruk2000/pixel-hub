@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationSettings, BrightnessPoint, ScheduleRule, SchedulerStatus } from "../../api/types";
 import { brightnessProfile, pointMinute } from "./brightness";
-import { errorIndices, errorsUnder, newRule, playlistUsers, reduce, uniqueId } from "./form";
+import { errorIndices, errorsUnder, newRule, playlistUsers, reduce, trainRule, uniqueId } from "./form";
 import { describeWhy } from "./status";
 import {
   describeDays,
@@ -10,6 +10,7 @@ import {
   hiddenRules,
   overlapWarnings,
   overlaps,
+  planWeek,
   ruleSpans,
   zonedTime,
   zonedWeekMinute,
@@ -52,6 +53,50 @@ describe("timeline layout", () => {
     expect(effectiveBlocks([rule("Off", "07:00", "08:00", ["mon"], false)])).toEqual([]);
   });
 
+  it("fills the day with playable rules and the default in first-match order", () => {
+    const morning: ScheduleRule = { ...rule("Morning", "09:00", "12:00", ["mon"]), target: { kind: "playlist", playlist: "morning" } };
+    const train: ScheduleRule = { ...rule("Train", "10:00", "11:00", ["mon"]), target: { kind: "app", app: "uk_rail" } };
+    const empty: ScheduleRule = { ...rule("Empty", "08:00", "13:00", ["mon"]), target: SETTINGS.default };
+    const settings: AutomationSettings = {
+      ...SETTINGS,
+      default: { kind: "app", app: "clock" },
+      playlists: [...SETTINGS.playlists, { id: "morning", name: "Morning", default_dwell_s: 30, items: [{ app: "clock", duration_s: null }] }],
+      rules: [empty, train, morning],
+    };
+    const apps = [
+      { id: "clock", enabled: true, renderable: true },
+      { id: "uk_rail", enabled: true, renderable: false },
+    ];
+    expect(planWeek(settings, apps).days[0]).toEqual([
+      { day: 0, start: 0, end: 540, rule: null },
+      { day: 0, start: 540, end: 720, rule: 2 },
+      { day: 0, start: 720, end: 1440, rule: null },
+    ]);
+    const withTrains = planWeek(settings, [...apps.slice(0, 1), { id: "uk_rail", enabled: true, renderable: true }]);
+    expect(withTrains.days[0]?.filter((block) => block.rule !== null)).toEqual([
+      { day: 0, start: 540, end: 600, rule: 2 },
+      { day: 0, start: 600, end: 660, rule: 1 },
+      { day: 0, start: 660, end: 720, rule: 2 },
+    ]);
+    expect(withTrains.fallback).toEqual({ source: "default", target: { kind: "app", app: "clock" } });
+  });
+
+  it("fills an unavailable default with the first playable app, or the idle clock", () => {
+    const apps = [
+      { id: "weather", enabled: false, renderable: true },
+      { id: "testpattern", enabled: true, renderable: true },
+    ];
+    expect(planWeek(SETTINGS, apps).fallback).toEqual({ source: "idle", target: { kind: "app", app: "testpattern" } });
+    expect(planWeek(SETTINGS, []).fallback).toEqual({ source: "idle", target: { kind: "app", app: "clock" } });
+  });
+
+  it("carries Sunday into Monday and runs equal non-midnight endpoints for exactly 24 hours", () => {
+    const settings = { ...SETTINGS, rules: [rule("Weekend", "10:00", "10:00", ["sun"])] };
+    const { days } = planWeek(settings, [{ id: "clock", enabled: true, renderable: true }]);
+    expect(days[6]).toEqual([{ day: 6, start: 0, end: 600, rule: null }, { day: 6, start: 600, end: 1440, rule: 0 }]);
+    expect(days[0]).toEqual([{ day: 0, start: 0, end: 600, rule: 0 }, { day: 0, start: 600, end: 1440, rule: null }]);
+  });
+
   it("finds overlaps and rules that never show", () => {
     const rules = [rule("Night", "22:00", "07:00"), rule("Early", "05:00", "06:00", ["mon"]), rule("Morning", "06:30", "09:00", ["mon"])];
     expect(overlaps(rules).map((o) => [o.higher, o.lower])).toEqual([
@@ -63,6 +108,14 @@ describe("timeline layout", () => {
     expect(warnings.get(1)?.[0]).toBe("Never shows: rules above it cover all of its time.");
     expect(warnings.get(2)).toEqual(["Overlaps “Night” (Mon 06:30–07:00); “Night” wins there."]);
     expect(warnings.has(0)).toBe(false);
+  });
+
+  it("names the actual winning rule where several rules overlap", () => {
+    const rules = [rule("First", "07:00", "09:00", ["mon"]), rule("Second", "08:00", "10:00", ["mon"]), rule("Third", "08:30", "10:30", ["mon"])];
+    expect(overlapWarnings(rules).get(2)).toEqual([
+      "Overlaps “First” (Mon 08:30–09:00); “First” wins there.",
+      "Overlaps “Second” (Mon 09:00–10:00); “Second” wins there.",
+    ]);
   });
 
   it("describes day sets and minutes", () => {
@@ -83,6 +136,11 @@ describe("timeline layout", () => {
 });
 
 describe("form reducer", () => {
+  it("starts a weekday morning train rule in the draft only", () => {
+    const draft = reduce(SETTINGS, { type: "rule.add", rule: trainRule() });
+    expect(draft.rules[0]).toMatchObject({ name: "Morning trains", days: ["mon", "tue", "wed", "thu", "fri"], start: "09:00", end: "10:00", target: { kind: "app", app: "uk_rail" } });
+    expect(SETTINGS.rules).toEqual([]);
+  });
   it("makes unique, stable ids", () => {
     expect(uniqueId("Morning Rush!", [])).toBe("morning-rush");
     expect(uniqueId("Morning", ["morning", "morning-2"])).toBe("morning-3");
