@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/status.json",
+  "title": "POST status body (§5)",
+  "type": "object",
+  "properties": {
+    "frame_id_shown": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "etag_shown": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 66
+    },
+    "firmware_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+    },
+    "uptime_s": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "wake_reason": {
+      "type": "string",
+      "enum": [
+        "power_on",
+        "timer",
+        "button",
+        "touch",
+        "reset",
+        "watchdog",
+        "brownout",
+        "panic",
+        "ota",
+        "other"
+      ]
+    },
+    "boot_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "rssi_dbm": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": -127,
+      "maximum": 0
+    },
+    "battery_mv": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 20000
+    },
+    "battery_pct": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "charging": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "free_heap_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "min_free_heap_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "free_psram_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "commands_done": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unsupported",
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "result"
+        ]
+      }
+    },
+    "errors": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "uptime_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "uptime_s",
+          "code",
+          "message"
+        ]
+      }
+    }
+  },
+  "required": [
+    "firmware_version",
+    "uptime_s",
+    "wake_reason",
+    "free_heap_bytes"
+  ]
+}

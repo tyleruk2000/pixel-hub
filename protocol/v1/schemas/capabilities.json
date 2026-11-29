@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/capabilities.json",
+  "title": "Device capabilities (display-protocol.md §2)",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Device-generated stable id, e.g. chip family + MAC. Untrusted."
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Catalogue board id (hardware/catalogue/<model>.yaml)."
+    },
+    "firmware_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+    },
+    "technology": {
+      "type": "string",
+      "enum": [
+        "led_matrix",
+        "eink",
+        "lcd",
+        "oled",
+        "amoled",
+        "browser"
+      ]
+    },
+    "native_width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "native_height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "orientations": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "enum": [
+          0,
+          90,
+          180,
+          270
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true
+    },
+    "colour": {
+      "type": "string",
+      "enum": [
+        "rgb",
+        "gray",
+        "mono"
+      ]
+    },
+    "pixel_formats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "RGB888",
+          "RGB565",
+          "GRAY8",
+          "GRAY4",
+          "GRAY2",
+          "MONO1"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true
+    },
+    "max_frame_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "min_refresh_interval_s": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "touch": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "max_points": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "gestures": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "tap",
+              "long_press",
+              "swipe"
+            ]
+          },
+          "maxItems": 3,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "max_points",
+        "gestures"
+      ]
+    },
+    "buttons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "menu",
+          "back",
+          "up",
+          "down",
+          "left",
+          "right",
+          "confirm",
+          "user1",
+          "user2",
+          "user3",
+          "user4"
+        ]
+      },
+      "maxItems": 11,
+      "uniqueItems": true
+    },
+    "brightness_control": {
+      "type": "boolean"
+    },
+    "partial_refresh": {
+      "type": "boolean"
+    },
+    "battery": {
+      "type": "boolean"
+    },
+    "deep_sleep": {
+      "type": "boolean"
+    },
+    "compression": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "none",
+          "rle",
+          "deflate"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true
+    },
+    "free_memory": {
+      "type": "object",
+      "properties": {
+        "heap_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "psram_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "largest_block_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "heap_bytes",
+        "psram_bytes",
+        "largest_block_bytes"
+      ]
+    },
+    "transport": {
+      "type": "object",
+      "properties": {
+        "protocol_versions": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 255
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pull",
+              "push"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "max_message_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 1048576
+        },
+        "deflate_window_bits": {
+          "type": "integer",
+          "minimum": 9,
+          "maximum": 15
+        },
+        "range_requests": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "protocol_versions",
+        "modes",
+        "max_message_bytes",
+        "deflate_window_bits",
+        "range_requests"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "model",
+    "firmware_version",
+    "technology",
+    "native_width",
+    "native_height",
+    "orientations",
+    "colour",
+    "pixel_formats",
+    "max_frame_rate",
+    "min_refresh_interval_s",
+    "touch",
+    "buttons",
+    "brightness_control",
+    "partial_refresh",
+    "battery",
+    "deep_sleep",
+    "compression",
+    "free_memory",
+    "transport"
+  ]
+}

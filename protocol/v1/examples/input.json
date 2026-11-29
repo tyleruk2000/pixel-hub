@@ -1,0 +1,30 @@
+{
+  "events": [
+    {
+      "kind": "tap",
+      "x": 400,
+      "y": 240,
+      "t_ms": 123456
+    },
+    {
+      "kind": "swipe",
+      "direction": "left",
+      "x": 700,
+      "y": 240,
+      "x_end": 120,
+      "y_end": 252,
+      "t_ms": 124001
+    },
+    {
+      "kind": "button",
+      "button": "confirm",
+      "action": "press",
+      "t_ms": 125000
+    },
+    {
+      "kind": "action",
+      "name": "next",
+      "t_ms": 125100
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+/**
+ * Week-timeline maths for schedule rules: which rule wins where, and where rules
+ * overlap. Minutes are wall-clock minutes of a local day (0–1440); days are
+ * Monday-first indices (0 = Mon). DST is ignored here: this is for drawing.
+ */
+
+import type { ScheduleRule, Weekday } from "../../api/types";
+
+export const DAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+export const DAY_SHORT: Readonly<Record<Weekday, string>> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+export const DAY_MINUTES = 1440;
+
+export interface Span {
+  readonly day: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A stretch of one day row where `rule` (an index into the rule list) is in effect. */
+export interface Block extends Span {
+  readonly rule: number;
+}
+
+export function toMinutes(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+export function formatMinutes(minutes: number): string {
+  const m = ((Math.round(minutes) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** The rule's periods cut at midnight: an overnight period continues on the next row
+ * (Sunday night continues on Monday). Equal start and end is a whole day. */
+export function ruleSpans(rule: Pick<ScheduleRule, "days" | "start" | "end">): Span[] {
+  const start = toMinutes(rule.start);
+  const end = toMinutes(rule.end);
+  const spans: Span[] = [];
+  for (const weekday of rule.days) {
+    const day = DAYS.indexOf(weekday);
+    if (day < 0) continue;
+    if (end > start) {
+      spans.push({ day, start, end });
+      continue;
+    }
+    spans.push({ day, start, end: DAY_MINUTES });
+    if (end > 0) spans.push({ day: (day + 1) % 7, start: 0, end });
+  }
+  return spans;
+}
+
+/** For each day row, which enabled rule is in effect when (first in the list wins). */
+export function effectiveBlocks(rules: readonly ScheduleRule[]): Block[] {
+  const spans = rules.map((rule) => (rule.enabled ? ruleSpans(rule) : []));
+  const blocks: Block[] = [];
+  for (let day = 0; day < 7; day++) {
+    const edges = new Set<number>([0, DAY_MINUTES]);
+    spans.forEach((list) => {
+      for (const s of list) if (s.day === day) edges.add(s.start).add(s.end);
+    });
+    const sorted = [...edges].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < sorted.length; i++) {
+      const start = sorted[i] ?? 0;
+      const end = sorted[i + 1] ?? 0;
+      const rule = spans.findIndex((list) => list.some((s) => s.day === day && s.start <= start && s.end >= end));
+      if (rule < 0) continue;
+      const last = blocks.at(-1);
+      if (last && last.day === day && last.rule === rule && last.end === start) blocks[blocks.length - 1] = { ...last, end };
+      else blocks.push({ day, start, end, rule });
+    }
+  }
+  return blocks;
+}
+
+function intersect(a: readonly Span[], b: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  for (const x of a)
+    for (const y of b) {
+      if (x.day !== y.day) continue;
+      const start = Math.max(x.start, y.start);
+      const end = Math.min(x.end, y.end);
+      if (end > start) out.push({ day: x.day, start, end });
+    }
+  return out.sort((p, q) => p.day - q.day || p.start - q.start);
+}
+
+export interface Overlap {
+  /** Index of the rule that wins (earlier in the list). */
+  readonly higher: number;
+  readonly lower: number;
+  readonly spans: readonly Span[];
+}
+
+/** Pairs of enabled rules whose periods overlap; the earlier rule wins there. */
+export function overlaps(rules: readonly ScheduleRule[]): Overlap[] {
+  const spans = rules.map((rule) => (rule.enabled ? ruleSpans(rule) : []));
+  const out: Overlap[] = [];
+  spans.forEach((a, higher) => {
+    spans.forEach((b, lower) => {
+      if (lower <= higher) return;
+      const shared = intersect(a, b);
+      if (shared.length) out.push({ higher, lower, spans: shared });
+    });
+  });
+  return out;
+}
+
+/** Enabled rules that never take effect because earlier rules cover all of their time. */
+export function hiddenRules(rules: readonly ScheduleRule[]): number[] {
+  const shown = new Set(effectiveBlocks(rules).map((b) => b.rule));
+  return rules.flatMap((rule, index) => (rule.enabled && !shown.has(index) ? [index] : []));
+}
+
+/** "Mon–Fri", "Every day", "Weekends", "Mon, Wed". */
+export function describeDays(days: readonly Weekday[]): string {
+  const set = new Set(days);
+  const indices = DAYS.map((d, i) => (set.has(d) ? i : -1)).filter((i) => i >= 0);
+  if (indices.length === 7) return "Every day";
+  if (indices.length === 2 && set.has("sat") && set.has("sun")) return "Weekends";
+  const contiguous = indices.length > 2 && indices.every((d, i) => i === 0 || d === (indices[i - 1] ?? -2) + 1);
+  if (contiguous) return `${DAY_SHORT[DAYS[indices[0] ?? 0] ?? "mon"]}–${DAY_SHORT[DAYS[indices.at(-1) ?? 0] ?? "mon"]}`;
+  return indices.map((i) => DAY_SHORT[DAYS[i] ?? "mon"]).join(", ");
+}
+
+/** One sentence per overlap, e.g. "Evening is hidden by Night on Mon–Fri 23:00–23:30". */
+export function overlapWarnings(rules: readonly ScheduleRule[]): Map<number, string[]> {
+  const warnings = new Map<number, string[]>();
+  const add = (index: number, text: string) => {
+    warnings.set(index, [...(warnings.get(index) ?? []), text]);
+  };
+  for (const index of hiddenRules(rules)) add(index, "Never shows: rules above it cover all of its time.");
+  for (const { higher, lower, spans } of overlaps(rules)) {
+    const name = rules[higher]?.name ?? "another rule";
+    const times = new Map<string, Weekday[]>();
+    for (const s of spans) {
+      const key = `${formatMinutes(s.start)}–${s.end === DAY_MINUTES ? "24:00" : formatMinutes(s.end)}`;
+      times.set(key, [...(times.get(key) ?? []), DAYS[s.day] ?? "mon"]);
+    }
+    const where = [...times].map(([time, days]) => `${describeDays(days)} ${time}`).join("; ");
+    add(lower, `Overlaps “${name}” (${where}); “${name}” wins there.`);
+  }
+  return warnings;
+}
+
+/** Percent of the day row for CSS positioning. */
+export function percent(minutes: number): number {
+  return (minutes / DAY_MINUTES) * 100;
+}
+
+/** Weekday index (0 = Mon) and minute of the day at `instant` in `timeZone`. */
+export function zonedWeekMinute(instant: Date, timeZone: string): { day: number; minute: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const day = DAYS.indexOf(part("weekday").toLowerCase().slice(0, 3) as Weekday);
+  return { day: Math.max(0, day), minute: Number(part("hour")) * 60 + Number(part("minute")) };
+}
+
+/** "HH:MM" of an ISO instant in `timeZone`. */
+export function zonedTime(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}

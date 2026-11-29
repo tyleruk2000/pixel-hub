@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-input.json",
+  "title": "WebSocket device → server, input events (§9)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "input"
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "touch"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "down",
+                  "move",
+                  "up"
+                ]
+              },
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "phase",
+              "id",
+              "x",
+              "y",
+              "t_ms"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "tap"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "x",
+              "y",
+              "t_ms"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "long_press"
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "x",
+              "y",
+              "t_ms"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "swipe"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right",
+                  "up",
+                  "down"
+                ]
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "x_end": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "y_end": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4095
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "direction",
+              "x",
+              "y",
+              "x_end",
+              "y_end",
+              "t_ms"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "button"
+              },
+              "button": {
+                "type": "string",
+                "enum": [
+                  "menu",
+                  "back",
+                  "up",
+                  "down",
+                  "left",
+                  "right",
+                  "confirm",
+                  "user1",
+                  "user2",
+                  "user3",
+                  "user4"
+                ]
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "press",
+                  "long_press",
+                  "release"
+                ]
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "button",
+              "action",
+              "t_ms"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "action"
+              },
+              "name": {
+                "type": "string",
+                "enum": [
+                  "next",
+                  "previous",
+                  "select",
+                  "back",
+                  "home",
+                  "refresh"
+                ]
+              },
+              "t_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "t_ms"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "type",
+    "events"
+  ]
+}

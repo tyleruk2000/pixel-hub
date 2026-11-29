@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import type { AutomationSettings, BrightnessPoint, ScheduleRule, SchedulerStatus } from "../../api/types";
+import { brightnessProfile, pointMinute } from "./brightness";
+import { errorIndices, errorsUnder, newRule, playlistUsers, reduce, uniqueId } from "./form";
+import { describeWhy } from "./status";
+import {
+  describeDays,
+  effectiveBlocks,
+  formatMinutes,
+  hiddenRules,
+  overlapWarnings,
+  overlaps,
+  ruleSpans,
+  zonedTime,
+  zonedWeekMinute,
+} from "./timeline";
+
+function rule(name: string, start: string, end: string, days: ScheduleRule["days"] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], enabled = true): ScheduleRule {
+  return { id: name.toLowerCase(), name, enabled, days, start, end, target: { kind: "app", app: "clock" } };
+}
+
+const SETTINGS: AutomationSettings = {
+  playlists: [{ id: "default", name: "Default", default_dwell_s: 30, items: [] }],
+  default: { kind: "playlist", playlist: "default" },
+  rules: [],
+  triggers: [],
+  night: { enabled: false, start: "23:00", end: "06:30", brightness: 15, app: null },
+  brightness: { enabled: false, points: [{ at: "time", time: "07:00", offset_min: 0, brightness: 80 }] },
+};
+
+describe("timeline layout", () => {
+  it("cuts overnight periods at midnight and wraps Sunday into Monday", () => {
+    expect(ruleSpans(rule("Night", "23:00", "06:30", ["sun"]))).toEqual([
+      { day: 6, start: 1380, end: 1440 },
+      { day: 0, start: 0, end: 390 },
+    ]);
+    expect(ruleSpans(rule("Late", "22:00", "00:00", ["fri"]))).toEqual([{ day: 4, start: 1320, end: 1440 }]);
+    expect(ruleSpans(rule("All", "00:00", "00:00", ["sat"]))).toEqual([{ day: 5, start: 0, end: 1440 }]);
+  });
+
+  it("gives each stretch to the first rule in the list", () => {
+    const rules = [rule("Breakfast", "07:00", "08:00", ["mon"]), rule("Morning", "06:30", "08:30", ["mon"])];
+    expect(effectiveBlocks(rules)).toEqual([
+      { day: 0, start: 390, end: 420, rule: 1 },
+      { day: 0, start: 420, end: 480, rule: 0 },
+      { day: 0, start: 480, end: 510, rule: 1 },
+    ]);
+  });
+
+  it("ignores disabled rules", () => {
+    expect(effectiveBlocks([rule("Off", "07:00", "08:00", ["mon"], false)])).toEqual([]);
+  });
+
+  it("finds overlaps and rules that never show", () => {
+    const rules = [rule("Night", "22:00", "07:00"), rule("Early", "05:00", "06:00", ["mon"]), rule("Morning", "06:30", "09:00", ["mon"])];
+    expect(overlaps(rules).map((o) => [o.higher, o.lower])).toEqual([
+      [0, 1],
+      [0, 2],
+    ]);
+    expect(hiddenRules(rules)).toEqual([1]);
+    const warnings = overlapWarnings(rules);
+    expect(warnings.get(1)?.[0]).toBe("Never shows: rules above it cover all of its time.");
+    expect(warnings.get(2)).toEqual(["Overlaps “Night” (Mon 06:30–07:00); “Night” wins there."]);
+    expect(warnings.has(0)).toBe(false);
+  });
+
+  it("describes day sets and minutes", () => {
+    expect(describeDays(["mon", "tue", "wed", "thu", "fri"])).toBe("Mon–Fri");
+    expect(describeDays(["sat", "sun"])).toBe("Weekends");
+    expect(describeDays(["mon", "wed"])).toBe("Mon, Wed");
+    expect(describeDays(["sun", "sat", "fri", "thu", "wed", "tue", "mon"])).toBe("Every day");
+    expect(formatMinutes(1439)).toBe("23:59");
+    expect(formatMinutes(-30)).toBe("23:30");
+  });
+
+  it("reads the week minute in a time zone", () => {
+    const instant = new Date("2026-11-29T23:30:00Z"); // Sunday in London, Monday in Sydney
+    expect(zonedWeekMinute(instant, "Europe/London")).toEqual({ day: 6, minute: 1410 });
+    expect(zonedWeekMinute(instant, "Australia/Sydney")).toEqual({ day: 0, minute: 630 });
+    expect(zonedTime("2026-06-21T03:43:00Z", "Europe/London")).toBe("04:43");
+  });
+});
+
+describe("form reducer", () => {
+  it("makes unique, stable ids", () => {
+    expect(uniqueId("Morning Rush!", [])).toBe("morning-rush");
+    expect(uniqueId("Morning", ["morning", "morning-2"])).toBe("morning-3");
+    expect(uniqueId("☀︎", [])).toBe("item");
+  });
+
+  it("adds, moves and removes rules", () => {
+    let s = reduce(SETTINGS, { type: "rule.add", rule: newRule(SETTINGS, "clock") });
+    s = reduce(s, { type: "rule.add", rule: { ...newRule(s, "clock"), name: "Rule 1" } });
+    expect(s.rules.map((r) => r.id)).toEqual(["rule-1", "rule-1-2"]);
+    expect(s.rules[0]?.target).toEqual({ kind: "playlist", playlist: "default" });
+    s = reduce(s, { type: "rule.move", index: 1, delta: -1 });
+    expect(s.rules.map((r) => r.id)).toEqual(["rule-1-2", "rule-1"]);
+    expect(reduce(s, { type: "rule.move", index: 0, delta: -1 })).toBe(s);
+    s = reduce(s, { type: "rule.update", index: 0, patch: { start: "06:30" } });
+    expect(s.rules[0]?.start).toBe("06:30");
+    s = reduce(s, { type: "rule.remove", index: 0 });
+    expect(s.rules.map((r) => r.id)).toEqual(["rule-1"]);
+  });
+
+  it("keeps playlists that are in use", () => {
+    let s = reduce(SETTINGS, { type: "playlist.add", name: "Morning" });
+    s = reduce(s, { type: "rule.add", rule: { ...newRule(s, "clock"), name: "Commute", target: { kind: "playlist", playlist: "morning" } } });
+    expect(playlistUsers(s, "default")).toEqual(["Default"]);
+    expect(playlistUsers(s, "morning")).toEqual(["Commute"]);
+    expect(reduce(s, { type: "playlist.remove", index: 1 })).toBe(s);
+    s = reduce(s, { type: "rule.remove", index: 0 });
+    expect(reduce(s, { type: "playlist.remove", index: 1 }).playlists.map((p) => p.id)).toEqual(["default"]);
+  });
+
+  it("keeps at least one brightness point", () => {
+    expect(reduce(SETTINGS, { type: "point.remove", index: 0 })).toBe(SETTINGS);
+    const two = reduce(SETTINGS, { type: "point.add" });
+    expect(two.brightness.points).toHaveLength(2);
+    expect(reduce(two, { type: "point.remove", index: 0 }).brightness.points[0]?.time).toBe("12:00");
+  });
+
+  it("maps server errors onto sections", () => {
+    const errors = { "rules.2.start": "bad", "rules.2": "whole", "rules.0.target.playlist": "missing", night: "x" };
+    expect(errorsUnder(errors, "rules.2.")).toEqual({ start: "bad", "": "whole" });
+    expect([...errorIndices(errors, "rules")]).toEqual([2, 0]);
+  });
+});
+
+describe("brightness profile", () => {
+  const point = (p: Partial<BrightnessPoint>): BrightnessPoint => ({ at: "time", time: "07:00", offset_min: 0, brightness: 50, ...p });
+
+  it("carries the last level over midnight", () => {
+    const levels = brightnessProfile([point({ time: "07:00", brightness: 80 }), point({ time: "22:00", brightness: 10 })], null, 100);
+    expect(levels).toEqual([
+      { start: 0, end: 420, brightness: 10 },
+      { start: 420, end: 1320, brightness: 80 },
+      { start: 1320, end: 1440, brightness: 10 },
+    ]);
+  });
+
+  it("places sun points with offsets, or at midnight in polar conditions", () => {
+    const sun = { sunrise: 480, sunset: 960, polar: null };
+    expect(pointMinute(point({ at: "sunset", offset_min: 30 }), sun)).toBe(990);
+    expect(pointMinute(point({ at: "sunrise" }), null)).toBeNull();
+    const polarNight = { sunrise: null, sunset: null, polar: "night" as const };
+    expect(pointMinute(point({ at: "sunset" }), polarNight)).toBe(0);
+    expect(pointMinute(point({ at: "sunrise" }), polarNight)).toBeNull();
+    expect(brightnessProfile([point({ at: "sunrise" })], null, 64)).toEqual([{ start: 0, end: 1440, brightness: 64 }]);
+  });
+});
+
+describe("why", () => {
+  const base: SchedulerStatus = {
+    active: "clock",
+    mode: "schedule",
+    reason: { label: "Schedule: Morning", until: null, returns_to: null },
+    since: "2026-11-28T09:00:00Z",
+    next_change_at: "2026-11-28T09:00:12Z",
+    next_app: "weather",
+    override: null,
+    interruption: null,
+    queued: [],
+    playlist: "morning",
+    playlist_index: 0,
+    rule: "morning",
+    pin: null,
+    night: false,
+    brightness: 80,
+  };
+  const now = new Date("2026-11-28T09:00:00Z").getTime();
+  const name = (id: string) => id[0]?.toUpperCase() + id.slice(1);
+
+  it("explains rotation, events and pins", () => {
+    expect(describeWhy(base, name, now)).toEqual({ reason: "Schedule: Morning", next: "next: Weather in 12 s", tone: "auto" });
+    const event = { ...base, mode: "event" as const, next_app: "clock", reason: { label: "Event: Aircraft overhead", until: null, returns_to: "clock" } };
+    expect(describeWhy(event, name, now).next).toBe("returns to Clock in 12 s");
+    expect(describeWhy({ ...base, mode: "pin", next_change_at: null }, name, now).next).toBe("until you resume the schedule");
+    expect(describeWhy({ ...base, mode: "default", next_app: null, next_change_at: null }, name, now).next).toBeNull();
+  });
+});

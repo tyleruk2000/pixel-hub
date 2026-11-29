@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-welcome.json",
+  "title": "WebSocket server → device, reply to hello (§6)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "welcome"
+    },
+    "protocol": {
+      "const": 1
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^srv_[0-9a-f]{16}$"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "heartbeat_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300
+    },
+    "ack_timeout_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    },
+    "credits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "max_message_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 1048576
+    }
+  },
+  "required": [
+    "type",
+    "protocol",
+    "server_id",
+    "session_id",
+    "heartbeat_s",
+    "ack_timeout_s",
+    "credits",
+    "max_message_bytes"
+  ]
+}

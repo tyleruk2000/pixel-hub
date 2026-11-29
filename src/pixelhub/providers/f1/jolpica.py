@@ -216,9 +216,7 @@ class _ConstructorStanding(_Wire):
 class _StandingsList(_Wire):
     season: str
     round: str
-    driver_standings: list[_DriverStanding] = Field(
-        default_factory=list, alias="DriverStandings"
-    )
+    driver_standings: list[_DriverStanding] = Field(default_factory=list, alias="DriverStandings")
     constructor_standings: list[_ConstructorStanding] = Field(
         default_factory=list, alias="ConstructorStandings"
     )
@@ -356,7 +354,9 @@ def _standings(envelope: Envelope) -> _StandingsList | None:
 
 def parse_season(schedule: str, drivers: str, teams: str, last: str) -> Season:
     """Build from recorded response bodies (tests, the simulation)."""
-    return build_season(*(Envelope.model_validate_json(body) for body in (schedule, drivers, teams, last)))
+    return build_season(
+        *(Envelope.model_validate_json(body) for body in (schedule, drivers, teams, last))
+    )
 
 
 # -- simulation ----------------------------------------------------------------------------

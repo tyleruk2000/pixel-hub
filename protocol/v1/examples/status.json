@@ -1,0 +1,28 @@
+{
+  "frame_id_shown": 42,
+  "etag_shown": "\"f-3a7bd3e2360a3d29\"",
+  "firmware_version": "0.1.0",
+  "uptime_s": 12,
+  "wake_reason": "timer",
+  "boot_count": 311,
+  "rssi_dbm": -61,
+  "battery_mv": 3912,
+  "battery_pct": 78,
+  "charging": false,
+  "free_heap_bytes": 201234,
+  "min_free_heap_bytes": 180002,
+  "free_psram_bytes": 8100000,
+  "commands_done": [
+    {
+      "id": "c12",
+      "result": "ok"
+    }
+  ],
+  "errors": [
+    {
+      "uptime_s": 3,
+      "code": "wifi_retry",
+      "message": "AP not found, retry 1"
+    }
+  ]
+}

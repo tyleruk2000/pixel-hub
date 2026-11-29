@@ -12,6 +12,7 @@ of Python objects (see docs/data-sources.md for measured sizes).
 from __future__ import annotations
 
 import bisect
+import math
 from array import array
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -376,7 +377,7 @@ def build_recording(payload: SessionPayload) -> Recording:
     origin, started, end = session_window(session, messages)
 
     def off(at: datetime) -> float:
-        return round((at - origin).total_seconds(), 2)
+        return round((at - origin).total_seconds(), 1)
 
     drivers = tuple(
         Driver(
@@ -422,7 +423,9 @@ def build_recording(payload: SessionPayload) -> Recording:
     for r in sorted(payload.results, key=lambda r: (r.position is None, r.position or 0)):
         status = "DSQ" if r.dsq else "DNS" if r.dns else "DNF" if r.dnf else ""
         gap = r.gap_to_leader
-        gap_text = None if gap in (None, 0) else (f"+{gap:.3f}" if isinstance(gap, float) else str(gap))
+        gap_text = (
+            None if gap in (None, 0) else (f"+{gap:.3f}" if isinstance(gap, float) else str(gap))
+        )
         results.append(ResultRow(r.position, r.driver_number, r.number_of_laps, status, gap_text))
     laps_done = [r.number_of_laps for r in payload.results if r.number_of_laps]
     return Recording(
@@ -502,7 +505,7 @@ def to_compact(rec: Recording, cars: CarPositions | None) -> dict[str, Any]:
     s = rec.session
 
     def r(values: Sequence[float]) -> list[float | None]:
-        return [None if v != v else round(v, 3) for v in values]  # NaN -> null
+        return [None if math.isnan(v) else round(v, 3) for v in values]
 
     return {
         "session": {
@@ -520,10 +523,7 @@ def to_compact(rec: Recording, cars: CarPositions | None) -> dict[str, Any]:
         "start": rec.start,
         "end": rec.end,
         "total_laps": rec.total_laps,
-        "drivers": [
-            [d.number, d.code, d.name, d.team, "%02X%02X%02X" % d.colour if d.colour else None]
-            for d in rec.drivers
-        ],
+        "drivers": [[d.number, d.code, d.name, d.team, _hex(d.colour)] for d in rec.drivers],
         "timing": [
             {
                 "n": t.number,
@@ -551,6 +551,10 @@ def to_compact(rec: Recording, cars: CarPositions | None) -> dict[str, Any]:
             "points": {str(n): _delta_encode(p) for n, p in cars.points},
         },
     }
+
+
+def _hex(colour: tuple[int, int, int] | None) -> str | None:
+    return None if colour is None else "".join(f"{c:02X}" for c in colour)
 
 
 def _delta_encode(packed: bytes) -> list[int]:

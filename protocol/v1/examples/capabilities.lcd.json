@@ -1,0 +1,53 @@
+{
+  "id": "esp32s3-3485180a1b2c",
+  "model": "elecrow-crowpanel-50-hmi",
+  "firmware_version": "0.1.0",
+  "technology": "lcd",
+  "native_width": 800,
+  "native_height": 480,
+  "orientations": [
+    0,
+    180
+  ],
+  "colour": "rgb",
+  "pixel_formats": [
+    "RGB565"
+  ],
+  "max_frame_rate": 10,
+  "min_refresh_interval_s": 0,
+  "touch": {
+    "max_points": 1,
+    "gestures": [
+      "tap",
+      "long_press",
+      "swipe"
+    ]
+  },
+  "buttons": [],
+  "brightness_control": true,
+  "partial_refresh": true,
+  "battery": false,
+  "deep_sleep": false,
+  "compression": [
+    "none",
+    "rle",
+    "deflate"
+  ],
+  "free_memory": {
+    "heap_bytes": 190000,
+    "psram_bytes": 6500000,
+    "largest_block_bytes": 90000
+  },
+  "transport": {
+    "protocol_versions": [
+      1
+    ],
+    "modes": [
+      "push",
+      "pull"
+    ],
+    "max_message_bytes": 15360,
+    "deflate_window_bits": 15,
+    "range_requests": true
+  }
+}

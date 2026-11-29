@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-ack.json",
+  "title": "WebSocket device → server, frame acknowledgement (§6)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "ack"
+    },
+    "frame_id": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "shown",
+        "skipped",
+        "error"
+      ]
+    },
+    "error": {
+      "type": "string",
+      "enum": [
+        "crc_mismatch",
+        "decode_error",
+        "bad_header",
+        "unsupported",
+        "too_large",
+        "out_of_memory"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "frame_id",
+    "result"
+  ]
+}

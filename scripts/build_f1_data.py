@@ -31,7 +31,7 @@ from typing import Any
 
 import httpx
 
-from pixelhub.apps.f1.track import SCALE, Point, Transform, rdp
+from pixelhub.apps.f1.track import Point, Transform, rdp
 from pixelhub.providers import USER_AGENT
 from pixelhub.providers.f1.jolpica import BASE as JOLPICA
 from pixelhub.providers.f1.openf1 import (
@@ -78,7 +78,7 @@ class CachingTransport(httpx.AsyncBaseTransport):
                 return httpx.Response(int(status), content=body, request=request)
         response = await self._inner.handle_async_request(request)
         body = await response.aread()
-        if path is not None and response.status_code in (200, 404):  # noqa: PLR2004
+        if path is not None and response.status_code in (200, 404):
             path.write_bytes(str(response.status_code).encode() + b"\n" + body)
         return httpx.Response(response.status_code, content=body, request=request)
 
@@ -124,8 +124,9 @@ async def outline(
         log.warning("%s: no complete lap in session %s", circuit_id, session.session_key)
         return None
     lap = min(laps, key=lambda lap: lap.lap_duration or 0)
-    assert lap.date_start and lap.lap_duration and lap.duration_sector_1 and lap.duration_sector_2  # noqa: S101
-    start, end = lap.date_start, lap.date_start + timedelta(seconds=lap.lap_duration)
+    start = lap.date_start or datetime.min.replace(tzinfo=UTC)
+    end = start + timedelta(seconds=lap.lap_duration or 0)
+    sector_1, sector_2 = lap.duration_sector_1 or 0, lap.duration_sector_2 or 0
     samples = await get_records(
         client,
         "location",
@@ -141,8 +142,8 @@ async def outline(
     raw: list[Point] = [(float(s.x), float(s.y)) for s in samples]
     transform = Transform.fit(raw)
     points = [transform.apply(x, y) for x, y in raw]
-    s2_time = start + timedelta(seconds=lap.duration_sector_1)
-    s3_time = s2_time + timedelta(seconds=lap.duration_sector_2)
+    s2_time = start + timedelta(seconds=sector_1)
+    s3_time = s2_time + timedelta(seconds=sector_2)
 
     def nearest(at: datetime) -> int:
         return min(range(len(samples)), key=lambda i: abs((samples[i].date - at).total_seconds()))
@@ -199,7 +200,9 @@ async def build(cache: Path | None, sim_session: int, pause: float) -> None:
         SIM_SEASON.write_text(json.dumps(season, separators=(",", ":")) + "\n")
         year = int(season["schedule"]["MRData"]["RaceTable"]["season"])
         races = season["schedule"]["MRData"]["RaceTable"]["Races"]
-        by_year = {y: await race_sessions(client, y, pacer) for y in range(year, FIRST_YEAR - 1, -1)}
+        by_year = {
+            y: await race_sessions(client, y, pacer) for y in range(year, FIRST_YEAR - 1, -1)
+        }
         circuits = []
         for race in races:
             this = next(
@@ -264,7 +267,10 @@ def main() -> None:
     parser.add_argument("--cache", type=Path, help="directory to keep responses in")
     parser.add_argument("--sim-session", type=int, default=11420, help="OpenF1 session_key")
     parser.add_argument(
-        "--pause", type=float, default=2.2, help="seconds between requests (lower with a warm cache)"
+        "--pause",
+        type=float,
+        default=2.2,
+        help="seconds between requests (lower with a warm cache)",
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")

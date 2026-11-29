@@ -15,6 +15,8 @@ from pixelhub.providers.f1.recording import Message, Recording, Stint
 
 CHANGE_WINDOW = 90.0
 """Seconds over which a position change shows as an arrow (about a lap)."""
+TICKER_SECONDS = 300.0
+"""A race-control message stays in the ticker this long (recording time)."""
 CARD_SECONDS = 8.0
 """How long a takeover card stays up (wall time)."""
 
@@ -86,7 +88,7 @@ def notable(m: Message) -> bool:
     if m.category == "SafetyCar" or m.flag in ("RED", "CHEQUERED", "GREEN"):
         return True
     if m.category == "Flag":
-        return m.flag != "CLEAR" and m.flag != "BLUE"
+        return m.flag not in {"CLEAR", "BLUE"}
     if m.category == "SessionStatus":
         return True
     if "DELETED" in text or "REINSTATED" in text:
@@ -94,44 +96,53 @@ def notable(m: Message) -> bool:
     return "PENALTY" in text or "INVESTIGAT" in text or "DRS" in text
 
 
+@dataclass(slots=True)
+class _Flags:
+    """Race-control state while folding messages in time order."""
+
+    yellow: set[int]
+    neutral: TrackStatus | None = None
+    red: bool = False
+    finished: bool = False
+
+    def apply(self, m: Message) -> None:
+        text = m.text.upper()
+        if m.flag == "CHEQUERED":
+            self.finished = True
+        elif m.flag == "RED":
+            self.red = True
+        elif m.category == "SafetyCar":
+            if "DEPLOYED" in text:
+                self.neutral = TrackStatus.VSC if "VIRTUAL" in text else TrackStatus.SC
+            elif "ENDING" in text and self.neutral is TrackStatus.VSC:
+                self.neutral = None
+        elif m.flag in ("YELLOW", "DOUBLE YELLOW") and m.scope == "Sector" and m.sector:
+            self.yellow.add(m.sector)
+        elif m.flag in ("CLEAR", "GREEN"):
+            if m.scope == "Sector" and m.sector:
+                self.yellow.discard(m.sector)
+            else:  # track clear / green light: the neutralisation is over
+                self.yellow.clear()
+                self.neutral = None
+                self.red = False
+
+
 def track_status(messages: tuple[Message, ...], t: float, start: float) -> TrackStatus:
     """Fold race control up to ``t``: the most severe condition still in force."""
-    yellow_sectors: set[int] = set()
-    neutral: TrackStatus | None = None
-    red = finished = False
+    flags = _Flags(set())
     for m in messages:
         if m.t > t:
             break
-        text = m.text.upper()
-        if m.flag == "CHEQUERED":
-            finished = True
-        elif m.flag == "RED":
-            red = True
-        elif m.category == "SafetyCar":
-            if "VIRTUAL" in text and "DEPLOYED" in text:
-                neutral = TrackStatus.VSC
-            elif "DEPLOYED" in text:
-                neutral = TrackStatus.SC
-            elif "ENDING" in text and neutral is TrackStatus.VSC:
-                neutral = None
-        elif m.flag in ("YELLOW", "DOUBLE YELLOW") and m.scope == "Sector" and m.sector:
-            yellow_sectors.add(m.sector)
-        elif m.flag in ("CLEAR", "GREEN"):
-            if m.scope == "Sector" and m.sector:
-                yellow_sectors.discard(m.sector)
-            else:  # track clear / green light: the neutralisation is over
-                yellow_sectors.clear()
-                neutral = None
-                red = False
-    if finished:
+        flags.apply(m)
+    if flags.finished:
         return TrackStatus.FINISHED
-    if red:
+    if flags.red:
         return TrackStatus.RED
-    if neutral is not None:
-        return neutral
+    if flags.neutral is not None:
+        return flags.neutral
     if t < start:
         return TrackStatus.PRE
-    return TrackStatus.YELLOW if yellow_sectors else TrackStatus.GREEN
+    return TrackStatus.YELLOW if flags.yellow else TrackStatus.GREEN
 
 
 # -- the classification --------------------------------------------------------------------
@@ -182,7 +193,7 @@ def moment(rec: Recording, t: float, *, card_window: float = CARD_SECONDS) -> Ra
         )
     cars.sort(key=lambda c: c.position)
     shown = [m for m in rec.messages if m.t <= t]
-    message = next((m for m in reversed(shown) if notable(m)), None)
+    message = next((m for m in reversed(shown) if notable(m) and t - m.t <= TICKER_SECONDS), None)
     card = next(
         (m for m in reversed(shown) if card_kind(m) and t - m.t <= card_window),
         None,

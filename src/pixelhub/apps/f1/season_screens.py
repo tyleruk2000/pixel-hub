@@ -18,7 +18,15 @@ from pixelhub.sdk.widgets import MISSING, draw_page_dots
 ROWS_PER_PAGE = 5
 SECTOR_COLOURS: tuple[RGB, RGB, RGB] = ((230, 60, 60), (60, 140, 235), (240, 200, 30))
 """Sector 1, 2, 3 on circuit maps."""
-SESSION_MINUTES = {"FP1": 60, "FP2": 60, "FP3": 60, "SQ": 45, "SPRINT": 60, "QUALI": 60, "RACE": 120}
+SESSION_MINUTES = {
+    "FP1": 60,
+    "FP2": 60,
+    "FP3": 60,
+    "SQ": 45,
+    "SPRINT": 60,
+    "QUALI": 60,
+    "RACE": 120,
+}
 """Typical lengths, only used to say a session is "under way" (Jolpica has start times only)."""
 
 
@@ -66,7 +74,13 @@ def zone_name(at: datetime, prefs: Preferences) -> str:
 
 
 def draw_countdown(
-    canvas: Canvas, body: Rect, nxt: NextSession, now: datetime, prefs: Preferences, *, compact: bool
+    canvas: Canvas,
+    body: Rect,
+    nxt: NextSession,
+    now: datetime,
+    prefs: Preferences,
+    *,
+    compact: bool,
 ) -> None:
     tiny, small = load_font("4x6"), load_font("5x8")
     art = flag(nxt.race.country)
@@ -77,25 +91,36 @@ def draw_countdown(
     start = nxt.session.start
     assert start is not None  # next_session only returns timed sessions  # noqa: S101
     day, clock = local_day_time(start, prefs)
-    canvas.text(x, body.y + 1, nxt.race.locality.upper() if not compact else nxt.session.name,
-                small, TEXT)
+    if not compact:
+        canvas.text(x, body.y + 1, nxt.race.locality.upper(), small, TEXT)
     canvas.text(body.right - 1, body.y + 2, f"{day} {clock}", tiny, LABEL, align=Align.RIGHT)
     if nxt.under_way:
         elapsed = int((now - start).total_seconds() // 60)
         big = load_font("7x13B" if not compact else "5x8")
         y = body.y + (14 if not compact else 11)
-        canvas.text(body.x + body.width // 2, y, f"{nxt.session.name} ON NOW", big, GOOD,
-                    align=Align.CENTER)
+        canvas.text(
+            body.x + body.width // 2, y, f"{nxt.session.name} ON NOW", big, GOOD, align=Align.CENTER
+        )
         if not compact:
-            canvas.text(body.x + body.width // 2, y + 17, f"STARTED {elapsed} MIN AGO", tiny,
-                        LABEL, align=Align.CENTER)
+            canvas.text(
+                body.x + body.width // 2,
+                y + 17,
+                f"STARTED {elapsed} MIN AGO",
+                tiny,
+                LABEL,
+                align=Align.CENTER,
+            )
         return
     left = max(0, int((start - now).total_seconds()))
     days, rest = divmod(left, 86400)
     hours, rest = divmod(rest, 3600)
     minutes, seconds = divmod(rest, 60)
     if compact:
-        text = f"{days}D {hours:02d}H {minutes:02d}M" if days else f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        text = (
+            f"{days}D {hours:02d}H {minutes:02d}M"
+            if days
+            else f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        )
         big = load_font("7x13B") if not days else small
         y = body.y + 12 if not days else body.y + 14
         canvas.text(body.x + body.width // 2, y, text, big, TEXT, align=Align.CENTER)
@@ -155,7 +180,7 @@ def draw_timetable(
         else:
             day, clock = s.day.strftime("%a").upper(), MISSING
         if compact:
-            canvas.text(body.x + 30, y, day, tiny, FAINT if done else LABEL)
+            canvas.text(body.x + 25, y, day, tiny, FAINT if done else LABEL)
             canvas.text(body.right, y, clock, tiny, ink, align=Align.RIGHT)
             continue
         canvas.text(body.x + 42, y + inset, day, font, FAINT if done else LABEL)
@@ -185,9 +210,7 @@ class TableRow:
     position: str
     colour: RGB
     name: str
-    """Code or team name (5x8)."""
-    detail: str
-    """Dim secondary text (4x6): a family name, a status."""
+    """Code or team name."""
     value: str
     """Right-aligned main value: points, a time."""
     value_color: RGB
@@ -217,17 +240,15 @@ def draw_ranked(
         if compact:
             canvas.text(body.x + 8, y, row.position, tiny, LABEL, align=Align.RIGHT)
             canvas.rect(body.x + 10, y, 1, row_h - 1, row.colour, filled=True)
-            canvas.text(body.x + 13, y, fit_text(row.name, tiny, 30), tiny, TEXT)
-            canvas.text(right, y, row.value, tiny, row.value_color, align=Align.RIGHT)
+            value = row.value.split(".")[0] if ":" in row.value else row.value
+            width = canvas.text(right, y, value, tiny, row.value_color, align=Align.RIGHT)
+            room = right - width - 1 - (body.x + 12)
+            canvas.text(body.x + 12, y, fit_text(row.name, tiny, room), tiny, TEXT)
             continue
         canvas.text(body.x + 10, y + inset, row.position, font, LABEL, align=Align.RIGHT)
         canvas.rect(body.x + 13, y + 1, 2, row_h - 2, row.colour, filled=True)
-        name_w = canvas.text(body.x + 18, y + inset, fit_text(row.name, font, 62), font, TEXT)
+        canvas.text(body.x + 18, y + inset, fit_text(row.name, font, 62), font, TEXT)
         value_right = right - 22
-        if row.detail:
-            room = value_right - 28 - (body.x + 21 + name_w)
-            canvas.text(body.x + 21 + name_w, y + 2, fit_text(row.detail, tiny, room), tiny,
-                        LABEL)
         canvas.text(value_right, y + inset, row.value, font, row.value_color, align=Align.RIGHT)
         canvas.text(right, y + 2, row.note, tiny, LABEL, align=Align.RIGHT)
     if pages > 1:
@@ -245,7 +266,6 @@ def driver_rows(season: Season, limit: int) -> list[TableRow]:
             position=str(d.position) if d.position else MISSING,
             colour=team_colour(d.constructor_id),
             name=d.code,
-            detail=d.name.upper(),
             value=_points(d.points),
             value_color=TEXT,
             note="" if i == 0 else f"-{_points(leader - d.points)}",
@@ -261,7 +281,6 @@ def constructor_rows(season: Season, limit: int) -> list[TableRow]:
             position=str(c.position) if c.position else MISSING,
             colour=team_colour(c.constructor_id),
             name=c.name.upper().replace(" F1 TEAM", ""),
-            detail="",
             value=_points(c.points),
             value_color=TEXT,
             note="" if i == 0 else f"-{_points(leader - c.points)}",
@@ -288,7 +307,6 @@ def result_rows(result: RaceResult) -> list[TableRow]:
                 position=e.position_text if classified else MISSING,
                 colour=team_colour(e.constructor_id),
                 name=e.code,
-                detail="",
                 value=value,
                 value_color=color,
                 note=f"+{_points(e.points)}" if e.points else "",
@@ -309,15 +327,18 @@ def draw_circuit(
     compact: bool,
     colours: tuple[RGB, ...] = SECTOR_COLOURS,
 ) -> Fit:
-    """Outline on the left, ``lines`` of text on the right; returns the map's fit."""
+    """Outline on the left, ``lines`` of text on the right; returns the map's fit.
+
+    Compact: the outline alone, centred (the frame's header carries the context).
+    """
     tiny = load_font("4x6")
-    map_w = body.width * 3 // 5 if not compact else body.width // 2
+    map_w = body.width * 3 // 5 if not compact else body.width
     area = Rect(body.x, body.y, map_w, body.height)
     fit = Fit.into(outline, area.inset(1, 1))
     draw_outline(canvas, outline, fit, colours)
     x = area.right + 3
     y = body.y + 1
-    for text, color in lines:
+    for text, color in lines if not compact else ():
         if y + tiny.line_height > body.bottom:
             break
         canvas.text(x, y, fit_text(text, tiny, body.right - x), tiny, color)

@@ -1,0 +1,44 @@
+{
+  "type": "config",
+  "config": {
+    "config_version": 3,
+    "name": "Hallway e-paper",
+    "mode": "pull",
+    "orientation": 90,
+    "brightness": null,
+    "pixel_format": "MONO1",
+    "compression": "deflate",
+    "deflate_window_bits": 15,
+    "poll_interval_s": 300,
+    "status_interval_s": 3600,
+    "max_frame_rate": 0.5,
+    "max_bandwidth_bps": 0,
+    "full_refresh_every": 20,
+    "sleep": {
+      "policy": "deep_sleep",
+      "quiet": {
+        "start": "23:00",
+        "end": "06:30",
+        "poll_interval_s": 3600
+      }
+    },
+    "input": {
+      "raw_touch": false
+    },
+    "time": {
+      "server_time": "2026-11-29T12:00:00Z",
+      "timezone": "Europe/London",
+      "utc_offset_s": 0,
+      "next_offset_change": "2027-03-28T01:00:00Z"
+    },
+    "heartbeat_s": 20,
+    "commands": [
+      {
+        "id": "c12",
+        "command": "identify",
+        "duration_s": 10,
+        "pattern": "flash"
+      }
+    ]
+  }
+}

@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     import httpx
 
 BASE = "https://api.openf1.org/v1"
-TOKEN_URL = "https://api.openf1.org/token"
+TOKEN_URL = "https://api.openf1.org/token"  # noqa: S105 - a URL
 ATTRIBUTION = "Timing data: OpenF1 (unofficial, openf1.org)"
 ATTRIBUTION_URL = "https://openf1.org/"
 FIRST_YEAR = 2023
@@ -66,7 +66,7 @@ INTERVAL_WINDOW = timedelta(minutes=30)
 CAR_WINDOW = timedelta(minutes=2)
 CAR_STEP = 1.0
 """Seconds between resampled car locations."""
-SECRET_USERNAME = "openf1_username"
+SECRET_USERNAME = "openf1_username"  # noqa: S105 - the name of a stored secret
 SECRET_PASSWORD = "openf1_password"  # noqa: S105 - the name of a stored secret
 
 SessionKind = Literal["Race", "Sprint"]
@@ -209,7 +209,9 @@ async def fetch_payload(
     since = origin
     while since < end:
         until = min(since + INTERVAL_WINDOW, end)
-        intervals += await get("intervals", WireInterval, f"&date>={_date(since)}&date<{_date(until)}")
+        intervals += await get(
+            "intervals", WireInterval, f"&date>={_date(since)}&date<{_date(until)}"
+        )
         since = until
     return SessionPayload(
         session=session,
@@ -225,9 +227,7 @@ async def fetch_payload(
     )
 
 
-async def fetch_cars(
-    client: httpx.AsyncClient, session: WireSession, pacer: Pacer
-) -> CarPositions:
+async def fetch_cars(client: httpx.AsyncClient, session: WireSession, pacer: Pacer) -> CarPositions:
     """Car locations from start to finish, two minutes per request, one point per second."""
     key = f"session_key={session.session_key}"
     messages = await get_records(client, "race_control", WireMessage, key, pacer=pacer)
@@ -492,4 +492,3 @@ class OpenF1Live(Provider[Recording]):
 
     def simulated(self) -> SimulatedLive:
         return SimulatedLive()
-

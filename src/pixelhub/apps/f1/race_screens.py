@@ -122,7 +122,12 @@ def draw_race_map(
     if note:
         lines.append((note, LABEL))
     fit = draw_circuit(
-        canvas, body, outline, lines, compact=compact, colours=tuple(dim(c, 0.4) for c in SECTOR_COLOURS)
+        canvas,
+        body,
+        outline,
+        lines,
+        compact=compact,
+        colours=tuple(dim(c, 0.55) for c in SECTOR_COLOURS),
     )
     if cars is None:
         return
@@ -154,7 +159,11 @@ def draw_card(
         canvas.rect(body.x, body.y, body.width, body.height, (40, 6, 6), filled=True)
     else:
         virtual = "VIRTUAL" in message.text.upper()
-        title, detail, color = ("VSC" if virtual else "SAFETY CAR"), f"DEPLOYED {lap}".strip(), CAUTION
+        title, detail, color = (
+            ("VSC" if virtual else "SAFETY CAR"),
+            f"DEPLOYED {lap}".strip(),
+            CAUTION,
+        )
         canvas.rect(body.x, body.y, body.width, body.height, (38, 26, 0), filled=True)
     big = load_font("9x18B" if not compact else "5x8")
     if big.text_width(title) > body.width - 4:
@@ -164,8 +173,14 @@ def draw_card(
     y = body.y + (body.height - height) // 2
     cx = body.x + body.width // 2
     canvas.text(cx, y, title, big, color, align=Align.CENTER)
-    canvas.text(cx, y + big.line_height + 2, fit_text(detail, small, body.width), small, TEXT,
-                align=Align.CENTER)
+    canvas.text(
+        cx,
+        y + big.line_height + 2,
+        fit_text(detail, small, body.width),
+        small,
+        TEXT,
+        align=Align.CENTER,
+    )
 
 
 def _chequers(canvas: Canvas, rect: Rect, size: int = 2) -> None:

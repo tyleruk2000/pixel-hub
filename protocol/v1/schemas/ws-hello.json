@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-hello.json",
+  "title": "WebSocket device → server, first message (§6)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "hello"
+    },
+    "protocol": {
+      "const": 1
+    },
+    "firmware_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+    },
+    "last_frame_id": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "config_version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "credits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "max_message_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 1048576
+    }
+  },
+  "required": [
+    "type",
+    "protocol",
+    "firmware_version",
+    "last_frame_id",
+    "config_version",
+    "credits",
+    "max_message_bytes"
+  ]
+}

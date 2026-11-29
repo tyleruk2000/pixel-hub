@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/register-response.json",
+  "title": "POST register 201 response (§3)",
+  "type": "object",
+  "properties": {
+    "pairing_id": {
+      "type": "string",
+      "pattern": "^pr_[A-Za-z0-9_-]{16,32}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}$"
+    },
+    "poll_secret": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "expires_in_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "poll_interval_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^srv_[0-9a-f]{16}$"
+    }
+  },
+  "required": [
+    "pairing_id",
+    "code",
+    "poll_secret",
+    "expires_in_s",
+    "poll_interval_s",
+    "server_id"
+  ]
+}
