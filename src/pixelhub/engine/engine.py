@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
 from pixelhub.engine.runtime import (
+    ActionUnavailableError,
     AppRuntime,
     AppServices,
     AppStartError,
@@ -19,7 +20,15 @@ from pixelhub.engine.runtime import (
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
 from pixelhub.engine.views import ConvertingSink, DisplayView, plan_view
-from pixelhub.sdk import DisplayMode, HealthStatus, InputEvent, Preferences, RenderProfile
+from pixelhub.sdk import (
+    ActionError,
+    AppAction,
+    DisplayMode,
+    HealthStatus,
+    InputEvent,
+    Preferences,
+    RenderProfile,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Collection
@@ -28,7 +37,7 @@ if TYPE_CHECKING:
     from pixelhub.clock import Clock
     from pixelhub.providers import ProviderKey
     from pixelhub.registry import AppRegistry, InstalledApp
-    from pixelhub.sdk import DisplayCapabilities
+    from pixelhub.sdk import AppStorage, DisplayCapabilities
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +51,10 @@ class EngineClosedError(RuntimeError):
 
 class UnsupportedGeometryError(ValueError):
     """The app cannot render at the requested size."""
+
+
+class UnknownActionError(LookupError):
+    """The app does not declare that action."""
 
 
 async def _first_frame(sink: _SlotSink) -> Frame:
@@ -101,6 +114,7 @@ class Engine:
         self._sessions: dict[SessionKey, RenderSession] = {}
         self._stopping: set[asyncio.Task[None]] = set()
         self._background: set[str] = set()
+        self._actions: set[asyncio.Task[None]] = set()
         self._closed = False
 
     @property
@@ -254,7 +268,10 @@ class Engine:
             return None
 
     def deliver_input(self, app_id: str, event: InputEvent) -> bool:
-        """Give a named input action to the app; its sessions re-render if it handled it."""
+        """Give a named input action to the app; its sessions re-render if it handled it.
+
+        Input the app's ``on_input`` leaves alone runs the first available manifest action
+        bound to that input (in the background)."""
         runtime = self._runtimes[self.registry.resolve(app_id).manifest.id]
         if not runtime.running:
             return False
@@ -265,7 +282,60 @@ class Engine:
             return False
         if handled:
             runtime.request_render()
-        return handled
+            return True
+        action = self._input_action(runtime, event)
+        if action is None:
+            return False
+        task = spawn(self._input_run(runtime, action), name=f"pixelhub-action-{app_id}")
+        self._actions.add(task)
+        task.add_done_callback(self._actions.discard)
+        return True
+
+    def _input_action(self, runtime: AppRuntime, event: InputEvent) -> AppAction | None:
+        bound = [a for a in runtime.app.manifest.actions if a.input == event.action]
+        if not bound:
+            return None
+        try:
+            state = runtime.app.plugin.state()
+        except Exception:
+            log.exception("app %s raised in state()", runtime.app_id)
+            return None
+        return next((a for a in bound if a.available(state)), None)
+
+    async def _input_run(self, runtime: AppRuntime, action: AppAction) -> None:
+        try:
+            await runtime.run_action(action, "input")
+        except (ActionError, ActionUnavailableError, AppStartError) as exc:
+            log.info("input action %s/%s refused: %s", runtime.app_id, action.id, exc)
+
+    async def run_action(self, app_id: str, action_id: str, *, source: str = "api") -> AppAction:
+        """Run one of the app's declared actions (starting the app meanwhile if nothing
+        shows it). Raises ``UnknownActionError``, ``ActionUnavailableError``,
+        ``AppStartError`` or the app's ``ActionError``."""
+        if self._closed:
+            raise EngineClosedError("engine is shut down")
+        app = self.registry.resolve(app_id)
+        action = app.manifest.action(action_id)
+        if action is None:
+            raise UnknownActionError(f"{app.manifest.name} has no action {action_id!r}")
+        await self._runtimes[app.manifest.id].run_action(action, source)
+        return action
+
+    def actions(self, app_id: str) -> list[tuple[AppAction, bool]]:
+        """The app's actions with whether each is offered now (from its ``state()``)."""
+        app = self.registry.resolve(app_id)
+        if not app.manifest.actions:
+            return []
+        try:
+            state = app.plugin.state()
+        except Exception:
+            log.exception("app %s raised in state()", app_id, extra={"app_id": app_id})
+            state = {}
+        return [(a, a.available(state)) for a in app.manifest.actions]
+
+    def storage(self, app_id: str) -> AppStorage:
+        """The app's persistent key/value store (the one ``ctx.storage`` hands out)."""
+        return self._runtimes[self.registry.resolve(app_id).manifest.id].storage
 
     def session(
         self, app_id: str, width: int, height: int, profile: RenderProfile = RenderProfile.MATRIX
@@ -288,6 +358,8 @@ class Engine:
         self._closed = True
         sessions = list(self._sessions.values())
         self._sessions.clear()
-        await asyncio.gather(*(session.stop() for session in sessions), *self._stopping)
+        await asyncio.gather(
+            *(session.stop() for session in sessions), *self._stopping, *self._actions
+        )
         await self.keep_running(())
         log.info("engine stopped (%d sessions)", len(sessions))

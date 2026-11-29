@@ -133,6 +133,8 @@ def validate_plugin_class(candidate: object) -> type[AppPlugin[Any]]:
     manifest = getattr(candidate, "manifest", None)
     if not isinstance(manifest, AppManifest):
         raise PluginError(f"{candidate.__name__}.manifest must be an AppManifest instance")
+    if manifest.actions and candidate.on_action is AppPlugin.on_action:
+        raise PluginError(f"{candidate.__name__} declares actions but does not implement on_action")
     config_cls = getattr(candidate, "Config", None)
     if not (inspect.isclass(config_cls) and issubclass(config_cls, BaseModel)):
         raise PluginError(f"{candidate.__name__}.Config must be a pydantic BaseModel subclass")

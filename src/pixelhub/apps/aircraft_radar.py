@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from pixelhub.apps.aircraft_hires import Scene, altitude, distance, plane_glyph, tint
+from pixelhub.apps.aircraft_hires import Scene, altitude, distance, plane_glyph
 from pixelhub.apps.aircraft_status import accent
 from pixelhub.providers.geo import KM_PER_NM, compass_point
 from pixelhub.render import Align
@@ -76,8 +76,10 @@ def draw_scope(canvas: Canvas, scene: Scene, rect: Rect, *, labels: bool = True)
             x, y = plot.xy(s.bearing, min(1.0, s.distance_km / scene.radius_km))
             glyph = plot.r / (12 if i == 0 else 16)
             heading = s.aircraft.track_deg if s.aircraft.track_deg is not None else 0.0
-            if not style.eink:
-            plane_glyph(pen, x, y, glyph, heading, color=tint(scene, s))
+            ink = style.text if style.eink or i else style.accent  # the nearest in amber
+            if s.aircraft.emergency and not style.eink:
+                ink = style.alert
+            plane_glyph(pen, x, y, glyph, heading, color=ink)
     if labels:
         _labels(canvas, scene, plot, rect)
     return plot
@@ -103,9 +105,7 @@ def _sweep(canvas: Canvas, scene: Scene, plot: Polar) -> None:
             shade = mix(scene.style.panel, SWEEP, 0.1 * (1 - k / steps))
             pts = [(plot.cx, plot.cy), *(plot.xy(a0 + (a1 - a0) * j / 4, 1.0) for j in range(5))]
             pen.polygon(pts, fill=shade)
-        pen.line(
-            [(plot.cx, plot.cy), plot.xy(angle, 1.0)], mix(scene.style.panel, SWEEP, 0.4), 1.0
-        )
+        pen.line([(plot.cx, plot.cy), plot.xy(angle, 1.0)], mix(scene.style.panel, SWEEP, 0.4), 1.0)
 
 
 def _labels(canvas: Canvas, scene: Scene, plot: Polar, rect: Rect) -> None:

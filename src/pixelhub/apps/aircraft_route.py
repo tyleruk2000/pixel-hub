@@ -11,9 +11,9 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from PIL import ImageChops, ImageFilter
-from typing import TYPE_CHECKING
 
 from pixelhub.apps.aircraft_hires import Scene, altitude, altitude_unit, plane_glyph, tint
 from pixelhub.apps.aircraft_status import accent
@@ -29,11 +29,11 @@ from pixelhub.sdk.screen import FAINT, LABEL, TEXT, Rect
 from pixelhub.sdk.vector import Pattern, Pen, pattern_mask
 
 if TYPE_CHECKING:
-    from pixelhub.sdk.hires import Style
     from collections.abc import Sequence
 
     from pixelhub.apps.aircraft_sky import Sighting, Units
     from pixelhub.render import Canvas
+    from pixelhub.sdk.hires import Style
     from pixelhub.sdk.vector import Point
 
 ARC_POINTS = 64
@@ -228,7 +228,7 @@ def _chart(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None:
 
 
 LAND: tuple[int, int, int] = (30, 40, 37)
-MIN_BASEMAP_DEGREES = 8.0
+MIN_BASEMAP_DEGREES = 40.0
 """Below this longitude span the bundled land map is too coarse to show."""
 
 
@@ -245,7 +245,9 @@ def _basemap(canvas: Canvas, style: Style, rect: Rect, proj: Projection) -> None
     world = (top, top - MAP.height * MAP.degrees_per_pixel)
     mask = land_region(MAP.land, world, (west, east, north, south), (rect.width, rect.height))
     if style.eink:
-        dots = ImageChops.multiply(mask, pattern_mask(Pattern.DOTS, rect.width, rect.height, (rect.x, rect.y)))
+        dots = ImageChops.multiply(
+            mask, pattern_mask(Pattern.DOTS, rect.width, rect.height, (rect.x, rect.y))
+        )
         canvas.image.paste(style.text, (rect.x, rect.y), dots)
         coast = mask.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v else 0)
         canvas.image.paste(style.text, (rect.x, rect.y), coast)

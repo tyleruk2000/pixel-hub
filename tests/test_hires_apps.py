@@ -275,7 +275,8 @@ def test_aircraft_view_maths() -> None:
     assert sentence("2.4KM NE") == "2.4 km NE"
     rows = pack([Field("Flight", "BAW117", 8), Field("To", "NEW YORK", 12)], 12)
     assert len(rows) == 2
-    assert all(sum(n for _, n in row) + len(row) - 1 == 12 for row in rows)
+    assert all(sum(n for _, n in row) + len(row) - 1 <= 12 for row in rows)
+    assert rows[0][0][1] == 6  # sized to the text, not stretched
 
 
 @pytest.mark.parametrize(

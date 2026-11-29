@@ -13,13 +13,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from pixelhub.engine.tasks import cancel_and_wait, spawn
-from pixelhub.sdk import AppContext, HealthStatus, Preferences, UpdateContext
+from pixelhub.sdk import AppContext, AppStorage, HealthStatus, Preferences, UpdateContext
 
 if TYPE_CHECKING:
     from pixelhub.clock import Clock
     from pixelhub.providers import ProviderKey, ProviderManager, Snapshot, Subscription
     from pixelhub.registry import InstalledApp
-    from pixelhub.sdk import DataSubscription, Provider
+    from pixelhub.sdk import AppAction, AppCache, DataSubscription, Provider
     from pixelhub.sdk.events import AppEvent
     from pixelhub.sdk.sources import JsonValue, SourceRef
 
@@ -57,10 +57,18 @@ class AppServices:
     events: Callable[[AppEvent], None] = _no_events
     sources: Callable[[SourceRef], Provider[JsonValue]] | None = None
     """Resolves an app's ``SourceRef`` (MQTT, Home Assistant, custom sources)."""
+    storage: Callable[[str], AppStorage] | None = None
+    """Each app's persistent key/value store (``ctx.storage``); memory only without."""
+    cache: Callable[[str], AppCache] | None = None
+    """Each app's cache directory (``ctx.cache``)."""
 
 
 class AppStartError(RuntimeError):
     """The app's ``start()`` or first ``update()`` raised."""
+
+
+class ActionUnavailableError(RuntimeError):
+    """The action exists but is not offered now (its ``when`` state is false)."""
 
 
 def next_boundary(now: datetime, interval: float) -> datetime:
@@ -92,6 +100,9 @@ class AppRuntime:
         self._env = env
         self._on_error = on_error
         self._services = services or AppServices()
+        storage = self._services.storage
+        self.storage = storage(app.manifest.id) if storage is not None else AppStorage()
+        self._action_lock = asyncio.Lock()
         self._subscriptions: list[Subscription[Any]] = []
         self.provider_keys: tuple[ProviderKey, ...] = ()
         """Provider keys the app subscribed to in its current (or last) run."""
@@ -162,7 +173,8 @@ class AppRuntime:
         for subscription in subscriptions:
             subscription.close()
 
-    def _app_context(self) -> AppContext:
+    def _app_context(self, source: str = "start") -> AppContext:
+        cache = self._services.cache
         context = AppContext(
             self._clock.now(),
             self._env.preferences,
@@ -172,10 +184,32 @@ class AppRuntime:
             self.app.manifest.required_providers,
             self._services.events,
             self.app_id,
+            storage=self.storage,
+            cache=cache(self.app_id) if cache is not None else None,
+            source=source,
         )
         if self._services.sources is None:
             return context
         return dataclasses.replace(context, _resolve_source=self._services.sources)
+
+    async def run_action(self, action: AppAction, source: str) -> None:
+        """Run ``action`` on the instance, starting the app for the duration if no display
+        shows it. Raises ``AppStartError``, ``ActionUnavailableError`` or the app's
+        ``ActionError``."""
+
+        def hold() -> None:
+            """This action's own listener: keeps the app running while it runs."""
+
+        await self.acquire(hold)
+        try:
+            async with self._action_lock:
+                plugin = self.app.plugin
+                if not action.available(plugin.state()):
+                    raise ActionUnavailableError(f"{action.label} is not available now")
+                await plugin.on_action(action.id, self._app_context(source))
+        finally:
+            await self.release(hold)
+        self.request_render()
 
     async def _start(self) -> None:
         plugin = self.app.plugin
@@ -208,6 +242,10 @@ class AppRuntime:
             except Exception:
                 log.exception("app %s raised in stop()", self.app_id, extra=self._log_extra)
         self._close_subscriptions()
+        try:
+            await self.storage.flush()
+        except Exception:  # a storage failure is logged by the store; the app is stopped
+            log.exception("app %s: saving its storage failed", self.app_id, extra=self._log_extra)
         log.info("app %s stopped", self.app_id, extra=self._log_extra)
 
     async def _update_loop(self, interval: float) -> None:

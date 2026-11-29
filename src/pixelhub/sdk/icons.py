@@ -62,7 +62,10 @@ class _Icon:
         st = self.style
         if rays:
             for deg in range(0, 360, 45):
-                a, b = polar(cx, cy, rr * 1.5, deg), polar(cx, cy, rr * (1.9 if st.eink else 1.8), deg)
+                a, b = (
+                    polar(cx, cy, rr * 1.5, deg),
+                    polar(cx, cy, rr * (1.9 if st.eink else 1.8), deg),
+                )
                 self.pen.line([a, b], st.text if st.eink else SUN, self.stroke)
         if st.eink:
             self.pen.circle(cx, cy, rr, fill=st.panel, outline=st.text, width=self.stroke)

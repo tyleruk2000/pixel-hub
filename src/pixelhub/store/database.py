@@ -63,6 +63,18 @@ def _display_targets(conn: sqlite3.Connection) -> None:
     )
 
 
+APP_DATA_TABLE = """
+CREATE TABLE app_data (
+    app_id     TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (app_id, key)
+) WITHOUT ROWID;
+"""
+"""4: per-app persistent storage (``ctx.storage``); app state, not settings."""
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     # 1: initial schema
     """
@@ -93,6 +105,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     """,
     _automation_from_rotation,
     _display_targets,
+    APP_DATA_TABLE,
 )
 """``MIGRATIONS[n]`` upgrades schema version ``n`` to ``n + 1``. Append only; never edit."""
 

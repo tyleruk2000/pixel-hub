@@ -60,16 +60,18 @@ REFERENCE_M = 40.0
 """An aircraft this long fills ``SPAN`` of the frame width."""
 SPAN = 0.34
 MAX_PITCH = 6.0
+BRIGHT_STARS = 0.97
+"""Share of stars (above this hash) drawn a touch larger."""
 
 
 def sky_colours(elevation: float) -> tuple[RGB, RGB, RGB]:
     if elevation <= SKY_KEYS[0][0]:
-        return SKY_KEYS[0][1:]  # type: ignore[return-value]
+        return SKY_KEYS[0][1:]
     for (e0, *c0), (e1, *c1) in itertools.pairwise(SKY_KEYS):
         if elevation <= e1:
             f = (elevation - e0) / (e1 - e0)
             return mix(c0[0], c1[0], f), mix(c0[1], c1[1], f), mix(c0[2], c1[2], f)
-    return SKY_KEYS[-1][1:]  # type: ignore[return-value]
+    return SKY_KEYS[-1][1:]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,9 +99,13 @@ def _hash(i: int, salt: int) -> float:
 def ridge(width: int, ground: int, rise: float) -> list[tuple[float, float]]:
     """A low, distant ridge line standing on ``ground``."""
     pts = []
-    for i in range(0, 121):
+    for i in range(121):
         t = i / 120
-        wave = 0.5 + 0.28 * math.sin(t * 2 * math.pi * 1.15 + 0.6) + 0.16 * math.sin(t * 2 * math.pi * 3.3 + 1.7)
+        wave = (
+            0.5
+            + 0.28 * math.sin(t * 2 * math.pi * 1.15 + 0.6)
+            + 0.16 * math.sin(t * 2 * math.pi * 3.3 + 1.7)
+        )
         pts.append((width * t, ground - rise * wave))
     return pts
 
@@ -112,8 +118,14 @@ def backdrop(b: Backdrop) -> Image.Image:
     if b.dim:
         zenith, mid, low = (mix((0, 0, 0), c, DIM_EMISSIVE) for c in (zenith, mid, low))
     if not b.paper:
-        vertical_gradient(canvas, Rect(0, 0, b.width, b.ground), [(0.0, zenith), (0.55, mid), (1.0, low)])
-        vertical_gradient(canvas, Rect(0, b.ground, b.width, b.height - b.ground), [(0.0, mix(low, (0, 0, 0), 0.75)), (1.0, (0, 0, 0))])
+        vertical_gradient(
+            canvas, Rect(0, 0, b.width, b.ground), [(0.0, zenith), (0.55, mid), (1.0, low)]
+        )
+        vertical_gradient(
+            canvas,
+            Rect(0, b.ground, b.width, b.height - b.ground),
+            [(0.0, mix(low, (0, 0, 0), 0.75)), (1.0, (0, 0, 0))],
+        )
         if b.elevation < -8:  # noqa: PLR2004
             _stars(canvas, b, zenith)
         if b.layers:
@@ -126,7 +138,10 @@ def backdrop(b: Backdrop) -> Image.Image:
             pen.line([(0, b.ground), (b.width, b.ground)], style.text, 1)
             pen.line(line, style.text, 1)
         else:
-            pen.polygon([(0.0, float(b.ground + 1)), *line, (float(b.width), float(b.ground + 1))], fill=mix(low, (0, 0, 0), 0.68))
+            pen.polygon(
+                [(0.0, float(b.ground + 1)), *line, (float(b.width), float(b.ground + 1))],
+                fill=mix(low, (0, 0, 0), 0.68),
+            )
     return canvas.image
 
 
@@ -138,7 +153,7 @@ def _stars(canvas: Canvas, b: Backdrop, zenith: RGB) -> None:
         x, y = int(_hash(i, 1) * b.width), int(_hash(i, 2) ** 1.4 * b.ground * 0.85)
         level = (0.25 + 0.6 * _hash(i, 4) ** 3) * fade * (1 - y / b.ground * 0.6)
         canvas.pixel(x, y, mix(zenith, (232, 236, 255), level))
-        if _hash(i, 5) > 0.97:  # a few brighter ones, a touch larger
+        if _hash(i, 5) > BRIGHT_STARS:  # a few brighter ones, a touch larger
             for dx, dy in ((1, 0), (0, 1)):
                 canvas.pixel(x + dx, y + dy, mix(zenith, (232, 236, 255), level * 0.45))
 
@@ -154,13 +169,17 @@ def _clouds(canvas: Canvas, b: Backdrop, sky: tuple[RGB, RGB, RGB]) -> None:
         cy = b.ground * (0.3 + 0.5 * _hash(k, 8))
         w = b.width * (0.25 + 0.3 * _hash(k, 9))
         h = b.ground * (0.025 + 0.03 * _hash(k, 10))
-        draw.ellipse((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), fill=int(90 + 70 * _hash(k, 11)))
+        draw.ellipse(
+            (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), fill=int(90 + 70 * _hash(k, 11))
+        )
     layer = layer.filter(ImageFilter.GaussianBlur(max(2.0, b.height / 40)))
     tone = mix(low, (255, 255, 255), 0.35) if day else mix(mid, zenith, 0.4)
     canvas.image.paste(tone, (0, 0), layer.point(lambda v: v * 0.55))
 
 
-def _glow(pen: Pen, centre: tuple[float, float], radius: float, colour: RGB, strength: float) -> None:
+def _glow(
+    pen: Pen, centre: tuple[float, float], radius: float, colour: RGB, strength: float
+) -> None:
     """A soft radial glow (a blurred disc), on the pen's own supersampled image."""
     mask = Image.new("L", pen.image.size)
     x, y = pen.xy(*centre)
@@ -228,7 +247,9 @@ def _drawing(s: Sighting, length: int, *, paper: bool) -> Image.Image:
     image = render(p, length, livery(s), paper=paper, facing_right=right)
     angle = pitch(s)
     if abs(angle) >= 0.5 and not paper:  # noqa: PLR2004
-        image = image.rotate(angle if right else -angle, resample=Image.Resampling.BICUBIC, expand=True)
+        image = image.rotate(
+            angle if right else -angle, resample=Image.Resampling.BICUBIC, expand=True
+        )
     return image
 
 
@@ -242,7 +263,12 @@ def place(canvas: Canvas, scene: Scene, art: Rect, sightings: list[Sighting]) ->
     for i, s in enumerate(sightings):
         p = profile_for(s.aircraft)
         k = 1.0 if i == 0 else 0.55
-        length = round(max(art.width * 0.07, min(art.width * (0.62 if not m.tall else 0.85), p.length_m * ppm * k)))
+        length = round(
+            max(
+                art.width * 0.07,
+                min(art.width * (0.62 if not m.tall else 0.85), p.length_m * ppm * k),
+            )
+        )
         image = _drawing(s, length, paper=scene.style.eink)
         if len(sightings) == 1:
             level = 0.55
@@ -267,7 +293,12 @@ def place(canvas: Canvas, scene: Scene, art: Rect, sightings: list[Sighting]) ->
 
 
 def _overlap(a: Rect, b: Rect, gap: int) -> bool:
-    return a.x < b.right + gap and b.x < a.right + gap and a.y < b.bottom + gap and b.y < a.bottom + gap
+    return (
+        a.x < b.right + gap
+        and b.x < a.right + gap
+        and a.y < b.bottom + gap
+        and b.y < a.bottom + gap
+    )
 
 
 def _caption_for(scene: Scene, s: Sighting) -> str:
@@ -289,11 +320,16 @@ def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect) -> None:
     ty = int(box.y - m.gap * 2) if above else int(box.bottom + m.gap * 2 + cap(size))
     ink = style.text if style.eink else CAPTION
     with Pen(canvas, style, Rect(art.x, art.y, art.width, art.height)) as pen:
+        end: tuple[float, float]
         if anchor[0] < tx - 3:
             end = (tx - 3, ty - cap(size) // 2)
         else:  # the text sits over the anchor: the leader stops just short of it
             end = (anchor[0], ty + 4 if above else ty - cap(size) - 4)
-        pen.line([anchor, (anchor[0] + (end[0] - anchor[0]) * 0.4, end[1]), end], mix(ink, (0, 0, 0), 0.25) if not style.eink else ink, 1)
+        pen.line(
+            [anchor, (anchor[0] + (end[0] - anchor[0]) * 0.4, end[1]), end],
+            mix(ink, (0, 0, 0), 0.25) if not style.eink else ink,
+            1,
+        )
         pen.dot(*anchor, 1.6, ink)
     draw_text(canvas, style, tx, ty, text, size=size, color=ink, weight="semibold")
 
@@ -326,7 +362,12 @@ def draw_sky(canvas: Canvas, scene: Scene) -> None:
     subject = scene.subject
     if subject is None:
         return
-    art = Rect(0, 0, canvas.width, canvas.height - caption_h - round(min(canvas.width, canvas.height) * 0.02))
+    art = Rect(
+        0,
+        0,
+        canvas.width,
+        canvas.height - caption_h - round(min(canvas.width, canvas.height) * 0.02),
+    )
     others = [s for s in scene.shown if s is not subject][:1]
     placed = place(canvas, scene, art, [subject, *others])
     for p in reversed(placed):
@@ -348,7 +389,16 @@ def _caption(canvas: Canvas, scene: Scene, s: Sighting, rect: Rect) -> None:
         canvas.hline(rect.x, rect.y, rect.width, style.border)
     inner = rect.inset(m.margin, m.gap + m.gap // 2)
     r = min(inner.height / 2 - 1, m.em * 1.4)
-    compass_rose(canvas, style, inner.right - r, inner.y + inner.height / 2, r, direction_from=s.bearing + 180, color=style.signal((255, 176, 0)), labels=False)
+    compass_rose(
+        canvas,
+        style,
+        inner.right - r,
+        inner.y + inner.height / 2,
+        r,
+        direction_from=s.bearing + 180,
+        color=style.signal((255, 176, 0)),
+        labels=False,
+    )
     text_w = round(inner.width - 2 * r - m.gap * 3)
     big = round(m.em * 1.3)
     y = inner.y + cap(big)
@@ -366,7 +416,16 @@ def _caption(canvas: Canvas, scene: Scene, s: Sighting, rect: Rect) -> None:
     line = "  ·  ".join(p for p in parts if p)
     size = m.label_for(style) if style.eink else round(m.em * 0.85)
     y += m.gap + cap(size) + m.gap // 2
-    draw_fitted(canvas, style, inner.x, y, line, width=text_w, size=size, color=style.muted if not style.eink else style.text)
+    draw_fitted(
+        canvas,
+        style,
+        inner.x,
+        y,
+        line,
+        width=text_w,
+        size=size,
+        color=style.muted if not style.eink else style.text,
+    )
 
 
 def _corner(canvas: Canvas, scene: Scene) -> None:

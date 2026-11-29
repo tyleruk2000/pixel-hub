@@ -29,7 +29,6 @@ from pixelhub.apps.aircraft_hires import (
     tint,
 )
 from pixelhub.apps.aircraft_profiles import fit_length, profile_for, render
-from pixelhub.apps.aircraft_status import accent
 from pixelhub.providers.aircraft_types import type_name
 from pixelhub.providers.geo import compass_point
 from pixelhub.render import Align

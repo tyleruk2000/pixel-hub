@@ -26,6 +26,7 @@ from pixelhub.render import (
     parse_color,
 )
 from pixelhub.sdk import screen, widgets
+from pixelhub.sdk.actions import ActionError, AppAction, drop_fields
 from pixelhub.sdk.context import (
     AppContext,
     DataSubscription,
@@ -41,17 +42,22 @@ from pixelhub.sdk.manifest import AppCategory, AppManifest, DisplayMode
 from pixelhub.sdk.plugin import AppPlugin, HealthState, HealthStatus, NoConfig
 from pixelhub.sdk.profiles import RenderProfile
 from pixelhub.sdk.screen import Rect, draw_data_notice, draw_frame, draw_notice, frame_layout
+from pixelhub.sdk.storage import AppCache, AppStorage, StorageError
 from pixelhub.sdk.types import TimeZoneName
 from pixelhub.sdk.widgets import Cell, Column, PixelArt, Row
 
 __all__ = [
     "RGB",
+    "ActionError",
     "Align",
+    "AppAction",
+    "AppCache",
     "AppCategory",
     "AppContext",
     "AppEvent",
     "AppManifest",
     "AppPlugin",
+    "AppStorage",
     "Bitmap",
     "BitmapFont",
     "Box",
@@ -82,10 +88,12 @@ __all__ = [
     "Row",
     "SimulatedSource",
     "Snapshot",
+    "StorageError",
     "Technology",
     "TimeZoneName",
     "UpdateContext",
     "draw_data_notice",
+    "drop_fields",
     "draw_frame",
     "draw_notice",
     "format_age",

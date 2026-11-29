@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
+from pixelhub.sdk.actions import ActionError
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -102,9 +104,21 @@ class AppPlugin(ABC, Generic[ConfigT]):
 
         Return True if the app handled it; its sessions then render again. The app is
         shared by every display showing it, so input changes what all of them show.
+        Unhandled input runs the first available ``manifest.actions`` entry whose
+        ``input`` matches, so apps with actions rarely need this.
         """
         del event
         return False
+
+    async def on_action(self, action_id: str, ctx: AppContext) -> None:
+        """Run one of ``manifest.actions`` (validated and offered per ``when`` already).
+
+        ``ctx`` is a fresh ``AppContext`` (``ctx.source`` says where the action came
+        from); its subscriptions are kept for this run. Raise ``ActionError`` to refuse.
+        Sessions render again afterwards.
+        """
+        del ctx
+        raise ActionError(f"{self.manifest.id} does not implement {action_id!r}")
 
     def next_change(self, ctx: RenderContext) -> datetime | None:
         """When the frame drawn for ``ctx`` is next expected to change, if the app knows.

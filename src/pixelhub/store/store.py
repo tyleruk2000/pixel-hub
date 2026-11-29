@@ -112,6 +112,33 @@ class Store:
         with self._locked() as conn:
             return _upsert_app(conn, app_id, record)
 
+    # -- per-app storage (ctx.storage): app state, never in backups ----------------------
+
+    def app_data(self, app_id: str) -> dict[str, str]:
+        """The app's stored keys with their JSON-encoded values."""
+        rows = self._query("SELECT key, value FROM app_data WHERE app_id = ?", (app_id,))
+        return {row["key"]: row["value"] for row in rows}
+
+    def put_app_data(
+        self, changes: Mapping[str, Mapping[str, str | None]], now: datetime
+    ) -> None:
+        """Write ``{app_id: {key: json or None to delete}}`` in one transaction."""
+        stamp = now.isoformat()
+        with self._locked() as conn:
+            for app_id, values in changes.items():
+                for key, value in values.items():
+                    if value is None:
+                        conn.execute(
+                            "DELETE FROM app_data WHERE app_id = ? AND key = ?", (app_id, key)
+                        )
+                    else:
+                        conn.execute(
+                            "INSERT INTO app_data (app_id, key, value, updated_at) "
+                            "VALUES (?, ?, ?, ?) ON CONFLICT (app_id, key) DO UPDATE SET "
+                            "value = excluded.value, updated_at = excluded.updated_at",
+                            (app_id, key, value, stamp),
+                        )
+
     # -- configuration as a whole (restore) ----------------------------------------------
 
     def replace_configuration(

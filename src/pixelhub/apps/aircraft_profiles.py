@@ -19,6 +19,7 @@ lengths, down positive, with the fuselage centre line at 0.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from dataclasses import dataclass, replace
@@ -64,34 +65,128 @@ class Family(StrEnum):
 
 
 _FAMILY_CODES: tuple[tuple[Family, str], ...] = (
-    (Family.WIDEBODY, r"^(A3[3-5]\w|A38\w|B7[4-8]\w|B78X|MD11|DC10|IL96|C17|A400|K35R|BLCF|A3ST|E3TF)$"),
-    (Family.REGIONAL, r"^(CRJ\w|E1[3-9]\d|E[2-9]\dE?\d?|E75[LS]|E17\d|E19\d|E290|E295|RJ\d\d|BCS[13]|F70|F100|SU95)$"),
-    (Family.TURBOPROP, r"^(AT[4-7]\w|DH8\w|SF34|JS\d\d|B190|D328|SW4|C130|C30J|P180|BE20|BE30|PC12|C208|DHC6|L410)$"),
-    (Family.BIZJET, r"^(C25\w|C5\d\w|C6\d\w|C68A|C700|GLF\w|GL5T|GL6T|GL7T|GLEX|F2TH|F900|FA[5-8]X|LJ\d\d|CL30|CL35|CL60|E50P|E55P|H25B|PRM1|HDJT|PC24)$"),
-    (Family.HELICOPTER, r"^(EC\d\d|H1[3-9]\d|H160|AS\d\d|A1[0-9]\d|AW\d+|B06|B407|B429|B412|R22|R44|R66|S76|S92|H60|H47|NH90|EH10)$"),
-    (Family.LIGHT, r"^(C1[5-9]\d|C2[0-1]\d|PA\d\d\w?|SR2\d|DA[24]\d|P28\w|BE3\d|M20\w|TB\d\d|DR40|RV\d+)$"),
+    (
+        Family.WIDEBODY,
+        r"^(A3[3-5]\w|A38\w|B7[4-8]\w|B78X|MD11|DC10|IL96|C17|A400|K35R|BLCF|A3ST|E3TF)$",
+    ),
+    (
+        Family.REGIONAL,
+        r"^(CRJ\w|E1[3-9]\d|E[2-9]\dE?\d?|E75[LS]|E17\d|E19\d|E290|E295|RJ\d\d|BCS[13]|F70|F100|SU95)$",
+    ),
+    (
+        Family.TURBOPROP,
+        r"^(AT[4-7]\w|DH8\w|SF34|JS\d\d|B190|D328|SW4|C130|C30J|P180|BE20|BE30|PC12|C208|DHC6|L410)$",
+    ),
+    (
+        Family.BIZJET,
+        r"^(C25\w|C5\d\w|C6\d\w|C68A|C700|GLF\w|GL5T|GL6T|GL7T|GLEX|F2TH|F900|FA[5-8]X|LJ\d\d|CL30|CL35|CL60|E50P|E55P|H25B|PRM1|HDJT|PC24)$",
+    ),
+    (
+        Family.HELICOPTER,
+        r"^(EC\d\d|H1[3-9]\d|H160|AS\d\d|A1[0-9]\d|AW\d+|B06|B407|B429|B412|R22|R44|R66|S76|S92|H60|H47|NH90|EH10)$",
+    ),
+    (
+        Family.LIGHT,
+        r"^(C1[5-9]\d|C2[0-1]\d|PA\d\d\w?|SR2\d|DA[24]\d|P28\w|BE3\d|M20\w|TB\d\d|DR40|RV\d+)$",
+    ),
 )
 _COMPILED = tuple((family, re.compile(pattern)) for family, pattern in _FAMILY_CODES)
 
 LENGTH_M: dict[str, float] = {
     # Published overall lengths in metres (plain facts), for the fuselage scale.
-    "A318": 31.4, "A319": 33.8, "A19N": 33.8, "A320": 37.6, "A20N": 37.6, "A321": 44.5,
-    "A21N": 44.5, "B736": 31.2, "B737": 33.6, "B738": 39.5, "B739": 42.1, "B37M": 35.6,
-    "B38M": 39.5, "B39M": 42.2, "B752": 47.3, "B753": 54.4, "BCS1": 35.0, "BCS3": 38.7,
-    "A332": 58.8, "A333": 63.7, "A338": 58.8, "A339": 63.7, "A343": 63.6, "A346": 75.3,
-    "A359": 66.8, "A35K": 73.8, "A388": 72.7, "B744": 70.7, "B748": 76.3, "B762": 48.5,
-    "B763": 54.9, "B764": 61.4, "B772": 63.7, "B77L": 63.7, "B773": 73.9, "B77W": 73.9,
-    "B788": 56.7, "B789": 62.8, "B78X": 68.3, "MD11": 61.6,
-    "CRJ2": 26.8, "CRJ7": 32.5, "CRJ9": 36.2, "CRJX": 39.1, "E135": 26.3, "E145": 29.9,
-    "E170": 29.9, "E75L": 31.7, "E75S": 31.7, "E175": 31.7, "E190": 36.2, "E195": 38.7,
-    "E290": 36.2, "E295": 41.5,
-    "AT43": 22.7, "AT45": 22.7, "AT72": 27.2, "AT75": 27.2, "AT76": 27.2, "DH8A": 22.3,
-    "DH8C": 25.7, "DH8D": 32.8, "SF34": 19.7, "B190": 17.6, "C208": 11.5, "PC12": 14.4,
-    "C25A": 14.4, "C25B": 16.3, "C560": 16.9, "C56X": 15.8, "C68A": 19.4, "C700": 22.3,
-    "GLF4": 26.9, "GLF5": 29.4, "GLF6": 30.4, "GL5T": 29.5, "GL7T": 33.8, "GLEX": 30.3,
-    "F2TH": 20.2, "FA7X": 23.4, "FA8X": 24.5, "CL35": 20.9, "CL60": 20.9, "E55P": 15.6,
-    "PC24": 16.9, "LJ45": 17.7, "H25B": 15.6,
-    "C172": 8.3, "C152": 7.3, "C182": 8.8, "PA28": 7.3, "SR22": 8.0, "DA40": 8.0,
+    "A318": 31.4,
+    "A319": 33.8,
+    "A19N": 33.8,
+    "A320": 37.6,
+    "A20N": 37.6,
+    "A321": 44.5,
+    "A21N": 44.5,
+    "B736": 31.2,
+    "B737": 33.6,
+    "B738": 39.5,
+    "B739": 42.1,
+    "B37M": 35.6,
+    "B38M": 39.5,
+    "B39M": 42.2,
+    "B752": 47.3,
+    "B753": 54.4,
+    "BCS1": 35.0,
+    "BCS3": 38.7,
+    "A332": 58.8,
+    "A333": 63.7,
+    "A338": 58.8,
+    "A339": 63.7,
+    "A343": 63.6,
+    "A346": 75.3,
+    "A359": 66.8,
+    "A35K": 73.8,
+    "A388": 72.7,
+    "B744": 70.7,
+    "B748": 76.3,
+    "B762": 48.5,
+    "B763": 54.9,
+    "B764": 61.4,
+    "B772": 63.7,
+    "B77L": 63.7,
+    "B773": 73.9,
+    "B77W": 73.9,
+    "B788": 56.7,
+    "B789": 62.8,
+    "B78X": 68.3,
+    "MD11": 61.6,
+    "CRJ2": 26.8,
+    "CRJ7": 32.5,
+    "CRJ9": 36.2,
+    "CRJX": 39.1,
+    "E135": 26.3,
+    "E145": 29.9,
+    "E170": 29.9,
+    "E75L": 31.7,
+    "E75S": 31.7,
+    "E175": 31.7,
+    "E190": 36.2,
+    "E195": 38.7,
+    "E290": 36.2,
+    "E295": 41.5,
+    "AT43": 22.7,
+    "AT45": 22.7,
+    "AT72": 27.2,
+    "AT75": 27.2,
+    "AT76": 27.2,
+    "DH8A": 22.3,
+    "DH8C": 25.7,
+    "DH8D": 32.8,
+    "SF34": 19.7,
+    "B190": 17.6,
+    "C208": 11.5,
+    "PC12": 14.4,
+    "C25A": 14.4,
+    "C25B": 16.3,
+    "C560": 16.9,
+    "C56X": 15.8,
+    "C68A": 19.4,
+    "C700": 22.3,
+    "GLF4": 26.9,
+    "GLF5": 29.4,
+    "GLF6": 30.4,
+    "GL5T": 29.5,
+    "GL7T": 33.8,
+    "GLEX": 30.3,
+    "F2TH": 20.2,
+    "FA7X": 23.4,
+    "FA8X": 24.5,
+    "CL35": 20.9,
+    "CL60": 20.9,
+    "E55P": 15.6,
+    "PC24": 16.9,
+    "LJ45": 17.7,
+    "H25B": 15.6,
+    "C172": 8.3,
+    "C152": 7.3,
+    "C182": 8.8,
+    "PA28": 7.3,
+    "SR22": 8.0,
+    "DA40": 8.0,
 }
 FAMILY_LENGTH: dict[Family, float] = {
     Family.NARROWBODY: 38.0,
@@ -153,23 +248,66 @@ class Profile:
 
 BASE: dict[Family, Profile] = {
     Family.NARROWBODY: Profile(Family.NARROWBODY, 38.0, 0.105, 0.085, 0.21, 1.18, 0.16, "wing"),
-    Family.WIDEBODY: Profile(Family.WIDEBODY, 64.0, 0.088, 0.075, 0.2, 1.25, 0.14, "wing", nacelle=0.33),
+    Family.WIDEBODY: Profile(
+        Family.WIDEBODY, 64.0, 0.088, 0.075, 0.2, 1.25, 0.14, "wing", nacelle=0.33
+    ),
     Family.REGIONAL: Profile(
-        Family.REGIONAL, 33.0, 0.082, 0.085, 0.24, 1.5, 0.15, "rear", t_tail=True, nacelle=0.25,
-        window_pitch_m=0.51, winglet=True,
+        Family.REGIONAL,
+        33.0,
+        0.082,
+        0.085,
+        0.24,
+        1.5,
+        0.15,
+        "rear",
+        t_tail=True,
+        nacelle=0.25,
+        window_pitch_m=0.51,
+        winglet=True,
     ),
     Family.TURBOPROP: Profile(
-        Family.TURBOPROP, 27.0, 0.105, 0.075, 0.24, 1.35, 0.16, "turboprop", wing="high",
-        t_tail=True, window_pitch_m=0.76, nacelle=0.2, winglet=False,
+        Family.TURBOPROP,
+        27.0,
+        0.105,
+        0.075,
+        0.24,
+        1.35,
+        0.16,
+        "turboprop",
+        wing="high",
+        t_tail=True,
+        window_pitch_m=0.76,
+        nacelle=0.2,
+        winglet=False,
     ),
     Family.BIZJET: Profile(
-        Family.BIZJET, 24.0, 0.09, 0.13, 0.27, 1.45, 0.17, "rear", t_tail=True, nacelle=0.27,
-        window_pitch_m=1.05, window_h=0.22,
+        Family.BIZJET,
+        24.0,
+        0.09,
+        0.13,
+        0.27,
+        1.45,
+        0.17,
+        "rear",
+        t_tail=True,
+        nacelle=0.27,
+        window_pitch_m=1.05,
+        window_h=0.22,
     ),
     Family.HELICOPTER: Profile(Family.HELICOPTER, 12.0, 0.2, 0.0, 0.0, 0.0, 0.0, "none"),
     Family.LIGHT: Profile(
-        Family.LIGHT, 8.3, 0.14, 0.12, 0.42, 1.0, 0.16, "nose", wing="high", winglet=False,
-        window_pitch_m=0.9, window_h=0.35,
+        Family.LIGHT,
+        8.3,
+        0.14,
+        0.12,
+        0.42,
+        1.0,
+        0.16,
+        "nose",
+        wing="high",
+        winglet=False,
+        window_pitch_m=0.9,
+        window_h=0.35,
     ),
 }
 
@@ -220,7 +358,9 @@ def fuselage(p: Profile) -> list[Pt]:
     pts += bezier((0.0, -d * 0.3), (t * 0.35, -d * 0.42), (t * 0.65, top), (t, top))[1:]
     pts += [(1 - n, top)]
     pts += bezier((1 - n, top), (1 - n * 0.45, top), (1 - n * 0.06, -d * 0.3), (1, tip_y))[1:]
-    pts += bezier((1, tip_y), (1 - n * 0.03, d * 0.36), (1 - n * 0.5, bottom), (1 - n * 1.15, bottom))[1:]
+    pts += bezier(
+        (1, tip_y), (1 - n * 0.03, d * 0.36), (1 - n * 0.5, bottom), (1 - n * 1.15, bottom)
+    )[1:]
     pts += [(t * 1.15, bottom)]
     pts += bezier((t * 1.15, bottom), (t * 0.6, bottom), (t * 0.25, d * 0.02), (0.0, -d * 0.16))[1:]
     return pts
@@ -243,7 +383,13 @@ def fin(p: Profile) -> list[Pt]:
     tip_te = tip_le - p.fin_chord * (0.62 if p.t_tail else 0.5)
     pts: list[Pt] = [(0.015, crown + d * 0.06), (tip_te, crown - h), (tip_le, crown - h)]
     # leading edge, ending in a dorsal fillet that blends into the crown
-    pts += bezier((tip_le, crown - h), (root_le - sweep * 0.25, crown - h * 0.25), (root_le + 0.01, crown - h * 0.04), (root_le + p.fin_chord * 0.5, crown + d * 0.01), 12)[1:]
+    pts += bezier(
+        (tip_le, crown - h),
+        (root_le - sweep * 0.25, crown - h * 0.25),
+        (root_le + 0.01, crown - h * 0.04),
+        (root_le + p.fin_chord * 0.5, crown + d * 0.01),
+        12,
+    )[1:]
     return pts
 
 
@@ -252,7 +398,12 @@ def tailplane(p: Profile) -> list[Pt]:
     if p.t_tail:
         y = -d / 2 - d * p.fin
         tip_le = 0.02 + p.fin_chord - d * p.fin * 0.85
-        return [(tip_le + 0.02, y + d * 0.02), (tip_le - 0.075, y - d * 0.06), (tip_le - 0.09, y - d * 0.04), (tip_le - 0.035, y + d * 0.07)]
+        return [
+            (tip_le + 0.02, y + d * 0.02),
+            (tip_le - 0.075, y - d * 0.06),
+            (tip_le - 0.09, y - d * 0.04),
+            (tip_le - 0.035, y + d * 0.07),
+        ]
     return [(0.135, -d * 0.02), (0.035, -d * 0.16), (0.006, -d * 0.13), (0.1, d * 0.05)]
 
 
@@ -263,25 +414,57 @@ def wing(p: Profile) -> tuple[list[Pt], list[Pt] | None]:
         x0 = 0.5 if p.family is not Family.LIGHT else 0.48
         chord = 0.12 if p.family is not Family.LIGHT else 0.19
         y = -d / 2
-        return [(x0 + chord * 0.5, y - d * 0.05), (x0 + chord * 0.45, y - d * 0.2), (x0 - chord * 0.5, y - d * 0.15), (x0 - chord * 0.5, y - d * 0.02)], None
+        return [
+            (x0 + chord * 0.5, y - d * 0.05),
+            (x0 + chord * 0.45, y - d * 0.2),
+            (x0 - chord * 0.5, y - d * 0.15),
+            (x0 - chord * 0.5, y - d * 0.02),
+        ], None
     le = 0.6 if p.engines != "rear" else 0.57
     chord = 0.19 if p.family is not Family.BIZJET else 0.2
     sweep = 0.11 if p.family is not Family.REGIONAL else 0.09
     root_y, tip_y = d * 0.36, d * 0.08
-    shape = [(le, root_y - d * 0.05), (le - sweep, tip_y), (le - sweep - chord * 0.32, tip_y + d * 0.03), (le - chord, root_y + d * 0.04)]
+    shape = [
+        (le, root_y - d * 0.05),
+        (le - sweep, tip_y),
+        (le - sweep - chord * 0.32, tip_y + d * 0.03),
+        (le - chord, root_y + d * 0.04),
+    ]
     if not p.winglet:
         return shape, None
     tx = le - sweep - chord * 0.18
-    let = [(tx + 0.008, tip_y + d * 0.02), (tx - 0.006, tip_y - d * 0.3), (tx - 0.018, tip_y - d * 0.28), (tx - 0.014, tip_y + d * 0.04)]
+    let = [
+        (tx + 0.008, tip_y + d * 0.02),
+        (tx - 0.006, tip_y - d * 0.3),
+        (tx - 0.018, tip_y - d * 0.28),
+        (tx - 0.014, tip_y + d * 0.04),
+    ]
     return shape, let
 
 
 def nacelle(cx0: float, cx1: float, cy: float, r: float) -> list[Pt]:
     """A turbofan nacelle from exhaust (cx0) to intake (cx1): round lip, tapering aft."""
     lip = (cx1 - cx0) * 0.12
-    pts = bezier((cx1 - lip, cy - r), (cx1, cy - r * 0.98), (cx1 + lip * 0.25, cy - r * 0.6), (cx1 + lip * 0.25, cy), 8)
-    pts += bezier((cx1 + lip * 0.25, cy), (cx1 + lip * 0.25, cy + r * 0.6), (cx1, cy + r * 0.98), (cx1 - lip, cy + r), 8)[1:]
-    pts += [(cx0 + (cx1 - cx0) * 0.2, cy + r * 0.8), (cx0, cy + r * 0.62), (cx0, cy - r * 0.62), (cx0 + (cx1 - cx0) * 0.2, cy - r * 0.8)]
+    pts = bezier(
+        (cx1 - lip, cy - r),
+        (cx1, cy - r * 0.98),
+        (cx1 + lip * 0.25, cy - r * 0.6),
+        (cx1 + lip * 0.25, cy),
+        8,
+    )
+    pts += bezier(
+        (cx1 + lip * 0.25, cy),
+        (cx1 + lip * 0.25, cy + r * 0.6),
+        (cx1, cy + r * 0.98),
+        (cx1 - lip, cy + r),
+        8,
+    )[1:]
+    pts += [
+        (cx0 + (cx1 - cx0) * 0.2, cy + r * 0.8),
+        (cx0, cy + r * 0.62),
+        (cx0, cy - r * 0.62),
+        (cx0 + (cx1 - cx0) * 0.2, cy - r * 0.8),
+    ]
     return pts
 
 
@@ -307,7 +490,12 @@ def engines(p: Profile) -> list[Engine]:
             x0 = x1 - length
             body = nacelle(x0, x1, cy, r)
             exhaust = [(x0, cy - r * 0.45), (x0 - r * 0.8, cy), (x0, cy + r * 0.45)]
-            pylon = [(x1 - length * 0.15, cy - r * 0.9), (x0 - length * 0.15, d * 0.3), (x0 - length * 0.45, d * 0.36), (x0 + length * 0.3, cy - r * 0.9)]
+            pylon = [
+                (x1 - length * 0.15, cy - r * 0.9),
+                (x0 - length * 0.15, d * 0.3),
+                (x0 - length * 0.45, d * 0.36),
+                (x0 + length * 0.3, cy - r * 0.9),
+            ]
             out.append(Engine(body, (x1 - (x1 - x0) * 0.04, cy, r), exhaust, pylon))
     elif p.engines == "rear":
         length = r * 5.0
@@ -316,13 +504,22 @@ def engines(p: Profile) -> list[Engine]:
         cy = -d * 0.3
         body = nacelle(x0, x1, cy, r)
         exhaust = [(x0, cy - r * 0.45), (x0 - r * 0.7, cy), (x0, cy + r * 0.45)]
-        pylon = [(x0 + length * 0.35, cy + r * 0.85), (x0 + length * 0.75, cy + r * 0.85), (x0 + length * 0.7, -d * 0.02), (x0 + length * 0.4, -d * 0.02)]
+        pylon = [
+            (x0 + length * 0.35, cy + r * 0.85),
+            (x0 + length * 0.75, cy + r * 0.85),
+            (x0 + length * 0.7, -d * 0.02),
+            (x0 + length * 0.4, -d * 0.02),
+        ]
         out.append(Engine(body, (x1 - (x1 - x0) * 0.04, cy, r), exhaust, pylon))
     elif p.engines == "turboprop":
         x1, x0, cy = 0.64, 0.42, -d * 0.4
-        body = bezier((x1, cy - r * 0.55), (x1 - 0.02, cy - r), (x1 - 0.06, cy - r), (x1 - 0.09, cy - r), 8)
+        body = bezier(
+            (x1, cy - r * 0.55), (x1 - 0.02, cy - r), (x1 - 0.06, cy - r), (x1 - 0.09, cy - r), 8
+        )
         body += [(x0, cy - r * 0.5), (x0, cy + r * 0.4)]
-        body += bezier((x1 - 0.09, cy + r), (x1 - 0.06, cy + r), (x1 - 0.02, cy + r), (x1, cy + r * 0.55), 8)
+        body += bezier(
+            (x1 - 0.09, cy + r), (x1 - 0.06, cy + r), (x1 - 0.02, cy + r), (x1, cy + r * 0.55), 8
+        )
         out.append(Engine(body, (x1, cy, r * 0.55), [], None))
     return out
 
@@ -339,7 +536,12 @@ def extent(p: Profile) -> tuple[float, float, float, float]:
         top = min(top, -d * 0.4 - d * 0.75)
     if p.engines == "nose":
         top, bottom = min(top, -d * 0.72), max(bottom, d * 0.9)
-    return (-0.025 - MARGIN, top - MARGIN, 1.0 + (0.03 if p.engines == "nose" else 0) + MARGIN, bottom + MARGIN)
+    return (
+        -0.025 - MARGIN,
+        top - MARGIN,
+        1.0 + (0.03 if p.engines == "nose" else 0) + MARGIN,
+        bottom + MARGIN,
+    )
 
 
 def aspect(p: Profile) -> float:
@@ -366,7 +568,10 @@ class _Canvas:
         x0, y0, x1, y1 = extent(p)
         self.scale = length_px * self.ss
         self.ox, self.oy = -x0 * self.scale, -y0 * self.scale
-        size = (math.ceil((x1 - x0) * length_px) * self.ss, math.ceil((y1 - y0) * length_px) * self.ss)
+        size = (
+            math.ceil((x1 - x0) * length_px) * self.ss,
+            math.ceil((y1 - y0) * length_px) * self.ss,
+        )
         self.image = Image.new("RGBA", size, (0, 0, 0, 0))
         self.draw = ImageDraw.Draw(self.image)
         self.hair = max(1, self.ss)
@@ -397,16 +602,32 @@ class _Canvas:
         m = ImageChops.multiply(self.mask(pts), pattern_mask(pattern, *self.image.size, (0, 0)))
         self.image.paste((*INK, 255), (0, 0), m)
 
-    def edge(self, pts: Sequence[Pt], colour: RGB, *, closed: bool = True, width: float = 1.0) -> None:
+    def edge(
+        self, pts: Sequence[Pt], colour: RGB, *, closed: bool = True, width: float = 1.0
+    ) -> None:
         xy = self.xy(pts)
         if closed:
             xy = [*xy, xy[0]]
-        self.draw.line(xy, fill=(*colour, 255), width=max(1, round(self.hair * width)), joint="curve")
+        self.draw.line(
+            xy, fill=(*colour, 255), width=max(1, round(self.hair * width)), joint="curve"
+        )
 
     def line(self, a: Pt, b: Pt, colour: RGB, width: float = 1.0, alpha: int = 255) -> None:
-        self.draw.line(self.xy([a, b]), fill=(*colour, alpha), width=max(1, round(self.hair * width)))
+        self.draw.line(
+            self.xy([a, b]), fill=(*colour, alpha), width=max(1, round(self.hair * width))
+        )
 
-    def ellipse(self, cx: float, cy: float, rx: float, ry: float, colour: RGB, alpha: int = 255, *, outline: bool = False) -> None:
+    def ellipse(
+        self,
+        cx: float,
+        cy: float,
+        rx: float,
+        ry: float,
+        *,
+        colour: RGB,
+        alpha: int = 255,
+        outline: bool = False,
+    ) -> None:
         (x0, y0), (x1, y1) = self.xy([(cx - rx, cy - ry), (cx + rx, cy + ry)])
         if outline:
             self.draw.ellipse((x0, y0, x1, y1), outline=(*colour, alpha), width=self.hair)
@@ -420,7 +641,7 @@ class _Canvas:
 
 
 def _stop(stops: Sequence[tuple[float, RGB]], t: float) -> RGB:
-    for (p0, c0), (p1, c1) in zip(stops, stops[1:], strict=False):
+    for (p0, c0), (p1, c1) in itertools.pairwise(stops):
         if t <= p1:
             return mix(c0, c1, 0 if p1 == p0 else (t - p0) / (p1 - p0))
     return stops[-1][1]
@@ -447,7 +668,13 @@ def _jet(c: _Canvas, fin_colour: RGB) -> None:
         c.hatch(tail_fin, Pattern.HATCH)
         c.edge(tail_fin, INK)
     else:
-        c.shade(tail_fin, [(0.0, mix(fin_colour, (255, 255, 255), 0.12)), (1.0, mix(fin_colour, (0, 0, 0), 0.18))])
+        c.shade(
+            tail_fin,
+            [
+                (0.0, mix(fin_colour, (255, 255, 255), 0.12)),
+                (1.0, mix(fin_colour, (0, 0, 0), 0.18)),
+            ],
+        )
     (root_te, _), (tip_te, tip_y), (tip_le, _) = tail_fin[0], tail_fin[1], tail_fin[2]
     hinge = 0.28
     c.line(
@@ -463,7 +690,15 @@ def _jet(c: _Canvas, fin_colour: RGB) -> None:
     if paper:
         c.fill(body, PAPER)
     else:
-        c.shade(body, [(0.0, SKIN_TOP), (0.45, SKIN_MID), (0.8, mix(SKIN_MID, SKIN_LOW, 0.6)), (1.0, SKIN_LOW)])
+        c.shade(
+            body,
+            [
+                (0.0, SKIN_TOP),
+                (0.45, SKIN_MID),
+                (0.8, mix(SKIN_MID, SKIN_LOW, 0.6)),
+                (1.0, SKIN_LOW),
+            ],
+        )
     _windows(c, fin_colour)
     if p.t_tail:
         _surface(c, stab)
@@ -476,14 +711,17 @@ def _jet(c: _Canvas, fin_colour: RGB) -> None:
         del winglet  # drawn edge-on it reads as a spike: profile art leaves it out at this size
     c.edge(body, edge)
     # the tail cone's APU exhaust
-    c.fill([(0.0, -d * 0.26), (-0.018, -d * 0.24), (-0.018, -d * 0.2), (0.0, -d * 0.18)], edge if not paper else INK)
+    c.fill(
+        [(0.0, -d * 0.26), (-0.018, -d * 0.24), (-0.018, -d * 0.2), (0.0, -d * 0.18)],
+        edge if not paper else INK,
+    )
     if p.engines == "nose":
         _propeller(c, 1.012, 0.0, d * 0.62)
     if p.family is Family.LIGHT:  # wing strut and the fixed undercarriage
         c.line((0.5, -d * 0.56), (0.58, d * 0.32), edge if not paper else INK, 1.2)
         for x, r in ((0.6, d * 0.2), (0.88, d * 0.17)):
             c.line((x, d * 0.4), (x - 0.01, d * 0.72), edge if not paper else INK, 1.2)
-            c.ellipse(x - 0.01, d * 0.78, r * 0.75, r, (60, 64, 72) if not paper else INK)
+            c.ellipse(x - 0.01, d * 0.78, r * 0.75, r, colour=(60, 64, 72) if not paper else INK)
 
 
 def _surface(c: _Canvas, pts: list[Pt]) -> None:
@@ -508,12 +746,12 @@ def _windows(c: _Canvas, fin_colour: RGB) -> None:
     if p.family in {Family.BIZJET, Family.LIGHT} and px_pitch >= 4:  # noqa: PLR2004 - large ovals
         x = end - pitch * 0.6
         while x > start:
-            c.ellipse(x, y, h * 0.42, h / 2, ink)
+            c.ellipse(x, y, h * 0.42, h / 2, colour=ink)
             x -= pitch
     elif px_pitch >= 3.2:  # noqa: PLR2004 - individual windows read at this pitch
         x = end - pitch * 0.5
         while x > start:
-            c.ellipse(x, y, max(h * 0.32, 0.6 / c.scale), h / 2, ink)
+            c.ellipse(x, y, max(h * 0.32, 0.6 / c.scale), h / 2, colour=ink)
             x -= pitch
     else:  # too small for windows: the thin dark line of profile art
         c.line((start, y), (end, y), ink, min(1.0, h * c.scale / c.ss), 255 if paper else 150)
@@ -525,7 +763,12 @@ def _windows(c: _Canvas, fin_colour: RGB) -> None:
     doors = (1 - p.nose - 0.006 - door_w, p.tail + 0.012) if p.family is not Family.LIGHT else ()
     if px_per_m >= 8:  # noqa: PLR2004
         for x in doors:
-            box = [(x, y - door_h * 0.42), (x + door_w, y - door_h * 0.42), (x + door_w, y + door_h * 0.58), (x, y + door_h * 0.58)]
+            box = [
+                (x, y - door_h * 0.42),
+                (x + door_w, y - door_h * 0.42),
+                (x + door_w, y + door_h * 0.58),
+                (x, y + door_h * 0.58),
+            ]
             if paper:
                 c.edge(box, INK, width=0.8)
             else:
@@ -535,7 +778,12 @@ def _windows(c: _Canvas, fin_colour: RGB) -> None:
         n = p.nose
         gx0, gx1 = 1 - n * 0.68, 1 - n * 0.26
         top0, top1 = fuselage_y(p, gx0, top=True), fuselage_y(p, gx1, top=True)
-        glass = [(gx0, top0 + d * 0.13), (gx1 - n * 0.06, top1 + d * 0.07), (gx1, top1 + d * 0.13), (gx0 + n * 0.02, top0 + d * 0.27)]
+        glass = [
+            (gx0, top0 + d * 0.13),
+            (gx1 - n * 0.06, top1 + d * 0.07),
+            (gx1, top1 + d * 0.13),
+            (gx0 + n * 0.02, top0 + d * 0.27),
+        ]
         c.fill(glass, INK if paper else GLASS)
 
 
@@ -558,17 +806,19 @@ def _engine(c: _Canvas, e: Engine, fin_colour: RGB) -> None:
     if c.p.engines == "turboprop":
         _propeller(c, x + 0.004, cy, c.p.d * 0.72)
         return
-    c.ellipse(x, cy, r * 0.12, r * 0.92, METAL_DARK if not paper else INK, outline=paper)
+    c.ellipse(x, cy, r * 0.12, r * 0.92, colour=METAL_DARK if not paper else INK, outline=paper)
 
 
 def _propeller(c: _Canvas, x: float, cy: float, radius: float) -> None:
     """A spinner and a faint disc (the blades turn)."""
     if c.paper:
-        c.ellipse(x, cy, radius * 0.06, radius, INK, outline=True)
+        c.ellipse(x, cy, radius * 0.06, radius, colour=INK, outline=True)
     else:
-        c.ellipse(x, cy, radius * 0.07, radius, (160, 166, 176), 70)
+        c.ellipse(x, cy, radius * 0.07, radius, colour=(160, 166, 176), alpha=70)
         c.line((x, cy - radius * 0.95), (x, cy + radius * 0.95), (120, 126, 136), 1.0, 120)
-    c.ellipse(x - radius * 0.02, cy, radius * 0.14, radius * 0.16, INK if c.paper else METAL_DARK)
+    c.ellipse(
+        x - radius * 0.02, cy, radius * 0.14, radius * 0.16, colour=INK if c.paper else METAL_DARK
+    )
 
 
 def _helicopter(c: _Canvas, fin_colour: RGB) -> None:
@@ -578,7 +828,14 @@ def _helicopter(c: _Canvas, fin_colour: RGB) -> None:
     cabin += bezier((0.7, -0.1), (0.86, -0.1), (0.99, -0.03), (0.99, 0.03), 12)[1:]
     cabin += bezier((0.99, 0.03), (0.98, 0.09), (0.9, 0.1), (0.78, 0.1), 12)[1:]
     cabin += [(0.56, 0.1)]
-    boom = [(0.56, -0.055), (0.12, -0.03), (0.06, -0.035), (0.06, -0.005), (0.12, 0.0), (0.56, 0.035)]
+    boom = [
+        (0.56, -0.055),
+        (0.12, -0.03),
+        (0.06, -0.035),
+        (0.06, -0.005),
+        (0.12, 0.0),
+        (0.56, 0.035),
+    ]
     tail_fin = [(0.03, -0.11), (0.075, -0.11), (0.1, -0.02), (0.06, 0.01), (0.035, 0.0)]
     if paper:
         c.fill(tail_fin, PAPER)
@@ -592,10 +849,18 @@ def _helicopter(c: _Canvas, fin_colour: RGB) -> None:
         else:
             c.shade(shape, [(0.0, SKIN_TOP), (0.5, SKIN_MID), (1.0, SKIN_LOW)])
         c.edge(shape, edge)
-    glass = bezier((0.8, -0.085), (0.9, -0.08), (0.97, -0.03), (0.975, 0.02), 10) + [(0.86, 0.02), (0.8, -0.02)]
+    glass = [
+        *bezier((0.8, -0.085), (0.9, -0.08), (0.97, -0.03), (0.975, 0.02), 10),
+        (0.86, 0.02),
+        (0.8, -0.02),
+    ]
     c.fill(glass, INK if paper else GLASS)
-    c.fill([(0.66, -0.06), (0.76, -0.06), (0.76, 0.02), (0.66, 0.02)], INK if paper else WINDOWS, 255 if paper else 120)
-    c.ellipse(0.06, -0.05, 0.012, 0.05, edge, outline=True)
+    c.fill(
+        [(0.66, -0.06), (0.76, -0.06), (0.76, 0.02), (0.66, 0.02)],
+        INK if paper else WINDOWS,
+        255 if paper else 120,
+    )
+    c.ellipse(0.06, -0.05, 0.012, 0.05, colour=edge, outline=True)
     c.fill([(0.6, -0.1), (0.68, -0.13), (0.72, -0.13), (0.74, -0.1)], METAL if not paper else PAPER)
     c.edge([(0.6, -0.1), (0.68, -0.13), (0.72, -0.13), (0.74, -0.1)], edge)
     c.line((0.69, -0.13), (0.69, -0.15), edge, 1.5)
@@ -606,7 +871,9 @@ def _helicopter(c: _Canvas, fin_colour: RGB) -> None:
 
 
 @lru_cache(maxsize=96)
-def render(p: Profile, length_px: int, accent: RGB | None, *, paper: bool, facing_right: bool = True) -> Image.Image:
+def render(
+    p: Profile, length_px: int, accent: RGB | None, *, paper: bool, facing_right: bool = True
+) -> Image.Image:
     """``p`` drawn with a fuselage ``length_px`` long (RGBA), nose right unless flipped."""
     c = _Canvas(p, length_px, paper=paper)
     fin_colour = muted(accent)

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from pixelhub.render import Canvas
     from pixelhub.sdk.flaps import FlapBoard
 
-CELL_ASPECT = 0.74
+CELL_ASPECT = 0.68
 """Cell width / height."""
 
 
@@ -34,32 +34,32 @@ class Field:
 def fields(scene: Scene, s: Sighting) -> list[Field]:
     a = s.aircraft
     route = s.route
-    out = [Field("Flight", s.label, 8)]
+    out = [Field("Flight", s.label, 6)]
     if route is not None:
-        out.append(Field("To", (route.destination.city or route.destination.code), 12))
-        out.append(Field("From", (route.origin.city or route.origin.code), 12))
+        out.append(Field("To", (route.destination.city or route.destination.code), 3))
+        out.append(Field("From", (route.origin.city or route.origin.code), 3))
     alt = altitude(s, scene.units)
     unit = "FT" if scene.units == "imperial" else "M"
     out.append(
         Field(
             "Altitude",
             f"{alt.replace(',', '')} {unit}" if alt and alt != "Ground" else (alt or "--"),
-            8,
+            6,
         )
     )
     out.append(Field("Speed", f"{speed(s, coarse=scene.coarse) or '--'} KT", 6))
     out.append(
-        Field("Distance", distance(s.distance_km, scene.units, coarse=scene.coarse).upper(), 7)
+        Field("Distance", distance(s.distance_km, scene.units, coarse=scene.coarse).upper(), 6)
     )
     out.append(Field("Type", a.type_code or "--", 4))
     if a.registration:
-        out.append(Field("Reg", a.registration, 7))
+        out.append(Field("Reg", a.registration, 0))
     return out
 
 
 def pack(items: list[Field], columns: int) -> list[list[tuple[Field, int]]]:
-    """Fields into rows of at most ``columns`` cells (one cell of gap between fields);
-    the last field of a row takes what is left. Each item gets at least its text."""
+    """Fields into rows of at most ``columns`` cells (one cell of gap between fields),
+    each as wide as its text (or its reserve, for values whose length changes)."""
     rows: list[list[tuple[Field, int]]] = []
     row: list[tuple[Field, int]] = []
     used = 0
@@ -73,10 +73,6 @@ def pack(items: list[Field], columns: int) -> list[list[tuple[Field, int]]]:
         used += extra + need
     if row:
         rows.append(row)
-    for r in rows:
-        spare = columns - (sum(n for _, n in r) + len(r) - 1)
-        f, n = r[-1]
-        r[-1] = (f, n + max(0, spare))
     return rows
 
 
@@ -85,10 +81,11 @@ def draw_board(canvas: Canvas, scene: Scene, body: Rect, s: Sighting, board: Fla
     items = fields(scene, s)
     label = m.label_for(style) if style.eink else m.small
     gap = max(2, m.em // 8)
-    columns, rows, cell_h = _grid(body, items, label, gap, m.gap)
+    _, rows, cell_h = _grid(body, items, label, gap, m.gap)
     cell_w = round(cell_h * CELL_ASPECT)
     pitch = cell_w + gap
-    total = columns * pitch - gap
+    widest = max(sum(n for _, n in row) + len(row) - 1 for row in rows)
+    total = widest * pitch - gap
     x0 = body.x + (body.width - total) // 2
     row_h = cap(label) + m.gap // 2 + cell_h
     block = len(rows) * row_h + (len(rows) - 1) * m.gap
@@ -122,7 +119,7 @@ def _grid(
     body: Rect, items: list[Field], label: int, gap: int, row_gap: int
 ) -> tuple[int, list[list[tuple[Field, int]]], int]:
     """The largest cell height whose packed rows fit ``body``."""
-    for cell_h in range(min(body.height, 96), 11, -1):
+    for cell_h in range(min(body.height, 72), 11, -1):
         pitch = round(cell_h * CELL_ASPECT) + gap
         columns = (body.width + gap) // pitch
         if columns < 8:  # noqa: PLR2004

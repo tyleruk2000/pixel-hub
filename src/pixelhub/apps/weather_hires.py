@@ -466,7 +466,13 @@ def draw_sun(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
         icon = min(cell.height, cell.width // 3, round(m.em * 2.2))
         draw_icon(canvas, style, glyph, cell.x, cell.y + (cell.height - icon) // 2, size=icon)
         x = cell.x + icon + m.gap
-        size = fit_size("00:00 pm", cell.right - x, max_size=round(m.em * 1.3), weight="semibold")
+        size = fit_size(
+            "00:00 pm",
+            cell.right - x,
+            max_size=round(m.em * 1.3),
+            max_cap=cell.height - cap(label) - m.gap // 2,
+            weight="semibold",
+        )
         block = cap(label) + m.gap // 2 + cap(size)
         y = cell.y + (cell.height - block) // 2 + cap(label)
         draw_label(canvas, style, x, y, name, size=label)

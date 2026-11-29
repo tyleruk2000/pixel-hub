@@ -7,15 +7,23 @@ from pixelhub.engine.engine import (
     Attachment,
     Engine,
     EngineClosedError,
+    UnknownActionError,
     UnsupportedGeometryError,
 )
 from pixelhub.engine.frame import Frame, FrameSink, LatestFrameSlot
-from pixelhub.engine.runtime import AppServices, next_boundary
+from pixelhub.engine.runtime import (
+    ActionUnavailableError,
+    AppServices,
+    AppStartError,
+    next_boundary,
+)
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.views import DisplayView, Tone, convert_matrix_image, fallback_canvas
 
 __all__ = [
+    "ActionUnavailableError",
     "AppServices",
+    "AppStartError",
     "Attachment",
     "DisplayView",
     "Engine",
@@ -26,6 +34,7 @@ __all__ = [
     "RenderSession",
     "SessionKey",
     "Tone",
+    "UnknownActionError",
     "UnsupportedGeometryError",
     "convert_matrix_image",
     "fallback_canvas",

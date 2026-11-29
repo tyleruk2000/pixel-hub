@@ -8,6 +8,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from pixelhub.devices.capabilities import Technology
+from pixelhub.sdk.actions import MAX_ACTIONS, AppAction
 from pixelhub.sdk.profiles import RenderProfile
 
 APP_ID_PATTERN = r"^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$"
@@ -102,6 +103,12 @@ class AppManifest(BaseModel):
         le=3600,
         description="Seconds between frame boundaries, aligned to wall-clock time",
     )
+    actions: tuple[AppAction, ...] = Field(
+        default=(),
+        max_length=MAX_ACTIONS,
+        description="Named controls (buttons in the web UI, the actions API, display input); "
+        "implemented by on_action",
+    )
 
     @field_validator("icon_art")
     @classmethod
@@ -131,6 +138,17 @@ class AppManifest(BaseModel):
         if len(set(values)) != len(values):
             raise ValueError("values must not repeat")
         return values
+
+    @field_validator("actions")
+    @classmethod
+    def _action_ids(cls, actions: tuple[AppAction, ...]) -> tuple[AppAction, ...]:
+        ids = [a.id for a in actions]
+        if len(set(ids)) != len(ids):
+            raise ValueError("action ids must not repeat")
+        return actions
+
+    def action(self, action_id: str) -> AppAction | None:
+        return next((a for a in self.actions if a.id == action_id), None)
 
     @model_validator(mode="after")
     def _matrix_layout(self) -> AppManifest:

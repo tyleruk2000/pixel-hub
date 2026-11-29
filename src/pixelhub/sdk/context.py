@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from pixelhub.sdk.events import AppEvent, PriorityName
 from pixelhub.sdk.profiles import RenderProfile
+from pixelhub.sdk.storage import AppCache, AppStorage
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -168,6 +169,15 @@ class AppContext:
     _resolve_source: Callable[[SourceRef], Provider[JsonValue]] = field(
         default=_no_sources, repr=False
     )
+    storage: AppStorage = field(default_factory=AppStorage)
+    """Small JSON values that survive restarts (``pixelhub.sdk.storage``). The same
+    object for every instance of the app, so a settings change keeps what was stored."""
+    cache: AppCache | None = None
+    """A size-capped directory for larger files; None where PixelHub has no data
+    directory (``pixelhub render``, tests without one)."""
+    source: str = "start"
+    """Why the context was made: ``start``, or for ``on_action`` where the action came
+    from (``api``, ``mqtt``, ``input``)."""
 
     def __post_init__(self) -> None:
         _require_aware(self.now)
