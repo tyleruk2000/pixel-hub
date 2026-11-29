@@ -66,18 +66,18 @@ class HfConfig(BaseModel):
         default=None,
         max_length=12,
         pattern=CALLSIGN_PATTERN,
-        description="Your callsign, shown in the header (optional)",
+        description="Your callsign, shown in the header (optional).",
     )
     bands: list[Band] = Field(
         default_factory=_all_bands,
         min_length=1,
-        description="Band groups (metres) to estimate",
+        description="Band groups (metres) to estimate.",
         json_schema_extra={"uniqueItems": True},
     )
     show_space_weather: bool = Field(
-        default=True, description="A second page with 24 hours of Kp and the NOAA scales"
+        default=True, description="A second page with 24 hours of Kp and the NOAA scales."
     )
-    page_seconds: int = Field(default=10, ge=3, le=300, description="Seconds per page")
+    page_seconds: int = Field(default=10, ge=3, le=300, description="Seconds per page.")
 
     @field_validator("callsign", mode="before")
     @classmethod

@@ -75,14 +75,16 @@ class MetarConfig(BaseModel):
         max_length=MAX_STATIONS,
         description="ICAO airport codes, e.g. EGLL, KJFK (up to 10). They take turns.",
     )
-    show_taf: bool = Field(default=True, description="A forecast (TAF) page after each METAR")
+    show_taf: bool = Field(default=True, description="A forecast (TAF) page after each METAR.")
     units: Units | None = Field(
         default=None,
         description="Visibility in metres and QNH in hPa (metric) or statute miles and "
         "inches (imperial). Empty follows Settings.",
     )
-    page_seconds: int = Field(default=12, ge=4, le=300, description="Seconds per page")
-    ticker_speed: int = Field(default=16, ge=4, le=60, description="Raw METAR scroll, px/s")
+    page_seconds: int = Field(default=12, ge=4, le=300, description="Seconds per page.")
+    ticker_speed: int = Field(
+        default=16, ge=4, le=60, description="Speed of the scrolling raw METAR, pixels per second."
+    )
 
     @field_validator("stations", mode="before")
     @classmethod

@@ -327,7 +327,8 @@ async def _render_with_data(
         async with engine.attached(app_id, width, height, _DiscardSink()):
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(RENDER_DATA_TIMEOUT):
-                    while not engine.is_running(app_id):  # start() subscribes in the session task
+                    # start() subscribes in the session task.
+                    while not engine.is_running(app_id):  # noqa: ASYNC110 - one-shot CLI
                         await asyncio.sleep(0.01)
                 await providers.wait_for_data(RENDER_DATA_TIMEOUT)
             await asyncio.sleep(0.1)  # let the re-render that new data asked for run

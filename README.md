@@ -3,8 +3,9 @@
 **Your world, one pixel at a time.**
 
 PixelHub is a local-first information display platform. One small Python
-service renders interchangeable apps (a clock today; weather, aircraft
-overhead, satellite passes and more on the roadmap) to a HUB75 LED matrix
+service renders interchangeable apps (a clock, weather, airport METAR/TAF
+and amateur-radio HF conditions today; aircraft overhead, satellite passes
+and more on the roadmap) to a HUB75 LED matrix
 driven by a Raspberry Pi, and mirrors the same frames pixel for pixel in any
 browser on your network. No cloud service and no account.
 
@@ -23,7 +24,7 @@ below them should be assumed to exist yet.
 | 1 · Foundation | Plugin SDK, render engine, clock and test-pattern apps, read-only API and WebSocket stream, browser LED emulator, CLI, tests and CI | Done |
 | 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
-| 4 · Initial applications | Data provider framework; weather, aircraft, METAR/TAF, F1, satellite passes, radio conditions | Planned |
+| 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov) and HF conditions (NOAA SWPC) apps. Aircraft, F1 and satellite passes still to come | In progress |
 | 5 · Enhanced functionality | Native dashboard mode, multiple displays, interruptions, schedules, Home Assistant/MQTT, custom data sources | Planned |
 | 6 · Community | SDK template, plugin registry design, release packaging | Planned |
 
@@ -183,6 +184,7 @@ code and are **not** sandboxed.
 - [HTTP API](docs/api.md)
 - [Matrix design language](docs/design-language.md)
 - [Writing plugins](docs/plugins.md)
+- [Data providers](docs/providers.md) and [data sources, terms and attribution](docs/data-sources.md)
 - [Development](docs/development.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Hardware](docs/hardware.md)

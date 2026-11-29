@@ -85,3 +85,33 @@ test("log in, configure an app, switch the display, log out", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
   expect((await page.request.get("/api/apps")).status()).toBe(401);
 });
+
+test("catalogue groups apps, and simulated data is labelled everywhere", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+
+  // Simulated data only: the end-to-end run must not depend on the network.
+  await page.goto("/settings");
+  await page.getByRole("switch", { name: "Use simulated data" }).click();
+  await expect(page.getByRole("switch", { name: "Use simulated data" })).toHaveAttribute("aria-checked", "true");
+
+  await page.goto("/apps");
+  await expect(page.getByRole("heading", { name: "Weather", exact: true, level: 2 })).toBeVisible();
+  await page.getByRole("button", { name: /Radio & space/ }).click();
+  await expect(page.getByRole("heading", { name: "HF conditions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Clock" })).toBeHidden();
+
+  // HF conditions needs no location: previewing it fetches (simulated) data, shown with a SIM badge.
+  await page.getByRole("link", { name: /HF conditions/ }).click();
+  await expect(page.getByText("Space weather data: NOAA Space Weather Prediction Center").first()).toBeVisible();
+  await expect.poll(async () => {
+    const app = (await (await page.request.get("/api/apps/hf-conditions")).json()) as { providers: { source: string }[] };
+    return app.providers.map((p) => p.source);
+  }).toEqual(["simulated"]);
+  await page.reload();
+  await expect(page.getByTitle(/Simulated data/).first()).toBeVisible();
+
+  await page.request.put("/api/settings/data", { data: { simulate: false, providers: {} } });
+});

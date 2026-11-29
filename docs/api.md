@@ -49,7 +49,7 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 
 | Method and path | Result |
 |---|---|
-| `GET /api/health` | `{status: "ok"|"degraded", version}`; logged-in callers also get `apps` (health per app) and `problems` (plugins that failed to load, stored configs that no longer validate) |
+| `GET /api/health` | `{status: "ok"|"degraded", version}`; logged-in callers also get `apps` (health per app), `problems` (plugins that failed to load, stored configs that no longer validate) and `provider_errors` (`"key: message"` for each subscribed data provider whose last fetch failed; any makes the status `degraded`) |
 | `GET /api/display` | `{width, height, rotation, brightness, logical_width, logical_height, active_app, protocol}`. `width`/`height` are the panel as wired; `logical_*` the upright size apps render at |
 | `GET /api/display/frame.png?app=&orientation=` | The current frame as PNG. `app` previews a catalogue app; `orientation=panel` turns it as a rotated panel receives it |
 | `WS /ws/display` | The live frame stream, below |
@@ -58,12 +58,25 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/apps` | | Catalogue: `[{id, manifest, source, config_schema, config, enabled, health, running, active, renderable}]` |
+| `GET /api/apps` | | Catalogue: `[{id, manifest, source, config_schema, config, enabled, health, running, active, renderable, providers}]`. `manifest` includes `category`, `icon_art`, `required_providers`, `attribution` and `attribution_url`; `providers` is the `ProviderStatus` of each data-provider key the app used in its current or last run |
 | `GET /api/apps/{id}` | | One app, same shape |
 | `PUT /api/apps/{id}/config` | `{config: {…}}` | Validated against the app's schema, stored (only values that differ from defaults) and applied live: a running app restarts with the new settings and every viewer sees the next frame. Returns the app |
 | `PUT /api/apps/{id}/enabled` | `{enabled}` | Disabled apps are skipped by rotation and cannot be selected. Returns the app |
 | `GET /api/apps/{id}/logs` | | The app's last 100 log lines (memory only), oldest first: `[{at, level, message}]` |
 | `GET /api/apps/{id}/state` | | `{app, running, state}`: the app's view model |
+
+## Data providers
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/providers` | | `{simulate, providers: [{id, mode, simulated, apps, entries}]}`: every provider id an installed app declares; `mode` is the override (`default`, `live`, `simulated`), `simulated` what it uses now, `entries` one `ProviderStatus` per cached key |
+| `GET /api/settings/data` | | `{simulate, providers: {id: "live"|"simulated"}}` |
+| `PUT /api/settings/data` | same | Global simulation switch and per-provider overrides (at most 100). Applied live; providers that change mode drop their cached data. Included in backups |
+
+`ProviderStatus` is `{key, provider_id, state, source, subscribers, stale,
+last_success, last_attempt, last_error, consecutive_failures, next_attempt}`
+with `state` one of `idle`, `pending`, `ok`, `stale`, `error`, and `source`
+`"simulated"` for simulated data (see [providers.md](providers.md)).
 
 `config_schema` is the app's JSON Schema. Fields with `"format": "color"` take
 `#rrggbb` or a palette name; `"format": "timezone"` an IANA zone name.

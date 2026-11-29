@@ -74,10 +74,10 @@ class WeatherConfig(BaseModel):
     )
     longitude: float | None = Field(default=None, ge=-180, le=180)
     units: Units | None = Field(default=None, description="Empty follows Settings.")
-    page_seconds: int = Field(default=8, ge=3, le=300, description="Seconds per page")
-    show_details: bool = Field(default=True, description="Humidity, pressure, wind and sun")
-    show_hourly: bool = Field(default=True, description="The next 18 hours")
-    show_daily: bool = Field(default=True, description="The next five days")
+    page_seconds: int = Field(default=8, ge=3, le=300, description="Seconds per page.")
+    show_details: bool = Field(default=True, description="Humidity, pressure, wind and sun.")
+    show_hourly: bool = Field(default=True, description="The next 18 hours.")
+    show_daily: bool = Field(default=True, description="The next five days.")
 
     @model_validator(mode="after")
     def _both_or_neither(self) -> Self:
