@@ -279,6 +279,9 @@ between patch releases.
 | `pixelhub.providers.adsb` | `AdsbLolTraffic(lat, lon, radius_nm, api_key=, poll=, routes=)` (`adsb-lol`), `ReceiverTraffic(url, lat, lon, radius_nm)` (`adsb-receiver`), `AdsbExchangeTraffic(..., api_key=)` (`adsbexchange`, paid) | `Traffic`: `aircraft`, `observed_at`, `routes` | 4 min (3 min floor without a key) / 12 min; receiver 5 s / 1 min; ADSBx 30 s / 3 min |
 | `pixelhub.providers.opensky` | `OpenSkyTraffic(lat, lon, radius_nm, client_id=, client_secret=)` (`opensky`) | `Traffic` | 5 min anonymous, 1 min with credentials |
 | `pixelhub.providers.celestrak` | `CelestrakElements(norad_ids)` (`celestrak`) | `ElementSet`: OMM `elements`, `missing` ids | 8 h / 2 days |
+| `pixelhub.providers.aerodatabox` | `AeroDataBoxFids(airport, api_key=, gateway=, refresh=)` (`aerodatabox`, **key required**) | `Schedule`: `departures`, `arrivals` (`ScheduledFlight`) | 4 h default (15 min floor) / 3x refresh |
+| `pixelhub.providers.raildata` | `RailDataBoard(crs, api_key=, base_url=, kind=, ...)` (`raildata-ldb`, **key required**; user-supplied base URL through the SSRF guard) | `StationBoard`: `services`, `messages` | 60 s / 5 min |
+| `pixelhub.providers.tfl` | `TflLineStatus(modes, app_key=)` (`tfl-status`), `TflArrivals(stop_id, app_key=)` (`tfl-arrivals`) | `LineStatus`, `StopArrivals` | 2 min / 15 min; 30 s / 3 min |
 
 Each module also exports its parsing functions (`parse_forecast_json`,
 `parse_metar_json`, `parse_taf_json`, `parse_payloads`), the simulated source

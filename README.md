@@ -7,7 +7,9 @@ service renders interchangeable apps (a clock, world clocks, countdowns,
 kitchen and Pomodoro timers, a message board, sun and moon, animations,
 weather, airport METAR/TAF,
 aircraft overhead (online, no receiver needed, or from your own ADS-B
-receiver), satellite passes, amateur-radio HF conditions and Formula 1
+receiver), an airport arrivals and departures board, UK rail departures
+(Rail Data Marketplace key), TfL line status and arrivals, satellite passes,
+amateur-radio HF conditions and Formula 1
 (unofficial) with historical race replays) to a HUB75 LED matrix
 driven by a Raspberry Pi, and mirrors the same frames pixel for pixel in any
 browser on your network. No cloud service and no account.

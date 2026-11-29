@@ -508,9 +508,9 @@ REST/JSON, the replacement for the National Rail OpenLDBWS SOAP service).
   URL and a **consumer key**. Store the key under Settings → API credentials as
   `rdm_ldb_api_key`. It is sent as the `x-apikey` header.
 - Base URL (advanced setting, pre-filled):
-  `https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS`. Earlier
-  subscriptions show `…/1010-live-departure-board-dep/LDBWS`; paste whatever your
-  subscription shows (a full operation URL is trimmed at `/api/`). Only public
+  `https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS`. Other
+  projects use `…/1010-live-departure-board-dep/LDBWS` (without a key the gateway cannot tell
+  which is current); paste whatever your subscription shows (a full operation URL is trimmed at `/api/`). Only public
   `https` addresses are accepted, fetched through the SSRF guard.
 - Request: `GET {base}/api/20220120/GetDepBoardWithDetails/{CRS}?numRows=9
   [&filterCrs=LDS&filterType=to][&timeOffset=n]&timeWindow=120`; arrivals use
@@ -580,11 +580,12 @@ minutes*) service on the board raises one `rail.cancelled` / `rail.delayed` even
   account at api-portal.tfl.gov.uk with the "500 Requests per min" product gives an
   `app_key` (store as `tfl_app_key`; sent as a query parameter, never shown).
   Over the limit TfL answers `429`. Answers carry `cache-control: max-age=30`.
-- **Terms:** tfl.gov.uk's terms pages sit behind a bot check and could not be read
-  from the verification environment; the Transport Data Service terms (as published
-  and quoted by TfL's own pages and forum) are based on OGL v2.0 and ask for "Powered
-  by TfL Open Data" and, for OS-derived data, "Contains OS data © Crown copyright and
-  database rights". PixelHub shows "Powered by TfL Open Data" in the footer, on the
+- **Terms:** tfl.gov.uk's terms pages sit behind a bot check and could **not** be
+  read from the verification environment. According to search-engine extracts of the
+  Transport Data Service terms page (not read directly; re-check), the terms are
+  based on OGL v2.0 and ask for "Powered by TfL Open Data" and, for OS-derived data,
+  "Contains OS data © Crown copyright and database rights" (plus a Geomni notice for
+  some datasets). PixelHub shows "Powered by TfL Open Data" in the footer, on the
   app card and in `state()`, and draws no TfL logos or roundels.
 - **Line colours** are the RGB values in TfL's Colour Standard (Issue 11,
   `content.tfl.gov.uk/tfl-colour-standard.pdf`), used as plain facts for the 3-px
@@ -596,14 +597,12 @@ minutes*) service on the board raises one `rail.cancelled` / `rail.delayed` even
   a favourite line leaving good service raises one `tfl.disruption` event (dedupe key
   `tfl:<line>:<severity>`); overnight "Service Closed" does not, and the event re-arms
   when the line is back to good service.
-- **Finding StopPoint ids.** Bus stops: the five-digit code on the stop's flag works
-  in the TfL website's stop search; its page URL ends in the NaPTAN id (e.g.
-  `490014585N`). Or ask the API:
-  `https://api.tfl.gov.uk/StopPoint/Search/trafalgar?modes=bus` (then
-  `/StopPoint/{hub id}` lists the individual stops and their `indicator`, "Stop N"),
-  or by position:
-  `https://api.tfl.gov.uk/StopPoint?lat=51.5074&lon=-0.1278&stopTypes=NaptanPublicBusCoachTram&radius=200`.
-  Stations use their `940GZZLU…` (Underground), `940GZZDL…` (DLR) or `910G…` (rail)
+- **Finding StopPoint ids.** Ask the API in a browser:
+  `https://api.tfl.gov.uk/StopPoint/Search/trafalgar?modes=bus` lists matching stops
+  with their ids (e.g. `490013766E`), or by position,
+  `https://api.tfl.gov.uk/StopPoint?lat=51.5074&lon=-0.1278&stopTypes=NaptanPublicBusCoachTram&radius=200`
+  lists each stop with its `indicator` ("Stop N") and routes. Stations use their
+  `940GZZLU…` (Underground), `940GZZDL…` (DLR) or `910G…` (rail)
   ids, e.g. `940GZZLUOXC` for Oxford Circus. A search helper in the web UI is out of
   scope: the generic settings form cannot host one.
 
