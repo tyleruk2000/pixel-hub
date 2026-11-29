@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import stat
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from pixelhub.scheduler import AutomationSettings
 from pixelhub.store import DB_FILENAME, MIGRATIONS, AppRecord, SessionRecord, Store, StoreError
 from pixelhub.store.database import connect, prepare_data_dir, schema_version
 
@@ -158,3 +160,43 @@ def test_unwritable_location(tmp_path: Path) -> None:
     blocker.write_text("x", encoding="utf-8")
     with pytest.raises(StoreError, match="cannot create data directory"):
         Store.open(blocker / "data")
+
+
+@pytest.mark.parametrize(
+    ("rotation", "selected", "default"),
+    [
+        (
+            {"enabled": True, "default_dwell_s": 20, "items": [{"app": "weather"}]},
+            {"app": "clock"},
+            {"kind": "playlist", "playlist": "default"},
+        ),
+        (
+            {"enabled": False, "default_dwell_s": 20, "items": [{"app": "weather"}]},
+            {"app": "metar"},
+            {"kind": "app", "app": "metar"},
+        ),
+    ],
+)
+def test_old_rotation_playlist_becomes_the_default_playlist(
+    tmp_path: Path, rotation: dict[str, object], selected: dict[str, str], default: object
+) -> None:
+    """Installs from before Phase 5 keep their playlist as "Default" (schema version 2)."""
+    db = prepare_data_dir(tmp_path / "old")
+    conn = connect(db, MIGRATIONS[:1])
+    conn.execute("INSERT INTO settings VALUES ('rotation', ?)", (json.dumps(rotation),))
+    conn.execute("INSERT INTO settings VALUES ('selected', ?)", (json.dumps(selected),))
+    conn.execute("INSERT INTO settings VALUES ('display', '{\"brightness\":40}')")
+    conn.close()
+    store = Store.open(tmp_path / "old")
+    settings = store.settings()
+    store.close()
+    assert set(settings) == {"automation", "display"}
+    automation = AutomationSettings.model_validate(settings["automation"])
+    (playlist,) = automation.playlists
+    assert (playlist.id, playlist.name, playlist.default_dwell_s) == ("default", "Default", 20)
+    assert [i.app for i in playlist.items] == ["weather"]
+    assert automation.default.model_dump() == default
+
+
+def test_new_install_has_no_automation_document(store: Store) -> None:
+    assert "automation" not in store.settings()  # defaults apply until the first save

@@ -217,11 +217,17 @@ class _SimFlight:
 
 
 _SIM_FLIGHTS = (
-    _SimFlight("BAW117", "G-STBA", "B77W", "A5", 282, 2.5, 470, 36000, 0, 900, 0.48, ("LHR", "JFK")),
-    _SimFlight("EZY48KT", "G-UZHA", "A20N", "A3", 52, -6, 290, 9000, 1800, 1200, 0.15, ("LGW", "EDI")),
+    _SimFlight(
+        "BAW117", "G-STBA", "B77W", "A5", 282, 2.5, 470, 36000, 0, 900, 0.48, ("LHR", "JFK")
+    ),
+    _SimFlight(
+        "EZY48KT", "G-UZHA", "A20N", "A3", 52, -6, 290, 9000, 1800, 1200, 0.15, ("LGW", "EDI")
+    ),
     _SimFlight("GBXYZ", "G-BXYZ", "C172", "A1", 168, 1.2, 98, 2300, 0, 2400, 0.62),
     _SimFlight("HLE71", "G-NHEM", "EC35", "A7", 115, -3.5, 125, 1400, -300, 1800, 0.33),
-    _SimFlight("RRR4421", "ZZ336", "A332", "A5", 10, 14, 410, 24000, -900, 1500, 0.8, military=True),
+    _SimFlight(
+        "RRR4421", "ZZ336", "A332", "A5", 10, 14, 410, 24000, -900, 1500, 0.8, military=True
+    ),
 )
 _SIM_SPAN_KM = 160.0
 """Each simulated flight crosses a 160 km stretch, then starts again."""
@@ -292,7 +298,7 @@ def query_radius_nm(radius_nm: float) -> int:
     return max(1, min(MAX_RADIUS_NM, math.ceil(max(radius_nm * 3, radius_nm + 10))))
 
 
-class _TrafficProvider(Provider[Traffic]):
+class TrafficProvider(Provider[Traffic]):
     """Shared parts: a centre and radius, optional route lookups, simulated traffic."""
 
     backoff_base = timedelta(seconds=30)
@@ -323,7 +329,7 @@ class _TrafficProvider(Provider[Traffic]):
         return SimulatedTraffic(self.latitude, self.longitude)
 
 
-class AdsbLolTraffic(_TrafficProvider):
+class AdsbLolTraffic(TrafficProvider):
     """adsb.lol's free v2 point query. No key: 500 requests a day per IP (so at most one
     every 3 minutes); a free key from adsb.lol raises the quota."""
 
@@ -361,7 +367,7 @@ class AdsbLolTraffic(_TrafficProvider):
         return await self._with_routes(client, traffic_from_wire(feed))
 
 
-class AdsbExchangeTraffic(_TrafficProvider):
+class AdsbExchangeTraffic(TrafficProvider):
     """ADS-B Exchange's enterprise API (requires a paid subscription and its key).
 
     Implemented from the published OpenAPI document; not verified against the paid
@@ -386,15 +392,13 @@ class AdsbExchangeTraffic(_TrafficProvider):
         self._api_key = api_key
 
     async def fetch(self, client: httpx.AsyncClient) -> Traffic:
-        url = ADSB_EXCHANGE_URL.format(
-            lat=self.latitude, lon=self.longitude, radius=self.radius_nm
-        )
+        url = ADSB_EXCHANGE_URL.format(lat=self.latitude, lon=self.longitude, radius=self.radius_nm)
         headers = {"x-api-key": self._api_key, "Accept-Encoding": "gzip"}
         feed = await get_json(client, url, _WireFeed, headers=headers)
         return await self._with_routes(client, traffic_from_wire(feed))
 
 
-class ReceiverTraffic(_TrafficProvider):
+class ReceiverTraffic(TrafficProvider):
     """A readsb / dump1090-fa / tar1090 ``aircraft.json`` on the owner's network.
 
     The URL is user-supplied, so it is fetched through the SSRF guard with the

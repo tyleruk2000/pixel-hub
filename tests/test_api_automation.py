@@ -1,0 +1,223 @@
+"""Automation settings, events and the takeover through the HTTP API."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from pixelhub.apps import BUILTIN_APPS
+from pixelhub.sdk import AppContext, AppManifest, AppPlugin, Canvas, NoConfig, RenderContext
+from tests.apiclient import hub_of, running, wait_for
+from tests.fakes import FakeClock
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+    from fastapi.testclient import TestClient
+
+    from pixelhub.config import BootConfig
+
+JSON = {"content-type": "application/json"}
+ALERTS = {"id": "alerts", "name": "Alerts", "action": {"kind": "alert"}, "cooldown_s": 0}
+
+
+class RadarApp(AppPlugin[NoConfig]):
+    """Raises an event as soon as it starts, like an app that spots an aircraft."""
+
+    manifest = AppManifest(id="radar", name="Radar", version="1.0.0", refresh_interval=3600)
+
+    async def start(self, ctx: AppContext) -> None:
+        ctx.emit_event("overhead", "Aircraft overhead", detail="BAW123", priority="high")
+
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        canvas.fill((0, 0, 255))
+
+
+@pytest.fixture
+def client(make_boot: Callable[..., BootConfig]) -> Iterator[TestClient]:
+    with running(make_boot()) as c:
+        yield c
+
+
+def put(client: TestClient, **fields: Any) -> dict[str, Any]:
+    settings = client.get("/api/automation").json()["settings"]
+    response = client.put("/api/automation", json=settings | fields)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_defaults_and_shape(client: TestClient) -> None:
+    body = client.get("/api/automation").json()
+    assert body["settings"]["playlists"] == [
+        {"id": "default", "name": "Default", "default_dwell_s": 30, "items": []}
+    ]
+    assert body["settings"]["default"] == {"kind": "app", "app": "clock"}
+    assert body["sun"] is None  # no location yet
+    status = body["status"]
+    assert (status["active"], status["mode"], status["reason"]["label"]) == (
+        "clock",
+        "default",
+        "Default",
+    )
+    assert (status["brightness"], status["night"], status["queued"]) == (100, False, [])
+    client.put(
+        "/api/settings/general",
+        json={"timezone": "Europe/London", "location": {"latitude": 51.5, "longitude": -0.13}},
+    )
+    body = client.get("/api/automation").json()
+    assert body["timezone"] == "Europe/London"
+    assert body["sun"]["date"] == "2026-11-28"
+    assert body["sun"]["sunrise"].startswith("2026-11-28T07:")
+    assert body["sun"]["polar"] is None
+
+
+@pytest.mark.parametrize(
+    ("fields", "loc"),
+    [
+        (
+            {
+                "rules": [
+                    {
+                        "id": "r",
+                        "name": "R",
+                        "start": "07:00",
+                        "end": "08:00",
+                        "target": {"kind": "playlist", "playlist": "nope"},
+                    }
+                ]
+            },
+            ["body", "rules", 0, "target", "playlist"],
+        ),
+        (
+            {"playlists": [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}]},
+            ["body", "playlists", 1, "id"],
+        ),
+        ({"night": {"enabled": True, "app": "nope"}}, ["body", "night", "app"]),
+        (
+            {"brightness": {"enabled": True, "points": [{"at": "sunset", "brightness": 5}]}},
+            ["body", "brightness", "points", 0, "at"],
+        ),
+        (
+            {
+                "rules": [
+                    {
+                        "id": "r",
+                        "name": "R",
+                        "start": "7",
+                        "end": "08:00",
+                        "target": {"kind": "app", "app": "clock"},
+                    }
+                ]
+            },
+            ["body", "rules", 0, "start"],
+        ),
+        (
+            {"triggers": [{"id": "t", "name": "T", "hold_s": 60, "max_hold_s": 30}]},
+            ["body", "triggers", 0],
+        ),
+    ],
+)
+def test_validation_errors_point_at_the_field(
+    client: TestClient, fields: dict[str, Any], loc: list[Any]
+) -> None:
+    settings = client.get("/api/automation").json()["settings"]
+    response = client.put("/api/automation", json=settings | fields)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == loc
+
+
+def test_event_without_trigger_is_only_logged(client: TestClient) -> None:
+    body = client.post("/api/events", json={"kind": "ping", "title": "Hello"}).json()
+    assert (body["outcome"], body["trigger"]) == ("unmatched", None)
+    assert body["status"]["active"] == "clock"
+    messages = [e["message"] for e in client.get("/api/events").json()]
+    assert "api/ping: Hello (unmatched)" in messages
+
+
+def test_alert_takeover_and_dismiss(client: TestClient) -> None:
+    put(client, triggers=[ALERTS])
+    plain = client.get("/api/display/frame.png").content
+    body = client.post(
+        "/api/events",
+        json={"kind": "down", "title": "NAS offline", "detail": "HTTP 503", "priority": "high"},
+    ).json()
+    assert body["outcome"] == "shown"
+    status = body["status"]
+    assert (status["active"], status["mode"]) == ("alert", "event")
+    assert status["reason"] == {
+        "label": "Event: NAS offline",
+        "until": "2026-11-28T21:48:08Z",
+        "returns_to": "clock",
+    }
+    assert status["interruption"]["priority_name"] == "high"
+    assert client.get("/api/display").json()["active_app"] == "alert"
+    takeover = client.get("/api/display/frame.png").content
+    assert takeover != plain
+    assert hub_of(client).alert_content() is not None
+    assert client.delete("/api/events/active", headers=JSON).status_code == 204
+    assert client.get("/api/display").json()["active_app"] == "clock"
+    assert client.delete("/api/events/active", headers=JSON).status_code == 404
+
+
+def test_event_validation(client: TestClient) -> None:
+    for bad in [
+        {"kind": "Has Spaces", "title": "x"},
+        {"kind": "ok", "title": ""},
+        {"kind": "ok", "title": "x", "priority": "urgent"},
+        {"kind": "ok", "title": "x", "priority": 101},
+        {"kind": "ok", "title": "x", "hold_s": 0},
+        {"kind": "ok", "title": "x", "extra": 1},
+    ]:
+        assert client.post("/api/events", json=bad).status_code == 422, bad
+
+
+def test_interruption_ends_and_returns(make_boot: Callable[..., BootConfig]) -> None:
+    clock = FakeClock()
+    with running(make_boot(), clock=clock) as client:
+        put(client, triggers=[ALERTS | {"hold_s": 10}])
+        client.post("/api/events", json={"kind": "x", "title": "Brief"})
+        assert client.get("/api/display").json()["active_app"] == "alert"
+        client.portal.call(clock.advance, 10)  # type: ignore[union-attr]
+        assert client.get("/api/display").json()["active_app"] == "clock"
+
+
+def test_app_events_interrupt_with_the_app(make_boot: Callable[..., BootConfig]) -> None:
+    """A trigger's source app runs in the background, so it can notice things."""
+    with running(make_boot(), builtins=[*BUILTIN_APPS, RadarApp]) as client:
+        trigger = {"id": "radar", "name": "Aircraft", "source": "radar", "min_priority": "high"}
+        put(client, triggers=[trigger])
+        wait_for(lambda: client.get("/api/display").json()["active_app"] == "radar")
+        status = client.get("/api/automation").json()["status"]
+        assert status["interruption"]["detail"] == "BAW123"
+        assert status["reason"]["label"] == "Event: Aircraft overhead"
+        assert hub_of(client).engine.is_running("radar")
+        assert client.delete("/api/events/active", headers=JSON).status_code == 204
+        put(client, triggers=[])
+        assert not hub_of(client).engine.is_running("radar")
+
+
+def test_night_mode_dims_the_display(client: TestClient) -> None:
+    night = {"enabled": True, "start": "21:00", "end": "06:00", "brightness": 12}
+    body = put(client, night=night)
+    assert (body["status"]["night"], body["status"]["brightness"]) == (True, 12)
+    assert client.get("/api/display/settings").json()["brightness"] == 100  # setting kept
+    assert hub_of(client).engine.brightness == 12
+    with client.websocket_connect("/ws/display") as ws:
+        assert ws.receive_json()["brightness"] == 12
+    put(client, night=night | {"enabled": False})
+    assert hub_of(client).engine.brightness == 100
+
+
+def test_pin_until_the_next_rule_boundary(client: TestClient) -> None:
+    rule = {
+        "id": "late",
+        "name": "Late",
+        "start": "23:00",
+        "end": "23:30",
+        "target": {"kind": "app", "app": "testpattern"},
+    }
+    put(client, rules=[rule])
+    status = client.post("/api/display/active", json={"app": "weather"}).json()
+    assert status["pin"] == {"app": "weather", "until": "2026-11-28T23:00:00Z"}

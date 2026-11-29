@@ -34,6 +34,7 @@ from pixelhub.sdk.context import (
     UpdateContext,
 )
 from pixelhub.sdk.data import DataState, Freshness, format_age
+from pixelhub.sdk.events import AppEvent
 from pixelhub.sdk.manifest import AppCategory, AppManifest, DisplayMode
 from pixelhub.sdk.plugin import AppPlugin, HealthState, HealthStatus, NoConfig
 from pixelhub.sdk.screen import Rect, draw_data_notice, draw_frame, draw_notice, frame_layout
@@ -45,6 +46,7 @@ __all__ = [
     "Align",
     "AppCategory",
     "AppContext",
+    "AppEvent",
     "AppManifest",
     "AppPlugin",
     "Bitmap",

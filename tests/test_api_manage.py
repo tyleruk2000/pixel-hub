@@ -132,7 +132,9 @@ def test_display_settings_and_validation(client: TestClient) -> None:
 def rotation(*items: dict[str, Any], dwell: int = 10) -> dict[str, Any]:
     """Automation settings whose default is one rotating playlist."""
     return {
-        "playlists": [{"id": "default", "name": "Default", "default_dwell_s": dwell, "items": items}],
+        "playlists": [
+            {"id": "default", "name": "Default", "default_dwell_s": dwell, "items": items}
+        ],
         "default": {"kind": "playlist", "playlist": "default"},
     }
 
