@@ -9,6 +9,8 @@ install:  ## Create .venv with runtime and dev dependencies from uv.lock
 lint:  ## Ruff lint and format check
 	$(UV) run ruff check src tests scripts
 	$(UV) run ruff format --check src tests scripts
+	@if command -v shellcheck >/dev/null; then shellcheck scripts/*.sh; \
+	else echo "shellcheck not installed: skipped scripts/*.sh"; fi
 
 format:  ## Apply Ruff fixes and formatting
 	$(UV) run ruff check --fix src tests scripts
@@ -34,3 +36,7 @@ frontend-build:  ## Build the web UI into src/pixelhub/web/static
 .PHONY: e2e
 e2e: frontend-build  ## Playwright end-to-end tests against the real service and built UI
 	$(NPM) --prefix frontend run e2e
+
+.PHONY: benchmark
+benchmark:  ## Start-up, memory, idle CPU and render times on this machine (docs/benchmarks.md)
+	$(UV) run python scripts/benchmark.py

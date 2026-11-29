@@ -167,6 +167,12 @@ def change_text(period: TafPeriod) -> str:
     return period.change
 
 
+def short_change_text(period: TafPeriod) -> str:
+    """At most five characters, for 64-px-wide tables."""
+    text = change_text(period)
+    return {"BECMG": "BCMG"}.get(text, text.replace("PROB", "PR").replace("TMP", "T"))[:5]
+
+
 @dataclass(frozen=True, slots=True)
 class _Page:
     station: str
@@ -450,16 +456,16 @@ class MetarApp(AppPlugin[MetarConfig]):
         units = self._units
         font = load_font("4x6")
         if layout.compact:
-            columns = [Column(20), Column(24), Column(0, Align.RIGHT)]
+            columns = [Column(20), Column(20), Column(0, Align.RIGHT)]
             rows: list[list[str | Cell | None]] = [
                 [
                     f"{p.start:%H}-{p.end:%H}",
-                    change_text(p)[:6],
+                    short_change_text(p),
                     Cell(p.category.value if p.category else None, category_color(p.category)),
                 ]
                 for p in periods
             ]
-            draw_table(canvas, body, columns, rows, font=font, row_height=8, gap=1)
+            draw_table(canvas, body, columns, rows, font=font, row_height=8, gap=2)
             return
         columns = [Column(22), Column(28), Column(22), Column(0, Align.RIGHT)]
         rows = [

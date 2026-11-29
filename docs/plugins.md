@@ -1,16 +1,20 @@
 # Writing plugins
 
-An app is a Python class that draws to a small RGB canvas. PixelHub ships two
-built-in apps (`clock` and `testpattern`, in `src/pixelhub/apps/`) and loads
-more from the `plugins` folder in its [data directory](configuration.md#the-data-directory).
+An app is a Python class that draws to a small RGB canvas. PixelHub ships
+built-in apps in `src/pixelhub/apps/` (`clock`, `weather`, `metar`,
+`hf-conditions`, `testpattern`) and loads more from the `plugins` folder in its
+[data directory](configuration.md#the-data-directory). The data apps are the
+reference for apps that use external data: read `weather.py` alongside this
+guide.
 
 > **Plugins are trusted code.** A plugin is ordinary Python, imported into the
 > PixelHub process with the same privileges as the service: it can read and
 > write files, open network connections and run programs. It is **not**
 > sandboxed. Only install plugins you have written or reviewed yourself.
 
-This guide describes the SDK as of Phase 2. The plugin API is new and may
-change before a 1.0 release.
+This guide describes the SDK as of Phase 4. The plugin API is new and may
+change before a 1.0 release. **Changed in Phase 4:** `start()` takes an
+`AppContext` argument (`async def start(self, ctx: AppContext) -> None`).
 
 ## The contract
 
@@ -25,7 +29,7 @@ An app subclasses `AppPlugin[ConfigT]` and provides:
 | `render(canvas, ctx)` | yes | Draw the current state. **Synchronous, no I/O.** Use `ctx.now`, never the system clock, so output is deterministic and testable |
 | `async update(ctx)` | no | Fetch or compute data and keep it on `self`. Runs once after `start()`, then every `manifest.refresh_interval` seconds |
 | `state()` | no | A JSON-serialisable view model, served at `GET /api/apps/<id>/state` to logged-in users (and later used by the native dashboard) |
-| `async start()` / `async stop()` | no | Acquire and release resources when the app gains its first viewer and loses its last |
+| `async start(ctx)` / `async stop()` | no | Acquire and release resources when the app gains its first viewer and loses its last. `ctx` is an `AppContext`: subscribe to data providers and read credentials here (see [Data](#data-providers-credentials-and-freshness)) |
 | `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)`; shown on the app's card in the UI and in `GET /api/health` |
 
 PixelHub validates your settings with `Config` and passes the result to
@@ -46,12 +50,15 @@ changed.
 | `name` | required | Human-readable name |
 | `version` | required | Semantic version, e.g. `0.1.0` |
 | `description`, `author` | `""` | Shown in the UI |
-| `icon` | `"app"` | Icon name for the web UI |
+| `icon` | `"app"` | Icon name for the web UI (a built-in pictogram: `clock`, `grid`, `app`) |
+| `icon_art` | `None` | Your own 7×7 LED pictogram for the web UI: 7 strings of `#` (lit) and `.` |
+| `category` | `"other"` | Catalogue section: `utilities`, `weather`, `aviation`, `radio-space`, `transport`, `sport`, `diagnostics`, `other` |
+| `attribution`, `attribution_url` | `""`, `None` | Credit a data source requires; shown (linked) with the app in the web UI. Also put it in `state()` |
 | `min_width`, `min_height` | `8` | Smallest canvas the app supports; smaller requests are refused |
 | `refresh_interval` | `None` | Seconds between `update()` calls; `None` runs it once at start |
 | `frame_interval` | `1.0` | Seconds between frames, from `0.02` (50 fps) to `3600` |
 | `display_modes` | `("matrix",)` | `matrix` renders pixels; `dashboard` is reserved for Phase 5 |
-| `required_providers` | `()` | Data providers arrive in Phase 4; a plugin that requires one is rejected today |
+| `required_providers` | `()` | Ids of the data providers the app subscribes to; `ctx.subscribe` refuses others. The web UI lists them for simulation switches and status |
 
 ### Drawing
 
@@ -112,6 +119,165 @@ running instance is stopped and a new one is created with the new `Config`.
 
 Design apps to adapt to the canvas size they are given, and follow the
 [matrix design language](design-language.md) for layout and colour.
+
+## Data, providers, credentials and freshness
+
+Apps that show external data follow one pattern; the SDK does the shared parts.
+
+1. **A provider** (`pixelhub.sdk.Provider`) fetches and validates the data and
+   has a deterministic simulated source. Reuse a built-in one (`open-meteo`,
+   `aviationweather`, `noaa-swpc`) or write your own; see
+   [providers.md](providers.md) and record the source's terms in
+   [data-sources.md](data-sources.md).
+2. **`start(ctx)`** subscribes: `self._sub = ctx.subscribe(MyProvider(...))`.
+   List the provider's `id` in `manifest.required_providers`. Each new snapshot
+   re-renders the app. Read location and units from `ctx.preferences` (let your
+   config override them), and credentials with `ctx.secret("name")` (never log
+   them or put them in `state()`). A change of location or credentials in the
+   web UI restarts the app, so `start()` always sees current values.
+3. **`stop()`** closes the subscription.
+4. **`render()`** reads `self._sub.snapshot` (a `Snapshot` with `value`,
+   `fetched_at`, `age(now)`, `is_stale(now)`, `simulated`, or `None` before any
+   data) and draws inside the shared frame. Missing values are drawn as `--`;
+   nothing is ever made up. No location configured? Show `SET LOCATION` and
+   where to set it, as the weather app does, rather than guessing.
+5. **`state()`** returns the same data as plain JSON, with `simulated`,
+   `fetched_at` and the attribution, for the API and the future dashboard.
+
+| `AppContext` member | Purpose |
+|---|---|
+| `now`, `preferences` | Time and the owner's location, zone, units, clock format |
+| `subscribe(provider, *, render_on_change=True)` | A `DataSubscription[T]`: `.snapshot`, `.status()`, `.key`, `.close()` |
+| `secret(name)` | A stored credential or `None` |
+| `request_render()` | Re-render now |
+
+### The shared frame
+
+`draw_frame` implements the [design language](design-language.md) frame once:
+header (title left, context right), the 1-px status rule, the dim footer rule
+and the footer line. It returns the body `Rect` to draw in.
+
+```python
+from pixelhub.sdk import Freshness, draw_data_notice, draw_frame
+from pixelhub.sdk.screen import ALERT, CAUTION, GOOD
+
+data = Freshness.of(self._sub, ctx.now)            # or Freshness.combine(a, b)
+body = draw_frame(canvas, ctx, title="TRAINS", context="KX", rule=GOOD,
+                  footer="NEXT 18:04 PLATFORM 3", data=data)
+if draw_data_notice(canvas, body, data):           # "WAITING FOR DATA" / "NO DATA ..."
+    return
+```
+
+- `rule` is the status colour: `ACCENT` (neutral, default), `GOOD`, `CAUTION`,
+  `ALERT` or any RGB with a meaning (the airport app uses flight-category
+  colours).
+- With `data`, stale data turns the rule grey and replaces the footer with
+  `DATA 14M OLD`; simulated data adds a violet `SIM` tag. Below 48 px of
+  height the footer is dropped (`frame_layout(w, h).compact`) and these
+  markers move into the header; below 24 px there is no frame and a corner
+  pixel carries them. Drop secondary rows yourself when `compact`.
+- A footer longer than the line scrolls; give the app a `frame_interval`
+  around `0.1` if it shows a ticker, else leave footers short.
+- Body at 128×64: `Rect(2, 9, 124, 46)`; at 64×32: `Rect(1, 8, 62, 24)`.
+- Semantic colours live in `pixelhub.sdk.screen`: `TEXT`, `LABEL` (dim),
+  `FAINT`, `BAND`, `ACCENT`, `GOOD`, `CAUTION`, `ALERT`, `STALE`, `SIM`.
+- `draw_notice(canvas, body, "SET LOCATION", ["IN THE WEB UI"])` for empty states.
+
+### Widgets (`pixelhub.sdk.widgets`)
+
+| Function | Draws |
+|---|---|
+| `draw_rows(canvas, rect, [Row(label, value, color)], label_font=, value_font=, row_height=)` | Key/value rows: dim labels, values in one aligned column, `None` as `--` |
+| `draw_table(canvas, rect, [Column(width, align)], rows, font=, row_height=, page=, header=)` | A table paged (never scrolled) to fit, alternate faint bands, page dots; returns the page count. Cells are `str`, `Cell(text, color)` or `None` (`--`) |
+| `page_index(now, seconds, count)` | Which page to show now (deterministic from `ctx.now`) |
+| `draw_progress(canvas, rect, fraction, color)` | A 1–2 px bar |
+| `draw_compass(canvas, cx, cy, radius, direction_from, color=)` | Wind arrow (pointing downwind) on a dotted ring; `None` = calm/variable |
+| `draw_sparkline(canvas, rect, values, color)` | A thin line; `None` breaks it |
+| `draw_bars(canvas, rect, values, colors, hi=)` | Vertical bars (one colour or one per bar) |
+| `PixelArt(rows, palette).draw(canvas, x, y, scale=1)` | Multi-colour sprites from text art; `PixelArt.mono(rows, color)` for `#`/`.` art |
+| `screen.draw_ticker(canvas, rect, text, font, color, now=ctx.now, speed=15)` | Horizontally scrolling text clipped to `rect` |
+| `screen.fit_text(text, font, width)`, `screen.largest_font(text, width, names)` | Text fitting |
+
+### Worked example: a sunrise app on the Open-Meteo provider
+
+A complete plugin using a built-in provider, the frame and a widget. Save as
+`plugins/sunrise.py`:
+
+```python
+"""Today's sunrise and sunset for the configured location."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pixelhub.providers.openmeteo import ATTRIBUTION, ATTRIBUTION_URL, Forecast, OpenMeteoForecast
+from pixelhub.sdk import (
+    AppCategory, AppContext, AppManifest, AppPlugin, Canvas, DataSubscription, Freshness,
+    NoConfig, RenderContext, Row, draw_data_notice, draw_frame, draw_notice, load_font,
+)
+from pixelhub.sdk.screen import CAUTION
+from pixelhub.sdk.widgets import draw_rows
+
+
+class SunriseApp(AppPlugin[NoConfig]):
+    manifest = AppManifest(
+        id="sunrise", name="Sunrise", version="0.1.0", category=AppCategory.WEATHER,
+        min_width=64, min_height=32, required_providers=(OpenMeteoForecast.id,),
+        attribution=ATTRIBUTION, attribution_url=ATTRIBUTION_URL,
+        icon_art=("...#...", "#..#..#", ".#####.", "##...##", ".#####.", "#######", "......."),
+    )
+
+    def __init__(self, config: NoConfig) -> None:
+        super().__init__(config)
+        self._sub: DataSubscription[Forecast] | None = None
+
+    async def start(self, ctx: AppContext) -> None:
+        loc = ctx.preferences.location
+        if loc is not None:
+            self._sub = ctx.subscribe(OpenMeteoForecast(loc.latitude, loc.longitude))
+
+    async def stop(self) -> None:
+        if self._sub is not None:
+            self._sub.close()
+            self._sub = None
+
+    def state(self) -> dict[str, Any]:
+        snap = self._sub.snapshot if self._sub else None
+        day = snap.value.daily[0] if snap and snap.value.daily else None
+        return {
+            "sunrise": day.sunrise.isoformat() if day and day.sunrise else None,
+            "sunset": day.sunset.isoformat() if day and day.sunset else None,
+            "simulated": bool(snap and snap.simulated),
+            "attribution": ATTRIBUTION,
+        }
+
+    def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if self._sub is None:
+            body = draw_frame(canvas, ctx, title="SUN", rule=CAUTION)
+            draw_notice(canvas, body, "SET LOCATION", ["IN THE WEB UI"])
+            return
+        data = Freshness.of(self._sub, ctx.now)
+        body = draw_frame(canvas, ctx, title="SUN", context="TODAY", data=data)
+        snap = self._sub.snapshot
+        if snap is None:
+            draw_data_notice(canvas, body, data)
+            return
+        day = snap.value.daily[0] if snap.value.daily else None
+        local = ctx.preferences.localize
+        def hhmm(at): return local(at).strftime("%H:%M") if at else None  # noqa: E704
+        font = load_font("5x8")
+        draw_rows(canvas, body.inset(1, 1), [
+            Row("RISE", hhmm(day.sunrise if day else None), CAUTION),
+            Row("SET", hhmm(day.sunset if day else None)),
+        ], label_font=load_font("4x6"), value_font=font, row_height=10)
+
+
+PLUGIN = SunriseApp
+```
+
+Test it with `pixelhub.sdk.testing.AppTester` and recorded data (below), and
+run `pixelhub render --app sunrise --simulate --out sun.png` to see it with
+simulated data.
 
 ## Example: a countdown
 
@@ -264,8 +430,37 @@ order.
 
 ## Testing your app
 
+`pixelhub.sdk.testing.AppTester` runs the lifecycle with fixed time and fixed
+provider data, no server or network:
+
+```python
+from datetime import UTC, datetime, timedelta
+
+from pixelhub.sdk import Location, Preferences
+from pixelhub.sdk.testing import AppTester, snapshot
+
+NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+
+async def test_sunrise_renders() -> None:
+    forecast = ...  # e.g. parse_forecast_json(recorded_response) or SimulatedForecast(...).sample(NOW)
+    tester = AppTester(
+        SunriseApp(NoConfig()), now=NOW,
+        preferences=Preferences(location=Location("London", 51.5, -0.1)),
+        data={"open-meteo": snapshot(forecast, NOW - timedelta(minutes=5))},
+    )
+    await tester.start()                      # start(ctx) + one update()
+    canvas = tester.render(128, 64)           # or render(64, 32, now=...)
+    assert canvas.image.getbbox() is not None
+```
+
+`data` maps provider ids to a value (a fresh live snapshot), a `Snapshot`
+(control age and `simulated=True`), `None` (waiting) or an exception (failed
+fetch). `tester.subscriptions[id]` shows what the app subscribed to, and
+whether it closed it.
+
 Render at a fixed time and compare pixels. The quickest check is
-`pixelhub render --at …`. In pytest, construct the app and a canvas directly:
+`pixelhub render --at …`. For apps without data, construct the app and a
+canvas directly:
 
 ```python
 from datetime import UTC, date, datetime

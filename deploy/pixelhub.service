@@ -68,6 +68,8 @@ ProtectHome=yes
 # /proc/sys and /sys stay read-only. The driver would like to lower realtime
 # throttling (kernel.sched_rt_runtime_us); the installer sets that via
 # /etc/sysctl.d/90-pixelhub.conf instead, so the service needs no write access.
+# Its other best-effort write, the CPU 3 "performance" governor, is skipped
+# (the driver ignores the failure).
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

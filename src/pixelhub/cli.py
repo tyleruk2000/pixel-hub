@@ -163,8 +163,8 @@ def _start_panel(hub: Hub, user: ServiceUser | None, *, allow_root: bool) -> Non
     if user is not None:
         drop_to(user)
         log.info("running as %s from now on", user.name)
-    elif os.geteuid() == 0:
-        log.warning("running as root (--allow-root)")
+    elif os.geteuid() == 0 and hub.panel.settings.enabled:
+        log.warning("running as root with the LED panel driver (--allow-root)")
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -326,6 +326,9 @@ async def _render_with_data(
         engine.registry.get(app_id)
         async with engine.attached(app_id, width, height, _DiscardSink()):
             with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(RENDER_DATA_TIMEOUT):
+                    while not engine.is_running(app_id):  # start() subscribes in the session task
+                        await asyncio.sleep(0.01)
                 await providers.wait_for_data(RENDER_DATA_TIMEOUT)
             await asyncio.sleep(0.1)  # let the re-render that new data asked for run
             return await engine.snapshot(app_id, width, height)

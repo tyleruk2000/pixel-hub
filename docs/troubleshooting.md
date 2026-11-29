@@ -94,3 +94,11 @@ PixelHub behind an https reverse proxy.
 
 The data directory was used by a newer PixelHub. Upgrade PixelHub again, or
 restore a backup into a fresh data directory. Downgrades are not supported.
+
+## The LED panel stays dark or shows a fault
+
+Open **Displays → LED panel**: the status shows the driver's state and its own
+error message, and **Runs as** shows the user PixelHub runs as. The usual
+causes (driver not installed, on-board audio, GPIO slowdown, the address-E
+pad, FM6126A panels, a restart still pending) and their fixes are in
+[raspberry-pi.md](raspberry-pi.md#troubleshooting).

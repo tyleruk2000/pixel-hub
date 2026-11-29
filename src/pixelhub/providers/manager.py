@@ -157,6 +157,7 @@ def describe_error(exc: Exception) -> str:
 class _Entry:
     __slots__ = (
         "failures",
+        "in_flight",
         "key",
         "last_attempt",
         "last_error",
@@ -180,6 +181,8 @@ class _Entry:
         self.next_attempt: datetime | None = None
         """When polling (re)starts, the first attempt waits until this time."""
         self.task: asyncio.Task[None] | None = None
+        self.in_flight = False
+        """An attempt is running; unsubscribing lets it finish (bounded by the timeout)."""
 
 
 class Subscription(Generic[T]):
@@ -437,10 +440,12 @@ class ProviderManager:
         entry.subscribers.remove(subscription)
         if entry.key in self._entries:
             self._entries.move_to_end(entry.key)
-        if not entry.subscribers and entry.task is not None:
+        if not entry.subscribers and entry.task is not None and not entry.in_flight:
             entry.task.cancel()  # aclose() still awaits it via self._tasks
             entry.task = None
             log.debug("provider %s idle", entry.key)
+        # While a fetch is in flight the task finishes it, caches the result (so a quick
+        # preview still fills the cache) and then stops itself in _poll.
 
     def _evict(self) -> None:
         """Drop least-recently-used unsubscribed entries beyond ``max_entries``."""
@@ -487,7 +492,15 @@ class ProviderManager:
         while True:
             if entry.next_attempt is not None and entry.next_attempt > self._clock.now():
                 await self._clock.sleep_until(entry.next_attempt)
-            await self._attempt(entry)
+            entry.in_flight = True
+            try:
+                await self._attempt(entry)
+            finally:
+                entry.in_flight = False
+            if not entry.subscribers:
+                entry.task = None
+                log.debug("provider %s idle", entry.key)
+                return
 
     async def _attempt(self, entry: _Entry) -> None:
         provider = entry.provider

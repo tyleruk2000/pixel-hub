@@ -211,13 +211,24 @@ simulated source for development and tests.
   public display stream.
 - User-supplied URLs (custom JSON sources, Phase 5) pass an SSRF guard;
   templates are a restricted expression language, never `eval`.
-- **HUB75 privilege risk.** The matrix library must initialise as root and then
-  drops to `daemon`, after which the process cannot bind low ports or write
-  root-owned files. Phase 3 plan: start as root via systemd, open the listening
-  socket and data directory first (owned by a `pixelhub` user), initialise the
-  matrix, then drop privileges. If that proves fragile, move the driver into a
-  small helper process fed frames over a pipe — the adapter boundary makes this
-  a local change.
+- **HUB75 privileges (Phase 3, implemented; unverified on hardware).** The
+  matrix library must start as root. Its own privilege drop goes to `daemon`,
+  keeps root's supplementary groups and ignores failures, so PixelHub turns it
+  off (`drop_privileges=False`) and drops itself (`pixelhub.privileges`):
+  systemd starts `pixelhub run --user pixelhub` as root with a small
+  capability set; PixelHub opens the store *acting as* `pixelhub` (effective
+  ids only, so every file belongs to that user), binds the socket, starts the
+  driver, then calls `setgroups`/`setresgid`/`setresuid` and checks that root
+  cannot be regained before serving. Started as root without `--user`, it
+  refuses to start the driver rather than stay root (`--allow-root` overrides).
+  Because the driver cannot be restarted after the drop, driver options apply
+  on the next start ("restart required" in the UI). Installs without a panel
+  run as `pixelhub` from the start. If this proves fragile on hardware, the
+  fallback is still a small root helper process fed frames over a pipe.
+  The driver calls `exit()`/`abort()` on some configuration errors, so
+  PixelHub validates those inputs first (mapping names, parallel chains,
+  colour order, root and sound-module checks); a crash inside the driver
+  would still take the service down, and systemd restarts it.
 
 ## 7. Risks
 

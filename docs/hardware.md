@@ -53,8 +53,11 @@ rows stay dark or mirrored.
 bonnet enables the `adafruit-hat-pwm` hardware mapping, which reduces flicker.
 PixelHub works without it using `adafruit-hat`.
 
-**Disable on-board audio.** The matrix library will not start while the Pi's
-`snd_bcm2835` sound module is loaded. The PixelHub installer handles this.
+**Disable on-board audio.** With the flicker mod (`adafruit-hat-pwm`) or direct
+wiring, the matrix library uses the Pi's PWM pulse generator and will not start
+while the `snd_bcm2835` sound module is loaded; upstream recommends turning
+on-board audio off in every case. The PixelHub installer offers to do it
+(`--disable-audio`). See [raspberry-pi.md](raspberry-pi.md) for the install.
 
 ## Power
 
@@ -74,9 +77,9 @@ draw far less, but size the supply for the worst case.
 
 | Board | LED matrix | HDMI / browser |
 |---|---|---|
-| Pi Zero 2 W | Supported (baseline) | Too slow for a desktop browser; use another device as the display client |
-| Pi 3 / Pi 4 | Supported | Supported (kiosk mode) |
-| Pi 5 | Experimental — upstream driver support is unsettled | Supported (kiosk mode) |
+| Pi Zero 2 W | Supported (baseline); not yet verified on hardware | Too slow for a desktop browser; use another device as the display client |
+| Pi 3 / Pi 4 | Supported by the driver; not yet verified with PixelHub. Pi 4 needs GPIO slowdown 3–4 | Supported ([kiosk mode](kiosk.md), not yet verified) |
+| Pi 5 | Experimental — upstream driver support (RP1) is unsettled | Supported ([kiosk mode](kiosk.md), not yet verified) |
 
 See [architecture.md](architecture.md#3-technology-compatibility-assessment)
 for the detail behind this table.

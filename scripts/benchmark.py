@@ -207,9 +207,7 @@ async def _time_app(
     return RenderTiming(app_id, len(ms), median, p95, max(ms, default=0.0), note.strip())
 
 
-async def measure_renders(
-    size: tuple[int, int], renders: int, *, live: bool
-) -> list[RenderTiming]:
+async def measure_renders(size: tuple[int, int], renders: int, *, live: bool) -> list[RenderTiming]:
     """Through a real hub (fresh data directory), so apps get their usual services."""
     with tempfile.TemporaryDirectory(prefix="pixelhub-bench-") as data_dir:
         _seed(Path(data_dir), live=live)

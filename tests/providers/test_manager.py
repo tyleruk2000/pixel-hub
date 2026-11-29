@@ -488,3 +488,26 @@ async def test_switching_an_idle_entry_drops_its_cache(manager: ProviderManager)
     assert status is not None
     assert status.source == "simulated"
     assert status.state == "idle"
+
+
+async def test_unsubscribing_mid_fetch_still_caches_the_answer(
+    manager: ProviderManager, clock: FakeClock, api: FakeAPI
+) -> None:
+    release = asyncio.Event()
+
+    async def slow(_request: httpx.Request) -> httpx.Response:
+        await release.wait()
+        return reading(12.0)
+
+    api.responder = slow
+    sub = manager.subscribe(ExampleWeather(*LONDON))
+    await settle()
+    sub.close()  # e.g. a one-frame preview ends while the request is out
+    release.set()
+    await settle()
+    assert manager.snapshot(sub.key) is not None
+    status = manager.status(sub.key)
+    assert status is not None
+    assert status.state == "idle"
+    await clock.advance(3600)
+    assert len(api.requests) == 1  # stopped polling after that attempt
