@@ -12,10 +12,10 @@ import pytest
 from PIL import Image
 
 from pixelhub.apps import BUILTIN_APPS
+from pixelhub.devices.virtual import VirtualDevice
 from pixelhub.store import MIGRATIONS, Store
 from pixelhub.store.database import connect, prepare_data_dir, schema_version
 from tests.apiclient import hub_of, running, wait_for
-from pixelhub.devices.virtual import VirtualDevice
 from tests.devicekit import CounterApp, caps, device_http, pair
 from tests.fakes import FakeClock
 
@@ -290,7 +290,10 @@ def test_device_offline_event(make_boot: Callable[..., BootConfig]) -> None:
     with running(make_boot(), clock=clock, builtins=(*BUILTIN_APPS, CounterApp)) as client:
         device, target_id = pair(client, "eink-792x272", "Hall")
         device.wake()
-        events = lambda: [e["message"] for e in client.get("/api/events").json()]  # noqa: E731
+
+        def events() -> list[str]:
+            return [e["message"] for e in client.get("/api/events").json()]
+
         client.portal.call(clock.advance, timedelta(hours=2).total_seconds())  # type: ignore[union-attr]
         wait_for(lambda: "Display Hall is offline" in events())
         assert client.get(f"/api/targets/{target_id}").json()["status"] == "offline"

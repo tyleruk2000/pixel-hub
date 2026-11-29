@@ -77,8 +77,9 @@ def test_pair_approve_pull_304_revoke(client: TestClient, tmp_path: Path) -> Non
     assert first.next_poll == 23  # the clock's next minute (21:47:38 -> 21:48:00) + 1 s
     assert device.framebuffer is not None
     assert device.framebuffer.size == (792, 272)
-    assert device.framebuffer.getcolors() is not None  # black ink on white paper only
-    assert {c for _, c in device.framebuffer.getcolors()} == {(0, 0, 0), (255, 255, 255)}
+    colours = device.framebuffer.getcolors()
+    assert colours is not None
+    assert {c for _, c in colours} == {(0, 0, 0), (255, 255, 255)}  # ink on paper only
     second = device.wake()
     assert (second.status, second.frame_id) == (304, first.frame_id)
 

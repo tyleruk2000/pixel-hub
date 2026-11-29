@@ -413,6 +413,200 @@ header shows the recording's epoch date (`TLE 28 NOV`) with the `SIM` tag.
 **Event.** With *notify* on, each pass raises one `satellite.pass` event
 *notify minutes* before it rises (dedupe key `satellite:<norad>:<rise>`).
 
+## Airport board
+
+"Have Heathrow as the airport and it shows current arrivals": choose the airport by
+ICAO (`EGLL`) or IATA (`LHR`) code. Two tiers:
+
+| Setting | Source | Needs |
+|---|---|---|
+| `live_source: online` (default) | adsb.lol positions around the airport, classified locally | Nothing (optional free `adsb_lol_api_key`) |
+| `live_source: receiver` | Your own readsb/dump1090/tar1090 | Its `aircraft.json` URL |
+| `schedule_source: aerodatabox-paid` | AeroDataBox airport FIDS | **An AeroDataBox API key** (`aerodatabox_api_key`); free plan available |
+
+**Airport table.** `scripts/build_airports.py` turns OurAirports' `airports.csv` and
+`runways.csv` (public domain, downloaded 2026-11-29 from
+`davidmegginson.github.io/ourairports-data/`) into `providers/data/airports.tsv.gz`:
+5 034 large and medium airports with an ICAO code (ICAO, IATA, name, municipality,
+position, elevation) and the true heading of each open hard runway of 3 000 ft or
+more, 173 kB.
+
+**Live traffic is inferred, not scheduled.** One adsb.lol request (the watched
+radius, default 60 km, every 4 minutes) serves every page, within the 500-a-day
+anonymous quota. Each airborne aircraft is classified by geometry
+(`apps/airport_traffic.py`):
+
+- *Arriving*: tracking within 60° of the field, below the altitude gate (default
+  10 000 ft above the field), not climbing, and descending or already below 4 000 ft.
+  `FINAL` within 10 nm, below 3 500 ft and lined up (with a runway, ±15°, or with the
+  field, ±20°); `APPROACH` within 25 nm below 8 000 ft; otherwise `INBOUND`.
+- *Departing* (`CLIMBING`): climbing ≥ 300 ft/min, moving away within 60° of the
+  outbound bearing, no higher than 2 000 ft + 600 ft per nm from the field.
+- *On ground*: reported on the ground within 4 km.
+- Nearby airports compete: an arrival belongs to the airport whose approach line fits
+  best (cross-track distance plus distance from a 3° glide path), so JFK, LaGuardia and
+  Newark do not claim each other's traffic (checked on a recording of all three).
+- Time to touchdown is distance over ground speed, shown as minutes under an `EST MIN`
+  header and `eta_min_est` in `state()`; it is never presented as a scheduled time.
+- *Runway in use* is shown (`RWY 27 EST`) only when aircraft on final line up with a
+  runway's published heading; for parallel runways only the number is shown, because
+  ADS-B position cannot honestly tell 27L from 27R from the heading alone.
+- Airline names come from the shared ICAO designator table; origin and destination,
+  with *show routes* on, from adsbdb.com under the same terms as the aircraft app.
+
+**Scheduled board (AeroDataBox, key required).** AeroDataBox was chosen over the
+alternatives (checked 2026-11-29):
+
+| API | Airport board endpoint | Free tier | Cost of a board refresh |
+|---|---|---|---|
+| **AeroDataBox** (chosen) | `/flights/airports/{icao}`: both directions in one call; scheduled, revised and runway times, status (`Boarding`, `GateClosed`, `Delayed`, `Approaching`, `Canceled`, ...), terminal, gate, runway, codeshare status, ATC callsign | RapidAPI Basic: 400 units/month, non-commercial, attribution | 2 units |
+| FlightAware AeroAPI | `/airports/{id}/flights/scheduled_departures` etc., 15 flights per "result set" | Personal: $5 usage free per month (personal/academic use only) | $0.005 per result set, several per board |
+| AirLabs | `/schedules?dep_iata=` | Free plan exists; quota and terms not stated on the live page (rendered as template placeholders) | 1 request per direction |
+| aviationstack | `/flights?dep_iata=` | 100 requests/month, non-commercial | 1 request per direction |
+
+Request: `GET {gateway}/flights/airports/icao/{ICAO}?offsetMinutes=-60
+&durationMinutes={60 + refresh + 180, max 720}&direction=Both&withLeg=false
+&withCancelled=true&withCodeshared=true&withCargo=false&withPrivate=false
+&withLocation=false`. Gateways: `aerodatabox.p.rapidapi.com` (headers
+`X-RapidAPI-Key`, `X-RapidAPI-Host`), `prod.api.market/api/v1/aedbx/aerodatabox`
+(`x-api-market-key`), `api.aerodatabox.com` (`X-Api-Key`). Times arrive as
+`{"utc": "2026-11-29 14:20Z", "local": "2026-11-29 09:20-05:00"}`; the board shows
+airport-local time. Codeshare entries (`IsCodeshared`) are folded into their
+operating flight. **Expected calls:** 86 400 / refresh seconds a day, 2 units each:
+
+| Refresh | Calls/day | Units/month | Plan |
+|---|---|---|---|
+| 240 min (default) | 6 | 360 | Free Basic (400) |
+| 60 min | 24 | 1 440 | Pro (5 000) |
+| 30 min | 48 | 2 880 | Pro |
+| 15 min (minimum) | 96 | 5 760 | Pro 2 / Ultra |
+
+Remarks: `CANCELLED` red, `DIVERTED` red, `DLY hh:mm` amber (5 minutes or more
+late), `GATE CLSD` amber, `BOARDING` green, `ON TIME` green (only when a revised time
+confirms it), `GATE A10`, `DEP hh:mm`, `LND hh:mm`, and `SCHEDULED` when there is no
+live information. With a live source too, an arrival shows `FINAL` or `APPROACH`
+from ADS-B only when exactly one tracked aircraft has its callsign and no other
+scheduled arrival shares it. A missing key shows `NO API KEY`; HTTP 401/403 shows
+`KEY REJECTED`. The free plan requires attribution: the footer reads `AERODATABOX`
+and `state()`/the app card carry the credit. **Implemented from the OpenAPI document
+and tested with a documented-shape payload only; unverified against the real
+service.**
+
+**Event.** List flight numbers or callsigns under *watch* (`BA117`, `BAW117`): each
+raises one `airport.arrival` event when it is on final (live), or when its scheduled
+status becomes `Approaching` (dedupe key `airport:<ICAO>:<flight>`, re-armed after 30
+minutes). IATA flight numbers are matched to the callsigns airlines usually use
+(`BA117` → `BAW117`) through a small hand-curated designator table; airlines that fly
+alphanumeric callsigns need the callsign itself.
+
+## UK rail departures
+
+**Source: Rail Data Marketplace, "Live Departure Board" product** (Darwin LDBWS as
+REST/JSON, the replacement for the National Rail OpenLDBWS SOAP service).
+
+- Subscribe (free) on raildata.org.uk; the product's *Specification* tab shows its
+  URL and a **consumer key**. Store the key under Settings → API credentials as
+  `rdm_ldb_api_key`. It is sent as the `x-apikey` header.
+- Base URL (advanced setting, pre-filled):
+  `https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS`. Earlier
+  subscriptions show `…/1010-live-departure-board-dep/LDBWS`; paste whatever your
+  subscription shows (a full operation URL is trimmed at `/api/`). Only public
+  `https` addresses are accepted, fetched through the SSRF guard.
+- Request: `GET {base}/api/20220120/GetDepBoardWithDetails/{CRS}?numRows=9
+  [&filterCrs=LDS&filterType=to][&timeOffset=n]&timeWindow=120`; arrivals use
+  `GetArrBoardWithDetails`, which the departure product does not route: subscribe to
+  the arrivals product and paste its URL and key. The product's Swagger document
+  (`20220120.LDBWebService`) also lists `GetDepartureBoard`, `GetArrivalBoard`,
+  `GetArrivalDepartureBoard`, `GetArrDepBoardWithDetails`,
+  `GetNextDepartures[WithDetails]/{crs}/{filterList}`,
+  `GetFastestDepartures[WithDetails]/{crs}/{filterList}` and
+  `GetServiceDetails/{serviceId}`. Limits from the LDBWS documentation:
+  `0 < numRows < 10` for the "WithDetails" operations (150 otherwise),
+  `-120 < timeOffset < 120`, `timeWindow` up to 120.
+- Answer (`StationBoardWithDetails`): `generatedAt`, `locationName`, `crs`,
+  `filterLocationName`, `filtercrs`, `filterType`, `nrccMessages[{"Value": "<html>"}]`,
+  `platformAvailable`, `areServicesAvailable`, `trainServices`, `busServices`,
+  `ferryServices`. Each service: `std`/`etd` (or `sta`/`eta`), `platform` (only when
+  `platformAvailable`), `operator`, `operatorCode`, `isCancelled`, `cancelReason`,
+  `delayReason`, `length` (coaches; 0 = unknown), `serviceID`, `origin`/`destination`
+  (`locationName`, `crs`, `via`), `subsequentCallingPoints[{callingPoint: [{locationName,
+  crs, st, et|at, isCancelled}]}]`, `formation`, `uncertainty`. `etd` is `On time`, a
+  time, `Cancelled`, `Delayed` or other text (`No report`), shown as given.
+- Without a key the gateway answers `401 {"fault": {"faultstring": "Failed to resolve
+  API Key variable request.header.x-apikey"}}`; with a wrong key `401 Invalid ApiKey`
+  (both seen live). The app shows `NO KEY` without the credential and `KEY REJECTED`
+  on 401/403.
+- Licence: Darwin feeds are under "NRE OGL" (OGL v2.0 with NRE amendments); National
+  Rail's developer page makes attribution of National Rail as the data provider "a
+  requirement of use" and reserves its logos. PixelHub credits "Powered by National
+  Rail Enquiries" on the app card, in `state()` and on the disruption page, and draws
+  no logos. Darwin APIs are free up to 5 million requests per 4-week railway period.
+- **No RDM key was available: implemented from the published Swagger document and
+  tested with a documented-shape payload and mocked transport; unverified against the
+  real service.**
+- **Station names.** Stations are configured by CRS code; the board shows
+  `locationName` as Darwin returns it. NaPTAN's `RailReferences` (OGL) maps CRS codes
+  to names, but only inside the full national NaPTAN download, so no table is bundled.
+- **Legacy alternative, not implemented:** OpenLDBWS
+  (`lite.realtime.nationalrail.co.uk/OpenLDBWS/`), the SOAP service with a token in a
+  SOAP header. RDM is its successor.
+
+Screens: the board (time, destination, platform or `BUS`, expected: `ON TIME` green,
+a later time amber, `CANCELLED` red; at 64×32 the time column shows when the train
+actually goes, coloured by status), a scrolling "calling at" ticker for the next
+service, a service page (expected, platform, operator, coaches, delay or cancel
+reason) for the next train and the first disrupted one, and the NRCC messages
+(HTML stripped, word-wrapped and paged). *Walk minutes* hides trains leaving before
+you could reach the platform. With *notify*, each cancelled or delayed (≥ *delay
+minutes*) service on the board raises one `rail.cancelled` / `rail.delayed` event
+(dedupe key `rail:<CRS>:<serviceID>:<kind>`). Times are UK local (Europe/London).
+
+## TfL status and arrivals
+
+- `GET https://api.tfl.gov.uk/Line/Mode/tube,dlr,overground,elizabeth-line/Status`
+  (one request for every chosen mode): per line `id`, `name`, `modeName`,
+  `lineStatuses[{statusSeverity, statusSeverityDescription, reason, validityPeriods}]`.
+  A line can have several statuses (a planned closure and the overnight "Service
+  Closed"); the worst is shown, ranked by PixelHub from TfL's severity list
+  (`/Line/Meta/Severity`: 0 Special Service … 10 Good Service … 20 Service Closed).
+- `GET https://api.tfl.gov.uk/StopPoint/{naptanId}/Arrivals`: predictions with
+  `lineId`, `lineName`, `modeName`, `stationName`, `destinationName`, `towards`,
+  `platformName`, `expectedArrival`, `timeToStation`. Minutes count down from
+  `expectedArrival`; under a minute shows `DUE`.
+- Both recorded live on 2026-11-29 (a weekend night with planned closures) for the
+  tests. Overground lines now carry their 2024 names (Liberty, Lioness, Mildmay,
+  Suffragette, Weaver, Windrush).
+- **Limits:** anonymous use works but is limited to 50 requests a minute; a free
+  account at api-portal.tfl.gov.uk with the "500 Requests per min" product gives an
+  `app_key` (store as `tfl_app_key`; sent as a query parameter, never shown).
+  Over the limit TfL answers `429`. Answers carry `cache-control: max-age=30`.
+- **Terms:** tfl.gov.uk's terms pages sit behind a bot check and could not be read
+  from the verification environment; the Transport Data Service terms (as published
+  and quoted by TfL's own pages and forum) are based on OGL v2.0 and ask for "Powered
+  by TfL Open Data" and, for OS-derived data, "Contains OS data © Crown copyright and
+  database rights". PixelHub shows "Powered by TfL Open Data" in the footer, on the
+  app card and in `state()`, and draws no TfL logos or roundels.
+- **Line colours** are the RGB values in TfL's Colour Standard (Issue 11,
+  `content.tfl.gov.uk/tfl-colour-standard.pdf`), used as plain facts for the 3-px
+  bar beside each line. The Northern line's black is drawn dim white (black does not
+  light an LED).
+- Disruptions come first (worst first, favourites first among equals), then
+  favourite lines, then one dim row each for lines closed overnight and lines with
+  good service; the reasons of the lines on screen scroll in the footer. With *notify*,
+  a favourite line leaving good service raises one `tfl.disruption` event (dedupe key
+  `tfl:<line>:<severity>`); overnight "Service Closed" does not, and the event re-arms
+  when the line is back to good service.
+- **Finding StopPoint ids.** Bus stops: the five-digit code on the stop's flag works
+  in the TfL website's stop search; its page URL ends in the NaPTAN id (e.g.
+  `490014585N`). Or ask the API:
+  `https://api.tfl.gov.uk/StopPoint/Search/trafalgar?modes=bus` (then
+  `/StopPoint/{hub id}` lists the individual stops and their `indicator`, "Stop N"),
+  or by position:
+  `https://api.tfl.gov.uk/StopPoint?lat=51.5074&lon=-0.1278&stopTypes=NaptanPublicBusCoachTram&radius=200`.
+  Stations use their `940GZZLU…` (Underground), `940GZZDL…` (DLR) or `910G…` (rail)
+  ids, e.g. `940GZZLUOXC` for Oxford Circus. A search helper in the web UI is out of
+  scope: the generic settings form cannot host one.
+
 ## Simulation
 
 Every provider has a deterministic simulated source (same data types, no

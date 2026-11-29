@@ -17,6 +17,7 @@ from PIL import Image
 
 from pixelhub.devices import encode as enc
 from pixelhub.devices.assembler import FrameAssembler
+from pixelhub.devices.capabilities import Compression, PixelFormat
 
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "protocol" / "v1" / "vectors"
@@ -104,8 +105,8 @@ def test_push_messages_are_byte_identical(stem: str) -> None:
         (v for v in MANIFEST["vectors"] if v.get("sequence") == stem), key=lambda v: v["index"]
     )
     frame2 = _image(GEN._image_128x64(variant=2))
-    fmt = "MONO1" if "mono1" in stem else "RGB565"
-    compression = "rle" if "rle" in stem else "none"
+    fmt: PixelFormat = "MONO1" if "mono1" in stem else "RGB565"
+    compression: Compression = "rle" if "rle" in stem else "none"
     if "region" in stem:
         source = frame2 if "rgb565" in stem else IMAGES["128x64"]
         region = enc.encode_region(source, GEN.REGION_BOX, fmt, compression)
@@ -123,10 +124,11 @@ def test_push_messages_are_byte_identical(stem: str) -> None:
 
 
 def test_deflate_push_sequence_reassembles_with_the_assembler() -> None:
-    for stem, size, fmt in (
+    cases: tuple[tuple[str, int, PixelFormat], ...] = (
         ("push.keyframe.rgb565.deflate", 4096, "RGB565"),
         ("push.keyframe.mono1.deflate", 1024, "MONO1"),
-    ):
+    )
+    for stem, size, fmt in cases:
         vectors = sorted(
             (v for v in MANIFEST["vectors"] if v.get("sequence") == stem), key=lambda v: v["index"]
         )

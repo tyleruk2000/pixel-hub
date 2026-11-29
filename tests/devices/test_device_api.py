@@ -12,7 +12,6 @@ from starlette.websockets import WebSocketDisconnect
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.devices.protocol import SUBPROTOCOL
 from pixelhub.devices.virtual import PushSession, VirtualDevice
-from pixelhub.devices.wsclient import WebSocketClosedError
 from tests.apiclient import hub_of, running, wait_for
 from tests.devicekit import (
     CounterApp,

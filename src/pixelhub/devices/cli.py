@@ -81,11 +81,8 @@ def run(args: argparse.Namespace) -> int:
             mode = config["mode"] if args.mode == "auto" else args.mode
             fmt, compression = config["pixel_format"], config["compression"]
             _say(f"Paired as {config['name']}: {mode}, {fmt}, {compression}")
-            count = 0
 
             def saved(frame_id: int) -> None:
-                nonlocal count
-                count += 1
                 path = ""
                 if args.out is not None:
                     path = str(device.save_png(args.out / f"frame-{frame_id:06d}.png"))

@@ -21,6 +21,7 @@ from tests.test_data_apps import LONDON, NOW, forecast
 from tests.test_engine import make_engine
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 CLOCK_AT = datetime.fromisoformat("2026-11-28T21:47:38+00:00")
@@ -85,7 +86,7 @@ def test_paper_tone_makes_lit_pixels_ink() -> None:
     grey = convert_matrix_image(
         art, DisplayView(4, 1, RenderProfile.EINK, tone="gray", paper=True), 1
     )
-    levels = [p[0] for p in grey.get_flattened_data()]
+    levels = list(grey.convert("L").tobytes())
     assert levels[0] == 255
     assert levels[1] == 0
     assert 0 < levels[2] < 255
@@ -99,7 +100,7 @@ def test_dither_turns_grey_into_a_pattern() -> None:
 
 
 async def _matrix(
-    app: Any, width: int, height: int, data: dict[str, object], at: datetime
+    app: Any, width: int, height: int, data: Mapping[str, object], at: datetime
 ) -> Canvas:
     tester = AppTester(app, now=at, preferences=LONDON, data=data)
     await tester.start()
