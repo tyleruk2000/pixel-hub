@@ -168,12 +168,13 @@ it documents no MQTT feed. wspr.live, the Reverse Beacon Network telnet feed and
 DX-cluster etiquette were not verified. When built it must label everything
 `MEASURED` (against the HF app's `EST`) and stay inside those limits.
 
-## Platform gap
+## MQTT streams
 
 The SDK's `ctx.subscribe_source(MqttRef(topic))` delivers the newest value of
 one exact topic, which is right for tiles. Mesh gateways publish a stream across
-wildcard topics, so the mesh apps take PixelHub's shared MQTT client through
-`apps/mqtt_link.py`, which resolves an MQTT reference with the context's private
-resolver. A public SDK call (for example `ctx.watch_mqtt(filter, callback)` or
-an `MqttStreamRef`) would remove that, and exposing raw payload bytes would
-allow the Meshtastic protobuf topic.
+wildcard topics, so the mesh apps use the public `ctx.topic_link()` (the same
+connection behind `ctx.watch_topics`, see [plugins.md](plugins.md#mqtt-streams-every-message-on-a-topic-filter)):
+they declare `mqtt` in `required_providers` and their providers watch the
+gateway's filters on PixelHub's shared client. Raw payload bytes are available
+(`raw=True`), so the Meshtastic protobuf topic could be read later; PixelHub
+does not decode protobuf.

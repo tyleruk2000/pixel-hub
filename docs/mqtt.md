@@ -44,6 +44,15 @@ is stale; nothing is ever made up. A retained message counts as received when
 it arrives, so a retained value that is days old looks fresh at first: publish
 with a timestamp if that matters to you.
 
+### Streams for apps
+
+Tiles show the newest value of a topic. Apps that need every message on a
+wildcard filter (the Meshtastic and MeshCore apps, plugins) use
+`ctx.watch_topics(filter)` on the same connection; each filter is subscribed
+once however many apps watch it, binary payloads are available to them as bytes,
+and nothing is delivered while MQTT is simulated. See
+[plugins.md](plugins.md#mqtt-streams-every-message-on-a-topic-filter).
+
 ### Topic inspector
 
 With MQTT connected, the inspector subscribes to a pattern (`+` is one level,

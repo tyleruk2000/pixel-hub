@@ -474,6 +474,39 @@ def _legacy(cls, data: Any) -> Any:
     return drop_fields(data, "command")   # from pixelhub.sdk
 ```
 
+## MQTT streams: every message on a topic filter
+
+`ctx.subscribe_source(MqttRef(topic))` gives the newest value of one exact topic
+(what a tile needs). For a stream, such as gateway packets on
+`msh/EU_868/2/json/#`, list `"mqtt"` in `required_providers` and watch a filter:
+
+```python
+from pixelhub.sdk import TopicMessage
+
+async def start(self, ctx: AppContext) -> None:
+    self.watch = ctx.watch_topics("sensors/+/motion", self.on_message)
+
+def on_message(self, message: TopicMessage) -> None:
+    ...  # message.topic, message.value (JSON or text), message.received_at
+```
+
+- `+` and `#` work as in MQTT. Every app watching the same filter shares one
+  broker subscription on PixelHub's connection (Settings → MQTT).
+- Without a callback, `ctx.watch_topics(filter, maxsize=256)` queues messages
+  for `async for message in watch:`; when the queue is full the oldest is
+  dropped (`watch.dropped` counts them).
+- `raw=True` adds `message.payload`, the bytes as received, for binary
+  protocols; `value` is always the payload decoded as JSON, else UTF-8 text.
+  Payloads over 64 KiB are dropped by the client.
+- Watches close by themselves when your app stops (`watch.close()` sooner).
+- While the `mqtt` provider is simulated (Settings → Data sources) nothing is
+  delivered and `ctx.topic_link().simulated` is true; offer simulated data the
+  usual way, through your own provider's `simulated()`.
+- `ctx.topic_link()` is the connection itself (`connected`, `last_error`,
+  `await changed()`, `watch(...)`), for providers that run their own listen
+  loop (see `pixelhub/providers/mqtt_stream.py`). Where PixelHub has no MQTT
+  client (`AppTester`, `pixelhub render`) both raise `RuntimeError`.
+
 ## Storage: state that survives restarts
 
 `ctx.storage` (an `AppStorage`, in every `AppContext`) is a small key/value
