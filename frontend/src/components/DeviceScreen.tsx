@@ -25,6 +25,8 @@ export interface DeviceScreenProps {
   readonly dimmed?: boolean;
   /** Touch simulation: called with gestures in the display's own (upright) pixels. */
   readonly onGesture?: ((event: OperatorEvent) => void) | undefined;
+  /** CSS length the screen (with its bezel) should not exceed in height, e.g. `70vh`. */
+  readonly maxHeight?: string;
   readonly ref?: Ref<DeviceScreenHandle>;
 }
 
@@ -35,7 +37,8 @@ const FLASH_MS = 320;
  * (integer steps where they fit, crisp at any size), on paper or behind glass.
  */
 export function DeviceScreen(props: DeviceScreenProps) {
-  const { rgb, width, height, look, label, minRefreshS = 0, flash = false, brightness = 1, dimmed = false, onGesture, ref } = props;
+  const { rgb, width, height, look, label, minRefreshS = 0, flash = false, brightness = 1, dimmed = false, onGesture, maxHeight, ref } =
+    props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState<{ rgb: Uint8Array; at: number } | null>(null);
   const [flashing, setFlashing] = useState(false);
@@ -109,40 +112,42 @@ export function DeviceScreen(props: DeviceScreenProps) {
 
   return (
     <div
-      className={`relative mx-auto w-full ${
+      className={`mx-auto w-full ${
         glass
-          ? "rounded-[10px] border border-hairline-strong bg-[#050506] p-[3%] shadow-[0_0_0_1px_#000,0_10px_30px_rgba(0,0,0,0.6)]"
-          : "rounded-[6px] border border-[#9b978c] bg-[#cfcbc0] p-[2.5%] shadow-[inset_0_0_0_1px_#e6e2d8,0_8px_24px_rgba(0,0,0,0.45)]"
+          ? "rounded-[10px] border border-hairline-strong bg-[#050506] p-[clamp(6px,2.5%,22px)] shadow-[0_0_0_1px_#000,0_10px_30px_rgba(0,0,0,0.6)]"
+          : "rounded-[6px] border border-[#9b978c] bg-[#cfcbc0] p-[clamp(5px,2%,18px)] shadow-[inset_0_0_0_1px_#e6e2d8,0_8px_24px_rgba(0,0,0,0.45)]"
       }`}
-      style={{ aspectRatio: `${width} / ${height}`, boxSizing: "content-box", maxWidth: "100%" }}
+      style={maxHeight ? { maxWidth: `calc(${maxHeight} * ${width / height})` } : undefined}
     >
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={label}
-        className={`block h-full w-full ${onGesture ? "cursor-crosshair touch-none" : ""}`}
-        style={{ imageRendering: "pixelated", filter: filter || undefined }}
-        onPointerDown={
-          onGesture
-            ? (event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                press.current = sample(event);
-              }
-            : undefined
-        }
-        onPointerUp={
-          onGesture
-            ? (event) => {
-                const start = press.current;
-                press.current = null;
-                if (!start) return;
-                const gesture = gestureFrom(start, sample(event));
-                if (gesture) onGesture(gesture);
-              }
-            : undefined
-        }
-      />
-      {flashing && <div aria-hidden="true" className="pointer-events-none absolute inset-[2.5%] bg-[#202124]" />}
+      <div className="relative" style={{ aspectRatio: `${width} / ${height}` }}>
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={label}
+          className={`absolute inset-0 block h-full w-full ${onGesture ? "cursor-crosshair touch-none" : ""}`}
+          style={{ imageRendering: "pixelated", filter: filter || undefined }}
+          onPointerDown={
+            onGesture
+              ? (event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  press.current = sample(event);
+                }
+              : undefined
+          }
+          onPointerUp={
+            onGesture
+              ? (event) => {
+                  const start = press.current;
+                  press.current = null;
+                  if (!start) return;
+                  const gesture = gestureFrom(start, sample(event));
+                  if (gesture) onGesture(gesture);
+                }
+              : undefined
+          }
+        />
+        {flashing && <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#202124]" />}
+      </div>
     </div>
   );
 }
