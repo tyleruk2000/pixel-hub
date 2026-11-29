@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { AppInfo, Playlist, Target, Weekday } from "../../api/types";
-import { DAYS, DAY_SHORT } from "../../lib/automation/timeline";
+import { DAYS, DAY_SHORT, WEEKDAYS, WEEKEND } from "../../lib/automation/timeline";
 import { inputClass } from "../styles";
 import { Field, Select } from "../ui";
 
@@ -87,8 +87,8 @@ export function NumberField({
 }
 
 const PRESETS: readonly { label: string; days: readonly Weekday[] }[] = [
-  { label: "Weekdays", days: ["mon", "tue", "wed", "thu", "fri"] },
-  { label: "Weekend", days: ["sat", "sun"] },
+  { label: "Weekdays", days: WEEKDAYS },
+  { label: "Weekend", days: WEEKEND },
   { label: "Every day", days: DAYS },
 ];
 
@@ -105,6 +105,22 @@ export function DayPicker({
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5">
       <legend className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Days it starts on</legend>
+      <div className="mb-1 flex flex-wrap gap-1.5">
+        {PRESETS.map((preset) => {
+          const pressed = preset.days.length === set.size && preset.days.every((day) => set.has(day));
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => { onChange([...preset.days]); }}
+              className={`h-8 rounded-xs border px-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] transition-colors ${pressed ? "border-amber-dim bg-amber/10 text-amber" : "border-hairline bg-panel-950 text-ink-dim hover:text-ink"}`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+      </div>
       <div className="grid grid-cols-7 gap-1">
         {DAYS.map((day) => {
           const on = set.has(day);
@@ -126,20 +142,6 @@ export function DayPicker({
             </button>
           );
         })}
-      </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            onClick={() => {
-              onChange([...preset.days]);
-            }}
-            className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint underline-offset-4 hover:text-ink hover:underline"
-          >
-            {preset.label}
-          </button>
-        ))}
       </div>
       {error && (
         <p role="alert" className="text-xs text-red">
@@ -185,6 +187,9 @@ export function TargetSelect({
     <Field label={label} htmlFor={id} error={error} hint={hint} className={className}>
       <Select id={id} value={encode(value)} invalid={Boolean(error)} onChange={(e) => { onChange(decode(e.target.value)); }}>
         <optgroup label="Playlists (rotate)">
+          {value.kind === "playlist" && !playlists.some((p) => p.id === value.playlist) && (
+            <option value={encode(value)}>{value.playlist} (missing)</option>
+          )}
           {playlists.map((p) => (
             <option key={p.id} value={`playlist:${p.id}`}>
               ▸ {p.name}
@@ -192,10 +197,13 @@ export function TargetSelect({
           ))}
         </optgroup>
         <optgroup label="One app">
+          {value.kind === "app" && !apps.some((app) => app.id === value.app) && (
+            <option value={encode(value)}>{value.app} (not installed)</option>
+          )}
           {apps.map((a) => (
             <option key={a.id} value={`app:${a.id}`}>
               {a.manifest.name}
-              {a.enabled ? "" : " (disabled)"}
+              {!a.enabled ? " (disabled)" : a.renderable ? "" : " (doesn’t fit main display)"}
             </option>
           ))}
         </optgroup>
