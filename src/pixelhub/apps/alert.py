@@ -15,8 +15,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from pixelhub.render import RGB, Align, BitmapFont, Canvas, load_font
-from pixelhub.sdk import AppManifest, AppPlugin, NoConfig, RenderContext
+from pixelhub.sdk import AppManifest, AppPlugin, NoConfig, RenderContext, RenderProfile
 from pixelhub.sdk.events import PriorityName
+from pixelhub.sdk.hires import Metrics, style_for
+from pixelhub.sdk.page import chip
 from pixelhub.sdk.screen import (
     ACCENT,
     ALERT,
@@ -38,6 +40,56 @@ RULES: dict[PriorityName, RGB] = {
     "high": CAUTION,
     "critical": ALERT,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class Announcement:
+    """A takeover that is about to start: shown as a strip over the current screen."""
+
+    label: str
+    """What is coming, e.g. the app's name (``AIRCRAFT``) or the alert's title."""
+    seconds: int
+    """Whole seconds left, rounded up."""
+    priority: PriorityName
+
+
+def announce_text(announcement: Announcement, *, short: bool) -> str:
+    """``AIRCRAFT IN 3`` (or ``AIRCRAFT 3`` where space is short)."""
+    label = announcement.label.upper()
+    return f"{label} {announcement.seconds}" if short else f"{label} IN {announcement.seconds}"
+
+
+def draw_announcement(canvas: Canvas, ctx: RenderContext, announcement: Announcement) -> None:
+    """Over any screen: a 1-2 line strip at the bottom of the matrix (over the footer),
+    a corner chip on colour pages. Paper gets nothing: every refresh would flash."""
+    if ctx.profile is RenderProfile.EINK:
+        return
+    tone = RULES[announcement.priority]
+    if ctx.profile is RenderProfile.COLOUR:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        text = f"{announcement.label} in {announcement.seconds} s"
+        size = max(m.em, 16)
+        chip(
+            canvas,
+            style,
+            canvas.width - m.margin,
+            canvas.height - m.margin,
+            text,
+            size=size,
+            tone=style.signal(tone),
+            solid=True,
+        )
+        return
+    font = load_font("5x8" if canvas.height >= 48 else "4x6")  # noqa: PLR2004 - matrix sizes
+    height = font.line_height + 2
+    top = canvas.height - height
+    canvas.rect(0, top, canvas.width, height, (0, 0, 0), filled=True)
+    canvas.hline(0, top, canvas.width, tone)
+    text = announce_text(announcement, short=False)
+    if font.text_width(text) > canvas.width - 2:
+        text = fit_text(announce_text(announcement, short=True), font, canvas.width - 2)
+    canvas.text(canvas.width // 2, top + 2, text, font, TEXT, align=Align.CENTER)
 
 
 @dataclass(frozen=True, slots=True)

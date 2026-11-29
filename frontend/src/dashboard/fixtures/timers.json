@@ -1,0 +1,13 @@
+{
+ "mode": "timer",
+ "status": "stopped",
+ "phase": "timer",
+ "phase_index": 0,
+ "remaining_s": 600,
+ "length_s": 600,
+ "ends_at": null,
+ "can_start": true,
+ "can_pause": false,
+ "can_reset": false,
+ "can_skip": false
+}

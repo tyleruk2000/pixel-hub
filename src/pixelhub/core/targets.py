@@ -64,6 +64,10 @@ class Host(Protocol):
 
     def main_next_change(self) -> datetime | None: ...
 
+    def takeover_input(self, action: str) -> str | None:
+        """Input while a takeover is announced (tap: stay, swipe: go); None: not used."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class Acted:
@@ -346,6 +350,10 @@ class TargetService:
         """Apply one named action: what happened (for logs and the API), and whether the
         display's frame is now expected to change."""
         assignment = runtime.target.assignment
+        if isinstance(assignment, FollowMain) and runtime.override is None:
+            choice = self._host.takeover_input(action)
+            if choice is not None:
+                return Acted(f"takeover: {choice}", changes=True)
         if isinstance(assignment, ShowPlaylist) and action in ("next", "previous"):
             steps = self._playlist_steps(assignment)
             now = self._host.clock.now()

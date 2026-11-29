@@ -20,8 +20,7 @@ if TYPE_CHECKING:
     from pixelhub.providers import ProviderKey, ProviderManager, Snapshot, Subscription
     from pixelhub.registry import InstalledApp
     from pixelhub.render import Canvas
-    from pixelhub.sdk import RenderContext
-    from pixelhub.sdk import AppAction, AppCache, DataSubscription, Provider
+    from pixelhub.sdk import AppAction, AppCache, DataSubscription, Provider, RenderContext
     from pixelhub.sdk.events import AppEvent
     from pixelhub.sdk.sources import JsonValue, SourceRef
     from pixelhub.sdk.topics import Closable, TopicLink

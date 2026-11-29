@@ -13,6 +13,7 @@ export const TILE_KINDS: readonly { readonly kind: TileKind; readonly label: str
   { kind: "gauge", label: "Gauge", hint: "The value and a bar from min to max" },
   { kind: "indicator", label: "On / off", hint: "A lamp and ON/OFF (or your words)" },
   { kind: "text", label: "Text", hint: "Up to a few lines of text" },
+  { kind: "pushed", label: "Pushed value", hint: "A push key's value, level colour, progress and expiry" },
 ];
 
 export const NO_THRESHOLDS: Thresholds = { warn: null, alert: null, direction: "above", emit_event: false };
@@ -194,6 +195,7 @@ export function newSource(kind: SourceKind, name: string, taken: readonly string
   if (kind === "http") return { kind, id, name, url: "https://", allow_private: false, headers: [], interval_s: 300 };
   if (kind === "rss") return { kind, id, name, url: "https://", allow_private: false, interval_s: 900, max_items: 10 };
   if (kind === "file") return { kind, id, name, path: `${id}.json`, format: "json", interval_s: 30 };
+  if (kind === "push") return { kind, id, name, token_hash: "", stale_after_s: 3600, allow_notify: false, allow_control: false };
   return { kind, id, name, token_hash: "", stale_after_s: 3600, raise_event: false, event_title: "" };
 }
 
@@ -203,6 +205,11 @@ export function webhookUrl(origin: string, path: string, token?: string): string
 
 export function curlExample(origin: string, path: string, token: string): string {
   return `curl -X POST ${origin}${path} -H 'X-PixelHub-Token: ${token}' -H 'Content-Type: application/json' -d '{"value": 21.5}'`;
+}
+
+/** A push key's example: a value with a unit, a level and a time to live. */
+export function pushExample(origin: string, path: string, token: string): string {
+  return `curl -X POST ${origin}${path} -H 'X-PixelHub-Token: ${token}' -H 'Content-Type: application/json' -d '{"value": 21.5, "unit": "°C", "level": "ok", "ttl": 3600}'`;
 }
 
 export function isPrivateHost(url: string): boolean {

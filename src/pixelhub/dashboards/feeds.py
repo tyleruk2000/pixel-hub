@@ -84,7 +84,7 @@ def data_meta(statuses: Iterable[ProviderStatus]) -> dict[str, Any]:
     }
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class Subscriber:
     """One viewer: the sources it wants and the newest unsent message per source."""
 
@@ -181,7 +181,7 @@ class Feed:
                 return {"state": None, "meta": {"health": "failed", "message": "not installed"}}
             try:
                 state = redact(app.plugin.state())
-            except Exception as exc:  # noqa: BLE001 - plugin code
+            except Exception as exc:
                 log.exception("app %s raised in state()", self.source)
                 state = None
                 meta_error: str | None = f"state() failed: {exc!r}"

@@ -1,4 +1,4 @@
-/** Settings → Custom sources: HTTP JSON, RSS/Atom, webhooks and local files. */
+/** Settings → Custom sources: HTTP JSON, RSS/Atom, webhooks, push keys and local files. */
 
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { ApiError } from "../../api/client";
@@ -6,11 +6,12 @@ import type { CustomSource, Header, Preview, SourceKind, SourcesOverview } from 
 import { useApi } from "../../hooks/useApi";
 import { useNow } from "../../hooks/useNow";
 import { useResource } from "../../hooks/useResource";
-import { MAX_SOURCES, ago, curlExample, isPrivateHost, newSource, removeAt, replaceAt, webhookUrl, errorText } from "../../lib/integrations";
+import { MAX_SOURCES, ago, curlExample, isPrivateHost, newSource, pushExample, removeAt, replaceAt, webhookUrl, errorText } from "../../lib/integrations";
 import { Button, CopyField, Field, Loading, Notice, Panel, Select, TextInput } from "../ui";
 import { SwitchRow } from "./common";
 
 const KIND_NAMES: Readonly<Record<SourceKind, string>> = {
+  push: "Push key (a value, notifications, show now)",
   webhook: "Webhook (others POST to PixelHub)",
   http: "HTTP JSON (PixelHub fetches a URL)",
   rss: "RSS or Atom feed",
@@ -55,7 +56,7 @@ function SourcesEditor({
 }) {
   const { api } = useApi();
   const [sources, setSources] = useState<readonly CustomSource[]>(overview.sources.sources);
-  const [kind, setKind] = useState<SourceKind>("webhook");
+  const [kind, setKind] = useState<SourceKind>("push");
   const [name, setName] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -205,6 +206,7 @@ function SourceCard({
         <TextInput id={`${id}-name`} value={source.name} maxLength={40} onChange={(e) => { onChange({ ...source, name: e.target.value }); }} />
       </Field>
       {source.kind === "webhook" && <WebhookFields source={source} saved={saved} state={state} token={token} onChange={onChange} onRegenerate={onRegenerate} errors={errors} />}
+      {source.kind === "push" && <PushFields source={source} saved={saved} state={state} token={token} onChange={onChange} onRegenerate={onRegenerate} errors={errors} />}
       {(source.kind === "http" || source.kind === "rss") && (
         <>
           <Field label="URL" htmlFor={`${id}-url`} error={errors.url}>
@@ -238,7 +240,7 @@ function SourceCard({
           </Field>
         </div>
       )}
-      {saved && source.kind !== "webhook" && <FetchPreview id={source.id} />}
+      {saved && source.kind !== "webhook" && source.kind !== "push" && <FetchPreview id={source.id} />}
     </li>
   );
 }
@@ -297,6 +299,72 @@ function WebhookFields({
       )}
       <Field label="Stale after (s)" htmlFor={`hook-stale-${source.id}`} error={errors.stale_after_s}>
         <TextInput id={`hook-stale-${source.id}`} type="number" value={source.stale_after_s} onChange={(e) => { onChange({ ...source, stale_after_s: Number(e.target.value) }); }} />
+      </Field>
+    </>
+  );
+}
+
+function PushFields({
+  source,
+  saved,
+  state,
+  token,
+  errors,
+  onChange,
+  onRegenerate,
+}: {
+  readonly source: Extract<CustomSource, { kind: "push" }>;
+  readonly saved: boolean;
+  readonly state: SourcesOverview["states"][number] | undefined;
+  readonly token: string | undefined;
+  readonly errors: Record<string, string>;
+  readonly onChange: (next: CustomSource) => void;
+  readonly onRegenerate: () => void;
+}) {
+  const now = useNow(5000);
+  const origin = window.location.origin;
+  const path = state?.webhook_path ?? `/api/push/${source.id}`;
+  return (
+    <>
+      {!saved ? (
+        <p className="text-xs text-ink-faint">Save to create the push key and its token.</p>
+      ) : token ? (
+        <div className="flex flex-col gap-2">
+          <Notice tone="warn">Copy the token now: it is not shown again.</Notice>
+          <CopyField id={`push-token-${source.id}`} label={`${source.name} token`} value={token} />
+          <p className="break-all font-mono text-[11px] text-ink-faint">{pushExample(origin, path, token)}</p>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-faint">
+          <code className="font-mono text-ink-dim">POST {path}</code>
+          <span>· token set · last push {ago(state?.last_delivery ?? null, now)}</span>
+          <Button size="sm" onClick={onRegenerate}>
+            New token
+          </Button>
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-ink-faint">
+        Send <code>value</code>, <code>text</code>, <code>title</code>, <code>unit</code>, <code>level</code> (info, ok, warn, error), <code>progress</code>, <code>items</code> and{" "}
+        <code>ttl</code>; show it with a “Pushed value” tile. See docs/custom-sources.md.
+      </p>
+      <SwitchRow
+        label="May raise notifications"
+        hint="POST /api/notify with this token raises push/notify; triggers on the Automation page decide what happens."
+        checked={source.allow_notify}
+        onChange={(allow_notify) => {
+          onChange({ ...source, allow_notify });
+        }}
+      />
+      <SwitchRow
+        label="May change what the display shows"
+        hint="POST /api/goto/<app> with this token shows that app now. Anyone with the token can then choose the screen."
+        checked={source.allow_control}
+        onChange={(allow_control) => {
+          onChange({ ...source, allow_control });
+        }}
+      />
+      <Field label="Stale after (s)" htmlFor={`push-stale-${source.id}`} error={errors.stale_after_s} hint="Greyed out when nothing new arrives for this long.">
+        <TextInput id={`push-stale-${source.id}`} type="number" value={source.stale_after_s} onChange={(e) => { onChange({ ...source, stale_after_s: Number(e.target.value) }); }} />
       </Field>
     </>
   );

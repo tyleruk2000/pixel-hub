@@ -18,6 +18,7 @@ from pixelhub.apps.tiles_model import (
     Level,
     Reading,
     Tile,
+    TileKind,
     TilePage,
     TilesConfig,
 )
@@ -37,6 +38,7 @@ from pixelhub.sdk import (
     draw_notice,
 )
 from pixelhub.sdk.extract import MISSING, compile_expression, display_text, numeric
+from pixelhub.sdk.push import PushReading, read_push
 from pixelhub.sdk.screen import ACCENT, ALERT, CAUTION, GOOD
 from pixelhub.sdk.sources import SOURCE_PROVIDERS
 from pixelhub.sdk.widgets import page_index
@@ -70,6 +72,10 @@ class _Bound:
         tile = self.tile
         freshness = Freshness.of(self.subscription, now)
         snapshot = self.subscription.snapshot if self.subscription else None
+        if tile.kind == "pushed" and snapshot is not None:
+            pushed = read_push(snapshot.value, now)
+            if pushed is not None:
+                return _pushed(tile, pushed, freshness, tuple(self.history))
         result: Any = MISSING
         if snapshot is not None:
             result = self.extractor.apply(snapshot.value, tz=tz, skip_path=snapshot.simulated)
@@ -110,6 +116,45 @@ class _Bound:
         ):
             self.history.append(reading.number)
             self.last_sample = now
+
+
+PUSH_LEVELS: dict[str, Level] = {"info": "none", "ok": "good", "warn": "caution", "error": "alert"}
+
+
+def _pushed(
+    tile: Tile, pushed: PushReading, freshness: Freshness, history: tuple[float, ...]
+) -> Reading:
+    """A push key's document as a tile: a value (a gauge with ``progress``) or text."""
+    number = numeric(pushed.value) if not isinstance(pushed.value, bool) else None
+    text: str | None
+    if pushed.value is not None:
+        text = display_text(pushed.value)
+        if number is not None and tile.decimals is not None:
+            text = f"{number:.{tile.decimals}f}"
+    else:
+        text = pushed.text or (" · ".join(pushed.items) if pushed.items else None)
+    fraction = pushed.progress / 100 if pushed.progress is not None else None
+    level = PUSH_LEVELS[pushed.level]
+    if tile.thresholds.active and number is not None:
+        level = tile.thresholds.level(number)
+    if pushed.expired:
+        text, number, fraction, level = None, None, None, "none"
+    shown: TileKind = "gauge" if fraction is not None else "value"
+    if pushed.value is None and fraction is None:
+        shown = "text"
+    return Reading(
+        label=tile.label or (pushed.title or ""),
+        kind=shown,
+        text=text,
+        unit=tile.unit or (pushed.unit or ""),
+        number=number,
+        level=level,
+        state=freshness.state,
+        on=None,
+        fraction=fraction,
+        history=history,
+        simulated=freshness.simulated,
+    )
 
 
 def _is_on(text: str, on_values: tuple[str, ...]) -> bool:

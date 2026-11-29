@@ -7,6 +7,9 @@ import { PrioritySwitch } from "./TriggersPanel";
 
 const OUTCOME: Readonly<Record<EventOutcome, { tone: "ok" | "warn" | "info"; text: string }>> = {
   shown: { tone: "ok", text: "On the display now." },
+  announced: { tone: "ok", text: "Announced on the current screen; it switches when the countdown ends." },
+  cleared: { tone: "ok", text: "A clear: it ended what it matched." },
+  stayed: { tone: "info", text: "Ignored: someone chose Stay for this one." },
   queued: { tone: "info", text: "Queued behind something at least as important." },
   extended: { tone: "ok", text: "A repeat: the interruption showing it was extended." },
   debounced: { tone: "warn", text: "Dropped as a repeat (debounce window)." },

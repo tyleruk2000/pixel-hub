@@ -33,6 +33,8 @@ export function describeWhy(status: SchedulerStatus, name: (app: string) => stri
     else if (back) next = `returns to ${name(back)}${left ? ` in ${left}` : ""}`;
   } else if (status.mode === "pin") {
     next = left ? `schedule resumes in ${left}` : "until you resume the schedule";
+  } else if (status.pending) {
+    next = `${status.pending.title}: ${name(status.pending.app)}${left ? ` in ${left}` : ""} · stay or go now`;
   } else if (left) {
     next = status.next_app ? `next: ${name(status.next_app)} in ${left}` : `changes in ${left}`;
   }

@@ -47,3 +47,15 @@ the project's licence:
   new runtime dependency on a Raspberry Pi Zero 2 W. `skia-python` (BSD) has no
   armv7 wheels and is large; `cairosvg` needs the cairo system library (LGPL);
   `aggdraw` and `resvg` bindings add native builds for little gain here.
+
+## Ideas from other projects
+
+- **PhoneBox** ([ersinkoc/phonebox](https://github.com/ersinkoc/phonebox), MIT,
+  Copyright (c) 2026 Ersin KOÇ), an app that turns an old phone into a desk
+  display. PixelHub's **push keys** (`POST /api/push/<key>` with `value`,
+  `ttl` and a "pushed value" tile, `POST /api/notify`, `POST /api/goto/<app>`)
+  and **calm takeovers** (a countdown on the current screen before switching,
+  with Stay and Go now) are inspired by its push API and page countdown. They
+  are written from scratch for PixelHub's trigger model, tokens and design
+  language: no PhoneBox code, text, branding or artwork was copied.
+

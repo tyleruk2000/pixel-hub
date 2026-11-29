@@ -388,6 +388,11 @@ function TileForm({
         </Field>
       </div>
       <SourcePicker idPrefix={id} value={tile.source} sources={sources} topics={topics} error={problems.source} onChange={(source) => { set({ source }); }} />
+      {tile.kind === "pushed" ? (
+        <p className="text-xs leading-relaxed text-ink-faint">
+          Shows a push key&apos;s value (or text, or list) with its unit, level colour, progress bar and expiry. Pick a push key as the source.
+        </p>
+      ) : (
       <Field
         label="Value"
         htmlFor={`${id}-expr`}
@@ -400,6 +405,7 @@ function TileForm({
       >
         <TextInput id={`${id}-expr`} value={tile.expression} maxLength={256} spellCheck={false} autoCapitalize="off" placeholder="value" onChange={(e) => { set({ expression: e.target.value }); }} />
       </Field>
+      )}
       <PreviewBox preview={preview} tile={tile} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {tile.kind !== "indicator" && (

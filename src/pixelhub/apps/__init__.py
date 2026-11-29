@@ -11,6 +11,7 @@ from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.hfconditions import HfConditionsApp
+from pixelhub.apps.iracing import IRacingApp
 from pixelhub.apps.meshcore import MeshCoreApp
 from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.message import MessageApp
@@ -47,6 +48,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     UkRailApp,
     TflApp,
     F1App,
+    IRacingApp,
     AnimationsApp,
     TestPatternApp,
 )

@@ -43,7 +43,6 @@ from pixelhub.integrations.settings import (
     MQTT_PASSWORD,
     AnySource,
     CustomSources,
-    FileSource,
     HomeAssistantSettings,
     HttpSource,
     MqttSettings,

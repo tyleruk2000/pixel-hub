@@ -68,7 +68,14 @@ class SimState:
         if message.kind == "status" and not message.data.connected:
             # The sim closed: drop what it said so nothing old is drawn as current.
             return SimState(self.sim, status=stamped, events=self.events)
-        return dataclasses.replace(self, **{message.kind: stamped})
+        return SimState(
+            self.sim,
+            stamped if message.kind == "status" else self.status,
+            stamped if message.kind == "telemetry" else self.telemetry,
+            stamped if message.kind == "session" else self.session,
+            stamped if message.kind == "standings" else self.standings,
+            self.events,
+        )
 
     def events_after(self, seq: int) -> list[SimEvent]:
         return [e for e in self.events if e.seq > seq]

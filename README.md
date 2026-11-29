@@ -33,7 +33,7 @@ below them should be assumed to exist yet.
 | 2 · Management interface | Web UI (works on a phone) with first-run setup and login, settings stored in SQLite, app catalogue with generated config forms and live preview, rotation scheduler, diagnostics, backup and restore | Done |
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
 | 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov), HF conditions (NOAA SWPC), aircraft overhead (adsb.lol, local receiver, OpenSky) and satellite passes (CelesTrak, SGP4) apps. F1 still to come | In progress |
-| 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns, night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
+| 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns (announced first, if you like), night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
 | D1 · Universal displays (server) | Display targets (follow main, one app or a playlist), render profiles (matrix, e-paper, colour) with a scaled fallback, pixel encoders, the device protocol with pairing by code, pull and push, a Devices section, a device emulator for any profile and a Python virtual device ([devices](docs/devices.md)) | Implemented; **no firmware yet**, tested against the virtual device |
 | 5 · Later | Native dashboard mode, Home Assistant/MQTT, custom data sources | Planned |
 | 6 · Community | SDK template, plugin registry design, release packaging | Planned |
@@ -204,7 +204,7 @@ code and are **not** sandboxed.
 - [Writing plugins](docs/plugins.md)
 - [Data providers](docs/providers.md) and [data sources, terms and attribution](docs/data-sources.md)
 - [MQTT, the bundled broker and Home Assistant](docs/mqtt.md)
-- [Custom sources, dashboard tiles and the feed ticker](docs/custom-sources.md)
+- [Custom sources, push keys, dashboard tiles and the feed ticker](docs/custom-sources.md)
 - [Development](docs/development.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Hardware](docs/hardware.md)

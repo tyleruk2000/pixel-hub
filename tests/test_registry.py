@@ -70,6 +70,7 @@ def test_builtins() -> None:
         "uk_rail",
         "tfl",
         "f1",
+        "iracing",
         "animations",
         "testpattern",
     ]
@@ -124,6 +125,7 @@ def test_reconfigure_and_system_apps() -> None:
         "uk_rail",
         "tfl",
         "f1",
+        "iracing",
         "animations",
         "testpattern",
     ]

@@ -8,6 +8,7 @@ import type {
   NightMode,
   Playlist,
   ScheduleRule,
+  TakeoverSettings,
   Target,
 } from "../../api/types";
 
@@ -37,6 +38,7 @@ export type Action =
   | { readonly type: "trigger.update"; readonly index: number; readonly patch: Partial<Omit<EventTrigger, "id">> }
   | { readonly type: "trigger.move"; readonly index: number; readonly delta: -1 | 1 }
   | { readonly type: "trigger.remove"; readonly index: number }
+  | { readonly type: "takeovers"; readonly patch: Partial<TakeoverSettings> }
   | { readonly type: "night"; readonly patch: Partial<NightMode> }
   | { readonly type: "brightness"; readonly patch: Partial<Omit<BrightnessSchedule, "points">> }
   | { readonly type: "point.add" }
@@ -122,6 +124,8 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
     }
     case "trigger.remove":
       return { ...settings, triggers: settings.triggers.filter((_, i) => i !== action.index) };
+    case "takeovers":
+      return { ...settings, takeovers: { ...settings.takeovers, ...action.patch } };
     case "night":
       return { ...settings, night: { ...settings.night, ...action.patch } };
     case "brightness":
@@ -161,6 +165,12 @@ export function newTrigger(settings: AutomationSettings): Omit<EventTrigger, "id
     cooldown_s: 60,
     debounce_s: 30,
     suppress_at_night: true,
+    days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    active_from: null,
+    active_until: null,
+    announce_s: 0,
+    until_clear: false,
+    ends_kind: null,
   };
 }
 

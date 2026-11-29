@@ -64,6 +64,7 @@ def test_list_and_get_apps(client: TestClient) -> None:
         "uk_rail",
         "tfl",
         "f1",
+        "iracing",
         "animations",
         "testpattern",
     ]
@@ -126,6 +127,7 @@ def test_enable_disable(client: TestClient) -> None:
         "uk_rail",
         "tfl",
         "f1",
+        "iracing",
         "world_clocks",
         "countdown",
         "timers",

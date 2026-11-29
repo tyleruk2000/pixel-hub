@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import zoneinfo
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
 from pixelhub import __version__
-from pixelhub.apps.alert import AlertApp, AlertContent
+from pixelhub.apps.alert import AlertApp, AlertContent, Announcement, draw_announcement
 from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.auth import AuthService
 from pixelhub.core.appdata import AppData
@@ -34,6 +35,7 @@ from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
+from pixelhub.dashboards.service import DashboardService
 from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryStatus
 from pixelhub.devices.targets import MainTarget
 from pixelhub.engine import ActionUnavailableError, AppServices, Engine, UnsupportedGeometryError
@@ -79,7 +81,8 @@ if TYPE_CHECKING:
 
     from pixelhub.clock import Clock
     from pixelhub.config import BootConfig
-    from pixelhub.sdk import AppAction, AppPlugin
+    from pixelhub.render import Canvas
+    from pixelhub.sdk import AppAction, AppPlugin, RenderContext
 
 log = logging.getLogger(__name__)
 
@@ -251,8 +254,10 @@ class Hub:
             idle_app=IDLE_APP,
             on_switch=self._switched,
             on_brightness=self._brightness_changed,
+            on_announce=self.engine.request_render_all,
         )
         self.engine.set_brightness(self.scheduler.brightness)
+        self.engine.set_overlay(self._announce_overlay)
         self.display = Watched(self._display_state())
         self.panel = PanelService(
             load_setting(stored, "panel", PanelSettings),
@@ -263,6 +268,7 @@ class Hub:
         )
         self.main_target = load_setting(stored, "main_target", MainTarget)
         self.targets = TargetService(self)
+        self.dashboards = DashboardService(self)
         self.devices = DeviceService(
             self,
             self.targets,
@@ -335,6 +341,7 @@ class Hub:
         await self.devices.stop()
         await self.targets.stop()
         await self.panel.stop()
+        await self.dashboards.close()
         await self.engine.shutdown()
         await self.app_data.close()
         await self.integrations.stop()
@@ -665,6 +672,42 @@ class Hub:
     def dismiss_event(self) -> bool:
         return self.scheduler.dismiss()
 
+    def announcement(self) -> Announcement | None:
+        """The takeover being announced on the main display, if any."""
+        pending = self.scheduler.status().pending
+        if pending is None or pending.starts_at is None:
+            return None
+        left = max(0.0, (pending.starts_at - self.clock.now()).total_seconds())
+        app = self.registry.apps.get(pending.app)
+        named = app is not None and pending.app != ALERT_APP
+        label = app.manifest.name if app is not None and named else pending.event.title
+        return Announcement(label, math.ceil(left), priority_name(pending.event.priority))
+
+    def _announce_overlay(self, canvas: Canvas, ctx: RenderContext, app_id: str) -> None:
+        if app_id != self.display.value.app:
+            return
+        announcement = self.announcement()
+        if announcement is not None:
+            draw_announcement(canvas, ctx, announcement)
+
+    def pending_choice(self, choice: Literal["stay", "go"], source: str) -> bool:
+        """Stay on the current screen, or go to the announced takeover now."""
+        item = self.scheduler.stay() if choice == "stay" else self.scheduler.go_now()
+        if item is None:
+            return False
+        what = "stayed" if choice == "stay" else "go now"
+        self.events.emit("automation", f"{item.event.title}: {what} ({source})")
+        return True
+
+    def takeover_input(self, action: str) -> str | None:
+        """Display input while a takeover is announced: a tap stays, a swipe goes."""
+        choice: Literal["stay", "go"] | None = (
+            "stay" if action == "select" else "go" if action in ("next", "previous") else None
+        )
+        if choice is None or not self.pending_choice(choice, "input"):
+            return None
+        return choice
+
     def sun_today(self) -> tuple[date, SunTimes] | None:
         """Today's sunrise and sunset at the configured location (None without one)."""
         location = preferences_from(self.general).location
@@ -791,6 +834,7 @@ class Hub:
             discovery=self.discovery_settings,
             network=self.network.settings,
             tls=self.https.settings,
+            dashboards=self.dashboards.for_backup(),
             apps={
                 app_id: AppBackup(
                     enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
@@ -853,6 +897,8 @@ class Hub:
         await self.devices.restored(targets)
         await self._run_event_sources()
         await self._apply_restored_sections(sections)
+        if backup.dashboards is not None:
+            notes = notes + await self.dashboards.restore(backup.dashboards)
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")
         return RestoreResult(

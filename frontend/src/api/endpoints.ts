@@ -2,6 +2,7 @@
 
 import { ApiClient } from "./client";
 import { integrationEndpoints } from "./integrations";
+import { simBridgeEndpoints } from "./simbridge";
 import type {
   ActionResult,
   AppInfo,
@@ -79,6 +80,7 @@ export function endpoints(client: ApiClient) {
     putAutomation: (settings: AutomationSettings) => client.request<Automation>("PUT", "/api/automation", settings),
     sendEvent: (event: EventInput) => client.request<EventResult>("POST", "/api/events", event),
     dismissEvent: () => client.request<undefined>("DELETE", "/api/events/active"),
+    pendingEvent: (choice: "stay" | "go") => client.request<SchedulerStatus>("POST", `/api/events/pending/${choice}`, {}),
 
     startTestPattern: (durationSeconds: number) =>
       client.request<SchedulerStatus>("POST", "/api/diagnostics/test-pattern", { duration_s: durationSeconds }),
@@ -130,6 +132,7 @@ export function endpoints(client: ApiClient) {
     putDiscovery: (mdns: boolean) => client.request<Discovery>("PUT", "/api/settings/discovery", { mdns }),
     rejectDevice: (pairingId: string) => client.request<undefined>("DELETE", `/api/devices/pending/${enc(pairingId)}`),
     ...integrationEndpoints(client),
+    ...simBridgeEndpoints(client),
   };
 }
 

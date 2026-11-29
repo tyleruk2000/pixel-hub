@@ -75,6 +75,22 @@ CREATE TABLE app_data (
 """4: per-app persistent storage (``ctx.storage``); app state, not settings."""
 
 
+DASHBOARDS_TABLES = """
+CREATE TABLE dashboards (
+    id       TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    document TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE dashboard_tokens (
+    dashboard_id TEXT PRIMARY KEY REFERENCES dashboards (id) ON DELETE CASCADE,
+    token_hash   TEXT NOT NULL UNIQUE,
+    control      INTEGER NOT NULL CHECK (control IN (0, 1)),
+    created_at   TEXT NOT NULL
+) WITHOUT ROWID;
+"""
+"""5: browser dashboards (``pixelhub.dashboards``) and their display-link token hashes."""
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     # 1: initial schema
     """
@@ -106,6 +122,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     _automation_from_rotation,
     _display_targets,
     APP_DATA_TABLE,
+    DASHBOARDS_TABLES,
 )
 """``MIGRATIONS[n]`` upgrades schema version ``n`` to ``n + 1``. Append only; never edit."""
 

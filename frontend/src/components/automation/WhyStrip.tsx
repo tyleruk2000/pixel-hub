@@ -55,7 +55,16 @@ export function WhyStrip({
       });
   };
 
-  const action =
+  const action = status.pending ? (
+    <span className="flex items-center gap-2">
+      <Button size="sm" busy={busy} onClick={() => { act(() => api.pendingEvent("stay")); }}>
+        Stay
+      </Button>
+      <Button size="sm" variant="primary" busy={busy} onClick={() => { act(() => api.pendingEvent("go")); }}>
+        Go now
+      </Button>
+    </span>
+  ) :
     status.mode === "event" ? (
       <Button size="sm" variant="danger" busy={busy} onClick={() => { act(api.dismissEvent); }}>
         End interruption

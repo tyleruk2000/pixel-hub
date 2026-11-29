@@ -16,6 +16,7 @@ from pixelhub.api.limits import BodySizeLimit
 from pixelhub.api.routes import (
     apps,
     automation,
+    dashboards,
     hooks,
     integrations,
     manage,
@@ -23,6 +24,7 @@ from pixelhub.api.routes import (
     panel,
     providers,
     public,
+    push,
     session,
     settings,
     simbridge,
@@ -123,10 +125,14 @@ def create_app(
         network.router,
         integrations.router,
         hooks.router,
+        push.router,
         simbridge.router,
         bridge.router,
         targets.router,
         device.router,
+        dashboards.manage,
+        dashboards.display,
+        dashboards.stream,
     ):
         app.include_router(router)
     app.include_router(ws.router)

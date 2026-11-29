@@ -18,7 +18,9 @@ from pixelhub.sdk.data import DataState
 from pixelhub.sdk.extract import check_expression
 from pixelhub.sdk.sources import SourceRef
 
-TileKind = Literal["value", "sparkline", "gauge", "indicator", "text"]
+TileKind = Literal["value", "sparkline", "gauge", "indicator", "text", "pushed"]
+"""``pushed`` reads a push key's document: value or text, unit, level colour, progress
+bar, a short list, and its time to live (expired values draw as ``--``)."""
 Level = Literal["none", "good", "caution", "alert"]
 MAX_TILES = 6
 MAX_PAGES = 6

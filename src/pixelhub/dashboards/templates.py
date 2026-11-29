@@ -11,7 +11,6 @@ from pixelhub.dashboards.model import (
     DisplayOptions,
     Page,
     Rect,
-    StackChild,
     Widget,
 )
 
@@ -42,7 +41,6 @@ class _Page:
         rect: tuple[int, int, int, int],
         *,
         title: str | None = None,
-        children: tuple[StackChild, ...] = (),
         **options: Any,  # noqa: ANN401 - JSON options
     ) -> _Page:
         x, y, w, h = rect
@@ -54,17 +52,12 @@ class _Page:
                 title=title,
                 options=options,
                 landscape=Rect(x=x, y=y, w=w, h=h),
-                children=children,
             )
         )
         return self
 
     def page(self) -> Page:
         return Page(id=self.id, name=self.name, rows=self.rows, widgets=tuple(self.widgets))
-
-
-def _child(child_id: str, kind: str, app: str | None, **options: Any) -> StackChild:  # noqa: ANN401
-    return StackChild(id=child_id, type=kind, app=app, options=options)
 
 
 def home() -> DashboardBody:
@@ -95,64 +88,35 @@ def home() -> DashboardBody:
 def aviation() -> DashboardBody:
     sky = (
         _Page("p1", "Sky")
-        .add("aircraft.radar", "aircraft", (0, 0, 5, 6))
-        .add("aircraft.card", "aircraft", (5, 0, 4, 3))
-        .add("metar.list", "metar", (9, 0, 3, 3), title="METAR")
-        .add("aircraft.list", "aircraft", (5, 3, 7, 3), title="Overhead")
-        .add("clock.world", None, (0, 6, 3, 2), zones=["UTC", "local"])
-        .add("weather.now", "weather", (3, 6, 4, 2), variant="compact")
-        .add("airport.board", "airport_board", (7, 6, 5, 2), board="arrivals", rows=3)
+        .add("frame", "aircraft", (0, 0, 7, 5), title="Overhead")
+        .add("frame", "airport_board", (7, 0, 5, 5), title="Airport")
+        .add("clock.world", None, (0, 5, 4, 3), zones=["UTC", "local"])
+        .add("weather.now", "weather", (4, 5, 4, 3), variant="compact")
+        .add("frame", "metar", (8, 5, 4, 3), title="METAR")
     )
-    airport = (
-        _Page("p2", "Airport")
-        .add("airport.board", "airport_board", (0, 0, 6, 8), board="arrivals")
-        .add("airport.board", "airport_board", (6, 0, 6, 8), board="departures")
-    )
-    track = (
-        _Page("p3", "Track a flight")
-        .add("aircraft.track", "aircraft", (0, 0, 12, 8))
-    )
-    return DashboardBody(
-        name="Aviation", theme="oled", pages=(sky.page(), airport.page(), track.page())
-    )
+    return DashboardBody(name="Aviation", theme="oled", pages=(sky.page(),))
 
 
 def radio_shack() -> DashboardBody:
     shack = (
         _Page("p1", "Shack")
-        .add("clock.world", None, (0, 0, 4, 2), zones=["UTC", "local"])
-        .add("hf.bands", "hf-conditions", (4, 0, 4, 4), title="HF conditions")
-        .add("sat.pass", "satellites", (8, 0, 4, 4), title="Next pass")
-        .add("sun.moon", "sun_moon", (0, 2, 4, 2))
-        .add("sat.map", "satellites", (0, 4, 8, 4), title="Ground track")
-        .add(
-            "stack",
-            None,
-            (8, 4, 4, 4),
-            title="Nets",
-            interval_s=12,
-            children=(
-                _child("s1", "aprs.table", "aprs"),
-                _child("s2", "mesh.table", "meshtastic"),
-            ),
-        )
+        .add("frame", "hf-conditions", (0, 0, 6, 5), title="HF conditions")
+        .add("frame", "satellites", (6, 0, 6, 5), title="Satellites")
+        .add("clock.world", None, (0, 5, 4, 3), zones=["UTC", "local"])
+        .add("sun.moon", "sun_moon", (4, 5, 4, 3))
+        .add("frame", "aprs", (8, 5, 4, 3), title="APRS")
     )
-    maps = (
-        _Page("p2", "Stations")
-        .add("aprs.map", "aprs", (0, 0, 6, 8), title="APRS")
-        .add("mesh.map", "meshtastic", (6, 0, 6, 8), title="Meshtastic")
-    )
-    return DashboardBody(name="Radio shack", theme="amber", pages=(shack.page(), maps.page()))
+    return DashboardBody(name="Radio shack", theme="amber", pages=(shack.page(),))
 
 
 def race_day() -> DashboardBody:
     race = (
         _Page("p1", "Race")
-        .add("f1.countdown", "f1", (0, 0, 5, 3))
-        .add("clock.digital", "clock", (5, 0, 3, 3))
-        .add("weather.now", "weather", (8, 0, 4, 3), variant="compact")
-        .add("f1.leaderboard", "f1", (0, 3, 7, 5), title="Leaderboard")
-        .add("f1.standings", "f1", (7, 3, 5, 5), title="Drivers")
+        .add("frame", "f1", (0, 0, 8, 5), title="Formula 1")
+        .add("clock.digital", "clock", (8, 0, 4, 3))
+        .add("weather.now", "weather", (8, 3, 4, 2), variant="compact")
+        .add("weather.hourly", "weather", (0, 5, 8, 3), title="Track weather")
+        .add("weather.days", "weather", (8, 5, 4, 3))
     )
     return DashboardBody(name="Race day", pages=(race.page(),))
 
@@ -162,10 +126,10 @@ def morning() -> DashboardBody:
         _Page("p1", "Morning")
         .add("clock.digital", "clock", (0, 0, 5, 3), seconds=False)
         .add("weather.now", "weather", (5, 0, 4, 3))
-        .add("countdown", "timers", (9, 0, 3, 3), title="Timer")
-        .add("rail.board", "uk_rail", (0, 3, 7, 5), title="Departures")
-        .add("tfl.status", "tfl", (7, 3, 5, 3), title="Lines")
-        .add("weather.hourly", "weather", (7, 6, 5, 2), variant="rain")
+        .add("timer", "timers", (9, 0, 3, 3), title="Timer")
+        .add("frame", "uk_rail", (0, 3, 7, 5), title="Departures")
+        .add("weather.hourly", "weather", (7, 3, 5, 3), title="Today")
+        .add("frame", "tfl", (7, 6, 5, 2), title="Lines")
     )
     return DashboardBody(name="Morning", theme="paper", pages=(morning_page.page(),))
 
@@ -188,21 +152,21 @@ TEMPLATES: tuple[Template, ...] = (
     Template(
         "aviation",
         "Aviation",
-        "Radar scope, the aircraft overhead, METAR, the airport board and a tracked flight.",
+        "The aircraft overhead, the airport board, METAR, UTC and the weather.",
         ("aircraft", "airport_board", "metar", "weather"),
         aviation,
     ),
     Template(
         "radio",
         "Radio shack",
-        "UTC, HF band conditions, satellite passes and ground track, APRS and Meshtastic.",
-        ("hf-conditions", "satellites", "aprs", "meshtastic", "sun_moon"),
+        "HF band conditions, satellite passes, APRS, UTC, sun and moon.",
+        ("hf-conditions", "satellites", "aprs", "sun_moon"),
         radio_shack,
     ),
     Template(
         "race",
         "Race day",
-        "Countdown to the next session, the leaderboard and the championship.",
+        "Formula 1 sessions and standings beside the clock and the track weather.",
         ("f1", "clock", "weather"),
         race_day,
     ),

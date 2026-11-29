@@ -167,7 +167,8 @@ See [automation.md](automation.md) for the model and precedence.
 | `playlists` | up to 20 × `{id, name, default_dwell_s (5–86400), items: [{app, duration_s \| null}] (≤ 50)}` |
 | `default` | `{kind: "playlist", playlist}` or `{kind: "app", app}`: shown when no rule applies |
 | `rules` | up to 50, priority order: `{id, name, enabled, days: ["mon"…"sun"], start: "HH:MM", end: "HH:MM", target}`; `end` ≤ `start` runs into the next day, equal means 24 h |
-| `triggers` | up to 30, first match wins: `{id, name, enabled, source \| null, kind \| null, min_priority (0–100 or low/normal/high/critical), action: {kind: "app", app \| null} \| {kind: "alert"}, hold_s (5–3600), max_hold_s (≥ hold_s), cooldown_s, debounce_s, suppress_at_night}` |
+| `triggers` | up to 30, first match wins: `{id, name, enabled, source \| null, kind \| null, min_priority (0–100 or low/normal/high/critical), action: {kind: "app", app \| null} \| {kind: "alert"}, hold_s (5–3600), max_hold_s (≥ hold_s), cooldown_s, debounce_s, suppress_at_night, days, active_from \| null, active_until \| null, announce_s (0–30), until_clear, ends_kind \| null}` |
+| `takeovers` | `{min_gap_s (0–3600)}`: minimum time between takeovers |
 | `night` | `{enabled, start, end, brightness: 0–100 \| null, app \| null}` |
 | `brightness` | `{enabled, points: [{at: "time" \| "sunrise" \| "sunset", time, offset_min (±180), brightness}] (1–12)}` |
 
@@ -175,22 +176,23 @@ Ids are `[a-z0-9-]`, up to 40 characters, chosen by the client.
 
 `status` (also returned by `POST /api/display/active`, the diagnostics
 endpoints and `POST /api/events`):
-`{active, mode, reason: {label, until, returns_to}, since, next_change_at, next_app, override, interruption, queued, playlist, playlist_index, rule, pin, night, brightness}`.
+`{active, mode, reason: {label, until, returns_to}, since, next_change_at, next_app, override, interruption, queued, pending (an announced takeover, with `starts_at`), playlist, playlist_index, rule, pin, night, brightness}`.
 `mode` is `event`, `override` (diagnostics), `pin`, `night`, `schedule`,
 `default`, `idle` or `setup`. `reason.label` explains it for people
 (`Schedule: Morning`, `Event: Aircraft overhead`); `next_app` is what is
 expected at `next_change_at`; `brightness` is the level the display runs at
 now. `interruption` and each `queued` entry are
 `{source, kind, title, detail, priority, priority_name, trigger, trigger_name, app, arrived, until}`
-(`app` `alert` is the takeover screen). `app.switched` events carry the reason
+plus `starts_at` (announced only) (`app` `alert` is the takeover screen). `app.switched` events carry the reason
 in their message: `Showing Weather (Schedule: Morning)`.
 
 ## Events (integrations and webhooks)
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/events` | `{source = "api", kind, title, detail?, priority? = "normal", hold_s?, dedupe_key?}` | Raises an event as an app would (`ctx.emit_event`). `{outcome, trigger, status}`; `outcome` is `shown`, `queued`, `extended`, `debounced`, `cooldown`, `quiet`, `unmatched` or `dropped`. `kind` is a lower-case slug (`service-down`, `f1.safety_car`); `title` up to 48 characters, `detail` 96 |
+| `POST /api/events` | `{source = "api", kind, title, detail?, priority? = "normal", hold_s?, dedupe_key?, clear?}` | Raises an event as an app would (`ctx.emit_event`). `{outcome, trigger, status}`; `outcome` is `shown`, `announced`, `queued`, `extended`, `cleared` (`clear: true` ended something), `stayed`, `debounced`, `cooldown`, `quiet`, `unmatched` or `dropped`. `kind` is a lower-case slug (`service-down`, `f1.safety_car`); `title` up to 48 characters, `detail` 96 |
 | `DELETE /api/events/active` | | `204`; ends the current interruption (a queued one may follow). `404` if none |
+| `POST /api/events/pending/stay`, `POST /api/events/pending/go` | | The takeover being announced (`status.pending`, with `starts_at`): *stay* cancels it, *go* shows it now. Returns the scheduler status; `404` if nothing is announced |
 
 ```bash
 curl -b jar -H 'Content-Type: application/json' \
@@ -225,11 +227,14 @@ shown once.
 | `GET /api/integrations/presets` | | Tile pages to start from (`energy-ha`, `energy-victron`, `climate-ha`, `smart-home-ha`) |
 | `POST /api/integrations/preview` | `{source: {kind: "mqtt", topic} \| {kind: "homeassistant", entity_id} \| {kind: "custom", source}, expression}` | `{ok, text, value, raw, received_at, error, kind}`: the expression applied to the source's current value (custom HTTP/RSS/file sources are fetched at most every 30 s for this). `422` for an invalid expression, with its position |
 
-### Webhooks (no session)
+### Webhooks and push keys (no session)
 
 | Method and path | Body | Result |
 |---|---|---|
 | `POST /api/hooks/{id}` | JSON or `text/plain`, ≤ 64 KB; token in `X-PixelHub-Token` or `?token=` | `202 {"status": "accepted"}`; `403` wrong token, `404` unknown hook, `413`, `415`, `429` with `Retry-After` |
+| `POST /api/push/{id}` | `{value?, text?, title?, unit?, level?, progress?, items?, ttl?, icon?, data?}` as JSON, a form or `text/plain`, ≤ 16 KB; token in `X-PixelHub-Token`, `Authorization: Bearer` or `?token=`; `?ttl=` | `202 {"status": "accepted", "expires_at"}`; `403`, `404`, `413`, `422` (which field), `429` with `Retry-After`. See [custom-sources.md](custom-sources.md#push-keys-the-easiest-way-to-put-something-on-a-display) |
+| `POST /api/notify` | `{title, detail?, kind = "notify", priority?, hold_s?, dedupe_key?, clear?}` (or `text/plain` as the title); a push key's token with *may raise notifications* | Raises `push`/`<kind>`: `{outcome}`. `403` without the scope, `422`, `429` |
+| `POST /api/goto/{app}` | a push key's token with *may change what the display shows* (off by default) | Like `POST /api/display/active`: `{status: "shown", app}`. `403` without the scope, `404` unknown app, `422` disabled or too large, `429` |
 
 ## Diagnostics
 

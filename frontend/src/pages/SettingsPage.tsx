@@ -9,6 +9,7 @@ import { MqttPanel } from "../components/integrations/MqttPanel";
 import { BackupPanel } from "../components/settings/BackupPanel";
 import { HttpsPanel } from "../components/settings/HttpsPanel";
 import { NetworkPanel } from "../components/settings/NetworkPanel";
+import { SimBridgePanel } from "../components/settings/SimBridgePanel";
 import { Button, Field, Loading, Notice, PageHeader, Panel, StatusTag, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useResource } from "../hooks/useResource";
@@ -51,6 +52,7 @@ export function SettingsPage() {
           <AboutPanel system={system.resource.data} health={health.resource.data} />
           <NetworkPanel system={system.resource.data} />
           <HttpsPanel />
+          <SimBridgePanel />
           <PasswordPanel />
         </div>
       </div>

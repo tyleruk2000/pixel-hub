@@ -1,4 +1,4 @@
-"""Dashboard rows in the shared SQLite file (tables from migration ``DASHBOARDS_TABLES``).
+"""Dashboard rows in the shared SQLite file (migration 5, ``DASHBOARDS_TABLES``).
 
 ``dashboards`` holds one JSON document per dashboard (published, plus the editor's
 draft) in list order; ``dashboard_tokens`` holds at most one display-link token hash
@@ -18,21 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pixelhub.store import Store
-
-DASHBOARDS_TABLES = """
-CREATE TABLE dashboards (
-    id       TEXT PRIMARY KEY,
-    position INTEGER NOT NULL,
-    document TEXT NOT NULL
-) WITHOUT ROWID;
-CREATE TABLE dashboard_tokens (
-    dashboard_id TEXT PRIMARY KEY REFERENCES dashboards (id) ON DELETE CASCADE,
-    token_hash   TEXT NOT NULL UNIQUE,
-    control      INTEGER NOT NULL CHECK (control IN (0, 1)),
-    created_at   TEXT NOT NULL
-) WITHOUT ROWID;
-"""
-"""Browser dashboards and their display-link tokens (hashes)."""
 
 
 @dataclass(frozen=True, slots=True)

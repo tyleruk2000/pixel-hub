@@ -474,6 +474,17 @@ def _legacy(cls, data: Any) -> Any:
     return drop_fields(data, "command")   # from pixelhub.sdk
 ```
 
+## Push keys: reading what people push
+
+`ctx.subscribe_source(CustomSourceRef(source="build"))` on a push key
+(list `"push"` in `required_providers`) gives its latest document;
+`pixelhub.sdk.push.read_push(snapshot.value, ctx.now)` turns it into a
+`PushReading` (`value`, `text`, `title`, `unit`, `level`, `progress`, `items`,
+`icon`, `data`, `received_at`, `expires_at`, `expired`). Draw an `expired`
+reading as `--`. The `data` object is free-form JSON (12 KB) for apps that
+define their own shape; validate it with your own Pydantic model. See
+[custom-sources.md](custom-sources.md#push-keys-the-easiest-way-to-put-something-on-a-display).
+
 ## MQTT streams: every message on a topic filter
 
 `ctx.subscribe_source(MqttRef(topic))` gives the newest value of one exact topic

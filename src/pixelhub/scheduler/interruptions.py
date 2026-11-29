@@ -138,7 +138,9 @@ class Interruptions:
 
     # -- arriving ------------------------------------------------------------------------
 
-    def submit(self, event: AppEvent, triggers: Sequence[EventTrigger], ctx: Context) -> Submission:
+    def submit(  # noqa: PLR0911 - one return per outcome
+        self, event: AppEvent, triggers: Sequence[EventTrigger], ctx: Context
+    ) -> Submission:
         now = ctx.now
         ended = self._end_by(event, now)
         if ended is not None:

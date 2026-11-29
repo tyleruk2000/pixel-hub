@@ -2,7 +2,7 @@ import type { Dispatch } from "react";
 import type { AppInfo, AutomationSettings, EventTrigger, TriggerAction } from "../../api/types";
 import { errorIndices, errorsUnder, MAX_TRIGGERS, newTrigger, priorityName, PRIORITY_LEVELS, type Action } from "../../lib/automation/form";
 import { Button, Field, Panel, Select, TextInput, Toggle } from "../ui";
-import { EditorRow, NumberField } from "./controls";
+import { DayPicker, EditorRow, NumberField, TimeField } from "./controls";
 
 const OTHER = "__other__";
 
@@ -48,7 +48,9 @@ function decodeAction(value: string): TriggerAction {
 function summary(trigger: EventTrigger, name: (app: string) => string): string {
   const source = trigger.source ? name(trigger.source) : "any source";
   const kind = trigger.kind ?? "any kind";
-  return `${source} · ${kind} · ≥ ${priorityName(trigger.min_priority)} → ${actionLabel(trigger.action, name)} · ${trigger.hold_s} s`;
+  const hold = trigger.until_clear ? "while it lasts" : `${trigger.hold_s} s`;
+  const announce = trigger.announce_s > 0 ? ` · announce ${trigger.announce_s} s` : "";
+  return `${source} · ${kind} · ≥ ${priorityName(trigger.min_priority)} → ${actionLabel(trigger.action, name)} · ${hold}${announce}`;
 }
 
 /** Event triggers in order: the first enabled match handles an event. */
@@ -141,6 +143,44 @@ export function TriggersPanel({
                     Repeats of the same event extend it up to “at most”. After it fires, the trigger ignores new events for the
                     cooldown; repeats within the debounce window after it ends are dropped. Critical events skip both.
                   </p>
+                  <div className="grid grid-cols-2 gap-3 sm:col-span-2 lg:grid-cols-4">
+                    <NumberField
+                      id={`tr-${index}-announce`}
+                      label="Announce"
+                      unit="s"
+                      min={0}
+                      max={30}
+                      value={trigger.announce_s}
+                      error={err.announce_s}
+                      hint="A countdown on the current screen first, with Stay and Go now. 0: at once."
+                      onChange={(announce_s) => { update({ announce_s }); }}
+                    />
+                    <Field label="Ends with" htmlFor={`tr-${index}-ends`} error={err.ends_kind} hint="A kind from the same source that ends it, e.g. left.">
+                      <TextInput id={`tr-${index}-ends`} value={trigger.ends_kind ?? ""} placeholder="none" invalid={Boolean(err.ends_kind)} onChange={(e) => { update({ ends_kind: e.target.value.trim().toLowerCase() || null }); }} />
+                    </Field>
+                    <label className="inline-flex items-center gap-2 self-center text-xs text-ink-dim sm:col-span-2">
+                      <input type="checkbox" checked={trigger.until_clear} onChange={(e) => { update({ until_clear: e.target.checked }); }} className="size-4 accent-[var(--color-amber)]" />
+                      Only while it lasts (until the source clears it, at most “at most”)
+                    </label>
+                  </div>
+                  <div className="flex flex-col gap-3 sm:col-span-2">
+                    <DayPicker value={trigger.days} error={err.days} onChange={(days) => { update({ days }); }} />
+                    <label className="inline-flex items-center gap-2 text-xs text-ink-dim">
+                      <input
+                        type="checkbox"
+                        checked={trigger.active_from !== null}
+                        onChange={(e) => { update(e.target.checked ? { active_from: "08:00", active_until: "22:00" } : { active_from: null, active_until: null }); }}
+                        className="size-4 accent-[var(--color-amber)]"
+                      />
+                      Only between certain times
+                    </label>
+                    {trigger.active_from !== null && trigger.active_until !== null && (
+                      <div className="grid grid-cols-2 gap-3">
+                        <TimeField id={`tr-${index}-from`} label="From" value={trigger.active_from} error={err.active_from ?? err[""]} onChange={(active_from) => { update({ active_from }); }} />
+                        <TimeField id={`tr-${index}-until`} label="Until" value={trigger.active_until} error={err.active_until} onChange={(active_until) => { update({ active_until }); }} />
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Toggle checked={trigger.enabled} label={`Trigger ${trigger.name}`} onChange={(enabled) => { update({ enabled }); }} />
@@ -158,6 +198,19 @@ export function TriggersPanel({
           })}
         </ol>
       )}
+      <div className="grid gap-3 border-t border-hairline px-4 py-3 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-end">
+        <NumberField
+          id="takeover-gap"
+          label="Minimum gap"
+          unit="s"
+          min={0}
+          max={3600}
+          value={settings.takeovers.min_gap_s}
+          error={errors["takeovers.min_gap_s"]}
+          onChange={(min_gap_s) => { dispatch({ type: "takeovers", patch: { min_gap_s } }); }}
+        />
+        <p className="text-xs leading-relaxed text-ink-faint">Between two takeovers, for every trigger: later events wait (critical ones do not). 0: no gap.</p>
+      </div>
       <div className="flex border-t border-hairline px-4 py-3">
         <Button
           variant="primary"

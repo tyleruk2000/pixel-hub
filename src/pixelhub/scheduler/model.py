@@ -38,6 +38,7 @@ ItemId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 TimeOfDay = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 """Local wall-clock time ``HH:MM`` in the configured time zone."""
+EventKind = Annotated[str, StringConstraints(pattern=EVENT_KIND_PATTERN, max_length=40)]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 """Index = ``date.weekday()``."""
@@ -123,9 +124,7 @@ class EventTrigger(_Model):
     name: Name
     enabled: bool = True
     source: AppId | None = Field(default=None, description="Only events from this app; null: any")
-    kind: Annotated[str, StringConstraints(pattern=EVENT_KIND_PATTERN, max_length=40)] | None = (
-        Field(default=None, description="Only events of this kind; null: any")
-    )
+    kind: EventKind | None = Field(default=None, description="Only events of this kind; null: any")
     min_priority: Priority = PRIORITIES["normal"]
     action: Action = Field(default_factory=ShowAppAction)
     hold_s: int = Field(default=30, ge=5, le=3600, description="Time on screen per event")
@@ -169,11 +168,9 @@ class EventTrigger(_Model):
         description="Only while it lasts: stay until the source says it is over (an event with "
         "clear, or of kind ends_kind), at most max_hold_s",
     )
-    ends_kind: Annotated[str, StringConstraints(pattern=EVENT_KIND_PATTERN, max_length=40)] | None = (
-        Field(
-            default=None,
-            description="An event of this kind from the same source ends what this trigger shows",
-        )
+    ends_kind: EventKind | None = Field(
+        default=None,
+        description="An event of this kind from the same source ends what this trigger shows",
     )
 
     @model_validator(mode="after")

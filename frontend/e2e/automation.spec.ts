@@ -52,9 +52,34 @@ test("a schedule rule, a test event, the takeover and the return", async ({ page
   await expect.poll(() => activeApp(page)).toBe("testpattern");
   await expect(why).toContainText("Schedule: Test hour");
 
+  // Calm takeovers: a push key notifies, the trigger announces it first; Stay and Go now.
+  const current = ((await (await page.request.get("/api/automation")).json()) as { settings: { triggers: Record<string, unknown>[] } }).settings;
+  const triggers = current.triggers.map((t) => ({ ...t, announce_s: 10, cooldown_s: 0, debounce_s: 0 }));
+  expect((await page.request.put("/api/automation", { data: { ...current, triggers } })).ok()).toBe(true);
+  const existing = ((await (await page.request.get("/api/integrations/sources")).json()) as { sources: { sources: Record<string, unknown>[] } }).sources.sources;
+  const saved = await page.request.put("/api/integrations/sources", {
+    data: { sources: [...existing, { kind: "push", id: "e2e-ci", name: "E2E CI", allow_notify: true }] },
+  });
+  const token = ((await saved.json()) as { new_tokens: Record<string, string> }).new_tokens["e2e-ci"] ?? "";
+  const notify = (title: string) =>
+    page.request.post("/api/notify", { data: { title }, headers: { "x-pixelhub-token": token, cookie: "" } });
+  expect(((await (await notify("Build failed")).json()) as { outcome: string }).outcome).toBe("announced");
+  await page.reload();
+  await expect(why).toContainText("stay or go now");
+  await why.getByRole("button", { name: "Stay" }).click();
+  await expect(why).not.toContainText("stay or go now");
+  expect(await activeApp(page)).toBe("testpattern");
+  expect(((await (await notify("Deploy done")).json()) as { outcome: string }).outcome).toBe("announced");
+  await page.reload();
+  await why.getByRole("button", { name: "Go now" }).click();
+  await expect.poll(() => activeApp(page)).toBe("alert");
+  await why.getByRole("button", { name: "End interruption" }).click();
+  await expect.poll(() => activeApp(page)).toBe("testpattern");
+
   // Leave the instance as we found it.
   const settings = ((await (await page.request.get("/api/automation")).json()) as { settings: Record<string, unknown> }).settings;
   const reset = await page.request.put("/api/automation", { data: { ...settings, rules: [], triggers: [] } });
   expect(reset.ok()).toBe(true);
+  expect((await page.request.put("/api/integrations/sources", { data: { sources: existing } })).ok()).toBe(true);
   await expect.poll(() => activeApp(page)).toBe("clock");
 });

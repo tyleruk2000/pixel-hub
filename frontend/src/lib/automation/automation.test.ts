@@ -24,6 +24,7 @@ const SETTINGS: AutomationSettings = {
   default: { kind: "playlist", playlist: "default" },
   rules: [],
   triggers: [],
+  takeovers: { min_gap_s: 0 },
   night: { enabled: false, start: "23:00", end: "06:30", brightness: 15, app: null },
   brightness: { enabled: false, points: [{ at: "time", time: "07:00", offset_min: 0, brightness: 80 }] },
 };
@@ -176,5 +177,28 @@ describe("why", () => {
     expect(describeWhy(event, name, now).next).toBe("returns to Clock in 12 s");
     expect(describeWhy({ ...base, mode: "pin", next_change_at: null }, name, now).next).toBe("until you resume the schedule");
     expect(describeWhy({ ...base, mode: "default", next_app: null, next_change_at: null }, name, now).next).toBeNull();
+  });
+
+  it("says what is announced and that it can be stopped", () => {
+    const pending = {
+      source: "aircraft",
+      kind: "overhead",
+      title: "BAW123 overhead",
+      detail: null,
+      priority: 75,
+      priority_name: "high" as const,
+      trigger: "planes",
+      trigger_name: "Planes",
+      app: "aircraft",
+      arrived: "2026-11-28T09:00:00Z",
+      until: "2026-11-28T09:00:33Z",
+      starts_at: "2026-11-28T09:00:03Z",
+    };
+    const announced = { ...base, pending, next_app: "aircraft", next_change_at: "2026-11-28T09:00:03Z" };
+    expect(describeWhy(announced, name, now)).toEqual({
+      reason: "Schedule: Morning",
+      next: "BAW123 overhead: Aircraft in 3 s · stay or go now",
+      tone: "auto",
+    });
   });
 });

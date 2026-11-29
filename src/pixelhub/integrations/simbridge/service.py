@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 SETTING_KEY = "sim_bridge"
-TOKEN_PREFIX = "phsb1_"
+TOKEN_PREFIX = "phsb1_"  # noqa: S105 - a prefix, not a secret
 TOKEN_BYTES = 24
 MAX_TOKENS = 8
 MAX_SOCKETS_PER_TOKEN = 2
@@ -53,6 +53,8 @@ AUTH_FAILURES = 5
 AUTH_WINDOW_S = 60.0
 """Per client address: after this many failed authentications in the window, 429."""
 MAX_INVALID_STREAK = 20
+CONNECTED_WITHIN_S = 10.0
+"""A bridge on HTTP counts as connected while it posted this recently."""
 """A WebSocket sending this many invalid messages in a row is closed."""
 
 Listener = Callable[[SimState], None]
@@ -74,7 +76,9 @@ class SimBridgeSettings(BaseModel):
 
 
 class AuthError(Exception):
-    def __init__(self, status: int, code: str, detail: str, retry_after: float | None = None):
+    def __init__(
+        self, status: int, code: str, detail: str, retry_after: float | None = None
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
@@ -300,7 +304,7 @@ class SimBridgeService:
                     "id": token.id,
                     "name": token.name,
                     "created_at": token.created_at,
-                    "connected": link.sockets > 0 or (age is not None and age < 10),
+                    "connected": link.sockets > 0 or (age is not None and age < CONNECTED_WITHIN_S),
                     "transport": link.transport,
                     "address": link.address,
                     "bridge_version": link.bridge_version,

@@ -70,6 +70,7 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
                 "uk_rail",
                 "tfl",
                 "f1",
+                "iracing",
                 "animations",
                 "testpattern",
             )

@@ -1,0 +1,32 @@
+{
+ "cities": [
+  {
+   "label": "LONDON",
+   "zone": "Europe/London",
+   "local": "2026-11-29T04:18:40+00:00",
+   "day_offset": 0,
+   "home": true
+  },
+  {
+   "label": "NEW YORK",
+   "zone": "America/New_York",
+   "local": "2026-11-28T23:18:40-05:00",
+   "day_offset": -1,
+   "home": false
+  },
+  {
+   "label": "TOKYO",
+   "zone": "Asia/Tokyo",
+   "local": "2026-11-29T13:18:40+09:00",
+   "day_offset": 0,
+   "home": false
+  },
+  {
+   "label": "SYDNEY",
+   "zone": "Australia/Sydney",
+   "local": "2026-11-29T15:18:40+11:00",
+   "day_offset": 0,
+   "home": false
+  }
+ ]
+}

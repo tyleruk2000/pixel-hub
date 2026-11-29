@@ -23,6 +23,7 @@ from pixelhub.integrations.simbridge.state import SimEvent, SimState, Stamped
 
 RECORDINGS = {"iracing": "iracing_race", "msfs": "msfs_flight", "xplane": "msfs_flight"}
 EVENT_WINDOW_S = 120.0
+IDLE_TAIL_S = 15.0
 
 
 @cache
@@ -46,13 +47,13 @@ class RecordedSim:
 
     @property
     def duration(self) -> float:
-        return self.messages[-1].t + 1.0 if self.messages else 1.0
+        """The recording, then ``IDLE_TAIL_S`` with the sim closed (the idle screen)."""
+        return self.messages[-1].t + IDLE_TAIL_S if self.messages else 1.0
 
     def at_offset(self, offset: float, now: datetime) -> SimState:
         """The state ``offset`` seconds into the recording, received as of ``now``."""
         times = [m.t for m in self.messages]
         end = bisect.bisect_right(times, offset)
-        state = SimState(self.sim)
         latest: dict[str, Message] = {}
         events: list[SimEvent] = []
         for message in self.messages[:end]:
@@ -64,15 +65,16 @@ class RecordedSim:
                 events = []
             else:
                 latest[message.kind] = message
-        for kind, message in latest.items():
-            stamped = Stamped(message.data, _at(now, offset, message), message.seq)
-            state = _with(state, kind, stamped)
+        stamped = {
+            kind: Stamped(message.data, _at(now, offset, message), message.seq)
+            for kind, message in latest.items()
+        }
         return SimState(
             self.sim,
-            state.status,
-            state.telemetry,
-            state.session,
-            state.standings,
+            stamped.get("status"),
+            stamped.get("telemetry"),
+            stamped.get("session"),
+            stamped.get("standings"),
             tuple(events[-16:]),
         )
 
@@ -89,14 +91,3 @@ class RecordedSim:
 
 def _at(now: datetime, offset: float, message: Message) -> datetime:
     return now - timedelta(seconds=max(0.0, offset - message.t))
-
-
-def _with(state: SimState, kind: str, stamped: Stamped[object]) -> SimState:
-    fields = {
-        "status": state.status,
-        "telemetry": state.telemetry,
-        "session": state.session,
-        "standings": state.standings,
-    }
-    fields[kind] = stamped
-    return SimState(state.sim, **fields)  # type: ignore[arg-type]

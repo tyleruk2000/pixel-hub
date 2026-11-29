@@ -34,7 +34,6 @@ MAX_ROWS = 24
 MAX_PORTRAIT_ROWS = 96
 MAX_PAGES = 12
 MAX_WIDGETS = 48
-MAX_STACK_CHILDREN = 8
 MAX_DASHBOARDS = 32
 MAX_OPTIONS_BYTES = 6 * 1024
 SYSTEM_SOURCE = "@system"
@@ -86,18 +85,6 @@ def _check_options(options: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
-class StackChild(_Model):
-    """One widget inside a smart stack: no rectangle of its own."""
-
-    id: WidgetId
-    type: WidgetType
-    app: SourceId | None = None
-    title: str | None = Field(default=None, max_length=60)
-    options: dict[str, Any] = Field(default_factory=dict)
-
-    _options = field_validator("options")(_check_options)
-
-
 class Widget(_Model):
     id: WidgetId
     type: WidgetType
@@ -109,8 +96,6 @@ class Widget(_Model):
         default=None, description="Custom portrait layout only; None is placed automatically"
     )
     appearance: Appearance = Field(default_factory=Appearance)
-    children: tuple[StackChild, ...] = Field(default=(), max_length=MAX_STACK_CHILDREN)
-    """Smart stacks (``type == "stack"``) rotate through these."""
 
     _options = field_validator("options")(_check_options)
 
@@ -120,13 +105,10 @@ class Widget(_Model):
             raise ValueError(f"landscape: the widget runs past column {COLUMNS}")
         if self.portrait is not None and self.portrait.x + self.portrait.w > PORTRAIT_COLUMNS:
             raise ValueError(f"portrait: the widget runs past column {PORTRAIT_COLUMNS}")
-        if self.children and self.type != "stack":
-            raise ValueError("only a stack has children")
         return self
 
     def sources(self) -> set[str]:
-        found = {self.app} if self.app else set()
-        return found | {c.app for c in self.children if c.app}
+        return {self.app} if self.app else set()
 
 
 class Page(_Model):
@@ -141,8 +123,7 @@ class Page(_Model):
     @model_validator(mode="after")
     def _layout(self) -> Self:
         ids = [w.id for w in self.widgets]
-        child_ids = [c.id for w in self.widgets for c in w.children]
-        if len(set(ids + child_ids)) != len(ids) + len(child_ids):
+        if len(set(ids)) != len(ids):
             raise ValueError("widget ids must be unique on a page")
         for widget in self.widgets:
             if widget.landscape.y + widget.landscape.h > self.rows:
@@ -156,7 +137,9 @@ class Page(_Model):
 def _no_overlap(rects: list[Rect], layout: str) -> None:
     taken: set[tuple[int, int]] = set()
     for rect in rects:
-        cells = {(x, y) for x in range(rect.x, rect.x + rect.w) for y in range(rect.y, rect.y + rect.h)}
+        cells = {
+            (x, y) for x in range(rect.x, rect.x + rect.w) for y in range(rect.y, rect.y + rect.h)
+        }
         if cells & taken:
             raise ValueError(f"{layout}: widgets overlap at column {rect.x + 1}, row {rect.y + 1}")
         taken |= cells

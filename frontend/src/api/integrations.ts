@@ -154,6 +154,16 @@ export interface WebhookSource extends SourceBase {
   readonly event_title: string;
 }
 
+export interface PushSource extends SourceBase {
+  readonly kind: "push";
+  readonly token_hash: string;
+  readonly stale_after_s: number;
+  /** The token may raise notifications (POST /api/notify). */
+  readonly allow_notify: boolean;
+  /** The token may change what the display shows (POST /api/goto/<app>). */
+  readonly allow_control: boolean;
+}
+
 export interface FileSource extends SourceBase {
   readonly kind: "file";
   readonly path: string;
@@ -161,7 +171,7 @@ export interface FileSource extends SourceBase {
   readonly interval_s: number;
 }
 
-export type CustomSource = HttpSource | RssSource | WebhookSource | FileSource;
+export type CustomSource = HttpSource | RssSource | WebhookSource | PushSource | FileSource;
 export type SourceKind = CustomSource["kind"];
 
 export interface SourcesOverview {
@@ -190,7 +200,7 @@ export interface Preview {
   readonly kind: "number" | "text" | "boolean" | "list" | "object" | "missing";
 }
 
-export type TileKind = "value" | "sparkline" | "gauge" | "indicator" | "text";
+export type TileKind = "value" | "sparkline" | "gauge" | "indicator" | "text" | "pushed";
 
 export interface Thresholds {
   readonly warn: number | null;

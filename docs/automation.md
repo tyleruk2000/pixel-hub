@@ -16,14 +16,17 @@ Highest first; the first layer that has something to show wins.
 |---|---|---|---|
 | 1 | **Critical event** | An interruption with priority ≥ 90 | When its hold runs out, or *End interruption* |
 | 2 | **Diagnostics** | The test pattern (Displays → Diagnostics) | Its duration, or *End now* |
-| 3 | **Event interruption** | The app (or alert screen) a trigger chose | Its hold, or *End interruption* |
+| 3 | **Event interruption** | The app (or alert screen) a trigger chose | Its hold, a `clear` from its source, or *End interruption* |
 | 4 | **Pin** | The app chosen under *Show now* | The next schedule boundary, or *Resume schedule* |
 | 5 | **Night mode** | Its quiet app, if one is set | The end of the night window |
 | 6 | **Schedule rule** | The first enabled rule whose period contains now | Its end (or a higher rule starting) |
 | 7 | **Default** | The default playlist or app | — |
 | 8 | **Idle** | The first enabled app, else the clock | — |
 
-Layers 4–8 are the *base*. When an interruption or diagnostics end, the display
+An event whose trigger *announces* first is not a layer yet: while it is
+announced the base keeps showing with a countdown strip over it, and the
+interruption starts when the countdown ends (or on *Go now*). Layers 4–8 are
+the *base*. When an interruption or diagnostics end, the display
 returns to whatever the base says **at that moment**: if the schedule moved on
 underneath (the 08:30 boundary passed during an alert), the display shows the
 new rule; if not, it goes back to exactly what was showing, and the playlist step
@@ -108,12 +111,57 @@ A **trigger** says which events interrupt the display and how:
 | cooldown | After the trigger fires, new events for it are ignored (60 s) |
 | debounce | Repeats of the same event within this window after it ended are dropped (30 s) |
 | quiet in night mode | Ignore during night mode (on) |
+| days, from–until | Only on these days and between these local times (every day, all day); overnight allowed, like rules |
+| announce | Seconds to announce it on the current screen before switching (0: switch at once) |
+| only while it lasts | Stay until the source says it is over (`clear`, or an event of kind *ends with*), at most *at most* |
+| ends with | An event of this kind from the same source ends what this trigger shows (e.g. `left` for `overhead`) |
 
 The first enabled trigger that matches handles an event; no match means the
 event is only logged. If the app a trigger names cannot be shown (not
 installed, disabled, too large), the alert screen is used instead. Apps that
 an enabled trigger names as its source keep running in the background, so an
 aircraft app can notice an aircraft while the clock is on screen.
+
+### Calm takeovers
+
+Three settings make interruptions polite (the idea comes from PhoneBox's page
+countdown; see [credits.md](credits.md)):
+
+- **Announce.** With *announce* set, a takeover from the normal display first
+  shows a strip over the current screen for that many seconds: `AIRCRAFT IN 3`
+  across the bottom of the LED matrix (over the footer), a corner chip on
+  colour screens. E-paper shows no countdown (each refresh would flash) and
+  switches when it ends. While announced you can **Stay** (cancel it; its
+  repeats are ignored until it would have ended) or **Go now**: on the
+  Overview's "what's showing and why" strip, with
+  `POST /api/events/pending/stay` or `/go`, or on a touch display that follows
+  the main display (a tap stays, a swipe goes). Critical events never wait, and
+  an event that preempts another interruption switches at once.
+- **Minimum gap** (Automation → Calm takeovers, global): after a takeover
+  ends, the next one waits in the queue until this much time has passed; it is
+  dropped if it stops being relevant meanwhile. Critical events do not wait.
+- **Only while it lasts.** A trigger marked so holds for its *at most* time
+  instead of *show for*, and ends as soon as its source says the condition is
+  over: an event with `clear: true` and the same dedupe key (title, by
+  default), or an event of the trigger's *ends with* kind from the same source
+  (and the same dedupe key, if it sends one). Clears work without the flag too,
+  ending any interruption early, and also remove one that is announced or
+  queued; a clear never starts anything.
+
+**Precedence, in one line:** match (source, kind, priority, days and hours) →
+repeats extend → *stay* window → quiet / debounce / cooldown → preempt a lower
+priority interruption at once, or announce (non-critical, from the base) or
+wait in the queue (equal or lower priority, diagnostics, minimum gap).
+
+**Design note (ADR, 2026-11-29).** Announce, the minimum gap and clears are
+part of the existing trigger model and interruption queue
+(`scheduler/interruptions.py`), not a second rules engine: an announced
+takeover is the queue's head with a start time, so priority, repeats, caps,
+the queue limit and diagnostics behave exactly as before, and every behaviour
+is tested under the fake clock. The countdown is drawn by an overlay hook
+the engine applies after an app renders (`RenderEnvironment.overlay`), only
+on the app the main display shows; a second display showing the same app at
+the same size shares that frame and shows the strip too.
 
 ### Events from integrations
 
@@ -126,6 +174,7 @@ Besides apps, these raise events that triggers can match (by source and kind):
 | `mqtt` | `notify` | A message on `<base>/<instance>/notify` (commands on) | Title: the payload text (48 characters) |
 | `mqtt` | as sent | A JSON message on `<base>/<instance>/set/event` (commands on) | Validated like `POST /api/events`; the source is always `mqtt` |
 | `api` (or as sent) | as sent | `POST /api/events` | See [api.md](api.md#events-integrations-and-webhooks) |
+| `push` | `notify` (or as sent) | `POST /api/notify` with a push key allowed to notify | Validated like `POST /api/events`; dedupe key `push:<key>:<title or dedupe_key>`; see [custom-sources.md](custom-sources.md#push-keys-the-easiest-way-to-put-something-on-a-display) |
 | `timers` | `timer.finished`, `pomodoro.phase` | The kitchen timer reaches zero; a Pomodoro phase ends | Raised only while the app runs: a trigger with `timers` as its source keeps it running |
 
 Each event received also appears in the event log as `automation` with its
@@ -149,7 +198,8 @@ outcome; app actions run (Start, Pause…) are logged as `app.action`.
 - **Diagnostics** hold back non-critical events (they wait in the queue);
   critical events show even over the test pattern, which resumes afterwards.
 
-`POST /api/events` answers with the outcome: `shown`, `queued`, `extended`,
+`POST /api/events` answers with the outcome: `shown`, `announced`, `queued`,
+`extended`, `cleared`, `stayed` (a person chose to stay on this one),
 `debounced`, `cooldown`, `quiet`, `unmatched` or `dropped`. The Automation
 page's *Send a test event* tool shows the same, and every event is written to
 the event log (kind `automation`).

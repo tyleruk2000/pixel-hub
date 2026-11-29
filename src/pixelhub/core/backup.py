@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from pixelhub.dashboards.model import MAX_DASHBOARDS, Dashboard
 from pixelhub.devices.discovery import DiscoverySettings
 from pixelhub.devices.targets import (
     MAX_TARGETS,
@@ -45,12 +46,14 @@ INCLUDED = (
     "Data sources: live or simulated",
     "MQTT, Home Assistant and custom source settings",
     "Device discovery, public address, flasher link and HTTPS settings",
+    "Browser dashboards (published versions; not drafts)",
 )
 EXCLUDED = (
     "The admin password and login sessions",
     "API credentials, including the MQTT and broker passwords and the Home Assistant token",
     "Webhook tokens: restored webhooks need a new token unless they exist here",
     "Device tokens: restored displays pair again",
+    "Dashboard display links: make a new link for each wall screen",
     "HTTPS certificates and private keys",
     "Apps' saved state and cache (running timers, replay positions, offline data)",
 )
@@ -103,6 +106,9 @@ class Backup(BaseModel):
     network: NetworkSettings | None = None
     tls: TlsSettings | None = None
     """Version 4. Never certificates or keys."""
+    dashboards: list[Dashboard] | None = Field(default=None, max_length=MAX_DASHBOARDS)
+    """Browser dashboards, published versions (absent: left as they are). Never display
+    link tokens."""
 
     @model_validator(mode="before")
     @classmethod

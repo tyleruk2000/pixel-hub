@@ -222,6 +222,22 @@ export interface EventTrigger {
   readonly cooldown_s: number;
   readonly debounce_s: number;
   readonly suppress_at_night: boolean;
+  /** Only on these days (local time). */
+  readonly days: readonly Weekday[];
+  /** Only between these local times (both or neither). */
+  readonly active_from: string | null;
+  readonly active_until: string | null;
+  /** Seconds to announce it on the current screen first (0: at once). */
+  readonly announce_s: number;
+  /** Only while it lasts: until the source clears it (at most max_hold_s). */
+  readonly until_clear: boolean;
+  /** An event of this kind from the same source ends it. */
+  readonly ends_kind: string | null;
+}
+
+export interface TakeoverSettings {
+  /** Minimum time between two takeovers. */
+  readonly min_gap_s: number;
 }
 
 export interface NightMode {
@@ -251,6 +267,7 @@ export interface AutomationSettings {
   readonly default: Target;
   readonly rules: readonly ScheduleRule[];
   readonly triggers: readonly EventTrigger[];
+  readonly takeovers: TakeoverSettings;
   readonly night: NightMode;
   readonly brightness: BrightnessSchedule;
 }
@@ -272,6 +289,8 @@ export interface Interruption {
   readonly app: string;
   readonly arrived: string;
   readonly until: string;
+  /** While announced: when the display switches to it. */
+  readonly starts_at?: string | null;
 }
 
 export interface SchedulerStatus {
@@ -284,6 +303,8 @@ export interface SchedulerStatus {
   readonly override: { readonly app: string; readonly until: string; readonly reason: string } | null;
   readonly interruption: Interruption | null;
   readonly queued: readonly Interruption[];
+  /** A takeover announced on the current screen (Stay / Go now). */
+  readonly pending?: Interruption | null;
   readonly playlist: string | null;
   readonly playlist_index: number | null;
   readonly rule: string | null;
@@ -315,7 +336,18 @@ export interface EventInput {
   readonly hold_s: number | null;
 }
 
-export type EventOutcome = "shown" | "queued" | "extended" | "debounced" | "cooldown" | "quiet" | "unmatched" | "dropped";
+export type EventOutcome =
+  | "shown"
+  | "announced"
+  | "queued"
+  | "extended"
+  | "cleared"
+  | "stayed"
+  | "debounced"
+  | "cooldown"
+  | "quiet"
+  | "unmatched"
+  | "dropped";
 
 export interface EventResult {
   readonly outcome: EventOutcome;

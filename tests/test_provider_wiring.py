@@ -145,6 +145,7 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
             "custom-rss",
             "custom-file",
             "webhook",
+            "push",
         }
         assert by_id["aviationweather"] == {
             "id": "aviationweather",

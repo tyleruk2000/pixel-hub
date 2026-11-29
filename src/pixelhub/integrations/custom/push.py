@@ -20,13 +20,14 @@ import zlib
 from collections.abc import Hashable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import parse_qsl
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, field_validator
 
 from pixelhub.integrations.simulated import wave
 from pixelhub.providers import PushProvider, PushSink
+from pixelhub.sdk.push import Level
 from pixelhub.sdk.sources import PUSH
 
 if TYPE_CHECKING:
@@ -38,9 +39,7 @@ MAX_PUSH_BODY = 16_384
 MAX_ITEMS = 10
 MAX_TTL_S = 30 * 86400
 MAX_DATA_BYTES = 12_288
-LEVELS = ("info", "ok", "warn", "error")
-
-Level = Literal["info", "ok", "warn", "error"]
+MAX_NUMBER = 1e15
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]
 
 
@@ -75,7 +74,7 @@ class PushIn(BaseModel):
     @field_validator("value")
     @classmethod
     def _finite(cls, value: object) -> object:
-        if isinstance(value, float) and (value != value or abs(value) > 1e15):  # noqa: PLR0124 - NaN
+        if isinstance(value, float) and (value != value or abs(value) > MAX_NUMBER):  # noqa: PLR0124 - NaN
             raise ValueError("a finite number up to 10^15")
         return value
 
@@ -121,7 +120,7 @@ def _number_or_text(raw: str) -> float | str:
         number = float(raw)
     except ValueError:
         return raw
-    return number if number == number and abs(number) <= 1e15 else raw  # noqa: PLR0124
+    return number if number == number and abs(number) <= MAX_NUMBER else raw  # noqa: PLR0124
 
 
 def decode_fields(body: bytes, content_type: str, *, text_field: str) -> dict[str, Any]:
@@ -188,64 +187,6 @@ def normalise(push: PushIn, now: datetime) -> dict[str, JsonValue]:
         "received_at": now.isoformat(),
         "expires_at": expires.isoformat() if expires is not None else None,
     }
-
-
-@dataclass(frozen=True, slots=True)
-class PushReading:
-    """A pushed document read back for drawing (``expired``: past its ``ttl``)."""
-
-    value: float | str | bool | None
-    text: str | None
-    title: str | None
-    unit: str | None
-    level: Level
-    progress: float | None
-    items: tuple[str, ...]
-    icon: str | None
-    data: dict[str, JsonValue] | None
-    received_at: datetime | None
-    expires_at: datetime | None
-    expired: bool
-
-
-def read_push(document: JsonValue, now: datetime) -> PushReading | None:
-    """Read a stored push document; None if it is not one (e.g. a raw webhook)."""
-    if not isinstance(document, dict) or "level" not in document:
-        return None
-
-    def when(key: str) -> datetime | None:
-        raw = document.get(key)
-        if not isinstance(raw, str):
-            return None
-        try:
-            return datetime.fromisoformat(raw)
-        except ValueError:
-            return None
-
-    value = document.get("value")
-    level = document.get("level")
-    progress = document.get("progress")
-    items = document.get("items")
-    data = document.get("data")
-    expires = when("expires_at")
-    return PushReading(
-        value=value if isinstance(value, int | float | str | bool) else None,
-        text=_text(document.get("text")),
-        title=_text(document.get("title")),
-        unit=_text(document.get("unit")),
-        level=level if level in LEVELS else "info",  # type: ignore[arg-type]
-        progress=float(progress) if isinstance(progress, int | float) else None,
-        items=tuple(str(i) for i in items) if isinstance(items, list) else (),
-        icon=_text(document.get("icon")),
-        data=data if isinstance(data, dict) else None,
-        received_at=when("received_at"),
-        expires_at=expires,
-        expired=expires is not None and now >= expires,
-    )
-
-
-def _text(value: JsonValue) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 class PushFeed(PushProvider["JsonValue"]):

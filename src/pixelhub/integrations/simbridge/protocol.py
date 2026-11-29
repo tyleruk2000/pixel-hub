@@ -388,8 +388,7 @@ def json_schema() -> dict[str, Any]:
     ]
     for sim, kind, model in sorted(pairs, key=lambda p: (p[0], p[1])):
         schema = TypeAdapter(model).json_schema(ref_template="#/$defs/{model}")
-        for name, sub in schema.pop("$defs", {}).items():
-            defs[name] = sub
+        defs.update(schema.pop("$defs", {}))
         defs[model.__name__] = schema
         variants.append(
             {

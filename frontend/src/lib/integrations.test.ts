@@ -71,6 +71,15 @@ describe("editing helpers", () => {
     const hook = newSource("webhook", "Door", []);
     expect(hook).toMatchObject({ kind: "webhook", id: "door", token_hash: "" });
     expect(newSource("rss", "News", [])).toMatchObject({ kind: "rss", interval_s: 900 });
+    expect(newSource("push", "Build", [])).toEqual({
+      kind: "push",
+      id: "build",
+      name: "Build",
+      token_hash: "",
+      stale_after_s: 3600,
+      allow_notify: false,
+      allow_control: false,
+    });
   });
 });
 
