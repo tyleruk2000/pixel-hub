@@ -233,6 +233,25 @@ source (checked per integration in Phase 4).
   endpoints ignore bearer tokens, so a device token reaches nothing else.
   Plain HTTP on the LAN is the default and its limits are documented
   ([devices.md](devices.md)); TLS works unchanged behind a proxy.
+- **ADR-16 Push data through the provider manager; MQTT with paho in a thread.**
+  MQTT topics, Home Assistant entities and webhooks are `PushProvider`s: the
+  `ProviderManager` runs their `listen()` while a key is subscribed instead of
+  polling `fetch()`, so they share keys, reference counting, last-known-good
+  snapshots, `stale_after`, status, backoff, simulation and the providers API
+  with polled sources, and apps read them with `Freshness` like any other.
+  Apps keep a `SourceRef` in their config and call `ctx.subscribe_source(ref)`;
+  the hub's `Integrations` service resolves it with the owner's connection
+  settings. One MQTT client per process uses `paho-mqtt` 2.x with its network
+  loop in its own thread, bridged to asyncio with `call_soon_threadsafe` and a
+  bounded inbox: it works on every event loop (aiomqtt needs `add_reader`, which
+  the Windows proactor loop lacks) and adds one small dependency; reconnects use
+  our own jittered backoff. The optional bundled broker is amqtt (in-process,
+  memory only), chosen after an evaluation recorded in [mqtt.md](mqtt.md);
+  both are optional extras (`pixelhub[mqtt]`, `pixelhub[broker]`) imported
+  lazily, and installed in the Docker image. Home Assistant uses a small
+  WebSocket client on `wsproto` (already a dependency) through the SSRF guard.
+  Owner-written mappings use a small parsed extraction language, never `eval`
+  ([custom-sources.md](custom-sources.md)).
 
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 

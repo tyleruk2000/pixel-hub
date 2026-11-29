@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pixelhub.apps.aircraft_art import Silhouette, outline
 from pixelhub.apps.aircraft_sky import FEET_PER_M, Sighting, Sky, Units
-from pixelhub.apps.aircraft_status import SEPARATOR, accent, status
+from pixelhub.apps.aircraft_status import CIVIL, SEPARATOR, accent, status
 from pixelhub.providers.geo import KM_PER_NM
 from pixelhub.sdk.hires import width_of
 from pixelhub.sdk.vector import polar
@@ -173,6 +173,12 @@ def status_text(s: Sighting, units: Units, size: int, width: int, *, route_shown
         if width_of(text, size) <= width:
             return text
     return ""
+
+
+def livery(s: Sighting) -> RGB | None:
+    """The swatch for the drawing's fin, or None for an operator without one."""
+    colour = accent(s)
+    return None if colour == CIVIL else colour
 
 
 def tint(scene: Scene, s: Sighting) -> RGB:

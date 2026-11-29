@@ -269,6 +269,23 @@ would resolve names itself and pinning would mean nothing. The public/private
 classification relies on the Python `ipaddress` tables, which differ slightly
 between patch releases.
 
+## Push providers and owner-configured sources
+
+Data that arrives by itself (MQTT, Home Assistant, webhooks) uses
+`PushProvider`: implement `async listen(sink)` instead of `fetch` and call
+`sink.value(value, at)` for each value, `sink.fail(message)` while the link is
+down (the last value stays and goes stale) and `sink.ok()` when it is back.
+The manager runs `listen` while the key is subscribed, cancels it after the
+last unsubscribe, restarts it with backoff (2 s doubling to 30 s) if it raises
+or returns, and samples `simulated()` on `refresh_interval` in simulation mode.
+
+Apps use owner-configured sources through a `SourceRef`
+(`pixelhub.sdk.sources`: `MqttRef`, `HomeAssistantRef`, `CustomSourceRef`) and
+`ctx.subscribe_source(ref)`, listing the provider ids they may resolve to
+(`SOURCE_PROVIDERS`) in `required_providers`; values are JSON, read with
+`pixelhub.sdk.extract`. See [mqtt.md](mqtt.md) and
+[custom-sources.md](custom-sources.md).
+
 ## Built-in providers
 
 | Module | Class (`id`) | Value | Refresh / stale after |

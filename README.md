@@ -201,6 +201,8 @@ code and are **not** sandboxed.
 - [Matrix design language](docs/design-language.md)
 - [Writing plugins](docs/plugins.md)
 - [Data providers](docs/providers.md) and [data sources, terms and attribution](docs/data-sources.md)
+- [MQTT, the bundled broker and Home Assistant](docs/mqtt.md)
+- [Custom sources, dashboard tiles and the feed ticker](docs/custom-sources.md)
 - [Development](docs/development.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Hardware](docs/hardware.md)

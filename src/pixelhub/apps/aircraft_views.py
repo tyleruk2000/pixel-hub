@@ -21,13 +21,14 @@ from pixelhub.apps.aircraft_hires import (
     climb,
     climb_unit,
     distance,
+    livery,
     place_name,
     plane_glyph,
     speed,
     status_text,
     tint,
 )
-from pixelhub.apps.aircraft_profiles import ASPECT, family_for, sprite
+from pixelhub.apps.aircraft_profiles import fit_length, profile_for, render
 from pixelhub.apps.aircraft_status import accent
 from pixelhub.providers.aircraft_types import type_name
 from pixelhub.providers.geo import compass_point
@@ -190,11 +191,12 @@ def _illustration(canvas: Canvas, scene: Scene, rect: Rect, s: Sighting) -> None
     label = m.label_for(style) if style.eink else m.small
     caption_h = cap(label) + m.gap
     room = Rect(inner.x, inner.y, inner.width, inner.height - caption_h)
-    width = min(room.width, int(room.height / ASPECT))
-    if width >= 40:  # noqa: PLR2004
+    profile = profile_for(s.aircraft)
+    length = fit_length(profile, room.width - 2 * m.gap, room.height - m.gap)
+    if length >= 40:  # noqa: PLR2004
         heading = s.aircraft.track_deg
         right = heading is None or heading < 180  # noqa: PLR2004
-        art = sprite(family_for(s.aircraft), width, accent(s), paper=style.eink, facing_right=right)
+        art = render(profile, length, livery(s), paper=style.eink, facing_right=right)
         x = room.x + (room.width - art.width) // 2
         y = room.y + (room.height - art.height) // 2
         canvas.image.paste(art, (x, y), art)

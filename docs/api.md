@@ -197,6 +197,39 @@ curl -b jar -H 'Content-Type: application/json' \
      http://pi:8080/api/events
 ```
 
+## Integrations: MQTT, Home Assistant, custom sources
+
+Session and CSRF rules as everywhere; details in [mqtt.md](mqtt.md) and
+[custom-sources.md](custom-sources.md). Passwords and tokens are stored as
+credentials (`mqtt.password`, `mqtt.broker.password`, `homeassistant.token`)
+and never returned, except a newly generated broker password or webhook token,
+shown once.
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/integrations/mqtt` | | `{settings, status, broker, client_installed, broker_installed, password_set, broker_password_set}`; `status.state` is `disabled`, `unavailable`, `connecting`, `connected` or `error`, with messages/s, cached topics and subscriptions |
+| `PUT /api/integrations/mqtt` | the settings | Saved and applied live (reconnects, starts or stops the bundled broker). Commands, events and discovery need `publish_state` |
+| `POST /api/integrations/mqtt/test` | `{settings, password?}` | Connects once (own client id, not saved): `{ok, message, elapsed_ms}` |
+| `POST /api/integrations/mqtt/broker/password` | `{password?}` (8–128; empty generates) | `{username, password}` once; the broker restarts with it |
+| `PUT /api/integrations/mqtt/inspector` | `{pattern}` (`+`/`#` allowed) | Watches the pattern for 2 minutes after the last read; `409` if MQTT is not connected |
+| `GET /api/integrations/mqtt/inspector` | | `{pattern, messages: [{topic, payload, size, retained, received_at}]}`, newest message per topic, at most 50 |
+| `DELETE /api/integrations/mqtt/inspector` | | `204` |
+| `GET /api/integrations/homeassistant` | | `{settings: {enabled, url, allow_private, verify_tls}, status, token_set}` |
+| `PUT /api/integrations/homeassistant` | the settings | Saved and applied |
+| `POST /api/integrations/homeassistant/test` | `{settings, token?}` | `GET /api/config` once: `{ok, message}` |
+| `GET /api/integrations/homeassistant/entities?q=` | | `[{entity_id, name, state, unit}]`, at most 50; `502` if Home Assistant cannot be read |
+| `GET /api/integrations/sources` | | `{sources: {sources: [...]}, states: [{id, kind, webhook_path, last_delivery}], new_tokens}` (webhook `token_hash` is always empty here) |
+| `PUT /api/integrations/sources` | `{sources: [...]}` | Replaces every custom source; existing webhooks keep their tokens, new ones get one in `new_tokens` (once) |
+| `POST /api/integrations/sources/{id}/token` | | `{token, webhook_path}`; the old token stops working |
+| `GET /api/integrations/presets` | | Tile pages to start from (`energy-ha`, `energy-victron`, `climate-ha`, `smart-home-ha`) |
+| `POST /api/integrations/preview` | `{source: {kind: "mqtt", topic} \| {kind: "homeassistant", entity_id} \| {kind: "custom", source}, expression}` | `{ok, text, value, raw, received_at, error, kind}`: the expression applied to the source's current value (custom HTTP/RSS/file sources are fetched at most every 30 s for this). `422` for an invalid expression, with its position |
+
+### Webhooks (no session)
+
+| Method and path | Body | Result |
+|---|---|---|
+| `POST /api/hooks/{id}` | JSON or `text/plain`, ≤ 64 KB; token in `X-PixelHub-Token` or `?token=` | `202 {"status": "accepted"}`; `403` wrong token, `404` unknown hook, `413`, `415`, `429` with `Retry-After` |
+
 ## Diagnostics
 
 | Method and path | Body | Result |

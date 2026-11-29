@@ -120,6 +120,15 @@ owner-only permissions on the data directory, the same as an SSH key in your
 home directory. Anyone with root on the device, or a copy of the SD card, can
 read them.
 
+MQTT, the bundled broker and Home Assistant keep their passwords and token as
+credentials with fixed names (`mqtt.password`, `mqtt.broker.password`,
+`homeassistant.token`); custom HTTP sources name the credential a header
+uses. Webhook tokens are stored only as SHA-256 hashes. The MQTT, Home
+Assistant and custom source settings themselves are the `mqtt`,
+`homeassistant` and `custom_sources` settings in the database (edited under
+Settings; see [mqtt.md](mqtt.md) and [custom-sources.md](custom-sources.md)).
+They are not yet part of backups.
+
 ## Displays and devices
 
 Network displays, virtual displays and the main display's name are managed
