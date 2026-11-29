@@ -63,7 +63,7 @@ static Capabilities eink_caps_like_example() {
   c.buttons_mask = button_bit(Button::Menu) | button_bit(Button::Back) | button_bit(Button::Up) |
                    button_bit(Button::Down) | button_bit(Button::Confirm);
   c.partial_refresh = true;
-  c.battery = true;  // the example says true; our board profile says false (PROTOCOL-NOTES)
+  c.battery = false;  // N1 resolution: the CrowPanel cannot report battery fields
   c.deep_sleep = true;
   c.compression_rle = c.compression_deflate = true;
   c.heap_bytes = 251904;
@@ -304,10 +304,7 @@ static void test_status_matches_example() {
   s.boot_count = 311;
   s.has_rssi = true;
   s.rssi_dbm = -61;
-  s.has_battery = true;
-  s.battery_mv = 3912;
-  s.battery_pct = 78;
-  s.charging = false;
+  s.has_battery = false;  // example (after N1): battery fields null
   s.free_heap_bytes = 201234;
   s.has_min_free_heap = true;
   s.min_free_heap_bytes = 180002;
@@ -322,6 +319,17 @@ static void test_status_matches_example() {
   assert_json_equal(example("status.json"), out, n);
   n = build_ws_status(s, out, sizeof out);
   assert_json_equal(example("ws.status.json"), out, n);
+  // With battery values they are sent as numbers.
+  s.has_battery = true;
+  s.battery_mv = 3912;
+  s.battery_pct = 78;
+  n = build_status(s, out, sizeof out);
+  {
+    JsonDocument b;
+    deserializeJson(b, out, n);
+    TEST_ASSERT_EQUAL(3912, b["battery_mv"].as<int>());
+    TEST_ASSERT_FALSE(b["charging"].as<bool>());
+  }
   // CrowPanel: no battery ADC -> battery fields null.
   s.has_battery = false;
   n = build_status(s, out, sizeof out);
@@ -421,8 +429,11 @@ static void test_string_validators() {
   TEST_ASSERT_TRUE(is_semver("0.1.0"));
   TEST_ASSERT_TRUE(is_semver("1.2.3-rc.1"));
   TEST_ASSERT_TRUE(is_semver("1.2.3+abc"));
-  // The schema pattern allows one suffix only (PROTOCOL-NOTES.md, N6).
-  TEST_ASSERT_FALSE(is_semver("1.2.3-rc.1+abc"));
+  // Full SemVer since the N6 resolution.
+  TEST_ASSERT_TRUE(is_semver("1.2.3-rc.1+abc.5"));
+  TEST_ASSERT_FALSE(is_semver("1.2.3+abc-rc+x"));
+  TEST_ASSERT_FALSE(is_semver("1.2.3-+x"));
+  TEST_ASSERT_FALSE(is_semver("1.2.3-rc_1"));
   TEST_ASSERT_FALSE(is_semver("1.2"));
   TEST_ASSERT_FALSE(is_semver("1.2.3-"));
   TEST_ASSERT_TRUE(is_clean_utf8("Küche", 64));

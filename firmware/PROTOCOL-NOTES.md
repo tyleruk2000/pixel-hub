@@ -175,3 +175,72 @@ Not covered for pull devices beyond `Retry-After`.
   servers, not yet by this firmware.
 
 **Resolution:** window: §8.3 now says a device inflating straight into a whole frame/region buffer needs no dictionary and MAY declare 15. Partial refresh after power-on: already allowed by §5.2. TLS: §1.5 now lets devices support plain http only and skip `tls=1` servers. Firmware: no change.
+
+---
+
+# New notes from the CrowPanel 5.0" (push + touch) work
+
+## N14. A device may not be able to see why a WebSocket upgrade failed
+
+§6.1 says a device whose handshake fails with a 4xx MUST call `GET config`
+once. The `esp_websocket_client` in ESP-IDF 4.4 (the one in Arduino core
+2.0.17) reports only "disconnected"; it does not expose the HTTP status of a
+refused upgrade, so 401, 409, 429 and a network error look the same.
+
+- **Firmware:** treats every handshake that did not reach "connected" as a
+  possible 4xx: one `GET config` after each failed attempt (spaced by the
+  §6.9 backoff, so at most about 5 in the first 15 s, then fewer). 401
+  `token_revoked`/`token_unknown` erases the token; `mode: pull` switches to
+  pull; anything else just backs off.
+- **Suggest:** allow this explicitly ("devices that cannot read the upgrade
+  status call `GET config` after each failed handshake, no more often than
+  the backoff"), and keep `config` rate limits (12/min) above that.
+
+## N15. No way to switch an always-on screen off at night
+
+Config has `brightness` and `sleep.quiet`, but quiet hours only change the
+pull interval. An LCD in push mode has no screen-off schedule.
+
+- **Firmware:** applies `brightness` (0 = backlight off) from config and the
+  `set_brightness` command; nothing else.
+- **Suggest:** a `display.off` window (or `quiet.brightness`) in config, or
+  state that the server does it by sending `brightness` changes.
+
+## N16. On/off-only backlights and `brightness_control`
+
+§2 `brightness_control` is a boolean. A board whose backlight can only be
+switched (this board without PWM, if PWM turns out not to work on its LED
+driver) cannot say so.
+
+- **Firmware:** reports `true`; with the on/off build flag every value > 0 is
+  full brightness and 0 is off.
+- **Suggest:** document that meaning, or add `brightness_levels` (2 = on/off).
+
+## N17. Push frames carry no render time
+
+Pull responses have `X-PixelHub-Rendered-At`; push messages have nothing
+equivalent, so the "last updated" label on a stale image uses the device's
+clock at the moment the frame was shown (set from the HTTP `Date` of `GET
+info` / `GET config` before connecting).
+
+- **Suggest:** optional `rendered_at` in a text message before or after a
+  frame, or accept the device-clock approach in §6.
+
+## N18. Capabilities cannot be updated after pairing
+
+Capabilities are sent once, in `POST register`. This board probes its touch
+controller at boot (V3.0 boards may carry a resistive layer instead, and a
+GT911 that fails to answer once would be reported as no touch); a later boot
+that finds it cannot tell the server. Firmware updates that add formats have
+the same problem.
+
+- **Suggest:** let `hello` (push) and/or `POST status` carry an optional
+  `capabilities` document that replaces the stored one.
+
+## N19. Which time is `t_ms` of a gesture?
+
+§9.1: "device uptime when the event happened". For a tap or swipe that could
+be touch-down or lift-off.
+
+- **Firmware:** touch-down time for `tap`, `swipe` and `long_press`; raw
+  `touch` events carry their own sample time.

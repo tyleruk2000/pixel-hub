@@ -93,11 +93,11 @@ class Pen:
         area = rect or Rect(0, 0, canvas.width, canvas.height)
         x0, y0 = max(0, area.x), max(0, area.y)
         x1, y1 = min(canvas.width, area.right), min(canvas.height, area.bottom)
-        self.rect = Rect(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+        self.area = Rect(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
         self.ss = 1 if style.crisp else SUPERSAMPLE
-        region = canvas.image.crop((x0, y0, x0 + self.rect.width, y0 + self.rect.height))
+        region = canvas.image.crop((x0, y0, x0 + self.area.width, y0 + self.area.height))
         if self.ss > 1:
-            size = (self.rect.width * self.ss, self.rect.height * self.ss)
+            size = (self.area.width * self.ss, self.area.height * self.ss)
             region = region.resize(size, Image.Resampling.NEAREST)
         self.image = region
         self.draw = ImageDraw.Draw(region)
@@ -116,13 +116,13 @@ class Pen:
 
     def commit(self) -> None:
         image = self.image.reduce(self.ss) if self.ss > 1 else self.image
-        self.canvas.image.paste(image, (self.rect.x, self.rect.y))
+        self.canvas.image.paste(image, (self.area.x, self.area.y))
 
     # -- coordinates ---------------------------------------------------------------------
 
     def xy(self, x: float, y: float) -> tuple[float, float]:
         s = self.ss
-        return ((x - self.rect.x + 0.5) * s - 0.5, (y - self.rect.y + 0.5) * s - 0.5)
+        return ((x - self.area.x + 0.5) * s - 0.5, (y - self.area.y + 0.5) * s - 0.5)
 
     def _pts(self, points: Sequence[Point]) -> list[tuple[float, float]]:
         return [self.xy(x, y) for x, y in points]
@@ -240,12 +240,26 @@ class Pen:
         if outline is not None:
             self.draw.rounded_rectangle(box, rad, outline=outline, width=self._w(width))
 
+    def shaded(self, points: Sequence[Point], top: RGB, bottom: RGB) -> None:
+        """A polygon filled with a vertical gradient (colour screens: chart areas, skies)."""
+        pts = self._pts(points)
+        mask = Image.new("L", self.image.size)
+        ImageDraw.Draw(mask).polygon(pts, fill=255)
+        ys = [p[1] for p in pts]
+        y0, y1 = max(0, int(min(ys))), min(self.image.height, int(max(ys)) + 1)
+        if y1 <= y0:
+            return
+        column = Image.new("RGB", (1, y1 - y0))
+        column.putdata([mix(top, bottom, i / max(1, y1 - y0 - 1)) for i in range(y1 - y0)])
+        band = column.resize((self.image.width, y1 - y0))
+        self.image.paste(band, (0, y0), mask.crop((0, y0, self.image.width, y1)))
+
     def _patterned(
         self, shape: Callable[[ImageDraw.ImageDraw], None], color: RGB, pattern: Pattern
     ) -> None:
         mask = Image.new("L", self.image.size)
         shape(ImageDraw.Draw(mask))
-        tiles = pattern_mask(pattern, self.rect.width, self.rect.height, (self.rect.x, self.rect.y))
+        tiles = pattern_mask(pattern, self.area.width, self.area.height, (self.area.x, self.area.y))
         if self.ss > 1:
             tiles = tiles.resize(self.image.size, Image.Resampling.NEAREST)
         self.image.paste(color, (0, 0), ImageChops.multiply(mask, tiles))

@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from pixelhub.providers import (
     SIMULATED,
@@ -30,6 +30,10 @@ from pixelhub.providers import (
 from pixelhub.render import Canvas
 from pixelhub.sdk.context import AppContext, Preferences, RenderContext, UpdateContext
 from pixelhub.sdk.plugin import AppPlugin
+from pixelhub.sdk.profiles import RenderProfile
+
+if TYPE_CHECKING:
+    from pixelhub.devices.capabilities import DisplayCapabilities
 
 T = TypeVar("T")
 
@@ -146,10 +150,38 @@ class AppTester:
     async def stop(self) -> None:
         await self.app.stop()
 
-    def render(self, width: int, height: int, now: datetime | None = None) -> Canvas:
+    def render(
+        self,
+        width: int,
+        height: int,
+        now: datetime | None = None,
+        *,
+        profile: RenderProfile = RenderProfile.MATRIX,
+        capabilities: DisplayCapabilities | None = None,
+    ) -> Canvas:
+        """One frame; ``profile`` selects a native e-paper or colour layout."""
         canvas = Canvas(width, height)
-        ctx = RenderContext(
-            now or self.now, width, height, 100, self._request_render, self.preferences
-        )
+        ctx = self.render_context(width, height, now, profile=profile, capabilities=capabilities)
         self.app.render(canvas, ctx)
         return canvas
+
+    def render_context(
+        self,
+        width: int,
+        height: int,
+        now: datetime | None = None,
+        *,
+        profile: RenderProfile = RenderProfile.MATRIX,
+        capabilities: DisplayCapabilities | None = None,
+    ) -> RenderContext:
+        """The context ``render`` uses (for ``next_change`` and ``on_input`` tests)."""
+        return RenderContext(
+            now or self.now,
+            width,
+            height,
+            100,
+            self._request_render,
+            self.preferences,
+            profile=profile,
+            capabilities=capabilities,
+        )

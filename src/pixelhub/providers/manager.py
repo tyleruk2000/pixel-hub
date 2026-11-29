@@ -23,6 +23,7 @@ import pydantic
 from pydantic import BaseModel, ConfigDict
 
 from pixelhub.providers.netguard import USER_AGENT
+from pixelhub.providers.push import PushProvider
 from pixelhub.providers.snapshot import SIMULATED, Snapshot
 
 if TYPE_CHECKING:
@@ -236,6 +237,33 @@ class Subscription(Generic[T]):
             self._on_change(snapshot)
         except Exception:
             log.exception("on_change callback for %s failed", self.key)
+
+
+class _Sink:
+    """The ``PushSink`` one ``listen`` call writes to; inert once that call ended."""
+
+    __slots__ = ("active", "entry", "manager")
+
+    def __init__(self, manager: ProviderManager, entry: _Entry) -> None:
+        self.manager = manager
+        self.entry = entry
+        self.active = True
+
+    def value(self, value: object, at: datetime | None = None) -> None:
+        if self.active:
+            self.manager._record_success(self.entry, value, at, pushed=True)
+
+    def ok(self) -> None:
+        if self.active:
+            self.entry.failures = 0
+            self.entry.last_error = None
+            self.entry.next_attempt = None
+
+    def fail(self, error: str) -> None:
+        if self.active:
+            self.entry.failures = max(self.entry.failures, 1)
+            self.entry.last_error = error[:200]
+            self.entry.next_attempt = None
 
 
 class ProviderManager:
@@ -489,6 +517,9 @@ class ProviderManager:
         return self._http
 
     async def _poll(self, entry: _Entry) -> None:
+        if entry.simulation is None and isinstance(entry.provider, PushProvider):
+            await self._listen(entry, entry.provider)
+            return
         while True:
             if entry.next_attempt is not None and entry.next_attempt > self._clock.now():
                 await self._clock.sleep_until(entry.next_attempt)
@@ -501,6 +532,21 @@ class ProviderManager:
                 entry.task = None
                 log.debug("provider %s idle", entry.key)
                 return
+
+    async def _listen(self, entry: _Entry, provider: PushProvider[Any]) -> None:
+        """Run a push provider's ``listen`` until cancelled, retrying with backoff."""
+        while True:
+            if entry.failures and entry.next_attempt is not None:
+                await self._clock.sleep_until(entry.next_attempt)
+            entry.last_attempt = self._clock.now()
+            sink = _Sink(self, entry)
+            try:
+                await provider.listen(sink)
+                raise ConnectionError("the source stopped sending")  # noqa: TRY301
+            except Exception as exc:  # noqa: BLE001 - recorded like a failed fetch
+                self._record_failure(entry, exc)
+            finally:
+                sink.active = False
 
     async def _attempt(self, entry: _Entry) -> None:
         provider = entry.provider
@@ -544,16 +590,23 @@ class ProviderManager:
             ) from None
         return fetch.result()
 
-    def _record_success(self, entry: _Entry, value: Any) -> None:  # noqa: ANN401
+    def _record_success(
+        self,
+        entry: _Entry,
+        value: Any,  # noqa: ANN401
+        at: datetime | None = None,
+        *,
+        pushed: bool = False,
+    ) -> None:
         now = self._clock.now()
         provider = entry.provider
         previous = entry.snapshot
         source = SIMULATED if entry.simulation is not None else provider.source
-        snapshot = Snapshot(value, now, source, provider.stale_after)
+        snapshot = Snapshot(value, min(at, now) if at else now, source, provider.stale_after)
         entry.snapshot = snapshot
         entry.failures = 0
         entry.last_error = None
-        entry.next_attempt = now + provider.refresh_interval
+        entry.next_attempt = None if pushed else now + provider.refresh_interval
         changed = (
             previous is None
             or previous.value != value

@@ -203,3 +203,36 @@ board.
   bootloader 0x0, partitions 0x8000, `boot_app0.bin` 0xe000, app 0x10000
   (`default_8MB.csv`). `esptool merge_bin --flash_mode dio` produced a
   1,047,520-byte image.
+
+## Findings from the CrowPanel 5.0" HMI build (2026-11-29)
+
+Build-time and source facts from `crowpanel-50-hmi`; nothing tried on a
+board.
+
+- **LovyanGFX 1.3.0** (registry, 2026-11-06; `library.json`: MIT AND
+  BSD-2-Clause; `license.txt` holds only FreeBSD/BSD and MIT texts) builds
+  with Arduino core 2.0.17. Its ESP32-S3 `Bus_RGB` allocates one contiguous
+  PSRAM framebuffer of `width × 2 × height` bytes (768,000 for 800×480),
+  returned by `getDMABuffer()`, which GDMA scans in a loop; the line pitch is
+  `(width + 3) & ~3` pixels, i.e. exactly the protocol stride for 800 px.
+  `rgb565sig_tbl` sends the first byte of each pixel on `pin_data[8..15]`
+  (G3–R4), so memory holds RGB565 high byte first: protocol RGB565 copies in
+  unchanged (confirms the earlier `swap565_t` reading).
+- **No cache write-back in LovyanGFX's Bus_RGB.** The firmware calls
+  `Cache_WriteBack_Addr` over the changed lines after each frame or region.
+  Whether that is needed and sufficient is unverified.
+- **Elecrow's V3.0 example is not on upstream LovyanGFX.** It builds with a
+  LovyanGFX copied into Elecrow's repo (`file://../Arduino/libraries/LovyanGFX`)
+  and calls `bus.getFrameBuffer(0/1)` and `bus.presentFrameBuffer()` (double
+  buffering for LVGL); upstream 1.3.0's ESP32-S3 `Bus_RGB` has neither. The pin list and timings
+  were taken from it; the API was not.
+- **esp_websocket_client in ESP-IDF 4.4** passes the upgrade headers via the
+  `headers` string and the subprotocol via `subprotocol`; frames bigger than
+  `buffer_size` arrive as several events with `payload_offset`/`payload_len`;
+  the close frame (opcode 8) arrives as a data event; the HTTP status of a
+  refused upgrade is not reported (PROTOCOL-NOTES N14).
+- **MT9201 backlight driver** (CrowPanel 5.0" U4): the datasheet text
+  (Aerosemi, via <https://m.eeworld.com.cn/datasheet_new_part/MT9201,aerosemi,22616147.html>)
+  specifies EN as enable and brightness input for 20 kHz–1 MHz PWM. The
+  original PDF was not read; the firmware uses 25 kHz and has an on/off
+  fallback flag.

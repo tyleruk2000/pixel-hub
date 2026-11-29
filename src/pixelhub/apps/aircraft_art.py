@@ -123,3 +123,8 @@ def arrow(octant: int) -> Bitmap:
     mask = Image.new("L", (7, 7), 0)
     mask.putdata([255 if c == "#" else 0 for row in rows for c in row])
     return _bitmap_of(mask.rotate(-90 * (octant // 2)))
+
+
+def outline(kind: Silhouette) -> tuple[Polygon, ...]:
+    """The polygons of ``kind`` (nose up, about 15 units across) for vector drawing."""
+    return _SHAPES[kind]

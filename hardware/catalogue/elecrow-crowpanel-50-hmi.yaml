@@ -81,14 +81,29 @@ power: "DC 5 V 2 A via USB-C or UART header; HM3416B regulator (schematic U1). B
 battery_support: "BAT connector, 3.7-4.2 V (wiki); 4054A charger (schematic U26). No battery-voltage ADC net found in the V3.0 schematic."
 firmware_target:
   platformio_env: crowpanel-50-hmi
-  state: planned
+  state: compiles
   transport: push+pull
 required_libraries:
   - name: LovyanGFX
     platformio: lovyan03/LovyanGFX
-    version_seen: "1.3.0 (library.json at master, 2026-11-05); Elecrow's Advance example pins 1.2.26"
-    licence: MIT AND BSD-2-Clause (library.json)
-    purpose: RGB parallel bus, PSRAM framebuffer, GT911 driver (lgfx::Touch_GT911)
+    version_seen: "1.3.0 (pinned in firmware/platformio.ini; Bus_RGB/Panel_RGB source read in that version)"
+    licence: MIT AND BSD-2-Clause (library.json; license.txt has FreeBSD and MIT texts only)
+    purpose: "RGB parallel bus and its single PSRAM framebuffer (Bus_RGB::getDMABuffer). The firmware writes protocol RGB565 into it directly and does not use LovyanGFX drawing or touch."
+  - name: ArduinoJson
+    platformio: bblanchon/ArduinoJson
+    version_seen: "7.4.3 (pinned)"
+    licence: MIT
+    purpose: Protocol JSON documents
+  - name: WiFiManager
+    platformio: tzapu/WiFiManager
+    version_seen: "2.0.17 (pinned)"
+    licence: MIT
+    purpose: Soft-AP captive portal
+  - name: Arduino core for ESP32 (incl. ESP-IDF 4.4 esp_websocket_client)
+    platformio: "platformio/espressif32 7.1.3 (Arduino core 2.0.17)"
+    version_seen: "2.0.17 (pinned through the platform version)"
+    licence: LGPL-2.1-or-later (core); Apache-2.0 (ESP-IDF, esp_websocket_client)
+    purpose: Wi-Fi, HTTPClient, WebSocket push client, NVS, mDNS, LEDC PWM, ROM tinfl
 flashing:
   - "Elecrow ships factory images and Arduino, ESP-IDF, PlatformIO, ESPHome and MicroPython examples per hardware revision (example/V1.0_and_V2.0, example/V3.0)."
   - "Elecrow's V3.0 PlatformIO example uses the pioarduino platform release 55.03.38 and a huge_app partition table."
@@ -100,7 +115,10 @@ known_limitations:
   - "The RGB peripheral reads the PSRAM framebuffer continuously; heavy PSRAM traffic (Wi-Fi buffers, decoding) can cause visible drift or tearing. ESP-IDF's RGB driver offers bounce buffers in internal RAM for this; LovyanGFX's Bus_RGB does not expose them. Treat as a risk to test on hardware."
   - "The V3.0 schematic also has resistive-touch nets (TP_X+/TP_X-/TP_Y+/TP_Y-), probably from a shared PCB design; Elecrow lists this model as capacitive. Confirm which touch layer the delivered unit has."
 unknowns:
-  - "Whether MT9201 EN accepts PWM for dimming (brightness_control is assumed on/off only until tested)."
+  - "Whether PWM dimming on GPIO2 works on this board. The MT9201 datasheet (Aerosemi; text via https://m.eeworld.com.cn/datasheet_new_part/MT9201,aerosemi,22616147.html) specifies EN as enable and brightness input for a 20 kHz-1 MHz PWM signal; the firmware uses 25 kHz LEDC PWM by default (build flag PIXELHUB_BACKLIGHT_PWM=0 for on/off). Not tried on hardware."
+  - "Whether the CPU cache write-back the firmware does after drawing (Cache_WriteBack_Addr) is needed and sufficient for the LCD DMA to see new pixels without tearing artefacts; LovyanGFX 1.3.0 Bus_RGB does none."
+  - "Whether GT911 coordinates on all revisions are already in panel orientation (Elecrow's V3.0 example clamps them to 800x480 without transform; the firmware does the same)."
+  - "V1.0/V2.0 touch without the PCA9557 reset sequence: probed directly at 0x5D/0x14; untested."
   - "Exact differences between V2.0 and V3.0 beyond the touch timing control."
   - "Real Wi-Fi throughput while the RGB panel is scanning out of PSRAM."
 evidence:

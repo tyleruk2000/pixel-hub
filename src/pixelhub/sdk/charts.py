@@ -84,7 +84,7 @@ def line_chart(
                 if style.eink:
                     pen.polygon(shape, fill=style.text, pattern=Pattern.DOTS)
                 else:
-                    pen.polygon(shape, fill=mix(style.background, ink, 0.22))
+                    pen.shaded(shape, mix(style.panel, ink, 0.32), mix(style.panel, ink, 0.04))
             pen.line(run, ink, width)
     return scale
 
@@ -238,10 +238,12 @@ def polar_grid(
             s = max(5.0, plot.r / 14)
             pen.polygon([(top[0], top[1] - s * 1.6), (top[0] - s, top[1] + s * 0.2), (top[0] + s, top[1] + s * 0.2)], fill=style.text if style.eink else style.muted)
     size = m.label_for(style) if style.eink else m.small
-    for fraction, label in rings:
-        if not label:
+    last = -1.0
+    for fraction, label in sorted(rings):
+        if not label or (fraction - last) * plot.r < size * 1.4:
             continue
-        x, y = plot.xy(135, fraction)
+        last = fraction
+        x, y = plot.xy(160, fraction)
         draw_text(canvas, style, round(x) + 3, round(y) + cap(size) + 2, label, size, color=style.muted)
     if north:
         x, y = plot.xy(0, 1.0)

@@ -324,8 +324,8 @@ static void test_gesture_tap_and_long_press() {
   d.stroke(0, 200, 100, 100, 130, 100);
   TEST_ASSERT_EQUAL_size_t(0, d.events.size());
 
-  Trace e;  // wandering finger never long-presses
-  e.stroke(0, 1000, 100, 100, 120, 100);
+  Trace e;  // a finger that has moved > 16 px by 600 ms is no long press
+  e.stroke(0, 1000, 100, 100, 140, 100);
   TEST_ASSERT_EQUAL_size_t(0, e.events.size());
 }
 

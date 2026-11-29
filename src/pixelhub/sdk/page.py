@@ -75,11 +75,16 @@ def page_layout(
     return PageLayout(Rect(m.margin, top, inner, header_h), body, foot, size, below)
 
 
-def updated_text(at: datetime, ctx: RenderContext) -> str:
+def clock_text(at: datetime, ctx: RenderContext) -> str:
+    """``at`` as the owner reads times: ``14:05`` or ``2:05 pm``, in their zone."""
     local = ctx.preferences.localize(at)
     if ctx.preferences.hour_format == 12:  # noqa: PLR2004
-        return f"Updated {local.hour % 12 or 12}:{local.minute:02d} {'am' if local.hour < 12 else 'pm'}"  # noqa: PLR2004
-    return f"Updated {local:%H:%M}"
+        return f"{local.hour % 12 or 12}:{local.minute:02d} {'am' if local.hour < 12 else 'pm'}"  # noqa: PLR2004
+    return f"{local:%H:%M}"
+
+
+def updated_text(at: datetime, ctx: RenderContext) -> str:
+    return f"Updated {clock_text(at, ctx)}"
 
 
 def draw_page(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 import math
 from collections.abc import Callable
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from pixelhub.registry import InstalledApp
     from pixelhub.sdk import DataSubscription, Provider
     from pixelhub.sdk.events import AppEvent
+    from pixelhub.sdk.sources import JsonValue, SourceRef
 
 T = TypeVar("T")
 
@@ -53,6 +55,8 @@ class AppServices:
     providers: ProviderManager | None = None
     secrets: Callable[[str], str | None] = _no_secrets
     events: Callable[[AppEvent], None] = _no_events
+    sources: Callable[[SourceRef], Provider[JsonValue]] | None = None
+    """Resolves an app's ``SourceRef`` (MQTT, Home Assistant, custom sources)."""
 
 
 class AppStartError(RuntimeError):
@@ -159,7 +163,7 @@ class AppRuntime:
             subscription.close()
 
     def _app_context(self) -> AppContext:
-        return AppContext(
+        context = AppContext(
             self._clock.now(),
             self._env.preferences,
             self.request_render,
@@ -169,6 +173,9 @@ class AppRuntime:
             self._services.events,
             self.app_id,
         )
+        if self._services.sources is None:
+            return context
+        return dataclasses.replace(context, _resolve_source=self._services.sources)
 
     async def _start(self) -> None:
         plugin = self.app.plugin

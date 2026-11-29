@@ -10,6 +10,7 @@ A summary for users and contributors, not legal advice.
 | `lib/pixelhub_platform/` (ESP32 glue) | MIT |
 | `src/app.cpp`, `src/main.cpp`, `src/board.h` | MIT |
 | `src/boards/crowpanel_579_epaper/` | MIT as written, but it links GxEPD2 (GPL-3.0): see below |
+| `src/boards/crowpanel_50_hmi/` | MIT (links LovyanGFX, MIT AND BSD-2-Clause) |
 | `test/`, `scripts/` | MIT |
 
 The 5×7 font in `pixelhub_core/src/pixelhub/font5x7.cpp` was typed in for
@@ -27,6 +28,8 @@ PlatformIO package pinned to an exact version in `platformio.ini`.
 | ArduinoJson (`bblanchon/ArduinoJson`) | 7.4.3 | MIT | all |
 | WiFiManager (`tzapu/WiFiManager`) | 2.0.17 | MIT | all ESP32 builds |
 | GxEPD2 (`zinggjm/GxEPD2`) | 1.6.9 | **GPL-3.0** | `crowpanel-579-epaper` only |
+| LovyanGFX (`lovyan03/LovyanGFX`) | 1.3.0 | MIT AND BSD-2-Clause (`library.json`; `license.txt`: FreeBSD for LovyanGFX, plus the MIT/BSD notices of the Adafruit_ILI9341, Adafruit_GFX and TFT_eSPI code it derives from) | `crowpanel-50-hmi` only |
+| `esp_websocket_client` (ESP-IDF 4.4, inside the Arduino core) | as bundled | Apache-2.0 | `crowpanel-50-hmi` |
 | miniz `tinfl` | chip ROM | (ROM code; not linked from source) | ESP32-S3 builds call the ROM copy |
 | miniz 3.0.2 (`richgel999/miniz`) | 3.0.2 | MIT | host tests only, never in firmware |
 | Unity (`throwtheswitch/Unity`) | 2.6.1 | MIT | host tests only |
@@ -58,5 +61,14 @@ build link GxEPD2 (GPL-3.0). Consequences:
   make this board's binary MIT + LGPL like the others.
 - Do not copy GxEPD2 source into this repository.
 
-Other boards (none built yet) do not link GxEPD2; their binaries would be
-MIT (PixelHub, ArduinoJson, WiFiManager) plus the LGPL/Apache Arduino core.
+## The CrowPanel 5.0" HMI binary stays MIT-compatible
+
+`crowpanel-50-hmi` links LovyanGFX 1.3.0, whose `license.txt` contains only
+FreeBSD (2-clause BSD) and MIT texts (checked: no GPL text in it). Of its
+bundled fonts only the GLCD 5×7 font (from Adafruit GFX, BSD) is linked;
+the IPA and efont font files, which carry other licences, are not in the
+binary (checked with `nm` on the build). The binary is therefore PixelHub
+(MIT), ArduinoJson and WiFiManager (MIT), LovyanGFX (MIT/BSD), plus the
+Arduino core (LGPL-2.1, Apache-2.0 ESP-IDF). Ship the BSD/MIT notices from
+LovyanGFX's `license.txt` with it; the LGPL part is satisfied by this public
+source. No GPL code is linked.

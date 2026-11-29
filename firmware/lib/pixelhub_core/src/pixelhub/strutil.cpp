@@ -186,13 +186,27 @@ bool is_semver(const char* s) {
       ++p;
     }
   }
-  if (*p == '\0') return true;
-  if (*p != '-' && *p != '+') return false;
-  ++p;
-  if (*p == '\0') return false;
-  for (; *p; ++p)
-    if (!(b64url_char(*p) || *p == '.') || *p == '_') return false;
-  return true;
+  // Spec (N6 resolution): (-pre)?(+build)? with [0-9A-Za-z.-]+ each.
+  auto suffix = [&p](char lead) {
+    if (*p != lead) return true;
+    ++p;
+    if (*p == '\0' || *p == '+') return false;
+    for (; *p && *p != '+'; ++p)
+      if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+            *p == '.' || *p == '-'))
+        return false;
+    return true;
+  };
+  if (!suffix('-')) return false;
+  if (*p == '+') {
+    ++p;
+    if (*p == '\0') return false;
+    for (; *p; ++p)
+      if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+            *p == '.' || *p == '-'))
+        return false;
+  }
+  return *p == '\0';
 }
 
 bool normalise_base_url(const char* in, char* out, size_t cap) {

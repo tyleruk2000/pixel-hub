@@ -25,9 +25,14 @@ uint64_t wake_gpio_mask();
 size_t buttons_in_mask(uint64_t gpio_mask, pixelhub::Button* out, size_t cap);
 bool is_pressed(pixelhub::Button b);
 
-// Local actions on a 5 s hold right after boot or wake.
-constexpr pixelhub::Button kFactoryResetButton = pixelhub::Button::Menu;
-constexpr pixelhub::Button kPortalButton = pixelhub::Button::Back;
+// Local action requested by holding something right after boot or wake
+// (board-specific: buttons on the e-paper, the touch screen on the LCD).
+enum class BootRequest : uint8_t { None, Portal, FactoryReset };
+BootRequest boot_request();
+
+// One touch sample: returns false when the controller has no new data
+// (keep the previous state); else `down` and native (x, y).
+bool read_touch(bool& down, uint16_t& x, uint16_t& y);
 
 // Called after display().sleep(), just before esp_deep_sleep_start().
 void before_deep_sleep();

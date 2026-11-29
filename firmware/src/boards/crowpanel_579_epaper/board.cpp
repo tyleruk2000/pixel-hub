@@ -190,6 +190,26 @@ bool is_pressed(Button btn) {
   return false;
 }
 
+namespace {
+bool held(Button b, uint32_t ms) {
+  const uint32_t start = millis();
+  while (is_pressed(b)) {
+    if (millis() - start >= ms) return true;
+    delay(20);
+  }
+  return false;
+}
+}  // namespace
+
+// Hold MENU 5 s: factory reset. Hold EXIT 5 s: Wi-Fi portal.
+BootRequest boot_request() {
+  if (is_pressed(Button::Menu) && held(Button::Menu, 5000)) return BootRequest::FactoryReset;
+  if (is_pressed(Button::Back) && held(Button::Back, 5000)) return BootRequest::Portal;
+  return BootRequest::None;
+}
+
+bool read_touch(bool&, uint16_t&, uint16_t&) { return false; }  // no touch layer
+
 void before_deep_sleep() {
 #if PIXELHUB_EPD_KEEP_POWER_IN_SLEEP
   if (g_display.powered()) {

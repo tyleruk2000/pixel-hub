@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [crowpanel-579-epaper]
+        env: [crowpanel-579-epaper, crowpanel-50-hmi]
     defaults:
       run:
         working-directory: firmware
@@ -85,6 +85,10 @@ jobs:
              "$b/${{ matrix.env }}.merged.bin" "$out/"
           cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
           cp LICENSING.md "$out/"
+          # Third-party licence texts that must travel with the binary.
+          lib=".pio/libdeps/${{ matrix.env }}"
+          [ -f "$lib/LovyanGFX/license.txt" ] && cp "$lib/LovyanGFX/license.txt" "$out/LovyanGFX-license.txt"
+          [ -f "$lib/GxEPD2/LICENSE" ] && cp "$lib/GxEPD2/LICENSE" "$out/GxEPD2-LICENSE"
           (cd "$out" && sha256sum *.bin > SHA256SUMS)
       - name: Upload binaries
         uses: actions/upload-artifact@v7

@@ -11,8 +11,11 @@ from pixelhub.sdk.events import AppEvent, PriorityName
 from pixelhub.sdk.profiles import RenderProfile
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
+
     from pixelhub.devices.capabilities import DisplayCapabilities
     from pixelhub.providers import Provider, ProviderKey, ProviderStatus, Snapshot
+    from pixelhub.sdk.sources import SourceRef
 
 T = TypeVar("T")
 
@@ -137,6 +140,10 @@ def _no_events(_event: AppEvent) -> None:
     return None
 
 
+def _no_sources(ref: SourceRef) -> Provider[JsonValue]:
+    raise RuntimeError(f"no live data sources here (resolving {ref.kind!r})")
+
+
 @dataclass(frozen=True, slots=True)
 class AppContext:
     """Passed to ``AppPlugin.start``: where an app gets its data and credentials.
@@ -158,6 +165,9 @@ class AppContext:
     _emit_event: Callable[[AppEvent], None] = field(default=_no_events, repr=False)
     app_id: str = "app"
     """The app this context belongs to (the ``source`` of the events it emits)."""
+    _resolve_source: Callable[[SourceRef], Provider[JsonValue]] = field(
+        default=_no_sources, repr=False
+    )
 
     def __post_init__(self) -> None:
         _require_aware(self.now)
@@ -177,6 +187,16 @@ class AppContext:
             (lambda _snapshot: self._request_render()) if render_on_change else None
         )
         return self._subscribe(provider, on_change)
+
+    def subscribe_source(
+        self, ref: SourceRef, *, render_on_change: bool = True
+    ) -> DataSubscription[JsonValue]:
+        """Share an owner-configured source (MQTT topic, Home Assistant entity, custom
+        source): PixelHub resolves ``ref`` with the connection set up under Settings. The
+        provider id it resolves to (``pixelhub.sdk.sources.SOURCE_PROVIDERS``) must be in
+        ``manifest.required_providers``. Raises ``LookupError`` for an unknown custom
+        source."""
+        return self.subscribe(self._resolve_source(ref), render_on_change=render_on_change)
 
     def secret(self, name: str) -> str | None:
         """The stored credential ``name``, or None if the owner has not set it.

@@ -45,6 +45,8 @@ ApiResult PullCycle::with_retry(F&& call) {
 void PullCycle::note_response(const ApiResult& r, Settings& settings, WakeState& state,
                               bool authenticated) {
   if (r.http <= 0) return;
+  if (r.outcome == ApiOutcome::RateLimited && rate_limit_s_ == 0)
+    rate_limit_s_ = r.retry_after_s() ? r.retry_after_s() : poll_interval(settings);
   // Set the clock from the HTTP Date header (1 s resolution is enough, §4).
   if (r.meta.has_date) {
     const int64_t now = d_.clock.now_s();
@@ -70,6 +72,13 @@ bool PullCycle::handle_unauthorized(const ApiResult& r, Settings& settings, Wake
   state.config_dirty = true;
   state.commands.clear();
   return true;
+}
+
+CycleResult PullCycle::rate_limited(const Settings& settings) {
+  CycleResult out;
+  out.outcome = CycleResult::Outcome::Ok;
+  out.sleep_s = next_poll_sleep_s(true, rate_limit_s_, poll_interval(settings), caps_.min_refresh_interval_s);
+  return out;
 }
 
 CycleResult PullCycle::fail(Settings& settings, WakeState& state, const char* code) {
@@ -224,10 +233,12 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
     return out;
   }
 
+  rate_limit_s_ = 0;
   // 0. Same server as at pairing? (§11) — before the token is sent anywhere.
   ServerInfo info;
   ApiResult r = with_retry([&] { return d_.api.get_info(info); });
   note_response(r, settings, state, false);
+  if (rate_limit_s_) return rate_limited(settings);
   if (r.outcome != ApiOutcome::Ok) return fail(settings, state, "info_failed");
   if (std::strcmp(info.server_id, settings.server_id) != 0) {
     if (!state.server_changed_shown) {
@@ -246,6 +257,7 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
   // 1. Config when unknown or changed.
   if (!settings.has_config || state.config_dirty) {
     if (!fetch_config(settings, state, r)) {
+      if (rate_limit_s_) return rate_limited(settings);
       if (handle_unauthorized(r, settings, state)) {
         out.outcome = CycleResult::Outcome::Unpaired;
         return out;
@@ -262,6 +274,7 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
 
   // 3. Input before the frame, so a press can change what is fetched next.
   post_input(settings, state);
+  if (rate_limit_s_) return rate_limited(settings);
 
   // 4. Frame.
   uint32_t next_poll = poll_interval(settings);
@@ -302,8 +315,7 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
       out.outcome = CycleResult::Outcome::Unpaired;
       return out;
     } else if (r.outcome == ApiOutcome::RateLimited) {
-      next_poll = r.retry_after_s() ? r.retry_after_s() : next_poll;
-      has_next_poll = true;
+      return rate_limited(settings);
     } else {
       return fail(settings, state, "frame_failed");
     }
@@ -321,6 +333,12 @@ CycleResult PullCycle::run(Settings& settings, WakeState& state, WakeReason reas
   if (!settings.paired) {
     out.outcome = CycleResult::Outcome::Unpaired;
     return out;
+  }
+  if (rate_limit_s_) {
+    // The wake ends here anyway; sleep at least Retry-After.
+    hold_s = 0;
+    has_next_poll = true;
+    if (next_poll < rate_limit_s_) next_poll = rate_limit_s_;
   }
 
   state.consecutive_failures = 0;

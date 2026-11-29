@@ -104,15 +104,14 @@ def value_tile(
     sub_room = (cap(sub_size) + m.gap // 2) if sub else 0
     room_h = inner.bottom - y - m.gap // 2 - sub_room
     text = value if value is not None else "--"
-    unit_size = 0
-    unit_w = 0
     size = fit_size(text, inner.width, max_size=round(m.em * 3), max_cap=room_h, weight="semibold")
-    if unit:
-        unit_size = max(label_size, size // 2)
-        unit_w = width_of(unit, unit_size) + m.gap // 2
-        size = fit_size(
-            text, inner.width - unit_w, max_size=size, max_cap=room_h, weight="semibold"
-        )
+    unit_size = 0
+    while unit and size > label_size:
+        unit_size = max(label_size, round(size * 0.42))
+        used = width_of(text, size, "semibold") + m.gap // 3 + width_of(unit, unit_size)
+        if used <= inner.width:
+            break
+        size -= 1
     base = y + m.gap // 2 + cap(size) + max(0, (room_h - cap(size)) // 3)
     ink = style.text if value is not None else style.faint
     x_end = inner.x + draw_text(

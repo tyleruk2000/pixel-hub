@@ -67,6 +67,10 @@ class PullCycle {
   void post_input(Settings& settings, WakeState& state);
   void post_status(Settings& settings, WakeState& state, WakeReason reason);
   CycleResult fail(Settings& settings, WakeState& state, const char* code);
+  // §5.1 (N12): a 429 not resolved within the wake ends it with a sleep of
+  // Retry-After (clamped); not a failed wake.
+  CycleResult rate_limited(const Settings& settings);
+  uint32_t rate_limit_s_ = 0;  // set by note_response on a final 429
 
   PullDeps d_;
   const Capabilities& caps_;

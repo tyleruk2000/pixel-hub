@@ -25,6 +25,13 @@ pixelhub = "pixelhub.cli:main"
 mdns = [
     "zeroconf>=0.136",
 ]
+mqtt = [
+    "paho-mqtt>=2.1",
+]
+broker = [
+    "amqtt>=0.12.2",
+    "paho-mqtt>=2.1",
+]
 
 [dependency-groups]
 dev = [
@@ -33,6 +40,8 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-psutil>=7.2.2.20261122",
+    "paho-mqtt>=2.1",
+    "amqtt>=0.12.2",
 ]
 
 [build-system]
@@ -95,6 +104,10 @@ strict = true
 python_version = "3.11"
 files = ["src", "tests", "scripts"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["amqtt.*"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "tests.*"

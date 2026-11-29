@@ -179,6 +179,8 @@ struct FakeServer {
   bool corrupt_crc = false;
   uint32_t width = 792;
   int frame_429_retry = 0;
+  std::string limit_path;  // any other endpoint answering 429
+  int limit_retry = 0;
   int frame_calls = 0;
   static bool send_date;  // a fixed Date pins the device clock to 12:00
 
@@ -231,6 +233,11 @@ struct FakeServer {
     }
     if (down >= 500) return error(down, "unavailable");
     const std::string path = q.path;
+    if (!limit_path.empty() && path == limit_path) {
+      Response e = error(429, "rate_limited");
+      e.headers.push_back({"Retry-After", std::to_string(limit_retry)});
+      return e;
+    }
     if (path == "info")
       return json(200, "{\"server_id\":\"" + server_id +
                            "\",\"name\":\"PixelHub\",\"version\":\"0.1.0\",\"protocol_versions\":[1],"
@@ -729,6 +736,33 @@ static void test_pull_rate_limited_frame() {
   TEST_ASSERT_EQUAL(1, rig.server.frame_calls - 1);  // not retried in the wake (Retry-After > 10 s)
 }
 
+static void test_pull_rate_limited_other_endpoints() {
+  // N12: a long 429 on config/input/status ends the wake with Retry-After,
+  // not a failed wake; a short one is waited out once.
+  for (const char* path : {"config", "input", "status", "info"}) {
+    auto owner = std::make_unique<Rig>();
+    Rig& rig = *owner;
+    rig.pair();
+    InputEvent e;
+    rig.state.inputs.push(e);
+    rig.server.limit_path = path;
+    rig.server.limit_retry = 120;
+    CycleResult r = rig.wake();
+    TEST_ASSERT_EQUAL_MESSAGE(CycleResult::Outcome::Ok, r.outcome, path);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(120, r.sleep_s, path);
+    TEST_ASSERT_EQUAL_UINT32(0, rig.state.consecutive_failures);
+    TEST_ASSERT_EQUAL(1, rig.http.count(path));  // not retried within the wake
+    if (std::string(path) == "input") {
+      TEST_ASSERT_EQUAL_size_t(1, rig.state.inputs.size());  // kept for next wake
+      TEST_ASSERT_EQUAL(0, rig.http.count("frame"));
+    }
+    rig.server.limit_retry = 3;  // short: waited once, then retried
+    rig.http.log.clear();
+    r = rig.wake();
+    TEST_ASSERT_TRUE(rig.http.count(path) >= 2);
+  }
+}
+
 // ---- Push session --------------------------------------------------------------
 
 struct PushRig {
@@ -990,6 +1024,7 @@ int main(int, char**) {
   RUN_TEST(test_pull_input_before_frame);
   RUN_TEST(test_pull_rejects_bad_frames);
   RUN_TEST(test_pull_rate_limited_frame);
+  RUN_TEST(test_pull_rate_limited_other_endpoints);
   RUN_TEST(test_push_session_frames_and_acks);
   RUN_TEST(test_push_session_commands_and_config);
   RUN_TEST(test_push_session_close_codes_and_heartbeat);

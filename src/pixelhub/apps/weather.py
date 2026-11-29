@@ -13,6 +13,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from pixelhub.apps import weather_hires as hires
 from pixelhub.apps.weather_icons import LARGE, SMALL, condition_text, icon_for
 from pixelhub.providers.openmeteo import (
     ATTRIBUTION,
@@ -37,6 +38,7 @@ from pixelhub.sdk import (
     Preferences,
     Rect,
     RenderContext,
+    RenderProfile,
     Row,
     draw_data_notice,
     draw_frame,
@@ -44,6 +46,8 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_data_notice, draw_page_notice
 from pixelhub.sdk.screen import ACCENT, CAUTION, FAINT, LABEL, TEXT, fit_text
 from pixelhub.sdk.widgets import MISSING, draw_rows, draw_sparkline, page_index
 
@@ -174,6 +178,8 @@ class WeatherApp(AppPlugin[WeatherConfig]):
         min_width=64,
         min_height=32,
         frame_interval=1.0,
+        profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
+        suits=("led_matrix", "browser", "eink", "lcd", "oled", "amoled"),
         required_providers=(OpenMeteoForecast.id,),
         attribution=ATTRIBUTION,
         attribution_url=ATTRIBUTION_URL,
@@ -267,6 +273,9 @@ class WeatherApp(AppPlugin[WeatherConfig]):
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         self._units = self.config.units or ctx.preferences.units
         self._timezone = ctx.preferences.timezone
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._render_hires(canvas, ctx)
+            return
         if self._place is None:
             body = draw_frame(canvas, ctx, title="WEATHER", rule=CAUTION)
             draw_notice(canvas, body, "SET LOCATION", ["IN THE WEB UI", "UNDER SETTINGS"])
@@ -300,6 +309,39 @@ class WeatherApp(AppPlugin[WeatherConfig]):
             self._draw_hourly(canvas, body, forecast, ctx.now, compact=compact)
         else:
             self._draw_daily(canvas, body, forecast, ctx.now, compact=compact)
+
+    def _render_hires(self, canvas: Canvas, ctx: RenderContext) -> None:
+        """One rich page on colour screens, a calm one on paper (``weather_hires``)."""
+        style = style_for(ctx)
+        place = self._place.name.title() if self._place else ""
+        snapshot = self._forecast.snapshot if self._forecast is not None else None
+        data = Freshness.of(self._forecast, ctx.now)
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title="Weather",
+            context=place,
+            footer="Open-Meteo.com",
+            data=data if self._place is not None else None,
+            updated=snapshot.fetched_at if snapshot else None,
+        )
+        if self._place is None:
+            draw_page_notice(canvas, style, body, "Set your location", ["Settings, in the web UI"])
+        elif snapshot is None:
+            draw_page_data_notice(canvas, style, body, data)
+        else:
+            wx = hires.Wx(snapshot.value, self._units == "imperial", ctx)
+            (hires.draw_paper if style.eink else hires.draw_colour)(canvas, style, body, wx)
+        apply_burn_in_shift(canvas, ctx)
+
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        """Paper: when new data is due or the hour turns; other displays tick normally."""
+        if ctx.profile is not RenderProfile.EINK:
+            return None
+        snapshot = self._forecast.snapshot if self._forecast is not None else None
+        fetched = snapshot.fetched_at if snapshot else None
+        return hires.paper_next_change(fetched, ctx.now, OpenMeteoForecast.refresh_interval)
 
     def _local(self, at: datetime) -> datetime:
         return at.astimezone(self._timezone) if self._timezone else at.astimezone()
