@@ -47,6 +47,8 @@ def _say(message: str) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    import logging  # noqa: PLC0415
+
     import httpx  # noqa: PLC0415 - keep other commands' start-up light
 
     from pixelhub.devices.profiles import UnknownProfileError, parse_profile  # noqa: PLC0415
@@ -67,6 +69,7 @@ def run(args: argparse.Namespace) -> int:
     if args.device_id:
         caps = caps.model_copy(update={"id": args.device_id})
     state = args.state or Path(f"virtual-{profile.id}.json")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per request is noise here
     with httpx.Client(base_url=args.server.rstrip("/"), timeout=60) as http:
         device = VirtualDevice(http, caps, state_file=state)
         try:
@@ -76,9 +79,8 @@ def run(args: argparse.Namespace) -> int:
                 )
             config = device.fetch_config()
             mode = config["mode"] if args.mode == "auto" else args.mode
-            _say(
-                f"Paired as {config['name']}: {mode}, {config['pixel_format']}, {config['compression']}"
-            )
+            fmt, compression = config["pixel_format"], config["compression"]
+            _say(f"Paired as {config['name']}: {mode}, {fmt}, {compression}")
             count = 0
 
             def saved(frame_id: int) -> None:

@@ -43,7 +43,7 @@ MODE_COLORS: dict[str, RGB] = {
     "tram": (95, 181, 38),
 }
 SHORT_NAMES: dict[str, str] = {
-    "hammersmith-city": "H'SMITH & CITY",
+    "hammersmith-city": "H'SMITH&CITY",
     "waterloo-city": "W'LOO & CITY",
     "elizabeth": "ELIZABETH",
 }

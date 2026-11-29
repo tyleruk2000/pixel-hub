@@ -61,7 +61,8 @@ SECRET_APP_KEY = "tfl_app_key"  # noqa: S105 - a credential's name, not its valu
 STOP_ID = re.compile(r"^[0-9A-Z]{4,20}$")
 LINE_ID = re.compile(r"^[a-z0-9-]{2,30}$")
 MAX_STOPS = 6
-DUE_SECONDS = 30
+DUE_SECONDS = 60
+"""TfL's own countdown shows "due" for the last minute."""
 GONE_SECONDS = -30
 ROW, COMPACT_ROW = 9, 8
 STOP_SUFFIXES = (
@@ -194,7 +195,7 @@ def stop_title(name: str | None, stop_id: str) -> str:
 
 def minutes_text(arrival: Arrival, now: datetime) -> str:
     seconds = (arrival.expected - now).total_seconds()
-    return "DUE" if seconds <= DUE_SECONDS else f"{int(seconds // 60)}M"
+    return "DUE" if seconds < DUE_SECONDS else f"{int(seconds // 60)}M"
 
 
 def live_arrivals(stop: StopArrivals, now: datetime) -> list[Arrival]:

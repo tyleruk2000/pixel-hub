@@ -153,6 +153,7 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
         assert result.json() == {
             "restored_apps": [
                 "aircraft",
+                "airport_board",
                 "animations",
                 "clock",
                 "countdown",
@@ -163,7 +164,9 @@ def test_backup_restore_round_trip(make_boot: Callable[..., BootConfig], tmp_pat
                 "satellites",
                 "sun_moon",
                 "testpattern",
+                "tfl",
                 "timers",
+                "uk_rail",
                 "weather",
                 "world_clocks",
             ],

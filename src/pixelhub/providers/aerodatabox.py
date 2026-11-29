@@ -165,7 +165,7 @@ def _flight(w: _WireFlight, *, arriving: bool) -> ScheduledFlight | None:
         status=w.status,
         arriving=arriving,
         other_code=_clean(other.iata) or _clean(other.icao),
-        other_name=_clean(other.shortName) or _clean(other.municipalityName) or _clean(other.name),
+        other_name=_clean(other.municipalityName) or _clean(other.shortName) or _clean(other.name),
         scheduled=scheduled,
         revised=m.revisedTime.at() if m.revisedTime else None,
         runway_time=m.runwayTime.at() if m.runwayTime else None,

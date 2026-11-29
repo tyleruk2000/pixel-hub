@@ -95,11 +95,12 @@ def _draw(
     date_size = max(MIN_SIZE, round(size * DATE_RATIO)) if face.date else 0
     line_gap = round(_cap(size) * 0.3)
     rule_gap = round(_cap(size) * 0.22)
+    rule = max(1, round(size / 60))
     block = len(lines) * _cap(size) + (len(lines) - 1) * line_gap
+    if ticker is not None or face.date:
+        block += rule_gap + (max(2, rule * 2) if ticker is not None else rule)
     if face.date:
-        block += 2 * rule_gap + _cap(date_size)
-    if ticker is not None:
-        block += 2 * rule_gap
+        block += rule_gap + _cap(date_size)
     top = (h - block) // 2
     time_width = Canvas.scaled_text_width(widest, size, weight="semibold")
     baseline = top
@@ -129,16 +130,15 @@ def _draw(
         baseline += line_gap
     baseline -= line_gap
     left = (w - time_width) // 2
-    rule = max(1, round(size / 60))
+    y = baseline + rule_gap
     if ticker is not None:
-        y = baseline + rule_gap
         bar = max(2, rule * 2)
         _ticker(canvas, (left, y, time_width, bar), face.second, ticker)
-        baseline = y + bar
+        y += bar
+    elif face.date:
+        canvas.rect(left, y, time_width, rule, date_colour, filled=True)
+        y += rule
     if face.date:
-        y = baseline + rule_gap
-        if ticker is None:
-            canvas.rect(left, y - rule // 2, time_width, rule, date_colour, filled=True)
         canvas.scaled_text(
             w // 2,
             y + rule_gap + _cap(date_size),

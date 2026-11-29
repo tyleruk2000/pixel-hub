@@ -10,9 +10,17 @@ import pytest
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.devices.encode import FLAG_FIRST, FLAG_LAST, KEYFRAME, REGION, quantise, unpack_header
 from pixelhub.devices.virtual import PushSession, UnpairedError, VirtualDevice
-from pixelhub.devices.wsclient import WebSocketClosedError
 from tests.apiclient import hub_of, running, wait_for
-from tests.devicekit import CounterApp, Transport, bump, caps, connect, device_http, pair
+from tests.devicekit import (
+    CounterApp,
+    Transport,
+    bump,
+    caps,
+    close_code,
+    connect,
+    device_http,
+    pair,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -67,7 +75,8 @@ def test_pair_approve_pull_304_revoke(client: TestClient, tmp_path: Path) -> Non
     first = device.wake()
     assert (first.status, first.refresh) == (200, "full")
     assert first.next_poll == 23  # the clock's next minute (21:47:38 -> 21:48:00) + 1 s
-    assert device.framebuffer is not None and device.framebuffer.size == (792, 272)
+    assert device.framebuffer is not None
+    assert device.framebuffer.size == (792, 272)
     assert device.framebuffer.getcolors() is not None  # black ink on white paper only
     assert {c for _, c in device.framebuffer.getcolors()} == {(0, 0, 0), (255, 255, 255)}
     second = device.wake()
@@ -105,7 +114,8 @@ def test_push_keyframe_region_and_latest_wins(client: TestClient) -> None:
         first = [unpack_header(m) for m in session.messages]
         assert first[0].type == KEYFRAME
         assert all(len(m) <= 4096 for m in session.messages)
-        assert first[0].flags & FLAG_FIRST and first[-1].flags & FLAG_LAST
+        assert first[0].flags & FLAG_FIRST
+        assert first[-1].flags & FLAG_LAST
 
         # No ack yet, so no credit: three renders arrive and only the newest may be sent.
         for _ in range(3):
@@ -132,7 +142,4 @@ def test_revoked_push_device_is_closed(client: TestClient) -> None:
         transport = Transport(session)
         device.push(transport, frames=1)
         assert client.post(f"/api/targets/{target_id}/revoke", json={}).status_code == 200
-        with pytest.raises(WebSocketClosedError) as closed:
-            while True:
-                transport.receive()
-    assert closed.value.code == 4001
+        assert close_code(transport) == 4001

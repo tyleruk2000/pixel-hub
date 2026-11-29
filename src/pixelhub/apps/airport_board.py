@@ -202,7 +202,7 @@ class AirportBoardConfig(BaseModel):
     @classmethod
     def _watch(cls, value: object) -> object:
         if isinstance(value, str):
-            value = value.replace(",", " ").split()
+            value = value.split(",")
         if isinstance(value, list):
             return list(dict.fromkeys("".join(str(v).upper().split()) for v in value if v))
         return value
@@ -400,10 +400,13 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
             if m.phase is Phase.FINAL and m.aircraft.callsign in self._watched:
                 eta = f" EST {max(1, round(m.eta_min))} MIN" if m.eta_min is not None else ""
                 due.append((m.label, f"{m.airline or ''} {self.field.code}{eta}".strip()))
-        due.extend(
+        live = {label for label, _ in due}
+        due.extend(  # scheduled "Approaching", unless already announced from its position
             (f.number, f"FROM {f.other_code or '--'} TO {self.field.code}")
             for f in self.flights("arrivals", now)
-            if f.status == "Approaching" and ({f.number, f.callsign} & self._watched)
+            if f.status == "Approaching"
+            and ({f.number, f.callsign} & self._watched)
+            and f.callsign not in live
         )
         for label, detail in due:
             if label not in self._announced and self._ctx is not None:
@@ -615,7 +618,7 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
         )
         ground = f"{len(board.on_ground)} ON GROUND" if board.on_ground else "NONE ON GROUND"
         compact = frame_layout(canvas.width, canvas.height).compact
-        message = "QUIET" if compact else "NO INBOUND TRAFFIC"
+        message = "NO TRAFFIC" if compact else "NO INBOUND TRAFFIC"
         draw_notice(canvas, body, message, [ground, last_text])
 
 

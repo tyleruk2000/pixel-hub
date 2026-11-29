@@ -219,7 +219,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             return
         key = ctx.secret(SECRET)
         if key is None:
-            self._problem = ("NO KEY", ["SET RDM_LDB_API_KEY", "SETTINGS > CREDENTIALS"])
+            self._problem = ("NO KEY", ["RDM_LDB_API_KEY", "SETTINGS > CREDENTIALS"])
             return
         self._subs = [
             ctx.subscribe(
@@ -373,7 +373,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         clock = ctx.now.astimezone(UK).strftime("%H:%M")
         if _key_rejected(data.error):
             body = draw_frame(canvas, ctx, title=crs, context=clock, rule=ALERT)
-            draw_notice(canvas, body, "KEY REJECTED", ["CHECK RDM_LDB_API_KEY", "AND BASE URL"])
+            draw_notice(canvas, body, "KEY REJECTED", ["RDM_LDB_API_KEY", "CHECK KEY AND BASE URL"])
             return
         snap = sub.snapshot
         if snap is None:
@@ -385,7 +385,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         compact = frame_layout(canvas.width, canvas.height).compact
         c = self.config
         if page.kind == "message":
-            title = "DISRUPTION" if compact else f"{board_title(board)} NOTICE"
+            title = "NOTICE" if compact else f"{board_title(board)} NOTICE"
             body = draw_frame(
                 canvas,
                 ctx,

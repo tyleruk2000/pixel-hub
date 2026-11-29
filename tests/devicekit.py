@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 def device_http(client: TestClient) -> httpx.Client:
     """A client on the same app with no session cookie, as a device has."""
-    return httpx.Client(transport=client._transport, base_url="http://testserver")  # noqa: SLF001
+    return httpx.Client(transport=client._transport, base_url="http://testserver")
 
 
 def caps(profile: str, **changes: Any) -> DisplayCapabilities:
@@ -61,6 +61,15 @@ class Transport:
         self.session.close(code)
 
 
+def close_code(transport: Transport) -> int:
+    """Receive (and discard) until the server closes the socket; its close code."""
+    try:
+        while True:
+            transport.receive()
+    except WebSocketClosedError as closed:
+        return closed.code
+
+
 def pair(
     client: TestClient,
     profile: str,
@@ -71,10 +80,15 @@ def pair(
 ) -> tuple[VirtualDevice, str]:
     """Register, approve by code as the signed-in user, collect the token: (device, target id)."""
     device = VirtualDevice(
-        device_http(client), capabilities or caps(profile), state_file=state_file, sleep=lambda _: None
+        device_http(client),
+        capabilities or caps(profile),
+        state_file=state_file,
+        sleep=lambda _: None,
     )
     registration = device.register()
-    response = client.post("/api/devices/approve", json={"code": registration["code"], "name": name})
+    response = client.post(
+        "/api/devices/approve", json={"code": registration["code"], "name": name}
+    )
     assert response.status_code == 200, response.text
     assert device.poll_pairing(registration)
     return device, response.json()["id"]
@@ -85,7 +99,7 @@ def ws_headers(device: VirtualDevice) -> dict[str, str]:
     return {"Authorization": f"Bearer {device.pairing.token}"}
 
 
-def connect(client: TestClient, device: VirtualDevice) -> Any:  # noqa: ANN401 - a context manager
+def connect(client: TestClient, device: VirtualDevice) -> Any:
     return client.websocket_connect(
         "/api/device/v1/ws", headers=ws_headers(device), subprotocols=[SUBPROTOCOL]
     )
@@ -113,5 +127,5 @@ class CounterApp(AppPlugin[NoConfig]):
 def bump(client: TestClient, by: int = 1) -> None:
     """Change the counter app and re-render it (on the app's event loop)."""
     CounterApp.count += by
-    runtime = hub_of(client).engine._runtimes["counter"]  # noqa: SLF001
+    runtime = hub_of(client).engine._runtimes["counter"]
     client.portal.call(runtime.request_render)  # type: ignore[union-attr]

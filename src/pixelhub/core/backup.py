@@ -94,8 +94,9 @@ class Backup(BaseModel):
             if (isinstance(assignment, ShowApp) and assignment.app not in installed) or (
                 isinstance(assignment, ShowPlaylist) and assignment.playlist not in playlists
             ):
-                target = target.model_copy(update={"assignment": FollowMain()})
-            restored.append(target)
+                restored.append(target.model_copy(update={"assignment": FollowMain()}))
+            else:
+                restored.append(target)
         return restored
 
 

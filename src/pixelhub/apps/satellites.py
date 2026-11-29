@@ -76,8 +76,10 @@ class SatelliteConfig(BaseModel):
 
     satellites: list[SatelliteKey] = Field(
         default_factory=_all_default,
-        description="Satellites to track. The first is drawn on the map. Radio "
-        "frequencies are shown where known (SatNOGS DB).",
+        description="Satellites to track; the first is drawn on the map. Stations: iss, css. "
+        "Weather (137 MHz LRPT, 1.7 GHz AHRPT): meteor-m2-3, meteor-m2-4, metop-b, metop-c. "
+        "Amateur radio: so-50, ao-91, po-101, ao-27, rs-44, fo-29, ao-7, ao-73, sonate-2, "
+        "tevel2-1. Science: hst. Each one is one CelesTrak request per refresh.",
         json_schema_extra={"uniqueItems": True},
     )
     custom_norad_ids: list[str] = Field(
@@ -136,7 +138,7 @@ class _Page:
 
 
 def _short(satellite: Satellite, elements: Elements | None) -> str:
-    if satellite.short.startswith("#") and elements is not None:
+    if satellite.group is None and elements is not None:  # added by catalogue number
         return elements.name.split("(")[0].strip()[:8].upper()
     return satellite.short
 
@@ -284,6 +286,7 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
                     "norad_id": s.norad_id,
                     "name": e.name if e else None,
                     "short": _short(s, e),
+                    "group": s.group,
                     "downlink_mhz": s.downlink,
                     "uplink_mhz": s.uplink,
                     "mode": s.mode,

@@ -1,0 +1,154 @@
+{
+  "departures": [
+    {
+      "movement": {
+        "airport": {"icao": "EGLL", "iata": "LHR", "name": "London Heathrow", "shortName": "Heathrow", "municipalityName": "London", "timeZone": "Europe/London"},
+        "scheduledTime": {"utc": "2026-11-29 14:20Z", "local": "2026-11-29 09:20-05:00"},
+        "revisedTime": {"utc": "2026-11-29 14:20Z", "local": "2026-11-29 09:20-05:00"},
+        "terminal": "5",
+        "gate": "A10",
+        "checkInDesk": "E1-E9",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "BA 178",
+      "callSign": "BAW178",
+      "status": "Boarding",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "aircraft": {"reg": "G-XLEA", "modeS": "4007F1", "model": "Airbus A380-800"},
+      "airline": {"name": "British Airways", "iata": "BA", "icao": "BAW"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "EGLL", "iata": "LHR", "name": "London Heathrow", "shortName": "Heathrow", "municipalityName": "London"},
+        "scheduledTime": {"utc": "2026-11-29 14:20Z", "local": "2026-11-29 09:20-05:00"},
+        "terminal": "5",
+        "quality": ["Basic"]
+      },
+      "number": "AA 6135",
+      "status": "Boarding",
+      "codeshareStatus": "IsCodeshared",
+      "isCargo": false,
+      "airline": {"name": "American Airlines", "iata": "AA", "icao": "AAL"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "LFPG", "iata": "CDG", "name": "Paris Charles de Gaulle", "shortName": "Charles de Gaulle", "municipalityName": "Paris"},
+        "scheduledTime": {"utc": "2026-11-29 14:35Z", "local": "2026-11-29 09:35-05:00"},
+        "revisedTime": {"utc": "2026-11-29 15:10Z", "local": "2026-11-29 10:10-05:00"},
+        "terminal": "4",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "AF 1381",
+      "callSign": "AFR1381",
+      "status": "Delayed",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "Air France", "iata": "AF", "icao": "AFR"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "LEMD", "iata": "MAD", "name": "Madrid Barajas", "municipalityName": "Madrid"},
+        "scheduledTime": {"utc": "2026-11-29 14:40Z", "local": "2026-11-29 09:40-05:00"},
+        "terminal": "5",
+        "quality": ["Basic"]
+      },
+      "number": "IB 3171",
+      "status": "Canceled",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "Iberia", "iata": "IB", "icao": "IBE"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "EDDF", "iata": "FRA", "name": "Frankfurt-am-Main", "shortName": "Frankfurt-am-Main", "municipalityName": "Frankfurt-am-Main"},
+        "scheduledTime": {"utc": "2026-11-29 13:50Z", "local": "2026-11-29 08:50-05:00"},
+        "revisedTime": {"utc": "2026-11-29 13:58Z", "local": "2026-11-29 08:58-05:00"},
+        "runwayTime": {"utc": "2026-11-29 14:09Z", "local": "2026-11-29 09:09-05:00"},
+        "terminal": "2",
+        "runway": "27R",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "LH 903",
+      "callSign": "DLH903",
+      "status": "Departed",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "Lufthansa", "iata": "LH", "icao": "DLH"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "OMDB", "iata": "DXB", "name": "Dubai"},
+        "scheduledTime": {"utc": "2026-11-29 15:00Z", "local": "2026-11-29 10:00-05:00"},
+        "quality": ["Basic"]
+      },
+      "number": "EK 9",
+      "status": "Expected",
+      "codeshareStatus": "IsOperator",
+      "isCargo": true
+    }
+  ],
+  "arrivals": [
+    {
+      "movement": {
+        "airport": {"icao": "EGLL", "iata": "LHR", "name": "London Heathrow", "shortName": "Heathrow", "municipalityName": "London"},
+        "scheduledTime": {"utc": "2026-11-29 14:25Z", "local": "2026-11-29 09:25-05:00"},
+        "revisedTime": {"utc": "2026-11-29 14:21Z", "local": "2026-11-29 09:21-05:00"},
+        "terminal": "5",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "BA 117",
+      "callSign": "BAW37J",
+      "status": "Approaching",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "British Airways", "iata": "BA", "icao": "BAW"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "EIDW", "iata": "DUB", "name": "Dublin", "municipalityName": "Dublin"},
+        "scheduledTime": {"utc": "2026-11-29 13:55Z", "local": "2026-11-29 08:55-05:00"},
+        "revisedTime": {"utc": "2026-11-29 13:49Z", "local": "2026-11-29 08:49-05:00"},
+        "runwayTime": {"utc": "2026-11-29 13:44Z", "local": "2026-11-29 08:44-05:00"},
+        "terminal": "2",
+        "baggageBelt": "7",
+        "runway": "27L",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "EI 158",
+      "callSign": "EIN158",
+      "status": "Arrived",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "Aer Lingus", "iata": "EI", "icao": "EIN"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "LSZH", "iata": "ZRH", "name": "Zurich", "municipalityName": "Zurich"},
+        "scheduledTime": {"utc": "2026-11-29 14:45Z", "local": "2026-11-29 09:45-05:00"},
+        "revisedTime": {"utc": "2026-11-29 15:05Z", "local": "2026-11-29 10:05-05:00"},
+        "terminal": "2",
+        "quality": ["Basic", "Live"]
+      },
+      "number": "LX 318",
+      "callSign": "SWR318",
+      "status": "EnRoute",
+      "codeshareStatus": "IsOperator",
+      "isCargo": false,
+      "airline": {"name": "SWISS", "iata": "LX", "icao": "SWR"}
+    },
+    {
+      "movement": {
+        "airport": {"icao": "EGPH", "iata": "EDI", "name": "Edinburgh", "municipalityName": "Edinburgh"},
+        "scheduledTime": {"utc": "2026-11-29 15:10Z", "local": "2026-11-29 10:10-05:00"},
+        "terminal": "5",
+        "quality": ["Basic"]
+      },
+      "number": "BA 1445",
+      "status": "Expected",
+      "codeshareStatus": "Unknown",
+      "isCargo": false,
+      "airline": {"name": "British Airways", "iata": "BA", "icao": "BAW"}
+    }
+  ]
+}

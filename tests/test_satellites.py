@@ -311,6 +311,28 @@ async def test_in_pass(tmp_path: Path, size: tuple[int, int]) -> None:
 
 
 @pytest.mark.parametrize("size", SIZES)
+async def test_weather_satellite_shows_its_downlink(tmp_path: Path, size: tuple[int, int]) -> None:
+    sim = snapshot(SimulatedElements([59051]).sample(NOW), NOW, simulated=True)
+    tester = await started(SatelliteConfig(satellites=["meteor-m2-4"], show_map=False), sim)
+    at = at_page(tester, "next", NOW, "MTR M2-4")
+    image = tester.render(*size, now=at).image
+    assert_golden(image, f"satellites_meteor_{size[0]}x{size[1]}", tmp_path)
+    assert tester.app.state()["satellites"][0]["group"] == "weather"
+
+
+def test_catalogue_is_grouped_and_unique() -> None:
+    order = ["stations", "weather", "amateur", "science"]
+    ranks = [order.index(s.group or "") for s in CATALOG.values()]
+    assert ranks == sorted(ranks)
+    assert set(ranks) == {0, 1, 2, 3}
+    ids = [s.norad_id for s in CATALOG.values()]
+    assert len(ids) == len(set(ids))
+    assert all(len(s.short) <= 8 for s in CATALOG.values())
+    assert CATALOG["meteor-m2-4"].radio == "DN 137.900 LRPT"
+    assert SatelliteConfig().satellites == ["iss"]  # one CelesTrak request by default
+
+
+@pytest.mark.parametrize("size", SIZES)
 async def test_simulated(tmp_path: Path, size: tuple[int, int]) -> None:
     sim = snapshot(SimulatedElements([25544]).sample(NOW), NOW, simulated=True)
     tester = await started(SatelliteConfig(), sim)

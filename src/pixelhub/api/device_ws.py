@@ -73,8 +73,7 @@ async def _deny(websocket: WebSocket, exc: ProtocolError) -> None:
 def _admit(websocket: WebSocket, service: DeviceService) -> TargetRuntime:
     """Checks before the upgrade: token, subprotocol, mode, connection rate (§6.1)."""
     runtime = service.authenticate(websocket.headers.get("authorization"), client_id(websocket))
-    offered = websocket.headers.get("sec-websocket-protocol", "").split(",")
-    if SUBPROTOCOL not in (p.strip() for p in offered):
+    if SUBPROTOCOL not in websocket.scope.get("subprotocols", ()):
         raise ProtocolError(400, "bad_subprotocol", f"offer subprotocol {SUBPROTOCOL}")
     if service.choice(runtime).mode != "push":
         raise ProtocolError(409, "wrong_mode", "this display is configured for pull")

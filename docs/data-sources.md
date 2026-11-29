@@ -20,6 +20,10 @@ relying on them commercially. PixelHub sends a generic `User-Agent`
 | [ADS-B Exchange API](https://www.adsbexchange.com/version-2-api/) `gateway.adsbexchange.com/api/aircraft/v2/lat/…/lon/…/dist/…` | Aircraft overhead, optional (`adsbexchange`) | `x-api-key` (`adsbexchange_api_key`) | **Paid**: requires an ADS-B Exchange subscription | Per plan | Per the subscription agreement | 2026-11-29 (OpenAPI document; `403` without a key) | **Requires a paid subscription.** Same readsb v2 format as adsb.lol; **unverified against the real paid service** |
 | [adsbdb.com](https://www.adsbdb.com/) `api.adsbdb.com/v0/callsign/{callsign}` | Aircraft routes, optional (off by default) | None | Free | Server-side limiter: 512 requests/min soft, 1 024 hard (from its source code) | Code MIT. Route data by David Taylor and Jim Mason: "may not be copied, published, or incorporated into other databases without explicit permission" | 2026-11-29 | At most 3 lookups per refresh, nearest airline callsigns only; kept in memory (6 h), never stored or exported |
 | [CelesTrak GP data](https://celestrak.org/NORAD/documentation/gp-data-formats.php) `celestrak.org/NORAD/elements/gp.php?CATNR=…&FORMAT=json` | Satellite passes (`celestrak`) | None | Free | Data refresh every 2 h; do not download the same data more often; >1 000 error answers (403/404/301) a day puts an address in the firewall | No licence statement on the GP pages; credit CelesTrak (elements originate from US Space Force / Space-Track) | 2026-11-29 | One request per satellite every 8 h, 5 min minimum back-off after any failure; positions are computed locally with SGP4 |
+| [OurAirports data](https://ourairports.com/data/) `airports.csv`, `runways.csv` (bundled, not fetched) | Airport board: airport table | None | Free | Not applicable (downloaded once by `scripts/build_airports.py`) | **Public domain** ("released into the public domain"); credited anyway | 2026-11-29 | 5 034 large and medium airports with an ICAO code, runway headings of open hard runways ≥ 3 000 ft; `providers/data/airports.tsv.gz`, 173 kB |
+| [AeroDataBox](https://aerodatabox.com/) FIDS `…/flights/airports/icao/{ICAO}` via RapidAPI, API.Market or direct | Airport board, scheduled board, optional (`aerodatabox`) | **API key** `aerodatabox_api_key` (`X-RapidAPI-Key`, `x-api-market-key` or `X-Api-Key` by gateway) | **Key required.** Free "Basic" plan on RapidAPI: 400 units/month (API.Market's Basic is a 7-day trial); Pro $7.50–8/month for 5 000 units | FIDS is "Tier 2": **2 units per call**; Basic 1 request/s (RapidAPI also 1 000/hour) | Free plans: **non-commercial**, **attribution required** ("clearly visible", linking aerodatabox.com); cache at most 7 days; no resale or bulk download | 2026-11-29 (OpenAPI v1.15, pricing and terms pages; no key) | **Requires an AeroDataBox API key. Unverified against the real service** (documented-shape fixture). Default refresh 240 min = 6 calls/day = 360 units/month, inside the free plan |
+| [Rail Data Marketplace](https://raildata.org.uk/) "Live Departure Board" (Darwin LDBWS, REST/JSON) `api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/GetDepBoardWithDetails/{CRS}` | UK rail departures (`raildata-ldb`) | **Consumer key** `rdm_ldb_api_key` in header `x-apikey` | Free subscription (approval can take a few days) | Darwin APIs free up to 5 million requests per 4-week railway period (National Rail's developer page); no per-second limit published | National Rail "NRE OGL" (OGL v2.0 with NRE amendments): **attribution of National Rail as the data provider is a requirement**; logos only with permission; no resale "as is" | 2026-11-29 (Swagger document, gateway probed: `401 Invalid ApiKey`; no key) | **Requires a (free) RDM subscription key. Unverified against the real service** (documented-shape fixture). Polled every 60 s per station (1 440 calls/day) |
+| [TfL Unified API](https://api-portal.tfl.gov.uk/) `api.tfl.gov.uk/Line/Mode/{modes}/Status`, `/StopPoint/{id}/Arrivals` | TfL status and arrivals (`tfl-status`, `tfl-arrivals`) | None; optional free `app_key` (`tfl_app_key`, query parameter) | Free | Anonymous **50 requests/min**; with a free key (product "500 Requests per min") 500/min; `429` when over (TfL tech forum) | Transport Data Service terms (OGL v2.0 based): show **"Powered by TfL Open Data"**; OS-derived data: "Contains OS data © Crown copyright and database rights"; do not use TfL logos or imply endorsement | 2026-11-29 (live: recorded responses; terms pages behind a bot check, see below) | Status every 2 min (one request for all modes), arrivals every 30 s per stop; responses carry `cache-control: max-age=30` |
 
 ## Open-Meteo
 
@@ -356,13 +360,54 @@ and the Sun's elevation to 0.003°. Predictions are only as good as the
 elements: LEO errors grow to minutes after a week, so the header shows the
 elements' age (`TLE 22H`, amber `TLE 6D OLD` after 3 days).
 
-**Radio frequencies** in the curated list are the main amateur channels the
-SatNOGS DB (`db.satnogs.org/api/transmitters`, Libre Space Foundation) lists
-as active, checked 2026-11-29 and bundled with credit; the DB's data licence
-could not be confirmed on the live site during verification.
+**The curated list** (checked 2026-11-29). NORAD numbers and frequencies are
+from the SatNOGS DB (`db.satnogs.org/api/satellites`, `/api/transmitters`,
+Libre Space Foundation), bundled with credit; the DB's data licence could not be
+confirmed on the live site. "Active" in the DB can be years old, so every entry
+also had good SatNOGS Network observations (`network.satnogs.org/api/observations`)
+in 2026 and current elements on CelesTrak. Only the ISS is tracked by default;
+each satellite costs one CelesTrak request per refresh.
+
+| Group | Satellite (key) | NORAD | Downlink / uplink (MHz), mode | Last good SatNOGS observation |
+|---|---|---|---|---|
+| Stations | ISS (`iss`) | 25544 | 437.800 / 145.990 FM repeater, CTCSS 67 (APRS 145.825 simplex) | 2026-11-29 |
+| Stations | Tiangong / CSS (`css`) | 48274 | 145.985 / 145.850 FM crew voice | 2026-11-15 |
+| Weather | Meteor-M N2-3 (`meteor-m2-3`) | 57166 | 137.900 LRPT (HRPT 1700.0) | 2026-11-29 (137.900) |
+| Weather | Meteor-M N2-4 (`meteor-m2-4`) | 59051 | 137.900 LRPT (DB also lists 137.100; HRPT 1700.0/1705.0) | 2026-11-29 (137.900) |
+| Weather | Metop-B (`metop-b`) | 38771 | 1701.300 AHRPT | 2026-08-05 (AHRPT), 2026-10-20 (other) |
+| Weather | Metop-C (`metop-c`) | 43689 | 1701.300 AHRPT | 2026-09-10 (AHRPT), 2026-11-29 (other) |
+| Amateur | SO-50 (`so-50`) | 27607 | 436.795 / 145.850 FM, CTCSS 67 | 2026-11-27 |
+| Amateur | AO-91 (`ao-91`) | 43017 | 145.960 / 435.250 FM | 2026-11-28 |
+| Amateur | PO-101 (`po-101`) | 43678 | 145.900 / 437.500 FM | 2026-11-18 |
+| Amateur | AO-27 (`ao-27`) | 22825 | 436.795 / 145.850 FM | 2026-11-25 |
+| Amateur | RS-44 (`rs-44`) | 44909 | 435.610 / 145.935 linear, inverting | 2026-11-08 |
+| Amateur | FO-29 (`fo-29`) | 24278 | 435.800 / 145.900 linear, inverting | 2026-11-25 |
+| Amateur | AO-7 (`ao-7`) | 7530 | 145.925 / 432.125 linear (mode B) | 2026-11-26 |
+| Amateur | AO-73 (`ao-73`) | 39444 | 145.950 / 435.130 linear, inverting | 2026-11-28 |
+| Amateur | SONATE-2 (`sonate-2`) | 59112 | 145.825 APRS digipeater (SSTV 145.880) | 2026-11-29 |
+| Amateur | TEVEL2-1 (`tevel2-1`) | 63217 | 436.400 / 145.970 FM transponder (TEVEL2-2 to -9, NORAD 63213-63239, share it; add them by number) | 2026-11-28 |
+| Science | Hubble (`hst`) | 20580 | none (visual passes; never 10 deg up north of about 43 N) | n/a |
+
+**Left out, and why:**
+
+- **NOAA-15, NOAA-18, NOAA-19 (APT 137 MHz).** NOAA's OSPO POES status page
+  (checked 2026-11-29) says the POES constellation "has been officially
+  decommissioned": NOAA-19 on 13 August 2025 and NOAA-15 on 19 August 2025;
+  NOAA-18 is also listed as decommissioned. A few sporadic SatNOGS
+  observations are still vetted "good", which does not outweigh the operator's
+  statement.
+- **FengYun-3D/3E/3F.** Their direct broadcast is X-band (7.79-7.86 GHz) and
+  the SatNOGS Network has no observations of it, so activity could not be
+  verified; the older L-band FY-3A/B/C are out of service.
+- **IO-117 (GreenCube, 53106).** Still heard by SatNOGS (2026-11-20), but
+  CelesTrak answered `No GP data found` for it on 2026-11-29, so it cannot be
+  propagated. It can be added by number once CelesTrak carries it again.
+- **TEVEL 1-8 and SONATE (first)** re-entered in 2024-2025 (SatNOGS DB).
+- **Geostationary weather satellites (GOES, Meteosat, Himawari, FengYun-4)**
+  do not have passes.
 
 **Simulation** uses real elements recorded from CelesTrak on 2026-11-29 for
-the curated satellites (bundled), so passes are reproducible offline; the
+every curated satellite (bundled), so passes are reproducible offline; the
 header shows the recording's epoch date (`TLE 28 NOV`) with the `SIM` tag.
 
 **Event.** With *notify* on, each pass raises one `satellite.pass` event
