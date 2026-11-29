@@ -357,7 +357,8 @@ export type EventKind =
   | "settings.changed"
   | "auth"
   | "display.panel"
-  | "automation";
+  | "automation"
+  | "device.pairing";
 
 export interface PixelEvent {
   readonly id: number;
@@ -389,4 +390,145 @@ export interface PublicDisplay {
   readonly logical_height: number;
   readonly active_app: string;
   readonly protocol: number;
+}
+
+// -- display targets and devices (docs/api.md, "Displays and devices") ------------------
+
+export type Technology = "led_matrix" | "eink" | "lcd" | "oled" | "amoled" | "browser";
+export type RenderProfile = "matrix" | "eink" | "colour";
+export type PixelFormat = "RGB888" | "RGB565" | "GRAY8" | "GRAY4" | "GRAY2" | "MONO1";
+export type Compression = "none" | "rle" | "deflate";
+export type TargetStatus = "online" | "sleeping" | "offline" | "pending" | "revoked";
+export type TargetKind = "main" | "device" | "virtual";
+
+export interface DisplayCapabilities {
+  readonly id: string;
+  readonly model: string;
+  readonly firmware_version: string;
+  readonly technology: Technology;
+  readonly native_width: number;
+  readonly native_height: number;
+  readonly orientations: readonly Rotation[];
+  readonly colour: "rgb" | "gray" | "mono";
+  readonly pixel_formats: readonly PixelFormat[];
+  readonly max_frame_rate: number;
+  readonly min_refresh_interval_s: number;
+  readonly touch: { readonly max_points: number; readonly gestures: readonly string[] } | null;
+  readonly buttons: readonly string[];
+  readonly brightness_control: boolean;
+  readonly partial_refresh: boolean;
+  readonly battery: boolean;
+  readonly deep_sleep: boolean;
+  readonly compression: readonly Compression[];
+  readonly transport: { readonly modes: readonly ("pull" | "push")[] };
+}
+
+export type Assignment =
+  | { readonly kind: "main" }
+  | { readonly kind: "app"; readonly app: string }
+  | { readonly kind: "playlist"; readonly playlist: string };
+
+export interface TargetSettings {
+  readonly orientation: Rotation;
+  /** Null follows the main display (its schedule and night mode). */
+  readonly brightness: number | null;
+  readonly refresh_interval_s: number;
+  readonly max_frame_rate: number | null;
+  readonly pixel_format: PixelFormat | "auto";
+  readonly compression: Compression | "auto";
+  readonly transport: "auto" | "pull" | "push";
+  readonly dither: boolean;
+  readonly accept_input: boolean;
+}
+
+export interface Target {
+  readonly id: string;
+  readonly name: string;
+  readonly group: string;
+  readonly kind: TargetKind;
+  readonly profile: string | null;
+  readonly model: string;
+  readonly technology: Technology;
+  readonly status: TargetStatus;
+  readonly app: string | null;
+  readonly assignment: Assignment | { readonly kind: "schedule" };
+  readonly settings: TargetSettings;
+  readonly effective: {
+    readonly pixel_format: PixelFormat;
+    readonly compression: Compression;
+    readonly mode: "pull" | "push" | "stream";
+    readonly brightness: number | null;
+    readonly max_frame_rate: number;
+    readonly render_profile: RenderProfile;
+    readonly logical_width: number;
+    readonly logical_height: number;
+  };
+  readonly telemetry: {
+    readonly last_seen: string | null;
+    readonly address: string | null;
+    readonly rssi_dbm: number | null;
+    readonly battery_pct: number | null;
+    readonly battery_mv: number | null;
+    readonly charging: boolean | null;
+    readonly firmware_version: string | null;
+    readonly uptime_s: number | null;
+    readonly free_heap_bytes: number | null;
+    readonly last_frame_at: string | null;
+    readonly frame_id: number | null;
+    readonly frames_sent: number;
+    readonly next_check_in: string | null;
+    readonly paired_at: string | null;
+    readonly collected_from: string | null;
+  };
+  readonly capabilities: DisplayCapabilities;
+  readonly recommended: readonly string[];
+}
+
+export interface TargetUpdate {
+  readonly name: string;
+  readonly group: string;
+  readonly settings?: TargetSettings;
+  readonly assignment?: Assignment;
+}
+
+export interface DisplayProfile {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly technology: Technology;
+  readonly native_width: number;
+  readonly native_height: number;
+  readonly orientation: Rotation;
+  readonly colour: string;
+  readonly render_profile: RenderProfile;
+}
+
+export interface PendingDevice {
+  readonly pairing_id: string;
+  /** As reported by the device: not verified. */
+  readonly model: string;
+  readonly reported_id: string;
+  readonly technology: Technology;
+  readonly native_width: number;
+  readonly native_height: number;
+  readonly firmware_version: string;
+  readonly address: string;
+  readonly created_at: string;
+  readonly expires_at: string;
+}
+
+export interface TargetDiagnostics {
+  readonly statuses: readonly { readonly at: string; readonly report: JsonObject }[];
+  readonly log: readonly string[];
+  readonly pending_commands: readonly JsonObject[];
+}
+
+export type DeviceCommand = "set_brightness" | "restart" | "identify" | "refetch_config";
+
+export interface OperatorEvent {
+  readonly kind: "tap" | "long_press" | "swipe" | "action";
+  readonly x?: number;
+  readonly y?: number;
+  readonly direction?: "left" | "right" | "up" | "down";
+  readonly name?: "next" | "previous" | "select" | "back" | "home" | "refresh";
 }

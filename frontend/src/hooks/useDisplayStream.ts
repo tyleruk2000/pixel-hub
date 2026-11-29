@@ -24,9 +24,12 @@ export interface DisplayStream {
   readonly dropped: number;
 }
 
-export function useDisplayStream(query: StreamQuery): DisplayStream {
-  const { app, width, height, monitor } = query;
-  const url = useMemo(() => displaySocketUrl(window.location, { app, width, height, monitor }), [app, width, height, monitor]);
+export function useDisplayStream(query: StreamQuery & { readonly paused?: boolean }): DisplayStream {
+  const { app, width, height, monitor, target, profile, orientation, paused = false } = query;
+  const url = useMemo(
+    () => displaySocketUrl(window.location, { app, width, height, monitor, target, profile, orientation }),
+    [app, width, height, monitor, target, profile, orientation],
+  );
   const [hello, setHello] = useState<Hello | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [state, setState] = useState<ConnectionState>({ kind: "connecting" });
@@ -34,6 +37,8 @@ export function useDisplayStream(query: StreamQuery): DisplayStream {
   const [dropped, setDropped] = useState(0);
 
   useEffect(() => {
+    // A simulated outage (device emulator): no socket; the last frame stays on screen.
+    if (paused) return;
     const connection = new DisplayConnection(url, {
       hello: (next) => {
         setHello(next);
@@ -59,8 +64,8 @@ export function useDisplayStream(query: StreamQuery): DisplayStream {
       window.removeEventListener("online", wake);
       connection.stop();
     };
-  }, [url]);
+  }, [url, paused]);
 
-  const link: Link = live ? "live" : frame ? "lost" : "connecting";
-  return { hello, frame, state, link, dropped };
+  const link: Link = live && !paused ? "live" : frame ? "lost" : "connecting";
+  return { hello, frame, state: paused ? { kind: "connecting" } : state, link, dropped };
 }

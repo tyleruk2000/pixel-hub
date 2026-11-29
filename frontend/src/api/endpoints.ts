@@ -6,6 +6,8 @@ import type {
   Automation,
   AutomationSettings,
   DataSettings,
+  DeviceCommand,
+  DisplayProfile,
   DisplayClient,
   DisplaySettings,
   EventInput,
@@ -14,8 +16,10 @@ import type {
   Health,
   JsonObject,
   LogLine,
+  OperatorEvent,
   PanelSettings,
   PanelStatus,
+  PendingDevice,
   PixelEvent,
   ProvidersOverview,
   PublicDisplay,
@@ -24,6 +28,9 @@ import type {
   Secret,
   SessionInfo,
   SystemInfo,
+  Target,
+  TargetDiagnostics,
+  TargetUpdate,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -81,6 +88,26 @@ export function endpoints(client: ApiClient) {
       client.request<undefined>("PUT", `/api/settings/secrets/${enc(name)}`, { value }),
     deleteSecret: (name: string) => client.request<undefined>("DELETE", `/api/settings/secrets/${enc(name)}`),
     restore: (backup: unknown) => client.request<RestoreResult>("POST", "/api/settings/restore", backup),
+
+    targets: () => client.get<Target[]>("/api/targets"),
+    target: (id: string) => client.get<Target>(`/api/targets/${enc(id)}`),
+    profiles: () => client.get<DisplayProfile[]>("/api/targets/profiles"),
+    putTarget: (id: string, update: TargetUpdate) => client.request<Target>("PUT", `/api/targets/${enc(id)}`, update),
+    deleteTarget: (id: string) => client.request<undefined>("DELETE", `/api/targets/${enc(id)}`),
+    addVirtual: (profile: string, name: string | null) =>
+      client.request<Target>("POST", "/api/targets/virtual", { profile, name }),
+    revokeTarget: (id: string) => client.request<Target>("POST", `/api/targets/${enc(id)}/revoke`, {}),
+    targetCommand: (id: string, command: DeviceCommand, params: { value?: number; duration_s?: number; pattern?: "flash" | "test_pattern" } = {}) =>
+      client.request<JsonObject>("POST", `/api/targets/${enc(id)}/commands`, { command, ...params }),
+    targetTestPattern: (id: string, durationSeconds: number) =>
+      client.request<Target>("POST", `/api/targets/${enc(id)}/test-pattern`, { duration_s: durationSeconds }),
+    targetInput: (id: string, events: readonly OperatorEvent[]) =>
+      client.request<{ results: string[] }>("POST", `/api/targets/${enc(id)}/input`, { events }),
+    targetDiagnostics: (id: string) => client.get<TargetDiagnostics>(`/api/targets/${enc(id)}/diagnostics`),
+    pendingDevices: () => client.get<PendingDevice[]>("/api/devices/pending"),
+    approveDevice: (code: string, name: string, group: string, replace: string | null) =>
+      client.request<Target>("POST", "/api/devices/approve", { code, name, group, replace }),
+    rejectDevice: (pairingId: string) => client.request<undefined>("DELETE", `/api/devices/pending/${enc(pairingId)}`),
   };
 }
 

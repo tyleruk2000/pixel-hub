@@ -20,6 +20,15 @@ FORBIDDEN = {
     "store": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
     "auth": ("pixelhub.api", "pixelhub.engine", "pixelhub.core", "fastapi", "starlette"),
     "core": ("pixelhub.api", "fastapi", "starlette", "uvicorn"),
+    "devices": (
+        "pixelhub.api",
+        "pixelhub.core",
+        "pixelhub.engine",
+        "pixelhub.displays",
+        "pixelhub.registry",
+        "fastapi",
+        "starlette",
+    ),
     "scheduler": (
         "pixelhub.engine",
         "pixelhub.api",
