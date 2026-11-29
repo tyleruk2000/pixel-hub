@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +22,12 @@ from pixelhub_bridge.sources.msfs import (
 from pixelhub_bridge.synth import TOUCHDOWN_FPM, ShortHop
 
 FLIGHT = ShortHop()
+
+
+def test_native_loader_rejects_non_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(OSError, match="SimConnect requires Windows"):
+        sc.CtypesSimConnect(Path("SimConnect.dll"))
 
 
 def test_pack_and_unpack_round_trip() -> None:

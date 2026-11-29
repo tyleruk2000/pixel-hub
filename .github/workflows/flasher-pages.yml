@@ -6,6 +6,12 @@ name: Web flasher (GitHub Pages)
 # Settings → Pages → Source: "GitHub Actions".
 on:
   push:
+    branches: ["**"]
+    paths:
+      - "firmware/**"
+      - "protocol/**"
+      - "hardware/catalogue/**"
+      - ".github/workflows/flasher-pages.yml"
     tags:
       - "v*"
       - "firmware-v*"
@@ -15,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: flasher-pages
+  # A branch preview must never replace a queued release deployment.
+  group: flasher-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'pages' || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -51,12 +58,23 @@ jobs:
           done
       - name: Assemble flasher site
         run: uv run --no-project --with pyyaml python firmware/scripts/build_flasher_site.py --out firmware/dist/flasher
+      - name: Upload site for review
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-flasher-preview
+          path: firmware/dist/flasher
+          if-no-files-found: error
+          include-hidden-files: true # the generated site includes .nojekyll
       - uses: actions/configure-pages@v6
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         with:
           path: firmware/dist/flasher
 
   deploy:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest

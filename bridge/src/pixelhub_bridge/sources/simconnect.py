@@ -20,6 +20,7 @@ from __future__ import annotations
 import ctypes
 import os
 import struct
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -118,8 +119,10 @@ class CtypesSimConnect:
     """``SimConnectApi`` over the native DLL (Windows only)."""
 
     def __init__(self, dll_path: Path) -> None:
-        self._dll: Any = ctypes.WinDLL(str(dll_path))  # type: ignore[attr-defined]
-        self._handle = ctypes.c_void_p()
+        if sys.platform != "win32":
+            raise OSError("SimConnect requires Windows")
+        self._dll: Any = ctypes.WinDLL(str(dll_path))
+        self._handle: ctypes.c_void_p = ctypes.c_void_p()
         hresult = ctypes.c_long
         dll = self._dll
         dll.SimConnect_Open.restype = hresult

@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import os
 import pwd
+import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Never, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -61,16 +62,27 @@ class IdentityOps(Protocol):
     def setresuid(self, ruid: int, euid: int, suid: int, /) -> None: ...
 
 
+def _unsupported_identity(*_ids: int) -> Never:
+    raise PrivilegeError("changing the service identity is supported only on Linux")
+
+
 class _OsOps:
     geteuid = staticmethod(os.geteuid)
-    getresuid = staticmethod(os.getresuid)
-    getresgid = staticmethod(os.getresgid)
     getgroups = staticmethod(os.getgroups)
     setgroups = staticmethod(os.setgroups)
     setegid = staticmethod(os.setegid)
     seteuid = staticmethod(os.seteuid)
-    setresgid = staticmethod(os.setresgid)
-    setresuid = staticmethod(os.setresuid)
+    # Do not bind Linux-only functions while importing the ordinary macOS CLI.
+    if sys.platform == "linux":
+        getresuid = staticmethod(os.getresuid)
+        getresgid = staticmethod(os.getresgid)
+        setresgid = staticmethod(os.setresgid)
+        setresuid = staticmethod(os.setresuid)
+    else:
+        getresuid = staticmethod(_unsupported_identity)
+        getresgid = staticmethod(_unsupported_identity)
+        setresgid = staticmethod(_unsupported_identity)
+        setresuid = staticmethod(_unsupported_identity)
 
 
 SYSTEM: IdentityOps = _OsOps()
@@ -104,6 +116,8 @@ def acting_as(user: ServiceUser, ops: IdentityOps = SYSTEM) -> Iterator[None]:
 
     Files created inside belong to ``user``, and access checks are ``user``'s.
     """
+    if ops is SYSTEM and sys.platform != "linux":
+        _unsupported_identity()
     saved_groups = ops.getgroups()
     ops.setgroups(list(user.groups))
     ops.setegid(user.gid)
@@ -118,6 +132,8 @@ def acting_as(user: ServiceUser, ops: IdentityOps = SYSTEM) -> Iterator[None]:
 
 def drop_to(user: ServiceUser, ops: IdentityOps = SYSTEM) -> None:
     """Become ``user`` for good. Groups first, then gid, then uid (after which none can change)."""
+    if ops is SYSTEM and sys.platform != "linux":
+        _unsupported_identity()
     if ops.geteuid() != ROOT:
         raise PrivilegeError("dropping privileges needs root")
     try:

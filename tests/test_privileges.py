@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import pwd
 import subprocess
 import sys
 import tempfile
@@ -142,14 +143,18 @@ def test_acting_as_restores_after_an_error() -> None:
     assert ops.uid == (0, 0, 0)
 
 
-def test_lookup_user() -> None:
+def test_lookup_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    entries = {
+        "root": pwd.struct_passwd(("root", "x", 0, 0, "", "/root", "/bin/sh")),
+        "pixelhub": pwd.struct_passwd(("pixelhub", "x", 990, 990, "", "/srv", "/bin/sh")),
+    }
+    monkeypatch.setattr(pwd, "getpwnam", entries.__getitem__)
+    monkeypatch.setattr(os, "getgrouplist", lambda _name, gid: [997, gid, 997])
     with pytest.raises(PrivilegeError, match="no such user"):
         lookup_user("no-such-user-pixelhub")
     with pytest.raises(PrivilegeError, match="not root"):
         lookup_user("root")
-    nobody = lookup_user("nobody")
-    assert nobody.uid != 0
-    assert nobody.gid in nobody.groups
+    assert lookup_user("pixelhub") == USER
 
 
 # -- the CLI start sequence --------------------------------------------------------------
@@ -197,19 +202,40 @@ def test_unprivileged_start_needs_no_drop(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_user_flag_needs_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "lookup_user", lambda _name: USER)
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     with pytest.raises(PrivilegeError, match="started as root"):
         cli._service_user(argparse.Namespace(user="nobody"))
     monkeypatch.setattr(os, "geteuid", lambda: 0)
-    assert cli._service_user(argparse.Namespace(user="nobody")).name == "nobody"  # type: ignore[union-attr]
+    assert cli._service_user(argparse.Namespace(user="pixelhub")) == USER
     assert cli._service_user(argparse.Namespace(user=None)) is None
 
 
 def test_system_ops_are_the_os_functions() -> None:
-    assert privileges.SYSTEM.getresuid() == os.getresuid()
+    if sys.platform == "linux":
+        assert privileges.SYSTEM.getresuid() == os.getresuid()
+    else:
+        with pytest.raises(PrivilegeError, match="only on Linux"):
+            privileges.SYSTEM.getresuid()
 
 
-@pytest.mark.skipif(os.geteuid() != 0, reason="needs root to change identity for real")
+def test_unsupported_platform_refuses_before_changing_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    ops = FakeIdentity()
+    monkeypatch.setattr(privileges, "SYSTEM", ops)
+    with pytest.raises(PrivilegeError, match="only on Linux"):
+        drop_to(USER, ops)
+    with pytest.raises(PrivilegeError, match="only on Linux"), acting_as(USER, ops):
+        pytest.fail("must not enter the temporary identity context")
+    assert ops.calls == []
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or os.geteuid() != 0,
+    reason="needs Linux and root to change identity for real",
+)
 def test_real_drop_in_a_child_process() -> None:
     """Not a fake: as root (e.g. in a container), really drop to ``nobody`` in a subprocess."""
     with tempfile.TemporaryDirectory(dir="/tmp") as name:
