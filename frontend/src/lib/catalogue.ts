@@ -83,7 +83,7 @@ const LABELS: Record<DataTone, string> = {
   stale: "Data stale",
   error: "Fetch failing",
   waiting: "Waiting for data",
-  idle: "Not polling",
+  idle: "Last data",
 };
 
 /** One line of data status for an app card; null for apps without providers. */

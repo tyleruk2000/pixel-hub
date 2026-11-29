@@ -63,14 +63,19 @@ export function AppsPage() {
               />
             ))}
           </div>
-          <div className="flex flex-col gap-7">
+          {/* A board: small categories sit side by side; a category with more apps spans the row. */}
+          <div className="grid gap-x-3 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
             {sections.map((section) => (
-              <section key={section.category.id} aria-labelledby={`cat-${section.category.id}`}>
+              <section
+                key={section.category.id}
+                aria-labelledby={`cat-${section.category.id}`}
+                className={section.apps.length > 1 || sections.length === 1 ? "sm:col-span-2 xl:col-span-3" : ""}
+              >
                 <h2 id={`cat-${section.category.id}`} className="label-engraved mb-2.5 flex items-center gap-3 text-ink-dim">
                   {section.category.label}
                   <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
                 </h2>
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className={`grid gap-3 ${section.apps.length > 1 || sections.length === 1 ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>
                   {section.apps.map((app) => (
                     <AppCard key={app.id} app={app} pending={pending === app.id} onToggle={toggle} />
                   ))}
@@ -109,7 +114,7 @@ function AppCard({ app, pending, onToggle }: { readonly app: AppInfo; readonly p
   const status = appStatus(app);
   const usesData = (app.manifest.required_providers?.length ?? 0) > 0;
   return (
-    <li className="surface flex min-w-0 flex-col rounded-sm">
+    <li className="surface flex h-full min-w-0 flex-col rounded-sm">
       <a href={`/apps/${app.id}`} onClick={onLink} className="group flex min-w-0 flex-1 gap-3 p-4 hover:bg-panel-850">
         <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-11 shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -130,7 +135,7 @@ function AppCard({ app, pending, onToggle }: { readonly app: AppInfo; readonly p
         </div>
       </a>
       {app.manifest.attribution && (
-        <Attribution text={app.manifest.attribution} url={app.manifest.attribution_url} className="-mt-1 px-4 pb-3 pl-[4.75rem]" />
+        <Attribution text={app.manifest.attribution} url={app.manifest.attribution_url} className="-mt-1 px-4 pb-3 pl-[4.5rem]" />
       )}
       <div className="flex items-center justify-between gap-2 border-t border-hairline px-4 py-2.5">
         <StatusTag status={status.status}>{status.text}</StatusTag>
