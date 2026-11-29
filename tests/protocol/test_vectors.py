@@ -298,6 +298,20 @@ def test_push_sequence_reassembles(stem: str) -> None:
         assert header["type"] == 2
 
 
+def test_deflate_stream_decodes_chunk_by_chunk() -> None:
+    """A device can inflate each message as it arrives, without holding the whole stream."""
+    entries = sorted(SEQUENCES["push.keyframe.rgb565.deflate"], key=lambda e: e["index"])
+    assert len(entries) > 1
+    inflater = zlib.decompressobj(15)
+    out = bytearray()
+    for entry in entries:
+        message = _read(entry["file"])
+        out += inflater.decompress(message[HEADER.size :])
+    out += inflater.flush()
+    assert inflater.eof
+    assert bytes(out) == _read("128x64.rgb565.bin")
+
+
 def _blit(frame: bytearray, frame_w: int, fmt: str, header: dict[str, Any], region: bytes) -> None:
     bits = BPP[fmt]
     frame_stride = (frame_w * bits + 7) // 8
