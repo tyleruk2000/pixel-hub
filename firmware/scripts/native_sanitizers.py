@@ -7,6 +7,10 @@ Import("env")  # noqa: F821  (SCons global)
 
 if os.environ.get("PIXELHUB_NO_SANITIZE") == "1":
     for key in ("CCFLAGS", "CFLAGS", "CXXFLAGS"):
-        env[key] = [f for f in env.get(key, []) if not str(f).startswith("-fsanitize") and f != "-fno-sanitize-recover=all"]  # noqa: F821
+        env[key] = [
+            f
+            for f in env.get(key, [])
+            if not str(f).startswith("-fsanitize") and f != "-fno-sanitize-recover=all"
+        ]  # noqa: F821
 else:
     env.Append(LINKFLAGS=["-fsanitize=address,undefined", "-fno-sanitize-recover=all"])  # noqa: F821

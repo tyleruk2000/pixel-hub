@@ -11,8 +11,10 @@ receiver), an airport arrivals and departures board, UK rail departures
 (Rail Data Marketplace key), TfL line status and arrivals, satellite passes,
 amateur-radio HF conditions and Formula 1
 (unofficial) with historical race replays) to a HUB75 LED matrix
-driven by a Raspberry Pi, and mirrors the same frames pixel for pixel in any
-browser on your network. No cloud service and no account.
+driven by a Raspberry Pi, mirrors the same frames pixel for pixel in any
+browser on your network, and drives e-paper, LCD and LED screens on the network
+through a small device protocol, each with its own layout or the LED layout
+scaled up. No cloud service and no account.
 
 You do not need any hardware to try it: the virtual matrix runs on a laptop.
 
@@ -31,13 +33,18 @@ below them should be assumed to exist yet.
 | 3 · Hardware | HUB75 adapter, Raspberry Pi installer and systemd service, HDMI kiosk guide, benchmark tool | Implemented, **not yet verified on a Pi or a panel**; Pi Zero 2 W performance not yet measured |
 | 4 · Initial applications | Data provider framework wired in (live or simulated data, status in the UI); weather (Open-Meteo), METAR/TAF (AviationWeather.gov), HF conditions (NOAA SWPC), aircraft overhead (adsb.lol, local receiver, OpenSky) and satellite passes (CelesTrak, SGP4) apps. F1 still to come | In progress |
 | 5 · Enhanced functionality | Named playlists, time-of-day schedules, event interruptions with priorities and cooldowns, night mode, brightness by time or sunrise/sunset ([automation](docs/automation.md)) | In progress |
-| 5 · Later | Native dashboard mode, multiple displays, Home Assistant/MQTT, custom data sources | Planned |
+| D1 · Universal displays (server) | Display targets (follow main, one app or a playlist), render profiles (matrix, e-paper, colour) with a scaled fallback, pixel encoders, the device protocol with pairing by code, pull and push, a Devices section, a device emulator for any profile and a Python virtual device ([devices](docs/devices.md)) | Implemented; **no firmware yet**, tested against the virtual device |
+| 5 · Later | Native dashboard mode, Home Assistant/MQTT, custom data sources | Planned |
 | 6 · Community | SDK template, plugin registry design, release packaging | Planned |
 
 Work is tracked in [Beads](docs/development.md#tracking-work-with-beads)
 (`bd ready` lists what is ready to pick up).
 
 ## Quick start (no hardware)
+
+To run PixelHub in Docker on a NAS or home server instead, see
+[docs/docker.md](docs/docker.md).
+
 
 You need [uv](https://docs.astral.sh/uv/) (it installs a suitable Python for
 you; PixelHub needs Python 3.11 or newer) and, to build the web UI from
@@ -137,6 +144,7 @@ uv run pixelhub run --host 0.0.0.0 --port 9000   # serve your LAN on another por
 uv run pixelhub apps                             # list installed apps
 uv run pixelhub render --app clock --out clock.png --at 2026-11-28T09:41:00Z
 uv run pixelhub reset-password                   # forgot it? restart afterwards
+uv run pixelhub virtual-device --server http://127.0.0.1:8080 --profile eink-792x272
 uv run pixelhub --help                           # every option
 ```
 
@@ -188,6 +196,8 @@ code and are **not** sandboxed.
 - [Architecture and decisions](docs/architecture.md)
 - [Configuration and data directory](docs/configuration.md)
 - [HTTP API](docs/api.md)
+- [Devices: network and virtual displays](docs/devices.md), the [display protocol](docs/display-protocol.md) and the [universal display plan](docs/universal-displays.md)
+- [Docker](docs/docker.md)
 - [Matrix design language](docs/design-language.md)
 - [Writing plugins](docs/plugins.md)
 - [Data providers](docs/providers.md) and [data sources, terms and attribution](docs/data-sources.md)

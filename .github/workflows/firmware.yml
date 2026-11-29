@@ -1,0 +1,95 @@
+name: Firmware
+
+on:
+  push:
+    paths:
+      - "firmware/**"
+      - "protocol/**"
+      - ".github/workflows/firmware.yml"
+  pull_request:
+    paths:
+      - "firmware/**"
+      - "protocol/**"
+      - ".github/workflows/firmware.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+
+jobs:
+  host-tests:
+    name: Host tests (native, ASan/UBSan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-native-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: uv tool install "platformio==${PLATFORMIO_VERSION}"
+      - name: Unit tests (vectors and examples read from protocol/v1)
+        run: pio test -e native
+      - name: Validate built JSON against protocol/v1/schemas
+        run: uv run --no-project --with jsonschema python scripts/validate_json_out.py
+
+  build:
+    name: Build ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [crowpanel-579-epaper]
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-${{ matrix.env }}-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: uv tool install "platformio==${PLATFORMIO_VERSION}"
+      - name: Build (also writes <env>.merged.bin for offset 0x0)
+        run: pio run -e "${{ matrix.env }}"
+      - name: Collect binaries
+        run: |
+          out="dist/${{ matrix.env }}"
+          b=".pio/build/${{ matrix.env }}"
+          mkdir -p "$out"
+          cp "$b/bootloader.bin" "$b/partitions.bin" "$b/firmware.bin" "$b/firmware.elf" \
+             "$b/${{ matrix.env }}.merged.bin" "$out/"
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
+          cp LICENSING.md "$out/"
+          (cd "$out" && sha256sum *.bin > SHA256SUMS)
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.env }}
+          path: firmware/dist/${{ matrix.env }}/
+          if-no-files-found: error
+          retention-days: 14

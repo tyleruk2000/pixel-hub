@@ -22,10 +22,19 @@ def merge_bin(source, target, env):  # noqa: ARG001
     parts += [env.subst("$ESP32_APP_OFFSET"), app]
     esptool = os.path.join(env.PioPlatform().get_package_dir("tool-esptoolpy") or "", "esptool.py")
     cmd = [
-        env.subst("$PYTHONEXE"), esptool, "--chip", chip, "merge_bin", "-o", out,
+        env.subst("$PYTHONEXE"),
+        esptool,
+        "--chip",
+        chip,
+        "merge_bin",
+        "-o",
+        out,
         # dio for merged images, as ESP Web Tools advises; the ROM bootloader
         # re-reads the real mode from the second-stage bootloader header.
-        "--flash_mode", "dio", "--flash_size", flash_size,
+        "--flash_mode",
+        "dio",
+        "--flash_size",
+        flash_size,
     ] + parts
     print("PixelHub merge_bin:", " ".join(cmd))
     result = subprocess.run(cmd, check=False)

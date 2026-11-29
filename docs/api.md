@@ -116,6 +116,40 @@ Panel settings, named after the driver's `RGBMatrixOptions`:
 | `disable_hardware_pulsing` | `false` |
 | `colour` | `{red, green, blue}` gains 0–100 % (`100`), `gamma` 0.5–3.0 (`1.0`); panel output only |
 
+## Displays and devices
+
+Network devices use their own API under `/api/device/v1` (bearer tokens, no
+cookies), specified in [display-protocol.md](display-protocol.md). The
+endpoints below manage them; see [devices.md](devices.md).
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/targets` | | Every display, the main one first: `[{id, name, group, kind, profile, model, technology, status, app, assignment, settings, effective, telemetry, capabilities, recommended}]`. `kind` is `main`, `device` or `virtual`; `status` `online`, `sleeping`, `offline`, `pending` or `revoked`; `effective` what the server uses now (`pixel_format`, `compression`, `mode`, `brightness`, `max_frame_rate`, `render_profile`, `logical_width`, `logical_height`); `telemetry` the device's last report (`last_seen`, `address`, `rssi_dbm`, `battery_pct`, `firmware_version`, `last_frame_at`, …); `recommended` the apps with a layout for its technology |
+| `GET /api/targets/profiles` | | Built-in display profiles: `[{id, label, description, technology, native_width, native_height, orientation, colour, render_profile}]` |
+| `POST /api/targets/virtual` | `{profile, name?}` | `201`, the new virtual display. `profile` is a listed id or any `<led\|eink\|lcd\|oled\|amoled>-<W>x<H>[-portrait]`; `422` otherwise. At most 32 displays |
+| `GET /api/targets/{id}` | | One display |
+| `PUT /api/targets/{id}` | `{name, group, settings?, assignment?}` | `settings`: `{orientation, brightness (null follows main), refresh_interval_s, max_frame_rate, pixel_format, compression, transport ("auto" or a value the display supports), dither, accept_input}`; `assignment`: `{kind: "main"}`, `{kind: "app", app}` or `{kind: "playlist", playlist}`. For `main` only `name` and `group` apply. `422` with `loc` per field |
+| `DELETE /api/targets/{id}` | | `204`; revokes a device's token first. `409` for `main` |
+| `POST /api/targets/{id}/revoke` | `{}` | Deletes the device's token and closes its connection (`4001`). `409` if it has none |
+| `POST /api/targets/{id}/commands` | `{command, value?, duration_s?, pattern?}` | `set_brightness`, `restart`, `identify`, `refetch_config` (protocol §10): sent at once over a push connection, else in the next config. Returns the command with its id |
+| `POST /api/targets/{id}/test-pattern` | `{duration_s}` (5–600) | Shows the test pattern on this display only, then its assignment again |
+| `POST /api/targets/{id}/input` | `{events: [{kind: "tap"\|"long_press"\|"swipe"\|"action", x?, y?, direction?, name?}]}` | Input from the emulator in upright coordinates; mapped as protocol §9.2. `{results}` |
+| `GET /api/targets/{id}/frame.png` | | The current frame, upright, as its pixel format shows it |
+| `GET /api/targets/{id}/diagnostics` | | `{statuses: [{at, report}], log, pending_commands}` (last 20 reports, 50 log lines) |
+| `GET /api/devices/pending` | | Devices waiting to pair: `[{pairing_id, model, reported_id, technology, native_width, native_height, firmware_version, address, created_at, expires_at}]`. Codes are never listed |
+| `POST /api/devices/approve` | `{code, name, group?, replace?}` | Pairs the device showing `code` (case and `-` ignored). `replace`: a display whose settings and assignment move over (it is removed). `422` if no device waits with that code |
+| `DELETE /api/devices/pending/{pairing_id}` | | `204`; the device is told `pairing_rejected` |
+| `GET /api/settings/discovery` | | `{mdns, status: {state, message, service}}`; `state` `off`, `not_installed`, `advertising` or `error` |
+| `PUT /api/settings/discovery` | `{mdns}` | Advertise `_pixelhub._tcp` by mDNS (optional `mdns` extra). Applied live |
+
+`/ws/display` also streams one display (public, read-only): `?target=<id>`,
+or a profile that exists only for the preview: `?profile=eink-792x272`
+(`&app=`, `&o=` for the mounting). Frames are upright RGB888 at the display's
+logical size, already quantised through its pixel format; the hello adds
+`display: {id, name, kind, model, technology, colour, render_profile,
+orientation, native_width, native_height, pixel_format,
+min_refresh_interval_s, touch}`.
+
 ## Automation
 
 See [automation.md](automation.md) for the model and precedence.
@@ -187,7 +221,7 @@ curl -b jar -H 'Content-Type: application/json' \
 | `GET /api/settings/secrets` | | `[{name, is_set: true, updated_at}]`. Values are never returned |
 | `PUT /api/settings/secrets/{name}` | `{value}` | `204`. Names: letters, digits, `.`, `_`, `-`, up to 64; values up to 4096 characters |
 | `DELETE /api/settings/secrets/{name}` | | `204`, or `404` |
-| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password and sessions (version 2: includes `automation`; version 1 backups restore with their playlist as "Default") |
+| `GET /api/settings/backup` | | A JSON download of all settings except credentials, password, sessions and device tokens (version 3: adds `main_target` and `targets`; version 2 included `automation`; version 1 backups restore with their playlist as "Default") |
 | `POST /api/settings/restore` | a backup | Validates everything first, then replaces settings in one transaction and applies them. `{restored_apps, skipped_apps}` |
 
 ## `/ws/display`

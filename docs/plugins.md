@@ -407,6 +407,36 @@ app or the alert screen is shown. Apps a trigger listens to keep running in the
 background. Emitting is cheap and safe to repeat on every update; invalid
 values raise `pydantic.ValidationError`.
 
+## Other displays: render profiles and input
+
+Besides the LED matrix, PixelHub drives e-paper and colour screens
+([devices.md](devices.md)). `render` receives `ctx.profile`: `matrix`
+(always), or `eink`/`colour` if the manifest lists them in `profiles`. Without
+a native layout, your matrix layout is scaled up for those displays, so an app
+works everywhere unchanged. To add one, branch on the profile:
+
+```python
+manifest = AppManifest(..., profiles=(RenderProfile.MATRIX, RenderProfile.EINK),
+                       suits=("led_matrix", "eink"))
+
+def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+    if ctx.profile is RenderProfile.EINK:
+        canvas.fill((255, 255, 255))   # black ink on white; changes at most once a minute
+        canvas.scaled_text(20, 120, "21:47", 96, (0, 0, 0), weight="semibold", crisp=True)
+        return
+    ...  # the matrix layout
+```
+
+`Canvas.scaled_text` (IBM Plex Sans) is for these profiles only; matrix
+layouts keep bitmap fonts. `ctx.capabilities` describes the display the
+session was started for (shared by every display of that size and profile).
+Two optional hooks: `next_change(ctx)` returns when your frame will next
+change (sleeping e-paper wakes then; the clock returns the next minute), and
+`on_input(event)` receives named actions (`next`, `previous`, `select`,
+`back`, `home`, `refresh`; taps carry upright `x`/`y`) from touch screens and
+buttons; return True to re-render. See `pixelhub/apps/clock.py` and
+`clock_hires.py` for a complete example.
+
 ## Loading a plugin
 
 Put the file (or package) in `<data dir>/plugins/` and restart PixelHub;

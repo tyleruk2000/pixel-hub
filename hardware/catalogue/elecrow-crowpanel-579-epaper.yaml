@@ -66,19 +66,29 @@ power: "USB-C 5 V; RY3420 buck regulator (schematic U2). The display supply is s
 battery_support: "SH1.0 2-pin BAT connector, 3.7 V Li-ion; linear charger 4054A (schematic U6). No GPIO is connected to the BAT net in the published schematic, so battery voltage cannot be measured without a hardware change."
 firmware_target:
   platformio_env: crowpanel-579-epaper
-  state: planned
+  state: compiles
   transport: pull
 required_libraries:
   - name: GxEPD2
     platformio: zinggjm/GxEPD2
-    version_seen: "1.6.9 (library.properties at master, 2026-04-19)"
+    version_seen: "1.6.9 (pinned in firmware/platformio.ini; class name and constructor checked in that version's src/gdey/GxEPD2_579_GDEY0579T93.h)"
     licence: GPL-3.0
-    purpose: SSD1683 master/slave driver (GxEPD2_579_GDEY0579T93), partial refresh
-  - name: Adafruit GFX Library
-    platformio: adafruit/Adafruit GFX Library
-    version_seen: unknown
-    licence: unknown (not checked in this pass)
-    purpose: GxEPD2 dependency
+    purpose: "SSD1683 master/slave driver (GxEPD2_579_GDEY0579T93), full and partial refresh, hibernate. Only the raw panel class is used, so Adafruit GFX is not linked. Makes this board's binary GPL-3.0 (firmware/LICENSING.md)."
+  - name: ArduinoJson
+    platformio: bblanchon/ArduinoJson
+    version_seen: "7.4.3 (pinned)"
+    licence: MIT
+    purpose: Protocol JSON documents (bounded arena allocator)
+  - name: WiFiManager
+    platformio: tzapu/WiFiManager
+    version_seen: "2.0.17 (pinned)"
+    licence: MIT
+    purpose: Soft-AP captive portal for Wi-Fi credentials and the optional server URL
+  - name: Arduino core for ESP32
+    platformio: "platformio/espressif32 7.1.3 (framework-arduinoespressif32 4.20017.260907 = Arduino core 2.0.17, ESP-IDF 4.4)"
+    version_seen: "2.0.17 (pinned through the platform version)"
+    licence: LGPL-2.1-or-later (core); Apache-2.0 (ESP-IDF)
+    purpose: WiFi, HTTPClient, Preferences (NVS), ESPmDNS, deep sleep; ROM tinfl for deflate
 flashing:
   - "Elecrow ships the factory image as bootloader/partitions/boot_app0/app .bin files for Espressif's Flash Download Tool (factory_firmware/)."
   - "With the CH340C auto-reset circuit esptool and Web Serial flashers can enter download mode without buttons; the host needs a CH340 driver where the OS lacks one."
@@ -89,7 +99,8 @@ known_limitations:
   - "The panel draws power through GPIO7's switch; leaving GPIO7 high in deep sleep wastes current. Measured sleep current: unknown."
   - "Rotation: Elecrow's examples use Rotation 180 for their 800x272 buffer; the native scan direction for GxEPD2 is 792 wide x 272 high. PixelHub sends frames in that native orientation."
 unknowns:
-  - "Deep-sleep current of the whole board."
+  - "Deep-sleep current of the whole board, with the panel supply (GPIO7) held on (firmware default, keeps controller RAM for partial refresh) and with it switched off (build flag PIXELHUB_EPD_KEEP_POWER_IN_SLEEP=0)."
+  - "Whether the SSD1683 RAM survives GxEPD2's hardware reset on re-init after MCU deep sleep with power kept; GxEPD2 documents init(initial=false) for this case, not tested on this board."
   - "Whether the dial switch and buttons can wake from deep sleep on all of IO1/2/4/5/6 (IO1-IO6 are RTC-capable on ESP32-S3; Elecrow's factory firmware uses ext0 wake on GPIO2)."
   - "Panel part number printed on the FPC (GDEY0579T93 assumed by the community)."
 evidence:

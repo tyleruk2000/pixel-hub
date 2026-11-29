@@ -1,0 +1,148 @@
+# Devices: displays on the network
+
+PixelHub can drive more than the main display: e-paper, LCD and LED screens on
+your network (ESP32 boards running PixelHub firmware), and virtual displays
+for trying layouts. Rendering stays on the server; a device only shows frames
+and sends back touches and button presses. The protocol is specified in
+[display-protocol.md](display-protocol.md); this page is the user guide.
+
+Status: the server side is implemented and tested against a Python virtual
+device that speaks the protocol exactly as firmware must. No firmware has
+been released yet, and no board has been verified (see
+[universal-displays.md](universal-displays.md) for the order of work).
+
+## The Devices section
+
+**Devices** in the web UI lists every display PixelHub manages:
+
+| Kind | What it is |
+|---|---|
+| Main display | The scheduler's display: the LED panel wired to this machine and every `/display/matrix` page. Its size, rotation and brightness stay under **Displays**, what it shows under **Automation** |
+| Device | A paired network display |
+| Virtual | A display that exists only in PixelHub, to try layouts and the emulator without hardware |
+
+Each row shows the status lamp (online, sleeping, offline, pending, revoked),
+when it was last seen, its address, Wi-Fi signal and battery, the app it shows
+and why, its refresh interval or frame rate, brightness and the last frame it
+received. Open a display for its live preview (in its real resolution and
+colours: an e-paper preview is black and white), its settings, actions
+(test pattern, identify, restart, revoke, remove) and diagnostics (its last
+20 status reports and a short log).
+
+### What a display shows
+
+- **Follow main**: the main display's app, as its schedule, interruptions and
+  pins decide, drawn for this display.
+- **One app**.
+- **Playlist**: steps through a playlist from Automation on its own. On a
+  touch screen, swipe left or right to move along.
+
+Brightness follows the main display (its schedule and night mode) unless you
+set one for the display.
+
+### Recommended apps
+
+Apps draw a pixel-exact LED layout. Some also have layouts for e-paper and for
+colour screens (the clock does); those are marked *recommended* for that kind
+of display. Every app still works everywhere: without its own layout, its LED
+layout is drawn at a comfortable size (at least 128×64), scaled up by a whole
+number and centred. On e-paper every lit pixel becomes black ink on a white
+page, so LED art stays readable; monochrome screens can dither instead
+(Settings → Advanced).
+
+## Pairing a display
+
+1. Power the display on and connect it to your Wi-Fi (its own setup portal).
+   It finds PixelHub on the network (see *Discovery*) or takes its address.
+2. It shows a six-character code such as `K7Q-M4R`, and appears under
+   **Waiting to pair** in Devices.
+3. Type the code shown on the device, give the display a name, and choose
+   **Pair display**. Picking a waiting entry without its code cannot pair it:
+   names in that list are reported by the device and not verified.
+4. The device collects its token once and starts showing frames.
+
+To swap a broken display for a new one, choose it under **Replaces**: the new
+display takes over its name, group, settings and assignment.
+
+Codes expire after 10 minutes. At most 16 devices (4 per address) can wait at
+once, and registrations are rate-limited.
+
+**Revoke** deletes the display's token: it stops showing anything and must
+pair again. **Remove** also forgets its settings.
+
+## Virtual displays and the emulator
+
+**Add virtual display** offers profiles for the reference hardware: LED matrix
+128×64 and 64×32, e-paper 5.79″ 792×272 (and mounted upright), LCD 5″ 800×480
+(and upright), AMOLED 240×536 and OLED 128×64. A virtual display renders
+exactly like the real one, so you can choose apps and settings before buying.
+
+The emulator shows any display as its hardware would:
+
+- `/display/device/<id>`: a managed display (button *Emulator* on its page);
+- `/display/matrix?profile=eink-792x272` (optionally `&app=weather`, `&o=90`):
+  a profile without adding anything. Any size works:
+  `?profile=lcd-1024x600`, `?profile=eink-400x300-portrait`.
+
+E-paper is drawn as paper with ink (with the refresh flash and the panel's
+minimum refresh interval, both switchable), LCD and AMOLED as plain pixels
+behind glass, LED matrices as LEDs. *Disconnect* and *Slow* simulate an
+outage and a slow network; *Screenshot* saves the frame as shown. Signed in,
+you can tap and swipe a touch display's screen to send input to its app.
+These pages are public and read-only like `/display/matrix`; input needs a
+signed-in session.
+
+## The Python virtual device
+
+`pixelhub virtual-device` runs the reference client of the protocol against
+any PixelHub server: it pairs, keeps its token in a file (mode 0600), and
+pulls or streams frames into PNG files.
+
+```bash
+uv run pixelhub virtual-device --server http://pixelhub.local:8080 \
+    --profile eink-792x272 --out frames/        # prints a pairing code; enter it in Devices
+uv run pixelhub virtual-device --server http://pixelhub.local:8080 \
+    --profile lcd-800x480 --frames 10           # push mode: a WebSocket stream
+```
+
+`--state FILE` chooses where the token is kept (default
+`./virtual-<profile>.json`), `--mode pull|push` overrides the server's choice.
+It exits with status 3 if the server revoked it.
+
+## Discovery
+
+Devices can find the server by mDNS (`_pixelhub._tcp`). It is off by default
+because it needs the optional `zeroconf` package (about 12 MB of memory once
+loaded, measured on x86-64; not yet measured on a Pi):
+
+```bash
+uv sync --extra mdns        # or: pip install 'pixelhub[mdns]'
+```
+
+Then switch **Discovery (mDNS)** on in Devices. mDNS only works within one
+network segment (not across VLANs, and not from a Docker container on a bridge
+network). Every device's setup portal also takes the address typed by hand.
+
+## Security limits, stated plainly
+
+The device protocol runs over plain HTTP on your LAN by default. That means:
+
+- anyone who can see the traffic on your network can read what a display shows,
+  read its token and then impersonate that display (fetch its frames, post fake
+  status and named input);
+- a person on the network can race to collect a token during pairing; the real
+  device then says so and the display's page shows which address collected it,
+  so you can revoke it;
+- a device token can do nothing else: no management API, no other display, no
+  settings, no app data, no credentials. Device endpoints ignore cookies.
+
+Keep sensitive content (calendars, presence) off displays on shared networks,
+or put PixelHub behind a TLS reverse proxy (`https`/`wss` work unchanged). Do
+not expose the device API to the internet. Tokens are stored as SHA-256
+hashes and never appear in logs or backups.
+
+## Backups
+
+Backups include every display's name, group, capabilities, settings and
+assignment, but never device tokens: after restoring onto a new server,
+devices pair again (choose **Replaces** to keep their settings).

@@ -153,3 +153,53 @@ the BOOT + RESET buttons do not depend on firmware.
 - ESP-IDF `components/esp_rom/include/miniz.h`, `components/esp_rom/esp32s3/ld/esp32s3.rom.ld`, `components/esp_rom/esp32/ld/esp32.rom.ld`, `components/esp_lcd/rgb/include/esp_lcd_panel_rgb.h` (master); `components/wifi_provisioning` present on `release/v5.5`, absent on `master` and `release/v6.0`.
 - WiFiManager, IotWebConf, ArduinoWebsockets: `LICENSE`, `library.properties`, tags.
 - ESP Web Tools README and site (<https://esphome.github.io/esp-web-tools/>), `package.json` (10.5.3); esptool-js `package.json` (0.7.1); esptool `esptool/targets/esp32s3.py`.
+
+## Corrections and findings from the first firmware build (2026-11-29)
+
+Checked while building `firmware/` (`crowpanel-579-epaper`) with PlatformIO
+6.2.0 on Linux. These are build-time and source facts; none was tried on a
+board.
+
+- **Arduino core version.** `platformio/espressif32` 7.1.3 (registry,
+  published 2026-09-11) installs `framework-arduinoespressif32`
+  4.20017.260907, which is **Arduino core 2.0.17 on ESP-IDF 4.4**
+  (`esp_arduino_version.h`), not core 3.x. APIs differ from IDF 5 (for
+  example `esp_task_wdt_init(timeout_s, panic)`). The 8.0.0 platform
+  (2026-10-19) was not tried.
+- **WebSocket client is already in the core.** That core's ESP-IDF 4.4 SDK
+  ships `esp_websocket_client` (header and `libesp_websocket_client.a`), with
+  `headers`, `subprotocol`, `ping_interval_sec`, `pingpong_timeout_sec` and
+  `buffer_size` in its config struct; `esp_websocket_client_append_header()`
+  is **not** in this version (use the `headers` string). So push mode needs
+  neither an extra component nor the LGPL arduinoWebSockets.
+- **ROM tinfl links.** With `#include "esp32s3/rom/miniz.h"`, the firmware's
+  `tinfl_decompress` resolves to `0x40000828` (absolute, from
+  `esp32s3.rom.ld`), so no inflate code is in flash. The ROM header is
+  configured with a 32-bit bit buffer; `sizeof(tinfl_decompressor)` fits the
+  firmware's 11,264-byte slot (static_assert, on target and host).
+- **ROM `crc32_le` not used.** Its convention is still unverified; the
+  firmware uses a 1 KiB table CRC-32 that is checked against every vector.
+- **GxEPD2 without Adafruit GFX.** GxEPD2 1.6.9's `library.properties`
+  depends on Adafruit GFX, and PlatformIO resolves that to the newest
+  version (2.0.0 on the check date) even when another is pinned. The raw panel
+  class `GxEPD2_579_GDEY0579T93` (constructor `(cs, dc, rst, busy)`; no
+  GxEPD2_BW wrapper) does not include it, so the firmware excludes GFX and
+  BusIO with `lib_ignore`. Its own full-screen buffer is therefore not
+  allocated either: the protocol MONO1 framebuffer is passed to
+  `writeImage()` directly.
+- **GxEPD2 init details.** `init(…, initial=true)` makes the first
+  `writeImage()` clear the screen with an extra full refresh; the firmware
+  always passes `initial=false` and decides full/partial itself. `init()`
+  always pulses RST. `refresh(x, y, w, h)` on this panel runs a partial
+  update over the whole screen. `GxEPD2_BW::display()` follows every refresh
+  with `writeImageAgain()` so the controller's previous-image RAM matches the
+  screen; the firmware does the same.
+- **ext1 wake on several buttons.** IDF 4.4 for ESP32-S3 has
+  `ESP_EXT1_WAKEUP_ANY_LOW`, so all five active-low CrowPanel buttons (IO1,
+  IO2, IO4, IO5, IO6) can be one wake source.
+- **WiFiManager 2.0.17** compiles and links against core 2.0.17 (no compiler
+  warnings were printed in this build).
+- **Merged image offsets** from the build's own `FLASH_EXTRA_IMAGES`:
+  bootloader 0x0, partitions 0x8000, `boot_app0.bin` 0xe000, app 0x10000
+  (`default_8MB.csv`). `esptool merge_bin --flash_mode dio` produced a
+  1,047,520-byte image.

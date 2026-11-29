@@ -167,7 +167,7 @@ bool is_pairing_code(const char* s) {
 }
 
 bool is_frame_etag(const char* s) {
-  if (!is_printable_ascii(s, 3, 64)) return false;
+  if (!is_printable_ascii(s, 3, 66)) return false;  // 64 + quotes (PROTOCOL-NOTES N8)
   const size_t n = std::strlen(s);
   if (s[0] != '"' || s[n - 1] != '"') return false;
   for (size_t i = 1; i + 1 < n; ++i)

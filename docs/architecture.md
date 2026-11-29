@@ -41,6 +41,7 @@ broker, no containers. The baseline target is a Raspberry Pi Zero 2 W
 | `pixelhub.registry` | Discover and validate built-in and locally installed plugins (`<data_dir>/plugins`); instantiate them with stored configs; hold system screens (setup) apart from the catalogue | Fetch code from the network |
 | `pixelhub.engine` | Render sessions, frame scheduling, change detection, fan-out | Know about HTTP or hardware |
 | `pixelhub.displays` | `DisplayAdapter` implementations; panel orientation (`to_panel`) | Know about apps |
+| `pixelhub.devices` | Display capabilities and profiles, target models, pixel encoders and compression, the device protocol's messages, pairing, per-device link state, the push stream's backpressure, mDNS, the Python virtual device | Import `api`, `core`, `engine` or `displays` |
 | `pixelhub.providers` (Phase 4) | External data with shared caching and freshness | Be called from `render()` |
 | `pixelhub.scheduler` | What the main display shows, why, and how bright: playlists, schedule rules, pins, night mode, diagnostics, event interruptions, the brightness schedule and local sunrise/sunset ([automation.md](automation.md)) | Render, persist, import the engine |
 | `pixelhub.config` | Boot options only: host, port, data directory (flags, else `PIXELHUB_*`) | Hold anything editable in the UI |
@@ -70,9 +71,10 @@ real web components.
 
 ### Render sessions
 
-The engine keeps one *render session* per `(app id, width, height)`, reference
-counted by its consumers (a display profile, a physical adapter, a preview
-client). A session:
+The engine keeps one *render session* per `(app id, width, height, render
+profile)`, reference counted by its consumers (a physical adapter, a display
+target, a preview client). `Engine.attach_view` picks the app's native layout
+for a display's profile or the scaled matrix fallback (ADR-14). A session:
 
 - sleeps until the next frame boundary (`manifest.frame_interval`, aligned to
   wall-clock) or until the app calls `ctx.request_render()`;
@@ -202,6 +204,35 @@ source (checked per integration in Phase 4).
   network or dependency) and night mode set the effective brightness that
   adapters and display clients receive; the stored display brightness is used
   when no schedule applies.
+- **ADR-13 Display targets; `main` stays the scheduler's display.** Every
+  display PixelHub manages is a target: `main` (the display settings, the
+  HUB75 panel and `/display/matrix`, driven by the scheduler; only its name and
+  group are new and stored under `main_target`), paired network `device`s and
+  `virtual` displays (table `targets`). A non-main target follows the main
+  display's app, shows one app, or steps through an automation playlist with
+  the scheduler's `Rotation` (per-target schedule rules could be added as a
+  further assignment kind). Brightness follows the main display unless set.
+  Device telemetry is memory-only; settings changes bump a per-device
+  `config_version`. Migration 3 adds the tables and changes nothing an
+  existing install has.
+- **ADR-14 Render profiles with an integer-scaled fallback.** Apps declare
+  native layouts in `manifest.profiles` (`matrix` required; `eink`, `colour`)
+  and read `ctx.profile`/`ctx.capabilities`. A display without a native
+  layout gets the matrix layout rendered at `size // k` (largest `k` keeping
+  at least 128×64 and the app's minimum), nearest-neighbour upscaled and
+  centred; on e-paper lit pixels become black ink on white (threshold at a low
+  grey level so dim LED art survives, optional ordered dithering); mono and
+  grey emissive screens keep lit pixels lit. Scalable type (IBM Plex Sans, OFL)
+  is used only by non-matrix layouts (`Canvas.scaled_text`), crisp 1-bit on
+  e-paper. `manifest.suits` marks recommendations; nothing is ever blocked.
+- **ADR-15 Device auth separate from the management API.** Devices use
+  `/api/device/v1` with per-device bearer tokens (`phd1_…`, SHA-256 stored,
+  shown to the device once, revocable), obtained by pairing: a device
+  registers (rate limits, caps, expiry) and shows a code that a signed-in user
+  types into the UI. Device endpoints ignore cookies and CSRF; management
+  endpoints ignore bearer tokens, so a device token reaches nothing else.
+  Plain HTTP on the LAN is the default and its limits are documented
+  ([devices.md](devices.md)); TLS works unchanged behind a proxy.
 
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 

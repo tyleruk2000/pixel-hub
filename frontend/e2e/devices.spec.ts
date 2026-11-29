@@ -64,7 +64,7 @@ test("the Python virtual device pairs by code and receives a frame", async ({ pa
     const code = /Pairing code: (\S+)/.exec(output)?.[1] ?? "";
 
     await logIn(page, "/devices");
-    await expect(page.getByText("virtual-epaper")).toBeVisible(); // waiting to pair, code not shown
+    await expect(page.getByText("virtual-epaper", { exact: true })).toBeVisible(); // waiting to pair, code not shown
     await expect(page.getByText(code)).toHaveCount(0);
     await page.getByLabel("Code on the display").fill(code.toLowerCase());
     await page.getByLabel("Name", { exact: true }).first().fill("E2E device");

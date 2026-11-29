@@ -120,11 +120,22 @@ owner-only permissions on the data directory, the same as an SSH key in your
 home directory. Anyone with root on the device, or a copy of the SD card, can
 read them.
 
+## Displays and devices
+
+Network displays, virtual displays and the main display's name are managed
+under **Devices** and stored in the database (tables `targets` and
+`device_tokens`; tokens only as SHA-256 hashes). What devices report (status,
+signal, battery) is kept in memory only, so check-ins never write to the SD
+card. mDNS discovery is off by default and needs the optional `mdns` extra.
+See [devices.md](devices.md).
+
 ## Backup and restore
 
 Settings → Backup downloads a JSON file with the display, location and time,
-automation (playlists, schedule rules, triggers, night mode, brightness schedule)
-and every app's enabled state and settings. Backups from before automation
+automation (playlists, schedule rules, triggers, night mode, brightness schedule),
+every app's enabled state and settings, and every display target (name, group,
+capabilities, settings, assignment). Device tokens are never included: restored
+devices pair again ([devices.md](devices.md)). Backups from before automation
 (version 1) restore with their playlist as "Default". Credentials, the password
 and sessions are never included. Restoring validates the whole file (each
 app's settings against that app's schema) before changing anything; apps in

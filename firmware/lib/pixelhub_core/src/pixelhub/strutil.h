@@ -34,7 +34,7 @@ bool is_device_token(const char* s);  // phd1_ + 43 base64url
 bool is_server_id(const char* s);     // srv_ + 16 lowercase hex
 bool is_pairing_id(const char* s);    // pr_ + 16–32 base64url
 bool is_pairing_code(const char* s);  // XXX-XXX from ABCDEFGHJKLMNPQRSTUVWXYZ23456789
-bool is_frame_etag(const char* s);    // quoted, printable, ≤ 64 chars incl. quotes
+bool is_frame_etag(const char* s);    // quoted, printable, ≤ 66 chars incl. quotes
 bool is_semver(const char* s);
 
 // Base URL typed by the user or built from mDNS: "http://host[:port]" with
