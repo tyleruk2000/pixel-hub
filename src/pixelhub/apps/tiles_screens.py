@@ -1,10 +1,12 @@
-"""Drawing tiles: a grid of cells, each a small label and its value in one of five
-styles (value, sparkline, gauge, indicator, text). Integer coordinates and
+"""Drawing tiles: a grid of cells, each a small label and its value in one of six
+styles (value, sparkline, gauge, ring, indicator, text). Integer coordinates and
 bitmap fonts only; colour carries the threshold level; missing data is ``--``."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+
+from PIL import ImageDraw
 
 from pixelhub.apps.tiles_model import Level, Reading
 from pixelhub.render import RGB, Align, BitmapFont, Canvas, load_font
@@ -94,6 +96,10 @@ def _layout(rect: Rect, reading: Reading) -> tuple[bool, Rect, Rect]:
             Rect(area.x, area.y, area.width, area.height - plot - 1),
             Rect(area.x, area.bottom - plot, area.width, plot),
         )
+    if reading.kind == "ring" and reading.fraction is not None and area.width >= 18:  # noqa: PLR2004
+        size = min(area.height, area.width * 2 // 5)
+        dial, value = area.columns([size, 0], gap=2)
+        return has_label, value, dial
     if reading.kind == "gauge":
         bar = 2 if area.height >= 12 else 1  # noqa: PLR2004
         return (
@@ -182,6 +188,9 @@ def draw_cell(
     if reading.kind == "indicator":
         _draw_indicator(canvas, value_rect, text, color, fonts)
         return
+    if reading.kind == "ring":
+        _draw_ring(canvas, extra, value_rect, reading, color, fonts=fonts)
+        return
     draw_value(canvas, value_rect, text, reading.unit, color, fonts=fonts)
     live = reading.state is DataState.OK
     if reading.kind == "sparkline":
@@ -194,6 +203,38 @@ def draw_cell(
         fill = LEVEL_COLOR[reading.level] if reading.level != "none" else ACCENT
         fraction = reading.fraction if reading.state <= DataState.STALE else None
         draw_progress(canvas, extra, fraction, fill if live else STALE)
+
+
+def _draw_ring(
+    canvas: Canvas, dial: Rect, area: Rect, reading: Reading, color: RGB, *, fonts: Sequence[str]
+) -> None:
+    if dial.height and reading.fraction is not None:
+        size = dial.width
+        top = dial.y + (dial.height - size) // 2
+        box = dial.x, top, dial.right - 1, top + size - 1
+        stroke = max(2, size // 8)
+        ink = ACCENT if reading.level == "none" else color
+        painter = ImageDraw.Draw(canvas.image)
+        painter.ellipse(box, outline=FAINT, width=stroke)
+        if reading.fraction:
+            painter.arc(
+                box,
+                -90,
+                -90 + 360 * reading.fraction,
+                fill=ink if reading.state is DataState.OK else STALE,
+                width=stroke,
+            )
+    # Never truncate significant digits or let a long unit bleed into the next cell.
+    text = _shown(reading)
+    tiny = load_font("4x6")
+    if tiny.text_width(text) > area.width:
+        text = MISSING
+    unit = (
+        reading.unit
+        if text != MISSING and tiny.text_width(text + reading.unit) + 1 <= area.width
+        else ""
+    )
+    draw_value(canvas, area, text, unit, color, fonts=fonts)
 
 
 def _draw_indicator(

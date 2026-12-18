@@ -18,7 +18,7 @@ from pixelhub.sdk.data import DataState
 from pixelhub.sdk.extract import check_expression
 from pixelhub.sdk.sources import SourceRef
 
-TileKind = Literal["value", "sparkline", "gauge", "indicator", "text", "pushed"]
+TileKind = Literal["value", "sparkline", "gauge", "ring", "indicator", "text", "pushed"]
 """``pushed`` reads a push key's document: value or text, unit, level colour, progress
 bar, a short list, and its time to live (expired values draw as ``--``)."""
 Level = Literal["none", "good", "caution", "alert"]
@@ -81,8 +81,12 @@ class Tile(_Model):
     kind: TileKind = "value"
     unit: str = Field(default="", max_length=8)
     decimals: int | None = Field(default=None, ge=0, le=3, description="Round numbers")
-    min: float = Field(default=0.0, description="Gauge and sparkline floor")
-    max: float = Field(default=100.0, description="Gauge and sparkline ceiling")
+    min: float = Field(
+        default=0.0, allow_inf_nan=False, description="Gauge, ring and sparkline floor"
+    )
+    max: float = Field(
+        default=100.0, allow_inf_nan=False, description="Gauge, ring and sparkline ceiling"
+    )
     on_values: tuple[str, ...] = Field(
         default=("on", "true", "1", "open", "home", "yes", "online"),
         max_length=12,

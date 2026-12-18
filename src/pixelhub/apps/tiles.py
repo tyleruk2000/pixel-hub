@@ -23,6 +23,7 @@ from pixelhub.apps.tiles_model import (
 )
 from pixelhub.apps.tiles_screens import chunk_size, draw_tiles
 from pixelhub.sdk import (
+    Align,
     AppCategory,
     AppContext,
     AppManifest,
@@ -45,6 +46,7 @@ from pixelhub.sdk.panels import big_number, panel, stack
 from pixelhub.sdk.push import PushReading, read_push
 from pixelhub.sdk.screen import ACCENT, ALERT, CAUTION, GOOD
 from pixelhub.sdk.sources import SOURCE_PROVIDERS
+from pixelhub.sdk.vector import Pen
 from pixelhub.sdk.widgets import page_index
 
 if TYPE_CHECKING:
@@ -84,6 +86,8 @@ class _Bound:
         text = display_text(result)
         if number is not None and tile.decimals is not None and tile.kind != "text":
             text = f"{number:.{tile.decimals}f}"
+        if tile.kind == "ring" and number is None:
+            text = None
         on: bool | None = None
         color = None
         if tile.kind == "indicator" and text is not None:
@@ -93,6 +97,8 @@ class _Bound:
         fraction = None
         if number is not None:
             fraction = (number - tile.min) / (tile.max - tile.min)
+            if tile.kind == "ring":
+                fraction = min(1.0, max(0.0, fraction))
         return Reading(
             label=tile.label,
             kind=tile.kind,
@@ -359,6 +365,9 @@ class TilesApp(RotatingPage[TilesConfig]):
             weight="semibold",
             color=tone if marker else style.muted,
         )
+        if r.kind == "ring":
+            _native_ring(canvas, style, body, r, tone)
+            return
         if r.kind == "gauge" and r.fraction is not None:
             body, bar = stack(body, [1.0, max(4, m.gap // 2)], gap=m.gap // 2)
             canvas.rect(bar.x, bar.y, bar.width, bar.height, style.border)
@@ -411,6 +420,33 @@ class TilesApp(RotatingPage[TilesConfig]):
             data=data,
         )
         draw_tiles(canvas, body, readings)
+
+
+def _native_ring(canvas: Canvas, style: Style, body: Rect, r: Reading, tone: RGB) -> None:
+    """Wide cells put the value beside the dial. Squarer cells use its centre."""
+    value = f"{r.text} {r.unit}".strip() if r.text is not None else "--"
+    size = min(body.width, body.height)
+    limit = size // 2
+    if r.fraction is not None and size >= 10:  # noqa: PLR2004
+        inline = body.width >= 2 * size
+        if inline:
+            dial, body = body.columns([size, 0], gap=max(3, size // 10))
+        else:
+            limit = size
+            dial = body
+            inset = size // 5
+            body = Rect(
+                body.x + (body.width - size) // 2, body.y + (body.height - size) // 2, size, size
+            ).inset(inset, inset)
+        cx = dial.x + (dial.width - 1) / 2
+        cy = dial.y + (dial.height - 1) / 2
+        stroke = max(2, size // 10)
+        radius = (size - 1) / 2
+        ink = style.accent if r.level == "none" and r.state is DataState.OK else tone
+        with Pen(canvas, style, dial) as pen:
+            pen.circle(cx, cy, radius, outline=style.border, width=1 if style.eink else stroke)
+            pen.arc(cx, cy, radius, 0, 360 * r.fraction, color=ink, width=stroke)
+    big_number(canvas, style, body, value, max_size=max(10, limit), align=Align.CENTER, color=tone)
 
 
 def _footer(readings: list[Reading], data: Freshness, now: datetime, tz: Any) -> str:  # noqa: ANN401

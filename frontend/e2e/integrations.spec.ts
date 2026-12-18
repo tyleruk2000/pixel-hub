@@ -39,6 +39,11 @@ test("a webhook source feeds a dashboard tile", async ({ page }) => {
   await tile.getByLabel("Unit").fill("W");
   await expect(tile.getByTestId("tile-preview")).toHaveText("1235W");
   await expect(page.getByTestId("tile-value").first()).toContainText("1235");
+  await tile.getByLabel("Shows as").selectOption({ label: "Progress ring" });
+  await tile.getByLabel("Min", { exact: true }).fill("1000");
+  await tile.getByLabel("Max", { exact: true }).fill("1500");
+  await expect(tile.getByRole("img", { name: "47% of range" })).toBeVisible();
+  await expect(tile.getByTestId("tile-preview")).toHaveText("1235W");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved and applied.")).toBeVisible();
 });

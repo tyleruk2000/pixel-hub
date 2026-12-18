@@ -17,6 +17,7 @@ import {
   newTile,
   removeAt,
   replaceAt,
+  ringFraction,
   sourceLabel,
   tileProblems,
   toTilesConfig,
@@ -266,6 +267,10 @@ function levelOf(tile: Tile, value: number | null): keyof typeof LEVEL_CLASS {
 
 function formatValue(tile: Tile, preview: Preview): string {
   if (!preview.ok || preview.text === null) return "--";
+  if (tile.kind === "ring") {
+    if (ringFraction(tile, preview.value) === null) return "--";
+    return tile.decimals === null ? preview.text : Number(preview.value).toFixed(tile.decimals);
+  }
   if (tile.kind === "indicator") {
     const on = typeof preview.value === "boolean" ? preview.value : tile.on_values.map((v) => v.toLowerCase()).includes(preview.text.trim().toLowerCase());
     return on ? tile.on_text : tile.off_text;
@@ -301,6 +306,20 @@ function usePreview(tile: Tile): Preview | null {
   return preview;
 }
 
+function ProgressRing({ tile, preview }: { readonly tile: Tile; readonly preview: Preview | null }) {
+  const fraction = preview?.ok ? ringFraction(tile, preview.value) : null;
+  if (fraction === null) return null;
+  const level = levelOf(tile, Number(preview?.value));
+  return (
+    <svg viewBox="0 0 32 32" className={`mr-2 inline-block size-7 shrink-0 align-middle ${level === "none" ? "text-amber" : LEVEL_CLASS[level]}`}
+      role="img" aria-label={`${Math.round(100 * fraction)}% of range`} fill="none" strokeWidth={4}>
+      <circle cx={16} cy={16} r={13} className="stroke-hairline-strong" />
+      <circle cx={16} cy={16} r={13} transform="rotate(-90 16 16)" stroke="currentColor"
+        pathLength={100} strokeDasharray={`${fraction * 100} 100`} />
+    </svg>
+  );
+}
+
 function TileCard({ tile, selected, invalid, onSelect }: { readonly tile: Tile; readonly selected: boolean; readonly invalid: boolean; readonly onSelect: () => void }) {
   const preview = usePreview(tile);
   const value = preview ? formatValue(tile, preview) : "…";
@@ -317,6 +336,7 @@ function TileCard({ tile, selected, invalid, onSelect }: { readonly tile: Tile; 
       >
         <span className="truncate font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">{tile.label || "—"}</span>
         <span className={`truncate font-mono text-2xl leading-none tabular-nums ${preview?.ok ? LEVEL_CLASS[level] : "text-ink-faint"}`} data-testid="tile-value">
+          {tile.kind === "ring" && <ProgressRing tile={tile} preview={preview} />}
           {value}
           {tile.unit && value !== "--" && tile.kind !== "indicator" && <span className="ml-1 text-xs text-ink-faint">{tile.unit}</span>}
         </span>
@@ -408,6 +428,7 @@ function TileForm({
         <TextInput id={`${id}-expr`} value={tile.expression} maxLength={256} spellCheck={false} autoCapitalize="off" placeholder="value" onChange={(e) => { set({ expression: e.target.value }); }} />
       </Field>
       )}
+      {tile.kind === "ring" && <p className="text-xs text-ink-dim">Min sets the empty ring and Max sets the full ring. The number shows the measured value.</p>}
       <PreviewBox preview={preview} tile={tile} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {tile.kind !== "indicator" && (
@@ -418,7 +439,7 @@ function TileForm({
         {numeric && (
           <Field label="Decimals" htmlFor={`${id}-decimals`}>
             <Select id={`${id}-decimals`} value={tile.decimals === null ? "" : String(tile.decimals)} onChange={(e) => { set({ decimals: e.target.value === "" ? null : Number(e.target.value) }); }}>
-              <option value="">As received</option>
+              <option value="">Auto</option>
               {[0, 1, 2, 3].map((d) => (
                 <option key={d} value={d}>
                   {d}
@@ -427,7 +448,7 @@ function TileForm({
             </Select>
           </Field>
         )}
-        {(tile.kind === "gauge" || tile.kind === "sparkline") && (
+        {(tile.kind === "gauge" || tile.kind === "ring" || tile.kind === "sparkline") && (
           <>
             <Field label="Min" htmlFor={`${id}-min`}>
               <TextInput id={`${id}-min`} type="number" value={tile.min} onChange={(e) => { set({ min: Number(e.target.value) }); }} />
@@ -495,8 +516,9 @@ function PreviewBox({ preview, tile }: { readonly preview: Preview | null; reado
       <p className="flex items-baseline justify-between gap-2">
         <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">Now</span>
         <span className="font-mono text-lg text-amber" data-testid="tile-preview">
+          {tile.kind === "ring" && <ProgressRing tile={tile} preview={preview} />}
           {formatValue(tile, preview)}
-          {tile.unit && tile.kind !== "indicator" && <span className="ml-1 text-xs text-ink-faint">{tile.unit}</span>}
+          {tile.unit && formatValue(tile, preview) !== "--" && tile.kind !== "indicator" && <span className="ml-1 text-xs text-ink-faint">{tile.unit}</span>}
         </span>
       </p>
       {preview.raw && <p className="break-all font-mono text-[11px] text-ink-faint">Payload: {preview.raw}</p>}

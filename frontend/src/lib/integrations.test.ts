@@ -9,6 +9,7 @@ import {
   move,
   newSource,
   newTile,
+  ringFraction,
   shortTopic,
   sourceId,
   tileProblems,
@@ -29,6 +30,22 @@ describe("toTilesConfig", () => {
     expect(tile?.thresholds).toEqual({ warn: null, alert: 5, direction: "above", emit_event: false });
     expect(junk?.source).toEqual({ kind: "mqtt", topic: "" });
     expect(toTilesConfig(null)).toEqual({ page_seconds: 10, pages: [] });
+  });
+});
+
+describe("progress rings", () => {
+  it("keeps the ring kind and clamps the arc independently of the value", () => {
+    const config = toTilesConfig({ pages: [{ tiles: [{ kind: "ring", min: 10, max: 90 }] }] });
+    const tile = config.pages[0]?.tiles[0];
+    expect(tile?.kind).toBe("ring");
+    if (!tile) throw new Error("Missing tile");
+    expect(ringFraction(tile, "30")).toBe(0.25);
+    expect(ringFraction(tile, -9)).toBe(0);
+    expect(ringFraction(tile, 110)).toBe(1);
+    for (const value of [true, null, "", " ", "0xff", "offline", Infinity, {}]) {
+      expect(ringFraction(tile, value)).toBeNull();
+    }
+    expect(ringFraction({ ...tile, max: 10 }, 12)).toBeNull();
   });
 });
 

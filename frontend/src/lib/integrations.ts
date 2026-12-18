@@ -11,12 +11,21 @@ export const TILE_KINDS: readonly { readonly kind: TileKind; readonly label: str
   { kind: "value", label: "Big value", hint: "A large number or word with its unit" },
   { kind: "sparkline", label: "Value + history", hint: "The value with a line of the last hour" },
   { kind: "gauge", label: "Gauge", hint: "The value and a bar from min to max" },
+  { kind: "ring", label: "Progress ring", hint: "A circular gauge from min to max" },
   { kind: "indicator", label: "On / off", hint: "A lamp and ON/OFF (or your words)" },
   { kind: "text", label: "Text", hint: "Up to a few lines of text" },
   { kind: "pushed", label: "Pushed value", hint: "A push key's value, level colour, progress and expiry" },
 ];
 
 export const NO_THRESHOLDS: Thresholds = { warn: null, alert: null, direction: "above", emit_event: false };
+
+/** Numeric strings from MQTT and Home Assistant are common. Missing data has no arc. */
+export function ringFraction(tile: Tile, value: unknown): number | null {
+  if (typeof value !== "number" && !(typeof value === "string" && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || tile.max <= tile.min) return null;
+  return Math.max(0, Math.min(1, (n - tile.min) / (tile.max - tile.min)));
+}
 
 export function newTile(source: SourceRef, label = ""): Tile {
   return {

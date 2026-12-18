@@ -4,7 +4,7 @@ patterns, flaps, refresh helpers, and one golden page of every helper per style.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
@@ -311,3 +311,34 @@ def test_gallery_goldens(tmp_path: Path, name: str) -> None:
         mono = decode_pixels(encode_pixels(image, "MONO1"), "MONO1", width, height).convert("RGB")
         assert mono.tobytes() == image.convert("RGB").tobytes()  # nothing for MONO1 to lose
     assert_golden(canvas.image, f"sdk_hires_{name}", tmp_path)
+
+
+@pytest.mark.parametrize("hour_format", [12, 24])
+@pytest.mark.parametrize("stale", [False, True])
+def test_narrow_paper_stamp_and_simulated_status(
+    hour_format: Literal[12, 24], stale: bool, tmp_path: Path
+) -> None:
+    ctx = RenderContext(
+        NOW,
+        128,
+        296,
+        100,
+        lambda: None,
+        Preferences(timezone=UTC, hour_format=hour_format),
+        profile=RenderProfile.EINK,
+    )
+    canvas = Canvas(128, 296)
+    body = draw_page(
+        canvas,
+        ctx,
+        style_for(ctx),
+        title="Status",
+        data=Freshness(
+            DataState.STALE if stale else DataState.OK, timedelta(hours=2), simulated=True
+        ),
+    )
+    canvas.rect(body.x, body.y, body.width, body.height, (0, 0, 0))
+    assert canvas.image.crop((0, body.bottom, 8, 296)).convert("L").getextrema() == (255, 255)
+    assert_golden(
+        canvas.image, f"narrow_stamp_{hour_format}_{'stale' if stale else 'current'}", tmp_path
+    )

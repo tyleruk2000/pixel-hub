@@ -201,7 +201,7 @@ export interface Preview {
   readonly kind: "number" | "text" | "boolean" | "list" | "object" | "missing";
 }
 
-export type TileKind = "value" | "sparkline" | "gauge" | "indicator" | "text" | "pushed";
+export type TileKind = "value" | "sparkline" | "gauge" | "ring" | "indicator" | "text" | "pushed";
 
 export interface Thresholds {
   readonly warn: number | null;

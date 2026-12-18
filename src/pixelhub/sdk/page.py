@@ -17,7 +17,7 @@ Also here: ``draw_page_notice`` for empty states, refresh helpers for
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -146,7 +146,9 @@ def draw_page(
     _rule(canvas, style, rule_y, m, status if state is DataState.OK else style.faint)
     foot = layout.footer
     if foot is not None:
-        _footer(canvas, ctx, style, foot, footer, data=data, updated=updated or ctx.now)
+        extra = _footer(canvas, ctx, style, foot, footer, data=data, updated=updated or ctx.now)
+        if extra:
+            return replace(layout.body, height=max(1, layout.body.height - extra))
     return layout.body
 
 
@@ -167,32 +169,50 @@ def _footer(
     *,
     data: Freshness | None,
     updated: datetime,
-) -> None:
+) -> int:
+    """Return any extra row reserved above the badges on narrow displays."""
     m = Metrics.of(canvas.width, canvas.height)
     size = m.label_for(style)
-    canvas.hline(
-        foot.x, foot.y - m.gap // 2 - 1, foot.width, style.border if not style.eink else style.text
-    )
     baseline = foot.bottom - max(1, (foot.height - cap(size)) // 2)
     right = foot.right
     stamp = updated_text(updated, ctx)
     stale = data is not None and data.state is DataState.STALE
     if data is not None and data.simulated:
         right = chip(canvas, style, right, baseline, "SIM", size=size, tone=style.sim) - m.gap // 2
-    if stale and data is not None and data.age is not None:
+    if stale and data is not None:
+        label = f"STALE {format_age(data.age)}" if data.age is not None else "STALE"
+        if width_of(label, size, "semibold") + 2 * max(3, size // 3) > right - foot.x:
+            label = "STALE"
         right = (
             chip(
                 canvas,
                 style,
                 right,
                 baseline,
-                f"STALE {format_age(data.age)}",
+                label,
                 size=size,
                 tone=style.caution,
                 solid=True,
             )
             - m.gap // 2
         )
+    weight = weight_for(style, size, "regular")
+    extra = 0
+    if width_of(stamp, size, weight) > right - foot.x:
+        stamp = clock_text(updated, ctx)
+        if width_of(stamp, size, weight) > right - foot.x:
+            extra = foot.height + m.gap
+            baseline -= extra
+            right = foot.right
+            stamp = updated_text(updated, ctx)
+            if width_of(stamp, size, weight) > foot.width:
+                stamp = clock_text(updated, ctx)
+    canvas.hline(
+        foot.x,
+        foot.y - extra - m.gap // 2 - 1,
+        foot.width,
+        style.text if style.eink else style.border,
+    )
     stamp_w = draw_text(
         canvas, style, right, baseline, stamp, size=size, color=style.muted, align=Align.RIGHT
     )
@@ -200,6 +220,7 @@ def _footer(
     if text and room > size * 2:
         shown = ellipsize(text, size, room, weight_for(style, size, "regular"))
         draw_text(canvas, style, foot.x, baseline, shown, size=size, color=style.muted)
+    return extra
 
 
 def chip(
