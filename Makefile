@@ -40,3 +40,19 @@ e2e: frontend-build  ## Playwright end-to-end tests against the real service and
 .PHONY: benchmark
 benchmark:  ## Start-up, memory, idle CPU and render times on this machine (docs/benchmarks.md)
 	$(UV) run python scripts/benchmark.py
+
+.PHONY: plugin-check
+plugin-check:  ## Generate a real Cookiecutter project and verify its four reference images
+	@set -eu; temp=$$(mktemp -d); trap 'rm -rf "$$temp"' EXIT; \
+	$(UV) tool run --from cookiecutter==2.6.0 cookiecutter --default-config --no-input \
+		--output-dir "$$temp" templates/plugin app_id=workshop-sign; \
+	$(UV) run --locked python "$$temp/pixelhub-workshop-sign/check.py"; \
+	$(UV) run --locked pixelhub --data-dir "$$temp/pixelhub-workshop-sign" \
+		render --app workshop-sign --at 2026-01-02T12:00:00Z --out "$$temp/sign.png"
+
+.PHONY: release release-offline
+release:  ## Build in a clean temporary directory and smoke-test the installed wheel
+	$(UV) run --no-project python scripts/build_release.py
+
+release-offline:  ## Repeat the release check with warm npm and uv caches, without downloads
+	$(UV) run --offline --no-project python scripts/build_release.py --offline

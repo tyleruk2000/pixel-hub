@@ -1,0 +1,57 @@
+name: Release check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release-check.yml
+      - Makefile
+      - pyproject.toml
+      - uv.lock
+      - frontend/**
+      - scripts/build_release.py
+      - scripts/release_smoke.py
+      - src/**
+      - templates/plugin/**
+      - tests/test_plugin_template.py
+      - tests/test_release.py
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Generate a plugin and install a reproducible wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install text shaping dependency
+        run: sudo apt-get update && sudo apt-get install -y libfribidi0
+      - name: Check Cookiecutter generation and plugin discovery
+        run: make plugin-check
+      - name: Build and smoke-test the installed wheel
+        run: make release
+      - name: Rebuild from cache and compare checksums
+        run: |
+          cp -f dist/*.whl.sha256 "$RUNNER_TEMP/first.sha256"
+          make release-offline
+          cd dist
+          sha256sum --check "$RUNNER_TEMP/first.sha256"

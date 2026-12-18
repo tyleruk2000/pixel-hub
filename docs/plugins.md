@@ -15,6 +15,43 @@ The plugin API may change before a 1.0 release. See the
 [community registry design](plugin-registry.md) for the proposed distribution
 and review process. Installation is currently manual.
 
+## Start with a working sign
+
+From the repository root, use [Cookiecutter](https://cookiecutter.readthedocs.io/en/2.6.0/)
+to create a separate development data directory. The generator runs a
+[local validation hook](../templates/plugin/hooks/pre_gen_project.py).
+Choose a unique ID of 2–40 lowercase letters, digits and single hyphens,
+starting with a letter. The template uses the file name as the app ID.
+
+```sh
+uvx --from cookiecutter==2.6.0 cookiecutter --default-config --no-input templates/plugin app_id=studio-sign
+uv run python pixelhub-studio-sign/check.py
+uv run pixelhub --data-dir pixelhub-studio-sign apps
+uv run pixelhub --data-dir pixelhub-studio-sign render --app studio-sign --out studio.png
+```
+
+Open `studio.png`. The sign shows **Hello** in amber under **STUDIO**.
+The generated `check.py` loads the plugin through the registry and checks
+its default pixels at 128×64, 64×32, 792×272 e-paper and 800×480 colour.
+For a mismatch it saves an `.actual.png` beside the script. Review each
+changed layout before updating the examples with `check.py --record`.
+On Linux see the [text shaping requirements](development.md#backend).
+
+Edit `pixelhub-studio-sign/plugins/studio-sign.py`. The settings schema
+controls the form, `state()` supplies dashboard values, and `render()`
+draws the matrix and high-resolution layouts. To try the form, start
+`uv run pixelhub --data-dir pixelhub-studio-sign run` after building the
+[web UI](development.md#requirements). In **Apps**, choose your display,
+open **Studio Sign** and edit the message. Choose whether the display
+uses shared settings or its own copy.
+
+To install, copy only the reviewed plugin file to the running hub’s
+`<data dir>/plugins/` and restart the service. Keep the generated
+development database and reference images outside that directory.
+Maintainers can run `make plugin-check` to exercise generation, registry
+discovery, the four image comparisons and a CLI preview in a temporary
+directory.
+
 ## The contract
 
 Use `pixelhub.sdk` for the public plugin contract. The worked sunrise
