@@ -78,6 +78,8 @@ def run(args: argparse.Namespace) -> int:
                 device.pair(
                     lambda code: _say(f"Pairing code: {code}  (enter it in PixelHub > Devices)")
                 )
+            else:
+                device.announce_capabilities()
             config = device.fetch_config()
             mode = config["mode"] if args.mode == "auto" else args.mode
             fmt, compression = config["pixel_format"], config["compression"]

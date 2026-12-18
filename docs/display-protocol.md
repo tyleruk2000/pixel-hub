@@ -124,6 +124,7 @@ protocol.
 | `GET info` | none | Server identity and versions | 11 |
 | `POST register` | none (rate-limited) | Start pairing | 3 |
 | `GET pairing/{pairing_id}` | poll secret | Poll pairing; collect the token once | 3 |
+| `POST capabilities` | device token | Refresh after cold boot | 3.7 |
 | `GET config` | device token | Device settings | 4 |
 | `GET frame` | device token | Current frame (pull) | 5 |
 | `POST status` | device token | Telemetry | 5 |
@@ -159,7 +160,7 @@ fields are required; use `null`, `false` or `[]` where a feature is absent.
 | `min_refresh_interval_s` | number | seconds | 0–86400 | Shortest sensible time between two displayed frames; also the pull floor (§5.3) |
 | `touch` | object or null | | | `{max_points 1–10, gestures: [tap, long_press, swipe]}`; coordinates are native (§9) |
 | `buttons` | enum[] | `menu` `back` `up` `down` `left` `right` `confirm` `user1`–`user4` | ≤ 11 | Physical inputs the firmware reports |
-| `brightness_control` | boolean | | | Backlight or LED brightness can be set |
+| `brightness_control` | boolean | | | Backlight or LED brightness can be set. Binary controls advertise true and map 0 to off, 1–100 to on. |
 | `partial_refresh` | boolean | | | E-paper partial refresh, or LCD/LED region blits |
 | `battery` | boolean | | | The device measures a battery: its status reports `battery_mv`/`battery_pct`/`charging` with values. A board that can run on a battery but cannot measure it (the CrowPanel 5.79") says `false` and sends those fields as `null` |
 | `deep_sleep` | boolean | | | Device sleeps between pull wakes |
@@ -299,7 +300,45 @@ requires the normal session and CSRF checks of the management API.
 
 ---
 
+### 3.7 Optional cold-boot capability refresh
+
+After checking the paired server ID with `GET info` (§11), a device MAY
+`POST capabilities` before fetching config or opening a new stream.
+Send the device bearer token and the same full JSON envelope as registration
+([schema](../protocol/v1/schemas/capabilities-update.json),
+[example](../protocol/v1/examples/capabilities-update.json)). This lets
+a touch probe, firmware update or new decoder take effect without losing
+the display's assignments, credentials or app settings. Avoid sending this
+on timer or input wakes.
+
+On success the server returns `204` and `X-PixelHub-Config-Version`.
+An identical report is a no-op. A change invalidates cached pull frames.
+Fetch config again before resuming. A changed config receives a new version.
+Old v1 servers may return `404` or `405`. Continue with normal config in
+that case. Revocation follows §3.5.
+
+A report must support protocol 1. Invalid documents return `422`.
+An active stream blocks a change (`409 device_busy`). An unsupported saved
+orientation, format, compression or transport returns `409 config_conflict`.
+Correct the setting first. Changing the reported ID, model, technology,
+colour class or native dimensions requires pairing again (`409 device_changed`).
+The device token identifies the one record that can change. The reported
+ID never grants access to another display.
+
+HUB75 geometry, chain length, driver and timing belong to the selected
+firmware build. Choose a matching image in the flasher. Wiring changes
+that alter the native size require replacement pairing. A server setting
+cannot safely change electrical drive parameters.
+
 ## 4. Config
+
+PixelHub computes screen-off schedules on the server. A display following
+main brightness receives 0 at the start of a zero-brightness night or
+schedule interval and the current scheduled value at its end. Push displays
+receive config changes immediately. Pull displays pick up the change on
+their next wake. A fixed per-display brightness takes precedence.
+`sleep.quiet` only changes polling. While disconnected, keep the last
+received level until the next successful config update.
 
 `GET config` with `Authorization: Bearer <token>` returns the device settings
 the server controls ([schema](../protocol/v1/schemas/config.json),
@@ -443,7 +482,9 @@ A device MUST NOT stay awake retrying.
 
 Body ([schema](../protocol/v1/schemas/status.json)) ≤ 4 KiB; response `204`
 with `X-PixelHub-Config-Version`. Required: `firmware_version`, `uptime_s`,
-`wake_reason`, `free_heap_bytes`. Optional and nullable: `frame_id_shown`,
+`wake_reason`, `free_heap_bytes`. A reference client without a measurable
+MCU heap sends `null` for `free_heap_bytes`. Never invent a signal strength
+or battery level. Optional and nullable: `frame_id_shown`,
 `etag_shown`, `boot_count`, `rssi_dbm` (−127…0), `battery_mv` (0–20000),
 `battery_pct` (0–100), `charging`, `min_free_heap_bytes`, `free_psram_bytes`,
 `commands_done` (≤ 8 `{id, result}`), `errors` (≤ 8 entries of `{uptime_s,
@@ -503,7 +544,9 @@ Authorization: Bearer phd1_…
   JSON body (ASGI WebSocket denial response); where the stack can only refuse
   with `403`, it MAY. Because client libraries often report only "handshake
   failed", a device whose handshake fails with any 4xx MUST call `GET config`
-  once to learn the real status before backing off (§3.5).
+  once to learn the real status before backing off (§3.5). If the library
+  cannot distinguish HTTP statuses, make that single check after each failed
+  upgrade, still observing the connection backoff in §6.9 and `Retry-After`.
 - Device endpoints ignore cookies and do not check `Origin` (arduinoWebSockets
   sends `Origin: file://` by default). Browsers cannot attach an
   `Authorization` header to a WebSocket, so a web page cannot open this
@@ -541,6 +584,11 @@ chunks (§6.4). A receiver MUST ignore text messages with an unknown `type`.
 | `command` | S→D | `{id, command, …params}` (§10) | ws-command |
 | `command_result` | D→S | `{id, result: ok/unsupported/error, detail?}` | ws-command-result |
 | `error` | S→D | `{code, detail}`, sent just before a protocol close | ws-error |
+
+Push v1 does not transmit a render timestamp. A device MAY show the time
+when it last displayed a complete, verified frame using its synchronized
+clock. Label it as display time. If the clock is unknown show `--`.
+Only pull responses supply the server's actual render time.
 
 ### 6.4 Binary frame header
 
@@ -832,7 +880,9 @@ Push devices send `{"type":"input","events":[…]}` on the WebSocket; pull
 devices `POST input` with `{"events":[…]}` (`204`). Schema:
 [`input.json`](../protocol/v1/schemas/input.json). 1–32 events per message,
 ≤ 4 KiB. `t_ms` is the device uptime in milliseconds when the event happened
-(u32, wraps); the server uses it only to order events and measure durations.
+(u32, wraps). For a tap, swipe or long press use the initial touch-down
+time, even when the gesture is recognized later. Raw touch events use their
+individual sample times. The server uses this for ordering and duration only.
 
 The server applies input before it answers, and MAY wait briefly for the app
 to render its effect (PixelHub waits up to 1 s), so a pull device that posts
@@ -874,7 +924,7 @@ on the next wake (oldest dropped beyond 32).
 
 ### 9.4 What a device token can do
 
-Allowed: `GET config`, `GET frame`, `POST status`, `POST input`,
+Allowed: `POST capabilities`, `GET config`, `GET frame`, `POST status`, `POST input`,
 `POST unpair`, `GET ws` — for its own device only. Input reaches apps only as
 the named actions above, and the server MAY ignore input from a device (a
 per-device setting).
@@ -966,7 +1016,7 @@ flash (CrowPanel 5.0") need a two-slot partition layout sized for it.
 | Item | Limit |
 |---|---|
 | HTTP request line + headers | 8 KiB |
-| `POST register` body | 8 KiB |
+| `POST register` and `POST capabilities` bodies | 8 KiB |
 | `POST status`, `POST input` bodies | 4 KiB |
 | Config document | 16 KiB |
 | WebSocket text message, device → server | 4 KiB |
@@ -986,6 +1036,7 @@ flash (CrowPanel 5.0") need a two-slot partition layout sized for it.
 | `info` | none per device (servers MAY limit per address, §11) | `429` |
 | `register` | 6/min per address; 16 pending total, 4 per address | `429` |
 | `pairing/{id}` | 1 per `poll_interval_s` − 1 s | `429` |
+| `capabilities` | 6/min | `429` |
 | `config` | 12/min | `429` |
 | `frame` | 60/min | `429` |
 | `status` | 6/min | `429` |

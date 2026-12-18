@@ -488,6 +488,16 @@ void run() {
     sleep_for(failed_wake_sleep_s(g_state.consecutive_failures - 1, 3600));
   }
 
+  // Optional v1 extension. No traffic on periodic e-paper wakes. The normal
+  // config/stream path remains responsible for auth errors and older servers.
+  if (g_settings.paired && reason != WakeReason::Timer && reason != WakeReason::Button &&
+      reason != WakeReason::Touch &&
+      g_api.announce_capabilities(g_settings.server_id, g_settings.token, g_caps)) {
+    g_state.config_dirty = true;
+    g_settings.has_config = false;
+    g_settings.config_etag[0] = '\0';
+  }
+
   PullCycle cycle(PullDeps{g_api, board::display(), g_assembler, g_clock, g_rng, g_store, screens(),
                            g_metrics},
                   g_caps);

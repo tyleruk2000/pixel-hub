@@ -446,3 +446,80 @@ def test_push_welcome_config_and_commands(client: TestClient) -> None:
         )
         assert diagnostics.status_code == 200
         assert client.get(f"/api/targets/{target_id}").json()["status"] == "online"
+
+
+def test_boot_capabilities_refresh_scoped_validated_and_persistent(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    boot = make_boot()
+    path = f"{BASE}/capabilities"
+    with running(boot) as client:
+        device, target_id = pair(client, "lcd-800x480")
+        http = device.http
+        headers = ws_headers(device)
+        before = device.fetch_config()
+        updated = {
+            **device.caps_document,
+            "touch": None,
+            "firmware_version": "1.2.3",
+            "brightness_control": False,
+        }
+        body = {"capabilities": updated}
+        assert http.post(path, json=body).status_code == 401
+        assert http.post(path, headers=headers, json={}).status_code == 422
+        for change in ({"id": "different"}, {"native_width": 900}):
+            conflict = http.post(path, headers=headers, json={"capabilities": updated | change})
+            assert conflict.status_code == 409
+        incompatible = {**updated, "transport": {**updated["transport"], "protocol_versions": [2]}}
+        assert (
+            http.post(path, headers=headers, json={"capabilities": incompatible}).status_code == 422
+        )
+        accepted = http.post(path, headers=headers, json=body)
+        assert accepted.status_code == 204
+        after = device.fetch_config()
+        assert after["brightness"] is None
+        assert after["config_version"] > before["config_version"]
+        assert http.post(path, headers=headers, json=body).status_code == 204
+        assert device.fetch_config() == after
+        assert http.post(path, headers=headers, json=body).status_code == 429
+    with running(boot) as fresh:
+        stored = fresh.get(f"/api/targets/{target_id}").json()
+        assert stored["capabilities"]["firmware_version"] == "1.2.3"
+        assert stored["capabilities"]["touch"] is None
+        assert stored["name"] == "Test display"
+
+
+def test_no_capability_renegotiation_during_active_push(client: TestClient) -> None:
+    device, _ = pair(client, "lcd-800x480")
+    with connect(client, device) as ws:
+        session = PushSession(device, Transport(ws))
+        session.hello()
+        changed = {**device.caps_document, "firmware_version": "1.2.3"}
+        response = device.http.post(
+            f"{BASE}/capabilities", headers=ws_headers(device), json={"capabilities": changed}
+        )
+        assert response.status_code == 409
+        assert error_of(response) == "device_busy"
+
+
+def test_server_drives_night_off_and_wakes_following_displays(client: TestClient) -> None:
+    device, _ = pair(client, "lcd-800x480")
+    assert device.fetch_config()["brightness"] == 100
+    settings = client.get("/api/automation").json()["settings"]
+    night = {"enabled": True, "start": "21:00", "end": "06:00", "brightness": 0}
+    with connect(client, device) as ws:
+        transport = Transport(ws)
+        session = PushSession(device, transport)
+        session.hello()
+        session.ack(session.next_frame())
+        for enabled, value in [(True, 0), (False, 100)]:
+            settings["night"] = night | {"enabled": enabled}
+            assert client.put("/api/automation", json=settings).is_success
+            for _ in range(6):
+                packet = transport.receive()
+                if isinstance(packet, str) and json.loads(packet)["type"] == "config":
+                    assert json.loads(packet)["config"]["brightness"] == value
+                    break
+            else:
+                pytest.fail("no brightness configuration reached the push stream")
+            assert device.fetch_config()["brightness"] == value

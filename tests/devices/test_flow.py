@@ -85,7 +85,8 @@ def test_pair_approve_pull_304_revoke(client: TestClient, tmp_path: Path) -> Non
 
     listed = client.get(f"/api/targets/{target['id']}").json()
     assert listed["status"] == "online"
-    assert listed["telemetry"]["rssi_dbm"] == -58
+    for key in ("rssi_dbm", "battery_pct", "battery_mv", "free_heap_bytes"):
+        assert listed["telemetry"][key] is None
     assert client.get(f"/api/targets/{target['id']}/diagnostics").json()["statuses"]
 
     assert client.post(f"/api/targets/{target['id']}/revoke", json={}).status_code == 200

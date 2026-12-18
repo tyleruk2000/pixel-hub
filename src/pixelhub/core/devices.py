@@ -285,12 +285,17 @@ class DeviceService:
 
     # -- pairing (§3) --------------------------------------------------------------------
 
-    def register(self, body: dict[str, Any], address: str) -> dict[str, Any]:
+    @staticmethod
+    def _capabilities(body: dict[str, Any]) -> DisplayCapabilities:
         raw = body.get("capabilities")
         try:
             caps = parse_capabilities(raw)
         except ValidationError as exc:
             raise ProtocolError(422, "bad_capabilities", _first_error(exc)) from exc
+        return caps
+
+    def register(self, body: dict[str, Any], address: str) -> dict[str, Any]:
+        caps = self._capabilities(body)
         try:
             entry, secret = self.pairing.register(caps, address)
         except PairingError as exc:
@@ -437,6 +442,40 @@ class DeviceService:
             raise ProtocolError(429, "rate_limited", f"too many {name} requests", wait)
 
     # -- config (§4) ---------------------------------------------------------------------
+
+    async def refresh_capabilities(self, runtime: TargetRuntime, body: dict[str, Any]) -> None:
+        """Refresh a paired board after a cold boot, without replacing its identity."""
+        caps = self._capabilities(body)
+        async with self.configuration_lock:
+            link = runtime.link
+            if runtime.removed or link is None or self._targets.get(runtime.id) is not runtime:
+                raise ProtocolError(401, "token_revoked", "device token revoked")
+            old = runtime.capabilities
+            if old == caps:
+                return
+            if self.socket_open(runtime.id):
+                raise ProtocolError(409, "device_busy", "disconnect the display stream first")
+            if (old.id, old.model, old.technology, old.native_size, old.colour) != (
+                caps.id,
+                caps.model,
+                caps.technology,
+                caps.native_size,
+                caps.colour,
+            ):
+                raise ProtocolError(409, "device_changed", "pair changed display hardware again")
+            if PROTOCOL_VERSION not in caps.transport.protocol_versions:
+                raise ProtocolError(422, "bad_capabilities", "protocol v1 is required")
+            target = runtime.target.model_copy(update={"capabilities": caps})
+            errors = self._check(target, target.settings, target.assignment)
+            if errors:
+                raise ProtocolError(409, "config_conflict", errors[0]["msg"])
+            await self._targets.save(target)
+            self._targets.replace(target)
+            link.pulled = None
+            link.previous_image = None
+            link.full_refresh_due = link.resend_full = True
+            await self._refresh_config(runtime)
+            link.note(self._host.clock.now(), "capabilities updated after boot")
 
     def choice(self, runtime: TargetRuntime) -> ConfigChoice:
         return choose(runtime.capabilities, runtime.target.settings)

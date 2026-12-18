@@ -130,7 +130,7 @@ class StatusReport(_Message):
     battery_mv: Annotated[int, Field(ge=0, le=20000)] | None = None
     battery_pct: Annotated[int, Field(ge=0, le=100)] | None = None
     charging: bool | None = None
-    free_heap_bytes: U32
+    free_heap_bytes: U32 | None
     min_free_heap_bytes: U32 | None = None
     free_psram_bytes: U32 | None = None
     commands_done: tuple[CommandDone, ...] = Field(default=(), max_length=8, strict=False)

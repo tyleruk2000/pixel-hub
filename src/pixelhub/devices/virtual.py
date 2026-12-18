@@ -243,6 +243,19 @@ class VirtualDevice:
 
     # -- pull (§5) ---------------------------------------------------------------------
 
+    def announce_capabilities(self) -> None:
+        """Report the current hardware once per boot, after checking server identity."""
+        self.check_server()
+        response = self._check(
+            self.http.post(
+                f"{BASE_PATH}/capabilities",
+                headers=self._headers(),
+                json={"capabilities": self.caps_document},
+            )
+        )
+        if response.status_code not in (404, 405):  # old v1 servers lack this extension
+            response.raise_for_status()
+
     def fetch_config(self) -> dict[str, Any]:
         headers = self._headers()
         if self.config is not None:
@@ -313,10 +326,11 @@ class VirtualDevice:
             "firmware_version": self.capabilities.firmware_version,
             "uptime_s": int(time.monotonic() - self.uptime_start),
             "wake_reason": wake_reason,
-            "rssi_dbm": -58,
-            "battery_mv": 3900 if self.capabilities.battery else None,
-            "battery_pct": 81 if self.capabilities.battery else None,
-            "free_heap_bytes": 180000,
+            # A desktop reference client has no board telemetry.
+            "rssi_dbm": None,
+            "battery_mv": None,
+            "battery_pct": None,
+            "free_heap_bytes": None,
             "commands_done": done,
         }
 

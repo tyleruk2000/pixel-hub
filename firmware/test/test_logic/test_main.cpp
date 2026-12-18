@@ -319,7 +319,7 @@ struct FakeServer {
       r.headers.push_back({"X-PixelHub-Refresh", refresh});
       return r;
     }
-    if (path == "status" || path == "input") {
+    if (path == "status" || path == "input" || path == "capabilities") {
       r.status = 204;
       return r;
     }
@@ -466,6 +466,22 @@ static void test_pairing_local_expiry_and_errors() {
 }
 
 // ---- Pull cycle ----------------------------------------------------------------
+
+static void test_boot_capability_update_checks_identity_and_auth() {
+  Rig rig;
+  rig.pair();
+  TEST_ASSERT_FALSE(rig.api.announce_capabilities("different", kToken, rig.caps));
+  TEST_ASSERT_EQUAL_INT(0, rig.http.count("capabilities"));
+  TEST_ASSERT_TRUE(rig.api.announce_capabilities(rig.settings.server_id, kToken, rig.caps));
+  const Recorded* request = rig.http.last("capabilities");
+  TEST_ASSERT_NOT_NULL(request);
+  TEST_ASSERT_EQUAL_STRING("POST", request->method.c_str());
+  TEST_ASSERT_EQUAL_STRING(kToken, request->bearer.c_str());
+  TEST_ASSERT_TRUE(request->body.find("\"capabilities\"") != std::string::npos);
+  TEST_ASSERT_TRUE(request->body.find(rig.caps.id) != std::string::npos);
+  rig.server.revoked = true;
+  TEST_ASSERT_FALSE(rig.api.announce_capabilities(rig.settings.server_id, kToken, rig.caps));
+}
 
 static void test_pull_first_cycle_and_304() {
   auto rig_owner = std::make_unique<Rig>();
@@ -1012,6 +1028,7 @@ int main(int, char**) {
   RUN_TEST(test_pairing_approved);
   RUN_TEST(test_pairing_terminal_answers);
   RUN_TEST(test_pairing_local_expiry_and_errors);
+  RUN_TEST(test_boot_capability_update_checks_identity_and_auth);
   RUN_TEST(test_pull_first_cycle_and_304);
   RUN_TEST(test_pull_partial_then_forced_full);
   RUN_TEST(test_pull_min_refresh_interval);

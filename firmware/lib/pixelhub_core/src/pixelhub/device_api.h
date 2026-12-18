@@ -95,6 +95,8 @@ class DeviceApi {
   explicit DeviceApi(HttpTransport& t) : transport_(t) {}
 
   ApiResult get_info(ServerInfo& out);
+  // A cold boot MAY update capabilities. Never send a token before verifying server_id.
+  bool announce_capabilities(const char* server_id, const char* token, const Capabilities& caps);
   ApiResult register_device(const Capabilities& caps, RegisterResponse& out);
   ApiResult poll_pairing(const char* pairing_id, const char* poll_secret, PairingStatus& out);
   // `etag` in/out: the stored config ETag ("c3"), "" if none.

@@ -182,6 +182,8 @@ Not covered for pull devices beyond `Retry-After`.
 
 ## N14. A device may not be able to see why a WebSocket upgrade failed
 
+**Resolution.** §6.1 permits one config check after an upgrade with unknown status. Keep the normal connection backoff. The ESP client already follows this rule.
+
 §6.1 says a device whose handshake fails with a 4xx MUST call `GET config`
 once. The `esp_websocket_client` in ESP-IDF 4.4 (the one in Arduino core
 2.0.17) reports only "disconnected"; it does not expose the HTTP status of a
@@ -198,6 +200,8 @@ refused upgrade, so 401, 409, 429 and a network error look the same.
 
 ## N15. No way to switch an always-on screen off at night
 
+**Resolution.** §4 uses server-scheduled brightness zero. Push clients receive new config at the boundary and pull clients on wake. Explicit device brightness overrides the schedule.
+
 Config has `brightness` and `sleep.quiet`, but quiet hours only change the
 pull interval. An LCD in push mode has no screen-off schedule.
 
@@ -207,6 +211,8 @@ pull interval. An LCD in push mode has no screen-off schedule.
   state that the server does it by sending `brightness` changes.
 
 ## N16. On/off-only backlights and `brightness_control`
+
+**Resolution.** §2 keeps the boolean. A switched backlight reports true, with zero off and every positive level on.
 
 §2 `brightness_control` is a boolean. A board whose backlight can only be
 switched (this board without PWM, if PWM turns out not to work on its LED
@@ -218,6 +224,8 @@ driver) cannot say so.
 
 ## N17. Push frames carry no render time
 
+**Resolution.** §6.3 retains the binary format. The synchronized client clock can report when the last verified frame was shown. Render time remains a pull-only field.
+
 Pull responses have `X-PixelHub-Rendered-At`; push messages have nothing
 equivalent, so the "last updated" label on a stale image uses the device's
 clock at the moment the frame was shown (set from the HTTP `Date` of `GET
@@ -227,6 +235,8 @@ info` / `GET config` before connecting).
   frame, or accept the device-clock approach in §6.
 
 ## N18. Capabilities cannot be updated after pairing
+
+**Resolution.** §3.7 adds an optional authenticated POST capabilities on cold boot after checking the server ID. Keep physical identity and geometry fixed. Config conflicts and changed reports during a stream return 409.
 
 Capabilities are sent once, in `POST register`. This board probes its touch
 controller at boot (V3.0 boards may carry a resistive layer instead, and a
@@ -239,6 +249,8 @@ the same problem.
 
 ## N19. Which time is `t_ms` of a gesture?
 
+**Resolution.** §9.1 uses touch-down time for all discrete gestures and the time of each sample for raw input.
+
 §9.1: "device uptime when the event happened". For a tap or swipe that could
 be touch-down or lift-off.
 
@@ -250,6 +262,8 @@ be touch-down or lift-off.
 # New notes from the HUB75 and web-flasher work
 
 ## N20. Panel geometry cannot come from the server
+
+**Resolution.** §3.7 keeps electrical setup in the firmware image. Select a prebuilt variant or build for the panel and replace the pairing when geometry changes.
 
 A HUB75 controller drives whatever panels are wired to it (64×32, 64×64,
 chains of 2–6, …), and the protocol's `native_width`/`native_height` come

@@ -10,6 +10,7 @@ namespace pixelhub {
 namespace {
 
 char g_scratch[DeviceApi::kScratchSize];
+char g_registration[8192 + 1];  // shared by pairing and authenticated capability updates
 
 // Collects headers into ResponseMeta and a bounded JSON body into scratch.
 // A body larger than `limit` is not read at all (§12.4: discarded unread).
@@ -133,8 +134,24 @@ ApiResult DeviceApi::get_info(ServerInfo& out) {
   return r;
 }
 
+bool DeviceApi::announce_capabilities(const char* server_id, const char* token,
+                                      const Capabilities& caps) {
+  ServerInfo info;
+  if (get_info(info).outcome != ApiOutcome::Ok || !info.speaks_v1 ||
+      std::strcmp(info.server_id, server_id) != 0) return false;
+  const size_t n = build_register_request(caps, g_registration, sizeof g_registration);
+  if (!n) return false;
+  HttpRequest req;
+  req.method = "POST";
+  req.path = "capabilities";
+  req.bearer = token;
+  req.body = g_registration;
+  req.body_len = n;
+  return json_request(req, 4096).http == 204;
+}
+
 ApiResult DeviceApi::register_device(const Capabilities& caps, RegisterResponse& out) {
-  static char body[8192 + 1];
+  auto& body = g_registration;
   const size_t n = build_register_request(caps, body, sizeof body);
   ApiResult r;
   if (n == 0) {

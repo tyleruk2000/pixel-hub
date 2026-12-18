@@ -99,6 +99,15 @@ async def pairing(pairing_id: str, request: Request, hub: HubDep) -> JSONRespons
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
+@router.post("/capabilities", status_code=204)
+async def capabilities(request: Request, hub: HubDep) -> Response:
+    runtime = _device(request, hub)
+    hub.devices.limit(runtime, "capabilities")
+    body = await _json_body(request, REGISTER_BODY_LIMIT)
+    await hub.devices.refresh_capabilities(runtime, body)
+    return Response(status_code=204, headers=_config_header(runtime))
+
+
 @router.get("/config")
 async def config(request: Request, hub: HubDep) -> Response:
     runtime = _device(request, hub)

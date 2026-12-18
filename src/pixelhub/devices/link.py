@@ -39,7 +39,7 @@ FULL_REFRESH_EVERY = 20
 U32_MAX = 4294967295
 
 # §12.2 per-device limits (events per minute, burst = the minute's worth).
-LIMITS = {"config": 12, "frame": 60, "status": 6, "ws": 6}
+LIMITS = {"capabilities": 6, "config": 12, "frame": 60, "status": 6, "ws": 6}
 INPUT_MESSAGES_PER_S = 10
 INPUT_EVENTS_PER_S = 50
 

@@ -499,6 +499,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
         },
     },
     "register-request": {"capabilities": {"$ref_example": "capabilities.eink"}},
+    "capabilities-update": {"capabilities": {"$ref_example": "capabilities.lcd"}},
     "register-response": {
         "pairing_id": "pr_4Jx9Qb2LmV7sTz1K",
         "code": "K7Q-M4R",

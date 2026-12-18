@@ -439,6 +439,7 @@ EXAMPLE_SCHEMAS = {
     "capabilities.eink": "capabilities",
     "capabilities.lcd": "capabilities",
     "register-request": "register-request",
+    "capabilities-update": "capabilities-update",
     "register-response": "register-response",
     "pairing-status.pending": "pairing-status",
     "pairing-status.approved": "pairing-status",

@@ -646,7 +646,7 @@ export interface StatusReport {
   readonly firmware_version: string;
   readonly uptime_s: number;
   readonly wake_reason: string;
-  readonly free_heap_bytes: number;
+  readonly free_heap_bytes: number | null;
   readonly rssi_dbm: number | null;
   readonly battery_pct: number | null;
   readonly frame_id_shown: number | null;

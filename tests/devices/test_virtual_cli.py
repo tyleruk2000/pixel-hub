@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
@@ -99,3 +100,34 @@ def test_cli_renders_and_forgets_revoked_pairing(
         assert main(args) == 3
         assert "Unpaired by the server" in capsys.readouterr().out
         assert not state.exists()
+
+
+def test_saved_pairing_checks_server_before_sending_any_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+
+    state = tmp_path / "paired.json"
+    state.write_text(
+        json.dumps(
+            {
+                "server": "http://testserver",
+                "server_id": "old-server",
+                "token": "saved-test-token",
+                "device_key": "test-key",
+                "name": "Desk",
+            }
+        )
+    )
+    calls = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        assert "authorization" not in request.headers
+        return httpx.Response(200, json={"server_id": "new-server"})
+
+    http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(httpx, "Client", lambda **_kw: http)
+    assert main(["virtual-device", "--server", "http://testserver", "--state", str(state)]) == 1
+    assert calls == ["/api/device/v1/info"]
+    assert state.exists()
+    assert "not the one paired" in capsys.readouterr().err

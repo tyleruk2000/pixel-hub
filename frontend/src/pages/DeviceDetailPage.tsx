@@ -454,7 +454,7 @@ function DiagnosticsPanel({ targetId }: { readonly targetId: string }) {
               {data.statuses.map((s) => (
                 <li key={s.at} className="truncate">
                   <span className="text-ink-faint">{formatClock(s.at)}</span> {s.report.wake_reason} · up {formatDuration(s.report.uptime_s)} · heap{" "}
-                  {s.report.free_heap_bytes} · rssi {s.report.rssi_dbm ?? "—"}
+                  {s.report.free_heap_bytes ?? "--"} · rssi {s.report.rssi_dbm ?? "--"}
                   {s.report.frame_id_shown !== null && ` · frame ${s.report.frame_id_shown}`}
                 </li>
               ))}
