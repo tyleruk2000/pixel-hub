@@ -196,7 +196,7 @@ export function newSource(kind: SourceKind, name: string, taken: readonly string
   if (kind === "rss") return { kind, id, name, url: "https://", allow_private: false, interval_s: 900, max_items: 10 };
   if (kind === "file") return { kind, id, name, path: `${id}.json`, format: "json", interval_s: 30 };
   if (kind === "push") return { kind, id, name, token_hash: "", stale_after_s: 3600, allow_notify: false, allow_control: false };
-  return { kind, id, name, token_hash: "", stale_after_s: 3600, raise_event: false, event_title: "" };
+  return { kind, id, name, token_hash: "", stale_after_s: 3600, remember_last: false, raise_event: false, event_title: "" };
 }
 
 export function webhookUrl(origin: string, path: string, token?: string): string {

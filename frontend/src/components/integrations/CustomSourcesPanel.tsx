@@ -285,6 +285,12 @@ function WebhookFields({
         </div>
       )}
       <SwitchRow
+        label="Keep last reading after restart"
+        hint="Save small deliveries locally, up to 8 KB including metadata. Leave off for sensitive data."
+        checked={source.remember_last}
+        onChange={(remember_last) => { onChange({ ...source, remember_last }); }}
+      />
+      <SwitchRow
         label="Raise an event"
         hint="Every delivery raises webhook/hook.<id>; triggers on the Automation page decide what happens."
         checked={source.raise_event}

@@ -209,6 +209,7 @@ class Hub:
         self.sim_bridge = sim_bridge.SimBridgeService(store, clock.now)
         sim_bridge.bind(self.sim_bridge)
         self.integrations = Integrations(
+            webhook_storage=self.app_data.storage("_webhooks"),
             store=store,
             now=clock.now,
             data_dir=boot.data_dir,

@@ -236,6 +236,7 @@ class TokenSource(_Source):
 
 class WebhookSource(TokenSource):
     kind: Literal["webhook"] = "webhook"
+    remember_last: bool = Field(default=False, description="Keep the last small delivery in SQLite")
     raise_event: bool = Field(default=False, description="Raise an event for every delivery")
     event_title: str = Field(
         default="",

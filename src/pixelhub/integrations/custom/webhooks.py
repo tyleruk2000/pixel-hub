@@ -1,5 +1,5 @@
 """Inbound webhooks: ``POST /api/hooks/<id>`` with the hook's token stores the latest
-payload in memory (nothing is written to disk) for tiles and can raise an event.
+payload for tiles and can raise an event. Small deliveries can be retained by opt-in.
 
 Each hook has a random token shown once when it is created (only its SHA-256
 is stored). Bodies are capped at ``MAX_BODY`` bytes; each hook accepts a burst
@@ -19,15 +19,17 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from pydantic import AwareDatetime, BaseModel, Field, JsonValue
+
 from pixelhub.integrations.ratelimit import TokenBucket
+from pixelhub.integrations.settings import WebhookSource
 from pixelhub.integrations.simulated import SimulatedNumber
 from pixelhub.providers import PushProvider, PushSink
 from pixelhub.sdk.sources import WEBHOOK
 
 if TYPE_CHECKING:
-    from pydantic import JsonValue
-
     from pixelhub.integrations.settings import TokenSource
+    from pixelhub.sdk.storage import AppStorage
 
 MAX_BODY = 65_536
 RATE = 0.5
@@ -61,13 +63,25 @@ class Delivery:
     size: int
 
 
+# 32 records, including IDs, must fit in a single 256 KiB storage namespace.
+MAX_RECORD_BYTES = 8000
+
+
+class _Saved(BaseModel):
+    received_at: AwareDatetime
+    size: int = Field(ge=0, le=MAX_BODY)
+    value: JsonValue
+    token_hash: str
+
+
 Listener = Callable[[Delivery], None]
 
 
 class WebhookStore:
     """The latest delivery per hook, with listeners for push providers."""
 
-    def __init__(self, now: Callable[[], datetime]) -> None:
+    def __init__(self, now: Callable[[], datetime], storage: AppStorage | None = None) -> None:
+        self._storage = storage
         self._now = now
         self._hooks: dict[str, TokenSource] = {}
         self._latest: dict[str, Delivery] = {}
@@ -77,11 +91,57 @@ class WebhookStore:
         """Called after every accepted delivery (events are raised from here)."""
 
     def configure(self, hooks: list[TokenSource]) -> None:
+        previous = self._hooks
         self._hooks = {hook.id: hook for hook in hooks}
-        for gone in set(self._latest) - set(self._hooks):
-            del self._latest[gone]
+        for key, old in previous.items():
+            current = self._hooks.get(key)
+            if (
+                not current
+                or type(current) is not type(old)
+                or current.token_hash != old.token_hash
+            ):
+                self._latest.pop(key, None)
+        if self._storage is not None:
+            for key in self._storage.keys():  # noqa: SIM118 - AppStorage has no iterator
+                self._restore(key, self._storage)
         for gone in set(self._buckets) - set(self._hooks):
             del self._buckets[gone]
+
+    def _restore(self, key: str, storage: AppStorage) -> None:
+        """Resume the original freshness clock. Never replay the delivery event."""
+        hook = self._hooks.get(key)
+        if isinstance(hook, WebhookSource) and hook.remember_last and hook.token_hash:
+            try:
+                saved = _Saved.model_validate(storage.get(key))
+            except (ValueError, RecursionError):
+                pass
+            else:
+                if saved.token_hash == hook.token_hash and saved.received_at <= self._now():
+                    self._latest.setdefault(
+                        key, Delivery(saved.value, saved.received_at, saved.size)
+                    )
+                    return
+        storage.delete(key)
+
+    def _remember(self, hook: WebhookSource, delivery: Delivery) -> None:
+        storage = self._storage
+        if storage is None or not hook.remember_last:
+            return
+        record: dict[str, JsonValue] = {
+            "received_at": delivery.received_at.isoformat(),
+            "size": delivery.size,
+            "value": delivery.value,
+            "token_hash": hook.token_hash,
+        }
+        try:
+            raw = json.dumps(record, allow_nan=False, separators=(",", ":"))
+            if len(raw) <= MAX_RECORD_BYTES:
+                storage.set(hook.id, record)
+                return
+        except (ValueError, RecursionError):
+            pass
+        # A large delivery still works live, but supersedes the old retained value.
+        storage.delete(hook.id)
 
     def latest(self, hook_id: str) -> Delivery | None:
         return self._latest.get(hook_id)
@@ -132,6 +192,8 @@ class WebhookStore:
         hook = self._hooks[hook_id]
         delivery = Delivery(value, self._now(), size)
         self._latest[hook_id] = delivery
+        if isinstance(hook, WebhookSource):
+            self._remember(hook, delivery)
         for listener in list(self._listeners.get(hook_id, ())):
             listener(delivery)
         if self.on_delivery is not None:

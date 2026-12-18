@@ -150,6 +150,7 @@ export interface WebhookSource extends SourceBase {
   readonly kind: "webhook";
   readonly token_hash: string;
   readonly stale_after_s: number;
+  readonly remember_last: boolean;
   readonly raise_event: boolean;
   readonly event_title: string;
 }

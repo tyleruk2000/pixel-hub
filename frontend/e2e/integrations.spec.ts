@@ -10,6 +10,9 @@ test("a webhook source feeds a dashboard tile", async ({ page }) => {
   await sources.getByLabel("New source").selectOption("webhook");
   await sources.getByLabel("Name", { exact: true }).last().fill("E2E meter");
   await sources.getByRole("button", { name: "Add" }).click();
+  const remember = sources.getByRole("switch", { name: "Keep last reading after restart" });
+  await expect(remember).not.toBeChecked();
+  await remember.click();
   await sources.getByRole("button", { name: "Save sources" }).click();
   const url = await sources.getByRole("textbox", { name: "E2E meter webhook URL" }).inputValue();
   expect(url).toMatch(/\/api\/hooks\/e2e-meter\?token=/);
@@ -19,6 +22,9 @@ test("a webhook source feeds a dashboard tile", async ({ page }) => {
   expect(delivered.status()).toBe(202);
   const refused = await page.request.post(url.replace(/token=.*/, "token=wrong"), { data: {} });
   expect(refused.status()).toBe(403);
+
+  await page.reload();
+  await expect(remember).toBeChecked();
 
   // A tile bound to it shows the value in the editor's live preview.
   await page.goto("/apps/tiles");

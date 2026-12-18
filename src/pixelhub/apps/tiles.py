@@ -3,19 +3,17 @@ custom sources (indoor/outdoor temperature, solar, battery, grid, smart home).
 
 Pages rotate every ``page_seconds``. On small displays (under 96 px wide or 48
 px high) each page is shown two tiles at a time. History for sparklines is a
-bounded in-memory ring per tile (``HISTORY_POINTS`` samples over the tile's
-window); it starts empty after a restart.
+bounded ring of recent readings. Live sparkline samples survive restarts.
 """
 
 from __future__ import annotations
 
-from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
+from pixelhub.apps.tiles_history import TileHistory
 from pixelhub.apps.tiles_model import (
-    HISTORY_POINTS,
     Level,
     Reading,
     Tile,
@@ -65,14 +63,9 @@ class _Bound:
         self.tile = tile
         self.subscription = subscription
         self.extractor = compile_expression(tile.expression)
-        self.history: deque[float] = deque(maxlen=HISTORY_POINTS)
-        self.last_sample: datetime | None = None
+        self.history = TileHistory(tile)
         self.level: Level = "none"
         self.error: str | None = None
-
-    @property
-    def sample_every(self) -> timedelta:
-        return timedelta(minutes=self.tile.history_minutes) / HISTORY_POINTS
 
     def read(self, now: datetime, tz: Any = None) -> Reading:  # noqa: ANN401 - tzinfo or None
         tile = self.tile
@@ -81,7 +74,9 @@ class _Bound:
         if tile.kind == "pushed" and snapshot is not None:
             pushed = read_push(snapshot.value, now)
             if pushed is not None:
-                return _pushed(tile, pushed, freshness, tuple(self.history))
+                return _pushed(
+                    tile, pushed, freshness, self.history.values(now, simulated=freshness.simulated)
+                )
         result: Any = MISSING
         if snapshot is not None:
             result = self.extractor.apply(snapshot.value, tz=tz, skip_path=snapshot.simulated)
@@ -108,20 +103,10 @@ class _Bound:
             state=freshness.state,
             on=on,
             fraction=fraction,
-            history=tuple(self.history),
+            history=self.history.values(now, simulated=freshness.simulated),
             simulated=freshness.simulated,
             color=color,
         )
-
-    def sample(self, now: datetime, reading: Reading) -> None:
-        if reading.number is None or not reading.state <= DataState.STALE:
-            return
-        if (
-            self.last_sample is None
-            or not timedelta(0) <= now - self.last_sample < self.sample_every
-        ):
-            self.history.append(reading.number)
-            self.last_sample = now
 
 
 PUSH_LEVELS: dict[str, Level] = {"info": "none", "ok": "good", "warn": "caution", "error": "alert"}
@@ -207,6 +192,15 @@ class TilesApp(RotatingPage[TilesConfig]):
         self._ctx = ctx
         self._tz = ctx.preferences.timezone
         self._pages = [[self._bind(ctx, tile) for tile in page.tiles] for page in self.config.pages]
+        active = set()
+        for page in self._pages:
+            for bound in page:
+                if bound.tile.kind == "sparkline" and bound.subscription is not None:
+                    active.add(bound.history.key)
+                    bound.history.attach(ctx.storage)
+        for key in ctx.storage.keys():  # noqa: SIM118 - AppStorage has no iterator
+            if key.startswith("spark.") and key not in active:
+                ctx.storage.delete(key)
 
     def _bind(self, ctx: AppContext, tile: Tile) -> _Bound:
         try:
@@ -235,7 +229,11 @@ class TilesApp(RotatingPage[TilesConfig]):
         ):
             for index, bound in enumerate(bound_tiles):
                 reading = bound.read(ctx.now, self._tz)
-                bound.sample(ctx.now, reading)
+                bound.history.sample(
+                    ctx.now,
+                    reading.number if reading.state <= DataState.STALE else None,
+                    simulated=reading.simulated,
+                )
                 level = reading.level if reading.state is DataState.OK else "none"
                 if level == "alert" and bound.level != "alert":
                     self._threshold_event(page, page_number, index, reading)

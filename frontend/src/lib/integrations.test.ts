@@ -69,7 +69,7 @@ describe("editing helpers", () => {
     expect(sourceId("Front door", ["front-door", "front-door-2"])).toBe("front-door-3");
     expect(sourceId("☃", [])).toBe("source");
     const hook = newSource("webhook", "Door", []);
-    expect(hook).toMatchObject({ kind: "webhook", id: "door", token_hash: "" });
+    expect(hook).toMatchObject({ kind: "webhook", id: "door", token_hash: "", remember_last: false });
     expect(newSource("rss", "News", [])).toMatchObject({ kind: "rss", interval_s: 900 });
     expect(newSource("push", "Build", [])).toEqual({
       kind: "push",

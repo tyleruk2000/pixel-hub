@@ -14,11 +14,20 @@ Assistant are in [mqtt.md](mqtt.md).
 | **RSS / Atom** | PixelHub GETs a feed every *n* s (≥ 300) | RSS 2.0, RSS 1.0, Atom; 1 MB; up to 30 items |
 | **Local file** | PixelHub reads a file every *n* s (≥ 5) | JSON or text, 256 KB, only under `<data dir>/sources/` |
 
-Values are kept in memory only. A source's status (last success, errors,
+Source values stay in memory by default. Webhooks can retain a last reading and sparkline tiles save recent numeric history. A source's status (last success, errors,
 next attempt) is listed with the apps that use it under Settings → Data
 sources, and simulation mode applies to these sources like any other.
 
 ### Webhooks
+
+**Keep last reading after restart** is off by default. Turn it on to keep
+one small delivery in SQLite. The original arrival time determines
+freshness. Restoring the value does not replay the webhook event.
+The encoded JSON record, including metadata, must fit in 8,000 bytes.
+Larger deliveries still work live and replace any previously saved value
+with an empty cache. Turning retention off, replacing the token or removing
+the source clears the saved value. Leave it off for sensitive payloads.
+Push keys do not retain their raw payloads.
 
 Saving a new webhook creates a random token and shows the full URL **once**;
 only its SHA-256 is stored. **New token** replaces it (the old one stops at
@@ -223,7 +232,7 @@ expression with a live preview of the current value, and one of six styles:
 | Style | Shows |
 |---|---|
 | Big value | value and unit |
-| Value + history | value and a sparkline (48 samples over the window, in memory) |
+| Value + history | value and a sparkline (up to 48 timestamped samples over the configured window) |
 | Gauge | value and a bar from min to max |
 | On / off | a lamp and ON/OFF (your values, words and colours) |
 | Text | a few lines of text |
@@ -245,6 +254,13 @@ In simulation mode every source produces a slowly varying number from 0 to
 
 `GET /api/apps/tiles/state` returns every tile's text, number, level, freshness
 and history for dashboards.
+
+A **Value + history** tile keeps the recent numeric samples per app instance
+in SQLite. The source, expression and display settings identify a series.
+A changed tile starts fresh. Old samples expire from the chart even if
+the source stops sending data. Simulation never contributes to live history.
+Settings backups exclude both caches. Writes are batched for up to a minute
+and flushed on normal shutdown, so a sudden power loss can lose recent samples.
 
 ## Feed ticker
 

@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 
     from pixelhub.providers import Provider
     from pixelhub.sdk.sources import SourceRef
+    from pixelhub.sdk.storage import AppStorage
     from pixelhub.store import Store
 
 log = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ class Integrations:
         server_id: str,
         emit: Callable[[AppEvent], None],
         sources_changed: Callable[[], Awaitable[None]],
+        webhook_storage: AppStorage | None = None,
     ) -> None:
         self._store = store
         self._now = now
@@ -119,7 +121,7 @@ class Integrations:
         self.bridge = StateBridge(self.mqtt, server_id)
         self._display: DisplayPort | None = None
         self.broker = BundledBroker(lambda: store.secret(BROKER_PASSWORD))
-        self.webhooks = WebhookStore(now)
+        self.webhooks = WebhookStore(now, webhook_storage)
         self.webhooks.on_delivery = self._webhook_event
         self.homeassistant = HomeAssistant(now=now)
         self._inspector: _Inspector | None = None
