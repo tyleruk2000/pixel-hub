@@ -33,7 +33,7 @@ No board has been run by this project: everything here is `experimental` or
 | [Waveshare ESP32-S3-RGB-Matrix](waveshare-esp32-s3-rgb-matrix.yaml) | experimental | push | HUB75 (D4); fixed wiring, octal PSRAM |
 | [ESP32-S3-DevKitC-1 + HUB75 wiring](generic-esp32-s3-devkitc-hub75.yaml) | experimental | push | HUB75 (D4); same pins and firmware env as the Waveshare board |
 | [Elecrow CrowPanel Advance 5.0"](elecrow-crowpanel-advance-50-hmi.yaml) | planned | push + pull | Different board from DIS07050H; revision-dependent backlight |
-| [Adafruit MatrixPortal S3](adafruit-matrixportal-s3.yaml) | planned | push | HUB75 library warns of Wi-Fi problems on it |
+| [Adafruit MatrixPortal S3](adafruit-matrixportal-s3.yaml) | experimental | push | Compiles. Flashing replaces the UF2 bootloader layout. HUB75 library warns of Wi-Fi problems |
 | [ESP32 Trinity](brian-lough-esp32-trinity.yaml) | planned | push | Original ESP32, not S3 |
 | [LilyGO T-Display-S3 AMOLED](lilygo-t-display-s3-amoled.yaml) | planned | push | D5 (AMOLED) |
 | [M5Stack CoreS3](m5stack-cores3.yaml) | planned | push | |

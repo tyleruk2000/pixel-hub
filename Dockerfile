@@ -70,6 +70,11 @@ LABEL org.opencontainers.image.title="PixelHub" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}"
 
+# Pillow's RAQM text layout loads FriBiDi at runtime.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libfribidi0 \
+ && rm -rf /var/lib/apt/lists/*
+
 # Fixed UID/GID so a bind-mounted data directory can be chowned to match.
 # /data is created owned by that user: a new named volume copies this ownership.
 RUN groupadd --system --gid 10001 pixelhub \
@@ -78,6 +83,7 @@ RUN groupadd --system --gid 10001 pixelhub \
  && install -d -o 10001 -g 10001 -m 0700 /data
 
 COPY --from=build /opt/venv /opt/venv
+RUN /opt/venv/bin/python -c "from PIL import features; assert features.check_feature('raqm'), 'Pillow needs RAQM for high-resolution text'"
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \

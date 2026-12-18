@@ -173,9 +173,9 @@ If automatic download mode does not work: hold **BOOT**, press and release
 firmware. To return the board to Elecrow's demo, flash the files in
 Elecrow's `factory_firmware/` folder.
 
-Flashing from a browser (ESP Web Tools with the merged image) is planned for
-a later release; see [firmware-libraries.md](firmware-libraries.md#flashing-from-a-browser)
-for the constraints (HTTPS page, Chrome/Edge/Firefox desktop).
+You can also use the [browser installer](#flash-from-your-browser) in desktop
+Chrome or Edge over HTTPS or localhost. Check the board warnings before
+flashing. The MatrixPortal S3 image replaces the UF2 bootloader layout.
 
 ## First start
 

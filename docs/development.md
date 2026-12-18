@@ -9,11 +9,24 @@ is enough.
 - Node.js 22.18 or newer, for the frontend
 - GNU Make (optional; each target is a one-line command you can run directly)
 - [Beads](#tracking-work-with-beads) (`bd`), to pick up and track work
+- FriBiDi for high-resolution text on Linux. On Debian or Ubuntu run
+  `sudo apt-get install libfribidi0` before starting Python.
 
 ```bash
 make install            # uv sync --locked (runtime + dev dependencies into .venv)
 make frontend-install   # npm ci in frontend/
 make frontend-build     # vite build into src/pixelhub/web/static
+```
+
+On macOS, use Homebrew Python and FriBiDi together if the RAQM check below
+prints `None`. A separately managed Python may miss Homebrew's library path
+even when FriBiDi is installed. These commands select the interpreter for
+the project virtual environment and leave application settings alone.
+
+```bash
+brew install python fribidi
+uv sync --locked --python "$(brew --prefix)/bin/python3"
+uv run --locked python -c "from PIL import features; print(features.version('raqm'))"
 ```
 
 ## Repository layout
@@ -85,6 +98,19 @@ above on every push and pull request, with Python 3.11 and 3.13, plus
 `make test` runs pytest. Apps never read the system clock while rendering:
 they receive `ctx.now`, so tests inject a fixed time and get identical pixels
 on every platform.
+
+High-resolution reference images use RAQM for text layout. The
+[Pillow wheels](https://pillow.readthedocs.io/en/stable/installation/building-from-source.html#external-libraries)
+load FriBiDi at runtime. Check the active engine before investigating changes
+to text spacing on e-paper or colour screens.
+
+```bash
+uv run --locked python -c "from PIL import features; print(features.version('raqm'))"
+```
+
+Expect a version number. A result of `None` means PixelHub will warn and use
+Pillow's BASIC layout. Install FriBiDi and restart Python before running the
+golden tests or updating any reference images.
 
 Rendering is checked against golden images in `tests/golden/`. When a test
 fails, the actual image is written to pytest's temporary directory and the

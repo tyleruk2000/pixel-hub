@@ -37,6 +37,9 @@ readonly ISOLCPUS_ARGS="isolcpus=domain,managed_irq,3 nohz_full=3 rcu_nocbs=3 ir
 # -- Options -----------------------------------------------------------------------
 MODE=""         # matrix | browser
 SOURCE=""       # wheel file, wheel URL or source checkout
+WITH_TLS=no
+WITH_MQTT=no
+WITH_BROKER=no
 AUDIO=""        # disable | keep
 ISOLCPUS="no"
 HOST="0.0.0.0"
@@ -59,6 +62,10 @@ What to install
                         driver (takes a while on a Pi Zero 2 W). Default on a Pi.
   --browser-only        No LED panel: browser, HDMI kiosk or any Linux box.
                         The service then runs unprivileged from the start.
+  --with-tls            Install HTTPS certificate support.
+  --with-mqtt           Install the MQTT client for an external broker.
+  --with-broker         Install the bundled MQTT broker and client.
+                        These flags install packages only. Enable features in Settings.
   --source PATH|URL     A PixelHub wheel (.whl file or URL), or a source checkout
                         whose web UI is already built. Default: this checkout.
   --matrix-commit SHA   Build this driver commit instead of the pinned one.
@@ -107,6 +114,9 @@ parse_args() {
     case $1 in
       --with-matrix) MODE=matrix ;;
       --browser-only) MODE=browser ;;
+      --with-tls) WITH_TLS=yes ;;
+      --with-mqtt) WITH_MQTT=yes ;;
+      --with-broker) WITH_BROKER=yes ;;
       --source)
         SOURCE=${2:?--source needs a value}
         shift
@@ -195,6 +205,8 @@ install_packages() {
   local packages=(python3 python3-venv python3-pip ca-certificates curl)
   # Pillow on 32-bit Pi OS comes from piwheels and links these system libraries.
   packages+=(libjpeg62-turbo zlib1g libopenjp2-7 libtiff6)
+  # Pillow loads FriBidi at runtime for RAQM text shaping.
+  packages+=(libfribidi0)
   if [[ ${MODE} == matrix ]]; then
     packages+=(git build-essential cmake python3-dev cython3)
   fi
@@ -246,6 +258,28 @@ resolve_source() {
   esac
 }
 
+# Keep the selected checkout or wheel as the package source, including its extras.
+# Remote wheels use a named direct reference so the URL itself stays unchanged.
+pixelhub_requirement() {
+  local extras=""
+  if [[ ${WITH_TLS} == yes ]]; then
+    extras=tls
+  fi
+  if [[ ${WITH_BROKER} == yes ]]; then
+    # The broker extra already supplies the MQTT client.
+    extras="${extras:+${extras},}broker"
+  elif [[ ${WITH_MQTT} == yes ]]; then
+    extras="${extras:+${extras},}mqtt"
+  fi
+  if [[ -z ${extras} ]]; then
+    printf '%s\n' "${SOURCE}"
+  elif [[ ${SOURCE} == http://* || ${SOURCE} == https://* ]]; then
+    printf 'pixelhub[%s] @ %s\n' "${extras}" "${SOURCE}"
+  else
+    printf '%s[%s]\n' "${SOURCE}" "${extras}"
+  fi
+}
+
 install_pixelhub() {
   if [[ ! -x ${VENV}/bin/python ]]; then
     say "Creating ${VENV}"
@@ -253,8 +287,10 @@ install_pixelhub() {
     python3 -m venv "${VENV}"
   fi
   "${VENV}/bin/python" -m pip install --quiet --upgrade pip
-  say "Installing PixelHub from ${SOURCE}"
-  "${VENV}/bin/python" -m pip install --quiet --upgrade "${SOURCE}"
+  local requirement
+  requirement=$(pixelhub_requirement)
+  say "Installing PixelHub from ${requirement}"
+  "${VENV}/bin/python" -m pip install --quiet --upgrade "${requirement}"
   # Same version number from a checkout would otherwise be skipped as "already satisfied".
   "${VENV}/bin/python" -m pip install --quiet --force-reinstall --no-deps "${SOURCE}"
   local version

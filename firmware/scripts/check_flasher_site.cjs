@@ -5,10 +5,12 @@
 // valid JSON pointing at an existing merged image, the install buttons are
 // active in a Web Serial browser, and the unsupported / not-secure paths show
 // their messages. It cannot flash anything (no serial device).
-const { chromium } = require("playwright");
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { chromium } = require(require.resolve("playwright", {
+  paths: [__dirname, path.resolve(__dirname, "../../frontend")],
+}));
 
 const site = path.resolve(process.argv[2] || path.join(__dirname, "..", "dist", "flasher"));
 const shots = path.resolve(process.argv[3] || path.join(site, "..", "flasher-screenshots"));
@@ -51,6 +53,15 @@ async function waitForServer() {
     await page.waitForSelector(".card");
     const cards = await page.$$eval(".card", (cs) => cs.map((c) => c.dataset.board));
     check(cards.length === boards.length, `one card per catalogue board (${cards.length}/${boards.length})`);
+    const incorrect = await page.$$eval(".card", (cards) => cards
+      .filter((card) => card.querySelector("esp-web-install-button") && ["planned", "unsupported"].includes(card.querySelector(".badge")?.textContent))
+      .map((card) => card.dataset.board));
+    check(!incorrect.length, `installable cards have supported catalogue status (${incorrect.join(", ") || "all"})`);
+    const matrixPortal = page.locator('[data-board="adafruit-matrixportal-s3"]');
+    check(await matrixPortal.locator(".badge").textContent() === "experimental", "MatrixPortal S3 has experimental status");
+    const cautions = await matrixPortal.locator(".warn").allTextContents();
+    check(cautions.some((warning) => warning.includes("UF2 bootloader")), "MatrixPortal S3 explains the bootloader change");
+    check(cautions.some((warning) => warning.includes("Wi-Fi radio")), "MatrixPortal S3 explains the Wi-Fi risk");
     const buttons = await page.$$eval("esp-web-install-button", (bs) => bs.map((b) => b.getAttribute("manifest")));
     check(buttons.length === installable.length, `install buttons for built boards (${buttons.length})`);
     const supported = await page.$$eval("esp-web-install-button", (bs) => bs.every((b) => b.hasAttribute("install-supported")));

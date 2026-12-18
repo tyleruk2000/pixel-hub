@@ -4,7 +4,7 @@ model: Matrix Portal S3
 sku: "5778"
 hardware_revision: unknown
 product_url: https://www.adafruit.com/product/5778
-status: planned
+status: experimental
 processor:
   soc: ESP32-S3
   module: unknown
@@ -74,7 +74,7 @@ required_libraries:
 flashing:
   - "Native USB, no bridge chip: put the board in ROM bootloader mode (BOOT + RESET) before flashing with esptool or a Web Serial flasher."
 known_limitations:
-  - "Firmware env matrixportal-s3-hub75 (fixed pins above, default_8MB partitions). Flashing it replaces Adafruit's UF2 bootloader layout (no tinyuf2 partition); restore it with Adafruit's instructions if needed. Compiles; not run on the board. The library's Wi-Fi caveat (below) still applies."
+  - "Flashing replaces Adafruit's UF2 bootloader layout. To restore it, follow Adafruit's instructions. This firmware compiles and has not been run on the board."
   - "The HUB75 DMA library's README warns that the MatrixPortal S3 can have Wi-Fi radio problems with the library and does not recommend it when Wi-Fi is needed. PixelHub needs Wi-Fi, so this board is not a first target."
   - "2 MB PSRAM of unstated type: the library can put DMA buffers in PSRAM only if it is octal, so plan on internal SRAM (65,536 bytes for 128x64 at 8-bit depth, double that with double buffering)."
   - "LIS3DH accelerometer is at I2C 0x19, not the Adafruit library default 0x18."

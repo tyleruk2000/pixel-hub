@@ -57,7 +57,7 @@ What it does, in order (re-running it is safe; it upgrades in place):
 
 | Step | Detail |
 |---|---|
-| System packages | `python3-venv`, image libraries for Pillow; with the panel also `git`, `build-essential`, `cmake`, `python3-dev`, `cython3` |
+| System packages | `python3-venv`, Pillow image libraries and `libfribidi0` for text shaping; with the panel also `git`, `build-essential`, `cmake`, `python3-dev`, `cython3` |
 | User | Creates the `pixelhub` system user (no login shell) |
 | Data | `/var/lib/pixelhub`, mode `0700`, owned by `pixelhub`. Settings live here and survive upgrades |
 | PixelHub | A virtual environment in `/opt/pixelhub/venv`, PixelHub installed into it |
@@ -71,12 +71,21 @@ Options (`sudo scripts/install.sh --help` lists them all):
 | Option | Effect |
 |---|---|
 | `--with-matrix` / `--browser-only` | Panel or no panel. Without either, the installer asks (on a Pi the default is the panel) |
+| `--with-tls` | Install HTTPS certificate support |
+| `--with-mqtt` | Install the client for an existing MQTT broker |
+| `--with-broker` | Install the bundled MQTT broker and its client |
 | `--source PATH-or-URL` | Install from a wheel file or URL, or another checkout |
 | `--disable-audio` / `--keep-audio` | Answer the audio question in advance |
 | `--isolcpus` | Reserve CPU core 3 for the panel's refresh thread (4-core Pis; off by default). Appends `isolcpus=domain,managed_irq,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0,1,2` to `cmdline.txt` (backed up first), as upstream recommends. Needs a reboot |
 | `--host`, `--port` | Where to listen (default `0.0.0.0:8080`) |
 | `--matrix-commit SHA` | Build a different driver commit |
 | `-y` | Do not ask; take the defaults |
+
+Combine the package flags as needed. For example, to install a browser-only
+server with HTTPS support and the bundled broker, run
+`sudo scripts/install.sh --browser-only --with-tls --with-broker`.
+These flags only add dependencies. Configure and enable the services in
+**Settings**. Repeat your package flags on upgrades to update the dependencies.
 
 When it finishes, the installer prints the address to open.
 If it changed `config.txt` or `cmdline.txt`, reboot: `sudo reboot`.

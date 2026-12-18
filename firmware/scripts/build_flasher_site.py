@@ -71,7 +71,7 @@ def warnings_for(b: dict) -> list[str]:
     if rev and rev != "unknown" and ("," in rev or " and " in rev or "V1" in rev):
         out.append("Check your board revision: " + short(rev, 200))
     for lim in b.get("known_limitations") or []:
-        if re.search(r"Wi-Fi radio|not recommend|warns", lim):
+        if re.search(r"Wi-Fi radio|not recommend|warns|UF2 bootloader", lim):
             out.append(short(lim, 300))
     if b.get("display", {}).get("technology") == "led_matrix":
         out.append(
@@ -188,6 +188,8 @@ def main() -> int:
     for path in sorted(CATALOGUE.glob("*.yaml")):
         b = yaml.safe_load(path.read_text())
         ft = b.get("firmware_target") or {}
+        if ft.get("state") in INSTALLABLE and b["status"] in {"planned", "unsupported"}:
+            sys.exit(f"{path.name}: an installable firmware target conflicts with {b['status']} status")
         env = ft.get("platformio_env")
         soc = b.get("processor", {}).get("soc", "unknown")
         image = args.build_dir / str(env) / f"{env}.merged.bin"

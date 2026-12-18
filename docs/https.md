@@ -119,8 +119,8 @@ Pi service does, then drops privileges): change such a port and the UI shows
 *Restart required*. In Docker, publish the port too; `compose.yaml` already
 maps `8443:8443`.
 
-Logging in over HTTPS gives a session cookie marked `Secure`, separate from an
-HTTP session. PixelHub sends **no HSTS header**: HTTP stays available by design,
+Opening management over HTTPS sets a `Secure` session cookie, which the
+browser only sends over HTTPS. PixelHub sends **no HSTS header**: HTTP stays available by design,
 for displays and for devices that do not trust the certificate, and HSTS would
 make browsers refuse it.
 
@@ -130,9 +130,8 @@ HTTPS uses the [`cryptography`](https://cryptography.io) package, which has
 wheels for x86-64, arm64 and 32-bit ARM (armv7) Linux, macOS and Windows
 (about 4 MB installed). It is the optional `tls` extra
 (`pip install 'pixelhub[tls]'`) and is included in the Docker image. On a
-Raspberry Pi installed with `scripts/install.sh`, add it with
-`sudo /opt/pixelhub/venv/bin/pip install 'cryptography>=44'` and restart the
-service. Without it the Security panel says how to install it and HTTP works
+Raspberry Pi, include `--with-tls` in your
+[installer command](raspberry-pi.md#3-install-pixelhub). Without it the Security panel says how to install it and HTTP works
 as always; it is imported only when HTTPS is used. (Shelling out to `openssl` was
 considered and rejected: its command-line options differ between versions and
 platforms, Windows lacks it, and validating uploaded keys needs a library

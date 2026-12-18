@@ -14,6 +14,10 @@ pip install 'pixelhub[mqtt]'      # the client (paho-mqtt)
 pip install 'pixelhub[broker]'    # also the bundled broker (amqtt)
 ```
 
+On a Raspberry Pi, add `--with-mqtt` to your
+[installer command](raspberry-pi.md#3-install-pixelhub) for a client, or
+`--with-broker` for both. Enable MQTT in Settings after installation.
+
 The Docker image includes both. Without them the settings page says
 "not installed" and everything else works. Home Assistant needs no extra.
 
