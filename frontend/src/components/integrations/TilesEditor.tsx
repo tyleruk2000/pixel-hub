@@ -1,6 +1,7 @@
 /** The dashboard tiles editor: pages of up to six tiles, each bound to a source, with a
  * live value preview per tile and presets for common energy and home setups. */
 
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
 import type { CustomSource, Preset, Preview, Tile, TileKind, TilesConfig } from "../../api/integrations";
@@ -51,6 +52,7 @@ export function TilesEditor({
   const [presets, setPresets] = useState<readonly Preset[]>([]);
   const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(config) !== JSON.stringify(saved);
+  useUnsavedChanges(dirty);
   const problems = configProblems(config);
   const page = config.pages[selection.page];
 

@@ -530,6 +530,7 @@ export interface DisplayCapabilities {
 }
 
 export type Assignment =
+  | { readonly kind: "weekly"; readonly default: Target; readonly rules: readonly ScheduleRule[] }
   | { readonly kind: "main" }
   | { readonly kind: "app"; readonly app: string }
   | { readonly kind: "playlist"; readonly playlist: string };
@@ -547,12 +548,22 @@ export interface TargetSettings {
   readonly accept_input: boolean;
 }
 
+export interface TargetActions {
+  readonly inherited: boolean;
+  readonly revision: string;
+  readonly actions: readonly AppActionInfo[];
+}
+
 export interface TargetAppConfig {
   readonly config: JsonObject;
   readonly inherited: boolean;
 }
 
 export interface DisplayTarget {
+  readonly next_switch?: string | null;
+  readonly next_app?: string | null;
+  readonly schedule_rule?: string | null;
+  readonly available_apps?: readonly string[] | null;
   readonly configured_apps: readonly string[];
   readonly id: string;
   readonly name: string;
@@ -597,10 +608,11 @@ export interface DisplayTarget {
 }
 
 export interface TargetUpdate {
-  readonly name: string;
-  readonly group: string;
+  readonly name?: string;
+  readonly group?: string;
   readonly settings?: TargetSettings;
   readonly assignment?: Assignment;
+  readonly expected_assignment?: Assignment;
 }
 
 export interface DisplayProfile {

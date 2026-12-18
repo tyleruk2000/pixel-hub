@@ -14,6 +14,7 @@ export function RulesPanel({
   name,
   errors,
   status,
+  independent = false,
   timeZone,
   open,
   onOpen,
@@ -23,7 +24,8 @@ export function RulesPanel({
   readonly apps: readonly AppInfo[];
   readonly name: (app: string) => string;
   readonly errors: Readonly<Record<string, string>>;
-  readonly status: SchedulerStatus;
+  readonly status: Pick<SchedulerStatus, "mode" | "rule">;
+  readonly independent?: boolean;
   readonly timeZone: string;
   readonly open: number | null;
   readonly onOpen: (index: number | null) => void;
@@ -54,15 +56,17 @@ export function RulesPanel({
   const basicRule = () => ({ ...newRule(settings, apps[0]?.id ?? "clock"), target: plan.fallback.target });
 
   return (
-    <Panel title="Main display schedule" id="schedule" className="scroll-mt-20" bodyClassName="p-0">
+    <Panel title={independent ? "Weekly schedule" : "Main display schedule"} id="schedule" className="scroll-mt-20" bodyClassName="p-0">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 px-3 pt-4 pb-3 sm:px-4">
         <p className="max-w-lg text-sm leading-relaxed text-ink-dim">
-          The main display and devices set to Follow main use this schedule. Independent devices can use their own app or playlist.
+          {independent
+            ? "Choose what this screen shows each day. Playlists are shared, but each screen rotates at its own pace."
+            : "The main display and devices set to Follow main use this schedule. Other screens can run their own schedules."}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" disabled={!canAdd} onClick={() => { add(basicRule()); }}>+ Add rule</Button>
-          <a href="#playlists" className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-dim transition-colors hover:border-hairline-strong hover:text-ink">
-            Edit playlists <span aria-hidden="true" className="ml-1.5">↓</span>
+          <a href={independent ? "/automation?screen=main#playlists" : "#playlists"} target={independent ? "_blank" : undefined} rel="noreferrer" className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-dim transition-colors hover:border-hairline-strong hover:text-ink">
+            {independent ? "Shared playlists" : "Edit playlists"} <span aria-hidden="true" className="ml-1.5">{independent ? "↗" : "↓"}</span>
           </a>
         </div>
       </div>
@@ -158,7 +162,7 @@ export function RulesPanel({
                     </p>
                     {skipped && (
                       <p className="border-l-2 border-amber bg-panel-950 px-2.5 py-1.5 text-xs text-amber sm:col-span-2">
-                        {rule.target.kind === "playlist" ? "Add an enabled app that fits the main display to this playlist to use the rule." : "This rule needs an enabled app that fits the main display."}
+                        {rule.target.kind === "playlist" ? "Add an enabled app that fits this display to this playlist to use the rule." : "This rule needs an enabled app that fits this display."}
                       </p>
                     )}
                     {err[""] && <p role="alert" className="text-xs text-red sm:col-span-2">{err[""]}</p>}

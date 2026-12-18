@@ -1,5 +1,6 @@
 /** The Displays page's LED panel (HUB75) section: driver status, layout, wiring, timing, colour. */
 
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useState, type ChangeEvent, type ReactNode, type SyntheticEvent } from "react";
 import type { PanelSettings, PanelStatus, PanelType, RgbSequence } from "../api/types";
 import { useApi } from "../hooks/useApi";
@@ -153,6 +154,7 @@ function PanelForm({
   const size = panelSize(draft);
   const preset = matchingPreset(draft);
   const unchanged = JSON.stringify(draft) === JSON.stringify(saved);
+  useUnsavedChanges(!unchanged);
   const resizes = draft.enabled && (size.width !== display.width || size.height !== display.height);
 
   const save = (event: SyntheticEvent) => {

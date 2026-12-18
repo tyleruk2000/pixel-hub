@@ -110,7 +110,7 @@ function ModeTag({ automation }: { readonly automation: Automation | null }) {
   return <span className={`truncate font-mono text-[10.5px] uppercase tracking-[0.14em] ${colour}`}>{MODE_TEXT[mode]}</span>;
 }
 
-function ScheduleSummary({ automation, apps, error }: { readonly automation: Automation | null; readonly apps: AppInfo[] | null; readonly error: string | undefined }) {
+export function ScheduleSummary({ automation, apps, error, title = "Main display schedule" }: { readonly title?: string; readonly automation: Automation | null; readonly apps: AppInfo[] | null; readonly error: string | undefined }) {
   const onLink = useLinkHandler();
   const settings = automation?.settings;
   const plan = useMemo(() => settings && apps ? planWeek(settings, apps) : null, [settings, apps]);
@@ -120,7 +120,7 @@ function ScheduleSummary({ automation, apps, error }: { readonly automation: Aut
   const highlights = settings?.rules.flatMap((rule, index) => shown.has(index) ? [{ rule, index }] : []) ?? [];
 
   return (
-    <Panel title="Main display schedule" id="overview-schedule" bodyClassName="p-0" aside={
+    <Panel title={title} id="overview-schedule" bodyClassName="p-0" aside={
       <a href="/automation" onClick={onLink} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs border border-amber-dim bg-amber/8 px-2.5 font-mono text-[10.5px] font-medium whitespace-nowrap text-amber transition-colors hover:border-amber hover:bg-amber/15">
         <NavIcon section="automation" className="size-3.5" /> Manage schedule <span aria-hidden="true">→</span>
       </a>

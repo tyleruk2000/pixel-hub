@@ -203,7 +203,7 @@ export function TargetSelect({
           {apps.map((a) => (
             <option key={a.id} value={`app:${a.id}`}>
               {a.manifest.name}
-              {!a.enabled ? " (disabled)" : a.renderable ? "" : " (doesn’t fit main display)"}
+              {!a.enabled ? " (disabled)" : a.renderable ? "" : " (doesn’t fit this display)"}
             </option>
           ))}
         </optgroup>

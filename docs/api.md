@@ -131,14 +131,16 @@ endpoints below manage them; see [devices.md](devices.md).
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/targets` | | Every display, the main one first: `[{id, name, group, kind, profile, model, technology, status, app, assignment, settings, effective, telemetry, capabilities, recommended, configured_apps}]`. `kind` is `main`, `device` or `virtual`; `status` `online`, `sleeping`, `offline`, `pending` or `revoked`; `effective` what the server uses now (`pixel_format`, `compression`, `mode`, `brightness`, `max_frame_rate`, `render_profile`, `logical_width`, `logical_height`); `telemetry` the device's last report (`last_seen`, `address`, `rssi_dbm`, `battery_pct`, `firmware_version`, `last_frame_at`, …); `recommended` the apps with a layout for its technology |
+| `GET /api/targets` | | Every display, the main one first: `[{id, name, group, kind, profile, model, technology, status, app, assignment, settings, effective, telemetry, capabilities, recommended, configured_apps, available_apps, next_switch, next_app, schedule_rule}]`. `kind` is `main`, `device` or `virtual`; `status` `online`, `sleeping`, `offline`, `pending` or `revoked`; `effective` what the server uses now (`pixel_format`, `compression`, `mode`, `brightness`, `max_frame_rate`, `render_profile`, `logical_width`, `logical_height`); `telemetry` the device's last report (`last_seen`, `address`, `rssi_dbm`, `battery_pct`, `firmware_version`, `last_frame_at`, …); `recommended` the apps with a layout for its technology |
 | `GET /api/targets/profiles` | | Built-in display profiles: `[{id, label, description, technology, native_width, native_height, orientation, colour, render_profile}]` |
 | `POST /api/targets/virtual` | `{profile, name?}` | `201`, the new virtual display. `profile` is a listed id or any `<led\|eink\|lcd\|oled\|amoled>-<W>x<H>[-portrait]`; `422` otherwise. At most 32 displays |
 | `GET /api/targets/{id}` | | One display |
 | `GET /api/targets/{id}/apps/{app}/config` | | Effective app configuration `{config, inherited}` for this display |
 | `PUT /api/targets/{id}/apps/{app}/config` | `{config}` | Validate and save an independent full app configuration for a paired or virtual display; returns `{config, inherited: false}`. `409` for main, `422` for invalid app settings. Shared app config and other displays stay unchanged |
 | `DELETE /api/targets/{id}/apps/{app}/config` | `{}` | Remove the custom configuration and resume the latest shared defaults; returns `{config, inherited: true}`. `409` for main |
-| `PUT /api/targets/{id}` | `{name, group, settings?, assignment?}` | `settings`: `{orientation, brightness (null follows main), refresh_interval_s, max_frame_rate, pixel_format, compression, transport ("auto" or a value the display supports), dither, accept_input}`; `assignment`: `{kind: "main"}`, `{kind: "app", app}` or `{kind: "playlist", playlist}`. For `main` only `name` and `group` apply. `422` with `loc` per field |
+| `GET /api/targets/{id}/apps/{app}/actions` | | Read the saved instance's `{inherited, revision, actions}` without starting it. An inherited app shares state with every display using its defaults. Each action includes its current availability. |
+| `POST /api/targets/{id}/apps/{app}/actions/{action}` | `{inherited, revision}` | Send both fields from the GET response after confirming any shared action. Returns updated controls. A stale instance or scope gives `409`. Uses the same error codes and per-app rate limit as shared actions. |
+| `PUT /api/targets/{id}` | `{name?, group?, settings?, assignment?, expected_assignment?}` | `settings`: `{orientation, brightness (null follows main), refresh_interval_s, max_frame_rate, pixel_format, compression, transport ("auto" or a value the display supports), dither, accept_input}`; `assignment`: `{kind: "main"}`, `{kind: "app", app}`, `{kind: "playlist", playlist}` or `{kind: "weekly", default, rules}`. Omitted fields retain their values. For `main` only `name` (required) and `group` apply. A stale `expected_assignment` returns `409`. Invalid fields return `422` with a location |
 | `DELETE /api/targets/{id}` | | `204`; revokes a device's token first. `409` for `main` |
 | `POST /api/targets/{id}/revoke` | `{}` | Deletes the device's token and closes its connection (`4001`). `409` if it has none |
 | `POST /api/targets/{id}/commands` | `{command, value?, duration_s?, pattern?}` | `set_brightness`, `restart`, `identify`, `refetch_config` (protocol §10): sent at once over a push connection, else in the next config. Returns the command with its id |
@@ -151,6 +153,18 @@ endpoints below manage them; see [devices.md](devices.md).
 | `DELETE /api/devices/pending/{pairing_id}` | | `204`; the device is told `pairing_rejected` |
 | `GET /api/settings/discovery` | | `{mdns, status: {state, message, service}}`; `state` `off`, `not_installed`, `advertising` or `error` |
 | `PUT /api/settings/discovery` | `{mdns}` | Advertise `_pixelhub._tcp` by mDNS (optional `mdns` extra). Applied live |
+
+Paired and virtual screens report the enabled apps that fit their current view in
+`available_apps`. The `schedule_rule` field identifies the active independent rule.
+When known, `next_switch` gives the next time the assignment is reevaluated and
+`next_app` predicts the app at that point. A rule boundary can keep the same app.
+Use the automation status for the main display and screens following it.
+
+A weekly assignment accepts the same `default` and `rules` shapes as automation.
+It references the shared playlist library. Send the last assignment as
+`expected_assignment` to protect concurrent edits. Updating a schedule needs
+only those two fields. A request to delete a playlist used by another screen
+returns `422` with the names of the affected screens.
 
 `/ws/display` also streams one display (public, read-only): `?target=<id>`,
 or a profile that exists only for the preview: `?profile=eink-792x272`

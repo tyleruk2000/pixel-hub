@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { Button, Loading, Notice, PageHeader, Panel } from "../components/ui";
 import { dashboardApi } from "../dashboard/api";
-import { bodyOf, type DashboardBody, type DashboardSummary } from "../dashboard/model";
+import { bodyOf, type BrowserScreen, type DashboardBody, type DashboardSummary } from "../dashboard/model";
 import { THEMES } from "../dashboard/themes";
 import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
@@ -33,7 +33,7 @@ function parseImport(text: string): DashboardBody {
   return bodyOf(candidate as DashboardBody);
 }
 
-export function DashboardsPage() {
+export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) {
   const { signedOut } = useApi();
   const handleLink = useLinkHandler();
   const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
@@ -99,9 +99,16 @@ export function DashboardsPage() {
         </Button>
       </PageHeader>
       <p className="mb-4 max-w-3xl text-sm leading-relaxed text-ink-dim">
-        Open a dashboard on a tablet, phone or monitor. Create separate dashboards to show different content on each screen, or rotate through pages on one dashboard.{" "}
-        <a href="/devices" onClick={handleLink} className="text-amber underline-offset-2 hover:underline">Manage physical or virtual matrix displays</a>.
+        A dashboard is a shared layout. Assign it to one or more browser screens, then choose where each starts.{" "}
+        <a href="/devices#add-browser" onClick={handleLink} className="text-amber underline-offset-2 hover:underline">Add a browser screen</a>
       </p>
+      {screen && (
+        <Notice className="mb-4">
+          <strong className="break-words">{screen.name}</strong> opens{" "}
+          <a href={`/dashboards/${screen.dashboard_id}`} onClick={handleLink} className="break-words text-amber underline-offset-2 hover:underline">{screen.dashboard_name}</a>
+          {" "}on {screen.page_name}. Publishing changes updates every screen using this layout. Duplicate it to make a separate version.
+        </Notice>
+      )}
       {problem && (
         <Notice tone="error" className="mb-4">
           {problem}
@@ -120,7 +127,7 @@ export function DashboardsPage() {
           <ul className="divide-y divide-hairline">
             {dashboards.map((item, index) => (
               <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-auto basis-60">
                   <a
                     href={`/dashboards/${item.id}`}
                     onClick={(event) => {

@@ -1,6 +1,7 @@
 /** Weather and moon pictograms: PixelHub's own line art, drawn with the theme's colours. */
 
 import type { Sky } from "../adapters";
+import { useEnv } from "./context";
 
 const CLOUD = "M14 36h21a8 8 0 0 0 1-15.9A11 11 0 0 0 15.3 19 8.5 8.5 0 0 0 14 36z";
 const SMALL_CLOUD = "M20 38h17a6.5 6.5 0 0 0 .8-13A9 9 0 0 0 21 23.6 7 7 0 0 0 20 38z";
@@ -105,16 +106,19 @@ export function WeatherIcon({ sky, day, className = "" }: { readonly sky: Sky; r
 
 /** The lit part of the moon for an illumination (0–1), waxing on the right. */
 export function MoonDisc({ illumination, waxing, size = 48 }: { readonly illumination: number; readonly waxing: boolean; readonly size?: number }) {
+  const paper = useEnv().theme === "paper";
   const r = 20;
-  const k = Math.cos(Math.PI * Math.max(0, Math.min(1, illumination)));
+  // The input is the illuminated area fraction, already projected onto the disc.
+  const k = 1 - 2 * Math.max(0, Math.min(1, illumination));
   const rx = Math.abs(k) * r;
   const outer = waxing ? 1 : 0;
   const inner = k > 0 ? (waxing ? 0 : 1) : waxing ? 1 : 0;
   const d = `M24 4 A${r} ${r} 0 0 ${outer} 24 44 A${rx} ${r} 0 0 ${inner} 24 4z`;
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true">
-      <circle cx="24" cy="24" r={r} fill="var(--panel-2)" stroke="var(--line-strong)" strokeWidth="1" />
-      <path d={d} fill="var(--ink)" opacity="0.9" />
+      <circle cx="24" cy="24" r={r} fill={paper ? "var(--ink)" : "var(--panel-2)"} />
+      <path d={d} fill={paper ? "var(--panel)" : "var(--ink)"} opacity="0.95" />
+      <circle cx="24" cy="24" r={r} fill="none" stroke={paper ? "var(--dim)" : "var(--line-strong)"} strokeWidth="1.4" />
     </svg>
   );
 }

@@ -5,6 +5,7 @@ import { Button, CopyField, Field, Notice, Select, TextInput, Toggle } from "../
 import type { DashboardApi } from "../../dashboard/api";
 import type { DashboardBody, DashboardLink, Page, Theme } from "../../dashboard/model";
 import { DENSITIES, THEMES } from "../../dashboard/themes";
+import { useScreens } from "../../hooks/useScreens";
 import { AccentPicker } from "./Inspector";
 
 type Change = (change: (body: DashboardBody) => DashboardBody, key: string) => void;
@@ -242,6 +243,10 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState(true);
+  const { browsers, selected } = useScreens();
+  const destinations = (browsers.resource.data ?? []).filter((screen) => screen.dashboard_id === dashboardId);
+  const [destinationId, setDestinationId] = useState<string | null>(null);
+  const destination = destinations.find((screen) => screen.id === (destinationId ?? selected?.id));
   const [startPageId, setStartPageId] = useState(() => published.pages[0]?.id ?? "");
   const [themeOverride, setThemeOverride] = useState<Theme | "">("");
   const origin = window.location.origin;
@@ -264,10 +269,10 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
   const startPage = Math.max(1, published.pages.findIndex((page) => page.id === startPageId) + 1);
   if (token) params.set("token", token);
   if (kiosk) params.set("kiosk", "1");
-  if (startPage > 1) params.set("page", String(startPage));
+  if (!destination && startPage > 1) params.set("page", String(startPage));
   if (themeOverride) params.set("theme", themeOverride);
   const query = params.toString();
-  const url = `${origin}/display/dashboard/${dashboardId}${query ? `?${query}` : ""}`;
+  const url = `${origin}/display/dashboard/${destination?.id ?? dashboardId}${query ? `?${query}` : ""}`;
   const unpublishedAccess = body.access !== published.access || body.public_control !== published.public_control;
 
   return (
@@ -357,12 +362,26 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
       <fieldset className="grid gap-3">
         <legend className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Screen address</legend>
         <p className="text-xs leading-relaxed text-ink-dim">Choose where this browser screen starts, then copy the address to open it on another device. Screens show the published dashboard.</p>
+        {destinations.length > 0 && (
+          <Field label="Destination" htmlFor="dash-destination" hint={destination ? "This address follows the screen. Its access link only works for this layout." : "A direct address always opens this layout."}>
+            <Select id="dash-destination" value={destination?.id ?? ""} onChange={(event) => { setDestinationId(event.target.value); }}>
+              <option value="">This dashboard</option>
+              {destinations.map((screen) => (
+                <option key={screen.id} value={screen.id}>
+                  {screen.name}{screen.group && ` · ${screen.group}`}{destinations.some((s) => s.id !== screen.id && s.name === screen.name && s.group === screen.group) && ` · ${screen.id.slice(-6)}`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-xs text-ink-dim">
             <Toggle label="Kiosk" checked={kiosk} onChange={setKiosk} />
             Kiosk: no header, keep the screen awake
           </label>
-          <label className="flex items-center gap-2 text-xs text-ink-dim">
+          {destination ? (
+            <p className="break-words text-xs text-ink-dim">Starts on {destination.page_name}. Change this in Devices.</p>
+          ) : <label className="flex items-center gap-2 text-xs text-ink-dim">
             Start page
             <select className="h-8 max-w-44 rounded-xs border border-hairline bg-panel-950 px-2 text-ink" value={published.pages[startPage - 1]?.id ?? ""} onChange={(event) => {
               setStartPageId(event.target.value);
@@ -373,7 +392,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
           <label className="flex items-center gap-2 text-xs text-ink-dim">
             Theme here
             <select className="h-8 rounded-xs border border-hairline bg-panel-950 px-2 text-ink" value={themeOverride} onChange={(event) => {

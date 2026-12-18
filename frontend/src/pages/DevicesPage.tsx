@@ -5,6 +5,9 @@ import { DeviceLamp, SignalBars } from "../components/devices";
 import { Button, Field, Loading, Notice, PageHeader, Panel, Select, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
+import { BrowserScreens } from "../dashboard/BrowserScreens";
+import { useScreens } from "../hooks/useScreens";
+import { confirmDiscard } from "../hooks/useUnsavedChanges";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { FlasherPanel } from "../components/FlasherPanel";
@@ -13,13 +16,15 @@ import { formatAge } from "../lib/format";
 
 export function DevicesPage() {
   const { api } = useApi();
-  const targets = useResource<DisplayTarget[]>(() => api.targets(), "targets", 5000);
+  const { targets, browsers } = useScreens();
   const pending = useResource<PendingDevice[]>(() => api.pendingDevices(), "pending", 3000);
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
-  const [kind, setKind] = useState<DisplayTarget["kind"] | "all">("all");
+  const [kind, setKind] = useState<DisplayTarget["kind"] | "all" | "browser">("all");
   const [query, setQuery] = useState("");
   const all = targets.resource.data ?? [];
+  const screens = browsers.resource.data ?? [];
+  const browserMatches = screens.filter((screen) => `${screen.name} ${screen.group} ${screen.dashboard_name}`.toLowerCase().includes(query.trim().toLowerCase()));
   const visible = all.filter((target) => (kind === "all" || target.kind === kind)
     && `${target.name} ${target.group} ${target.model}`.toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -33,6 +38,7 @@ export function DevicesPage() {
   return (
     <>
       <PageHeader kicker="Output" title="Devices">
+        <a href="#add-browser" onClick={() => { setKind("all"); setQuery(""); }} className="text-sm text-amber hover:underline">Add browser screen</a>
         <a
           id="add-virtual-trigger"
           href="#add-virtual"
@@ -48,16 +54,15 @@ export function DevicesPage() {
         </a>
       </PageHeader>
       <p className="mb-4 max-w-3xl text-sm leading-relaxed text-ink-dim">
-        Every screen in one place. Physical displays are paired hardware; virtual displays run in your browser.
-        Each can follow the <a href="/automation" className="text-amber hover:underline">main schedule</a>, show one app, or rotate its own playlist.
+        Physical and virtual displays can follow the <a href="/automation?screen=main" className="text-amber hover:underline">main schedule</a> or run their own apps, playlists and weekly rules. Browser screens open a dashboard page.
         <a href="/displays" className="ml-1 text-amber hover:underline">Main output settings</a> control the shared matrix.
       </p>
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div role="group" aria-label="Display types" className="flex flex-wrap gap-1">
-          {(["all", "main", "device", "virtual"] as const).map((value) => (
-            <PanelButton key={value} pressed={kind === value} onClick={() => { setKind(value); }}>
-              {{ all: "All displays", main: "Main output", device: "Physical displays", virtual: "Virtual displays" }[value]}
-              {" · "}{value === "all" ? all.length : all.filter((target) => target.kind === value).length}
+          {(["all", "main", "device", "virtual", "browser"] as const).map((value) => (
+            <PanelButton key={value} pressed={kind === value} onClick={() => { if (value === "all" || value === "browser" || confirmDiscard()) setKind(value); }}>
+              {{ all: "All displays", main: "Main output", device: "Physical displays", virtual: "Virtual displays", browser: "Browser screens" }[value]}
+              {" · "}{value === "all" ? all.length + screens.length : value === "browser" ? screens.length : all.filter((target) => target.kind === value).length}
             </PanelButton>
           ))}
         </div>
@@ -67,15 +72,19 @@ export function DevicesPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
-          {targets.resource.data ? (
-            visible.length > 0 ? <TargetList targets={visible} appName={appName} playlistName={playlistName} /> : (
+          {kind !== "browser" && (targets.resource.data ? (
+            visible.length > 0 ? <TargetList targets={visible} appName={appName} playlistName={playlistName} /> : kind === "all" && browserMatches.length > 0 ? null : (
               <Notice>No displays match. Try another search or filter, or create a virtual display to preview a screen in your browser.</Notice>
             )
           ) : targets.resource.error ? (
             <Notice tone="error">{targets.resource.error.message}</Notice>
           ) : (
             <Loading />
-          )}
+          ))}
+          {(kind === "all" || kind === "browser") && <>
+            {browsers.resource.error && <Notice tone="error">{browsers.resource.error.message}</Notice>}
+            <BrowserScreens screens={browserMatches} onChanged={browsers.reload} onSelect={(id) => { navigate(`/?screen=${id}`); }} />
+          </>}
         </div>
         <div className={`flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5 ${(pending.resource.data?.length ?? 0) > 0 ? "order-first lg:order-none" : ""}`}>
           <PairPanel
@@ -169,7 +178,7 @@ function TargetRow({
               {target.kind === "virtual" && " · virtual"}
             </p>
           </div>
-          <DeviceLamp status={target.status} />
+          {device ? <DeviceLamp status={target.status} /> : <span className="label-engraved text-ink-faint">{target.kind === "main" ? "Main" : "Virtual"}</span>}
         </div>
         <dl className="grid grid-cols-2 gap-px bg-hairline font-mono text-[11px] sm:grid-cols-4">
           <Cell label="Showing" value={target.app ? appName(target.app) : "—"} tone="amber" />
@@ -192,7 +201,8 @@ function TargetRow({
         <div className="flex flex-wrap gap-4 text-sm">
           <a href={`/devices/${target.id}`} onClick={onLink} aria-label={`Manage ${target.name}`} className="text-amber hover:underline">Manage</a>
           <a href={target.kind === "main" ? "/display/matrix" : emulatorPath(target.id)} target="_blank" rel="noreferrer" aria-label={`Preview ${target.name}`} className="text-ink-dim hover:text-ink">Preview ↗</a>
-          {target.assignment.kind === "main" && <a href="/automation" onClick={onLink} className="text-ink-dim hover:text-ink">Main schedule</a>}
+          <a href={`/automation?screen=${target.id}`} onClick={onLink} className="text-ink-dim hover:text-ink">Schedule</a>
+          <a href={`/?screen=${target.id}`} onClick={onLink} className="text-ink-dim hover:text-ink">Overview</a>
         </div>
       </div>
     </li>

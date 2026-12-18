@@ -2,6 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import { ApiClient } from "./api/client";
 import { endpoints } from "./api/endpoints";
 import type { SessionInfo } from "./api/types";
+import { ScreenProvider, ScreenUnavailable } from "./components/ScreenProvider";
+import { useScreens } from "./hooks/useScreens";
+import { BrowserOverview } from "./dashboard/BrowserScreens";
+import { TargetOverview } from "./pages/TargetOverview";
 import { AppShell } from "./components/AppShell";
 import { Loading, Notice } from "./components/ui";
 import { ApiContext } from "./hooks/useApi";
@@ -101,21 +105,42 @@ function Management({ route }: { readonly route: Extract<Route, { page: "manage"
     content = <LoginPage onLoggedIn={refresh} />;
   } else {
     content = (
-      <AppShell section={route.section}>
-        {route.section === "overview" && <OverviewPage />}
-        {route.section === "apps" && (route.app ? <AppDetailPage appId={route.app} /> : <AppsPage />)}
-        {route.section === "dashboards" && (
-          <Suspense fallback={<Loading label="Loading dashboards" />}>
-            {route.dashboard ? <DashboardEditorPage key={route.dashboard} dashboardId={route.dashboard} /> : <DashboardsPage />}
-          </Suspense>
-        )}
-        {route.section === "displays" && <DisplaysPage />}
-        {route.section === "devices" &&
-          (route.target ? <DeviceDetailPage key={route.target} targetId={route.target} /> : <DevicesPage />)}
-        {route.section === "automation" && <AutomationPage />}
-        {route.section === "settings" && <SettingsPage />}
-      </AppShell>
+      <ScreenProvider route={route}>
+        <AppShell section={route.section}>
+          <Workspace route={route} />
+        </AppShell>
+      </ScreenProvider>
     );
   }
   return <ApiContext value={context}>{content}</ApiContext>;
+}
+
+function Workspace({ route }: { readonly route: Extract<Route, { page: "manage" }> }) {
+  const { selected, browsers } = useScreens();
+  const browser = selected?.kind === "browser" ? selected : undefined;
+  const { section } = route;
+  if (section === "settings") return <SettingsPage />;
+  if (section === "devices" && !route.target) return <DevicesPage />;
+  if (section === "dashboards") {
+    return <Suspense fallback={<Loading label="Loading dashboards" />}>
+      {route.dashboard ? <DashboardEditorPage key={route.dashboard} dashboardId={route.dashboard} /> : <DashboardsPage {...(browser && { screen: browser })} />}
+    </Suspense>;
+  }
+  if (!selected) return <ScreenUnavailable />;
+  if (selected.kind === "browser") return (
+    <Suspense fallback={<Loading />}>
+      {section !== "overview" && <Notice className="mb-4">Browser screens show dashboard pages. Edit this layout in Dashboards. Select a physical or virtual display to configure its apps and weekly schedule.</Notice>}
+      <BrowserOverview key={selected.id} screen={selected} onChanged={browsers.reload} />
+    </Suspense>
+  );
+  const target = selected.kind === "main" ? null : selected;
+  switch (section) {
+    case "overview": return target ? <TargetOverview key={target.id} target={target} /> : <OverviewPage />;
+    case "apps": return route.app
+      ? <AppDetailPage key={`${selected.id}:${route.app}`} appId={route.app} target={target} />
+      : <AppsPage target={target} />;
+    case "displays": return <DisplaysPage />;
+    case "devices": return <DeviceDetailPage key={selected.id} targetId={selected.id} />;
+    case "automation": return <AutomationPage key={selected.id} target={target} />;
+  }
 }

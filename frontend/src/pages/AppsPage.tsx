@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AppInfo } from "../api/types";
+import type { AppInfo, DisplayTarget } from "../api/types";
 import { Attribution, DataLine } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
 import { Loading, Notice, PageHeader, StatusTag, Toggle } from "../components/ui";
@@ -9,7 +9,7 @@ import { useResource } from "../hooks/useResource";
 import { appStatus } from "../lib/appStatus";
 import { categoryCounts, groupApps, type CategoryFilter } from "../lib/catalogue";
 
-export function AppsPage() {
+export function AppsPage({ target }: { readonly target: DisplayTarget | null }) {
   const { api } = useApi();
   // Polled so the data-source lamps follow fetches while the page is open.
   const { resource, set } = useResource<AppInfo[]>(() => api.apps(), "apps", 20000);
@@ -43,7 +43,10 @@ export function AppsPage() {
 
   return (
     <>
-      <PageHeader kicker="Catalogue" title="Applications" />
+      <PageHeader kicker={target ? target.name : "Shared defaults"} title="Applications" />
+      <p className="mb-4 text-sm text-ink-dim [overflow-wrap:anywhere]">{target
+        ? `Choose an app to customise for ${target.name}. Apps use shared settings until you save a copy here.`
+        : "Enabling an app makes it available to every screen. Disabling it stops it everywhere."}</p>
       {error && <Notice tone="error" className="mb-4">{error}</Notice>}
       {resource.status === "loading" && <Loading />}
       {resource.error && !apps && <Notice tone="error">{resource.error.message}</Notice>}
@@ -77,7 +80,7 @@ export function AppsPage() {
                 </h2>
                 <ul className={`grid gap-3 ${section.apps.length > 1 || sections.length === 1 ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>
                   {section.apps.map((app) => (
-                    <AppCard key={app.id} app={app} pending={pending === app.id} onToggle={toggle} />
+                    <AppCard target={target} key={app.id} app={app} pending={pending === app.id} onToggle={toggle} />
                   ))}
                 </ul>
               </section>
@@ -109,7 +112,7 @@ function FilterChip({ active, onClick, label, count }: { readonly active: boolea
   );
 }
 
-function AppCard({ app, pending, onToggle }: { readonly app: AppInfo; readonly pending: boolean; readonly onToggle: (app: AppInfo, enabled: boolean) => void }) {
+function AppCard({ target, app, pending, onToggle }: { readonly target: DisplayTarget | null; readonly app: AppInfo; readonly pending: boolean; readonly onToggle: (app: AppInfo, enabled: boolean) => void }) {
   const onLink = useLinkHandler();
   const status = appStatus(app);
   const usesData = (app.manifest.required_providers?.length ?? 0) > 0;
@@ -123,7 +126,7 @@ function AppCard({ app, pending, onToggle }: { readonly app: AppInfo; readonly p
             <span className="shrink-0 font-mono text-[10.5px] text-ink-faint">v{app.manifest.version}</span>
           </div>
           <p className="mt-1 line-clamp-2 text-sm leading-snug text-ink-dim">{app.manifest.description || "No description."}</p>
-          {usesData && (
+          {!target && usesData && (
             <div className="mt-2 flex min-w-0">
               {app.providers && app.providers.length > 0 ? (
                 <DataLine statuses={app.providers} />
@@ -138,17 +141,18 @@ function AppCard({ app, pending, onToggle }: { readonly app: AppInfo; readonly p
         <Attribution text={app.manifest.attribution} url={app.manifest.attribution_url} className="-mt-1 px-4 pb-3 pl-[4.5rem]" />
       )}
       <div className="flex items-center justify-between gap-2 border-t border-hairline px-4 py-2.5">
-        <StatusTag status={status.status}>{status.text}</StatusTag>
+        {target ? <span className="text-xs text-ink-dim">{!app.enabled ? "Disabled on server" : target.app === app.id ? "Showing now" : "Available"}</span>
+          : <StatusTag status={status.status}>{status.text}</StatusTag>}
         <div className="flex items-center gap-2">
           {app.source === "local" && <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">Local</span>}
-          <Toggle
+          {target ? <span className="font-mono text-xs text-amber">{target.configured_apps.includes(app.id) ? "Custom" : "Shared"}</span> : <Toggle
             checked={app.enabled}
             label={`${app.manifest.name} enabled`}
             disabled={pending}
             onChange={(next) => {
               onToggle(app, next);
             }}
-          />
+          />}
         </div>
       </div>
     </li>

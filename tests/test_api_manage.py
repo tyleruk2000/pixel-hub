@@ -65,6 +65,7 @@ def test_list_and_get_apps(client: TestClient) -> None:
         "tfl",
         "f1",
         "iracing",
+        "flightsim",
         "animations",
         "testpattern",
     ]
@@ -128,6 +129,7 @@ def test_enable_disable(client: TestClient) -> None:
         "tfl",
         "f1",
         "iracing",
+        "flightsim",
         "world_clocks",
         "countdown",
         "timers",

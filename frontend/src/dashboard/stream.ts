@@ -46,6 +46,7 @@ export interface Viewer {
 }
 
 export interface Hello {
+  readonly start_page?: string | null;
   readonly dashboard: Dashboard | null;
   readonly access: Viewer | null;
   readonly server_time: string;
@@ -94,7 +95,7 @@ export function reduce(snapshot: StreamSnapshot, message: Message, nowMs: number
   switch (message.type) {
     case "hello": {
       const { dashboard, access, server_time, timezone, hour_format, units } = message;
-      const hello: Hello = { dashboard, access, server_time, timezone, hour_format, units };
+      const hello: Hello = { dashboard, start_page: message.start_page ?? null, access, server_time, timezone, hour_format, units };
       const sameGrant = snapshot.hello?.access?.via === access?.via
         && snapshot.hello?.dashboard?.id === dashboard?.id;
       let sources = sameGrant ? snapshot.sources : EMPTY_SNAPSHOT.sources;

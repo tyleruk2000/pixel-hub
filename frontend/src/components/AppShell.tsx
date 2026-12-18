@@ -3,6 +3,7 @@ import { useApi } from "../hooks/useApi";
 import { useLinkHandler } from "../hooks/useLocation";
 import { sectionPath, type Section } from "../lib/routes";
 import { NavIcon } from "./icons";
+import { ScreenPicker } from "./ScreenProvider";
 import { Wordmark } from "./Wordmark";
 
 const NAV: readonly { section: Section; label: string; short: string }[] = [
@@ -32,17 +33,10 @@ export function AppShell({ section, children }: { readonly section: Section; rea
         Skip to content
       </a>
       <header className="sticky top-0 z-30 border-b border-hairline bg-panel-900/95 backdrop-blur-none">
-        <div className="flex h-14 items-center justify-between gap-4 px-4 lg:px-6">
-          <Wordmark />
+        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 lg:px-6">
+          <div className="max-sm:[&_span]:hidden"><Wordmark /></div>
+          <ScreenPicker />
           <div className="flex items-center gap-3">
-            <a
-              href="/display/matrix"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink sm:inline"
-            >
-              Preview main ↗
-            </a>
             <button
               type="button"
               onClick={logout}

@@ -30,7 +30,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader kicker="System" title="Settings" />
+      <PageHeader kicker="Server · All screens" title="Settings" />
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           {credentialsFirst && <SecretsPanel />}

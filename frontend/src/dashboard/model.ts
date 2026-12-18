@@ -148,3 +148,19 @@ export function sourcesOf(body: Pick<DashboardBody, "pages">): string[] {
   }
   return [...found].sort();
 }
+
+/** A saved browser destination. Its address follows an assignment, never an access grant. */
+export interface BrowserAssignment {
+  readonly name: string;
+  readonly group: string;
+  readonly dashboard_id: string;
+  readonly page_id: string | null;
+}
+
+export interface BrowserScreen extends BrowserAssignment {
+  readonly id: string;
+  readonly kind: "browser";
+  readonly revision: number;
+  readonly dashboard_name: string;
+  readonly page_name: string;
+}

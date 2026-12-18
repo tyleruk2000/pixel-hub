@@ -1,13 +1,23 @@
 # Flight simulators
 
-Status: display implementation in review, app registration pending · Checked 2026-11-29
+Tested with recorded and simulated flights. Live MSFS hardware checks are pending.
 
-What exists today: the [PixelHub Sim Bridge](sim-bridge.md) reads Microsoft
+The [PixelHub Sim Bridge](sim-bridge.md) reads Microsoft
 Flight Simulator 2020/2024 through SimConnect and streams it to PixelHub, which
 validates it and keeps the latest values (`sim: "msfs"`). The Flight Simulator
 app reads those values for instruments, flight progress, a Natural Earth route
 map, systems, radios and a touchdown card. Its matrix and colour layouts have
 all five pages. E-paper shows the route and refreshes on minute boundaries.
+
+## Choose a display
+
+Select the screen in the header, then open **Applications → Flight Simulator**.
+Choose **Default page** and save. Use **Automation** to add a time window, or
+choose Flight Simulator as the single app in that screen’s device settings.
+The next and previous inputs step through the pages. Home returns to the
+configured page. On a 64×32 panel, the systems page focuses on autopilot,
+fuel and flow. Radios shows COM1, its standby frequency and the transponder.
+The full instrument set is available at 128×64 and on colour displays.
 
 ## Setting up MSFS
 
@@ -62,14 +72,18 @@ marker.
 ## Optional sources
 
 - **VATSIM.** The Flight Simulator settings accept a VATSIM CID or callsign.
-  A configured CID takes precedence. A matched pilot can supply the network
-  position and filed endpoints when the bridge is unavailable. Simulator-only
-  readings stay unknown in this mode.
+  A configured CID takes precedence. To try the simulated VATSIM source,
+  use CID `42` or callsign `PIX214` with the Sim Bridge disconnected. A matched
+  pilot can supply the network position and filed endpoints when the bridge
+  is unavailable. Simulator-only readings stay unknown in this mode.
 - **SimBrief.** Enter your Navigraph alias in Flight Simulator settings and
-  use **Import SimBrief plan** in the web app controls. Displays with their
-  own app settings can invoke the same action using the `refresh` input.
+  save, then use **Import SimBrief plan** in the web app controls. Shared
+  actions affect every display that uses the defaults. Save an independent
+  copy on a display before importing a plan for that display alone. A display
+  can also request an import with the `refresh` input.
   Import is an explicit request for your latest generated operational flight
-  plan. The imported plan stays in app-instance memory. The app uses the
+  plan. It sends your alias to SimBrief even if telemetry is simulated.
+  The imported plan stays in app-instance memory. The app uses the
   endpoint, route, time and fuel fields it can read.
 - **Volanta**, **IVAO**, and **X-Plane** are covered in the
   [Sim Bridge research notes](sim-bridge.md#research-notes-checked-2026-11-29).

@@ -1,5 +1,6 @@
 /** One typed function per API endpoint. */
 
+import type { BrowserScreen } from "../dashboard/model";
 import { ApiClient } from "./client";
 import { integrationEndpoints } from "./integrations";
 import { simBridgeEndpoints } from "./simbridge";
@@ -40,6 +41,7 @@ import type {
   DisplayTarget,
   TargetDiagnostics,
   TargetUpdate,
+  TargetActions,
   TargetAppConfig,
 } from "./types";
 
@@ -111,6 +113,10 @@ export function endpoints(client: ApiClient) {
     regenerateCertificate: (newCa: boolean) => client.request<HttpsStatus>("POST", "/api/settings/https/regenerate", { new_ca: newCa }),
     restore: (backup: unknown) => client.request<RestoreResult>("POST", "/api/settings/restore", backup),
 
+    browserScreens: () => client.get<BrowserScreen[]>("/api/dashboards/screens"),
+    targetActions: (id: string, app: string) => client.get<TargetActions>(`/api/targets/${enc(id)}/apps/${enc(app)}/actions`),
+    runTargetAction: (id: string, app: string, action: string, revision: string, inherited: boolean) =>
+      client.request<TargetActions>("POST", `/api/targets/${enc(id)}/apps/${enc(app)}/actions/${enc(action)}`, { revision, inherited }),
     targets: () => client.get<DisplayTarget[]>("/api/targets"),
     targetAppConfig: (id: string, app: string) => client.get<TargetAppConfig>(`/api/targets/${enc(id)}/apps/${enc(app)}/config`),
     putTargetAppConfig: (id: string, app: string, config: JsonObject) =>

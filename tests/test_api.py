@@ -71,6 +71,7 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
                 "tfl",
                 "f1",
                 "iracing",
+                "flightsim",
                 "animations",
                 "testpattern",
             )

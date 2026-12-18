@@ -1,6 +1,8 @@
 import { useState, type Dispatch } from "react";
 import type { AppInfo, AutomationSettings, SchedulerStatus } from "../../api/types";
 import { errorIndices, errorsUnder, MAX_PLAYLISTS, playlistUsers, type Action } from "../../lib/automation/form";
+import { useScreens } from "../../hooks/useScreens";
+import { usesPlaylist } from "./devicePlan";
 import { formatDuration } from "../../lib/format";
 import { addItem, cycleSeconds, moveItem, removeItem, setDuration } from "../../lib/playlist";
 import { AppGlyph } from "../icons";
@@ -53,6 +55,9 @@ export function PlaylistsPanel({
         </>
       }
     >
+      <p className="px-4 pt-3 text-sm leading-relaxed text-ink-dim">
+        Shared across screens. Editing a playlist changes it everywhere it’s used.
+      </p>
       <div role="tablist" aria-label="Playlists" className="flex gap-1 overflow-x-auto border-b border-hairline px-3 py-2">
         {settings.playlists.map((p, i) => {
           const live = status.playlist === p.id;
@@ -104,9 +109,11 @@ function PlaylistEditor({
   readonly adding: string;
   readonly setAdding: (app: string) => void;
 }) {
+  const { targets } = useScreens();
   const playlist = settings.playlists[index];
   if (!playlist) return null;
-  const users = playlistUsers(settings, playlist.id);
+  const screens = (targets.resource.data ?? []).filter((t) => usesPlaylist(t.assignment, playlist.id));
+  const users = [...playlistUsers(settings, playlist.id), ...screens.map((t) => t.name)];
   const items = playlist.items;
   const update = (patch: Extract<Action, { type: "playlist.update" }>["patch"]) => {
     dispatch({ type: "playlist.update", index, patch });
@@ -125,7 +132,7 @@ function PlaylistEditor({
         </Field>
         <NumberField id={`pl-${index}-dwell`} label="Default time" unit="s" min={5} max={86400} value={playlist.default_dwell_s} error={errors.default_dwell_s} onChange={(default_dwell_s) => { update({ default_dwell_s }); }} />
       </div>
-      <p className="px-4 pt-2 pb-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-faint">
+      <p className="wrap-anywhere px-4 pt-2 pb-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-faint">
         Main display cycle {formatDuration(cycleSeconds(playable, playlist.default_dwell_s))} · {users.length ? `used by ${users.join(", ")}` : "available to add to a rule"}
       </p>
       {items.length === 0 ? (

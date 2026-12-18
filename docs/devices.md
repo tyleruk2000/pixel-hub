@@ -11,6 +11,26 @@ device that speaks the protocol exactly as firmware must. No firmware has
 been released yet, and no board has been verified (see
 [universal-displays.md](universal-displays.md) for the order of work).
 
+## Choose a screen
+
+Use the **Screen** menu in the header to switch rooms. Each tab remembers its
+selection. **Overview** previews that screen and shows its current and upcoming
+content. **Devices** lists all screens. Opening **Manage** selects that screen.
+**Main display** returns to the shared output. **Settings** always applies to the
+whole server, including credentials and live or simulated data sources.
+
+For weekday departures on just one display, select it, open **Applications → UK
+rail**, set the station to `WNT` for Wandsworth Town and save for this display.
+Open **Automation** and choose **Morning trains** for 09:00–10:00 Monday to
+Friday. Choose **Weekend rule** to set different hours and content on Saturday
+and Sunday. Use the default choice for the rest of the week, then **Save and
+apply**. The schedule uses PixelHub’s time zone. When rules overlap, the first
+available match wins. A period that ends earlier than it starts crosses midnight.
+
+Use **Shared playlists** to create a rotation. Editing a playlist updates every
+schedule that uses it. Make a separate playlist if another room needs a different
+mix. Change those assignments before deleting a playlist.
+
 ## The Devices section
 
 **Devices** in the web UI lists every display PixelHub manages:
@@ -20,8 +40,9 @@ been released yet, and no board has been verified (see
 | Main display | The scheduler's display: the LED panel wired to this machine and every `/display/matrix` page. Its size, rotation and brightness stay under **Main display**, what it shows under **Automation** |
 | Device | A paired network display |
 | Virtual | A display that exists only in PixelHub, to try layouts and the emulator without hardware |
+| Browser | A permanent browser address that opens a dashboard and an optional starting page |
 
-Each row shows the status lamp (online, sleeping, offline, pending, revoked),
+Each physical device row shows the status lamp (online, sleeping, offline, pending, revoked),
 when it was last seen, its address, Wi-Fi signal and battery, the app it shows
 and why, its refresh interval or frame rate, brightness and the last frame it
 received. Open a display for its live preview (in its real resolution and
@@ -33,6 +54,7 @@ colours: an e-paper preview is black and white), its settings, actions
 
 - **Follow main schedule**: the main display's app, as its schedule, interruptions and
   pins decide, drawn for this display.
+- **Weekly schedule** uses its own time windows and default content. Returning to **Follow main** removes these independent rules.
 - **Single app**: one app continuously.
 - **Rotate a playlist**: steps through a playlist from Automation on its own. On a
   touch screen, swipe left or right to move along.
@@ -47,7 +69,10 @@ its settings, then **Save for this display**. For example, one display can show
 Wandsworth Town rail departures (`WNT`) while another shows a different station.
 The main display and other screens keep their existing settings.
 
-Until customised, a display inherits the values under **Applications**. A saved
+Until customised, a display inherits the values under **Applications** with the
+main display selected. A shared action asks for confirmation because it affects
+everyone using those defaults. To run a separate timer, choose **Save for this
+display** even if its starting settings are identical, then press **Start**. A saved
 custom configuration remains independent of subsequent changes there. **Use shared
 settings** removes the override and resumes inheritance. This applies whenever the
 display runs that app, whether it follows the main schedule, uses a single app, or
@@ -58,7 +83,8 @@ and data-provider connections remain server-wide, and matching requests share a 
 **Main display** configures the shared output. **Devices** lists physical and
 virtual screens, with search, type filters, and separate **Manage** and **Preview**
 actions. **Dashboards** creates browser layouts with multiple pages and screen
-links; a dashboard page is a layout, not another paired hardware device.
+links. Choose **Devices → Add browser screen** to assign one of those layouts to
+a named browser address. See [Dashboards](dashboards.md) for access and sharing.
 
 ### Recommended apps
 

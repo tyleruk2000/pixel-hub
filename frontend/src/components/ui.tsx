@@ -70,8 +70,8 @@ export function PageHeader({ title, kicker, children }: { readonly title: string
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
       <div className="min-w-0">
-        <p className="label-engraved text-amber-dim">{kicker}</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        <p className="label-engraved text-amber-dim [overflow-wrap:anywhere]">{kicker}</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">{title}</h1>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

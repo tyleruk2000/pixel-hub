@@ -26,6 +26,7 @@ test("app settings belong to the selected display and can return to shared defau
   expect(unaffected).toEqual({ config: original.config, inherited: true });
   await page.reload();
   await expect(panel.getByLabel("Timezone", { exact: true })).toHaveValue("Asia/Tokyo");
+  page.once("dialog", (dialog) => dialog.accept());
   await panel.getByRole("button", { name: "Use shared settings", exact: true }).click();
   await expect(panel.getByText("Using shared settings", { exact: true })).toBeVisible();
   await expect(panel.getByLabel("Timezone", { exact: true })).toHaveValue(typeof original.config.timezone === "string" ? original.config.timezone : "");

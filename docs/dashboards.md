@@ -10,7 +10,9 @@ widget's size.
 | Route | What it shows |
 |---|---|
 | `/display/dashboard` | The default dashboard (the first one in the list) |
-| `/display/dashboard/<id>` | One dashboard |
+| `/display/dashboard/db_…` | One dashboard layout |
+| `/display/dashboard/br_…` | A named browser screen that follows its assigned layout |
+| `/devices#add-browser` | Create and manage named browser screens |
 | `/dashboards` | The list: templates, import, export, duplicate, delete, make default |
 | `/dashboards/<id>` | The designer |
 
@@ -19,6 +21,33 @@ header, keeps the screen awake with the Screen Wake Lock API where the browser
 has it), `page=<n>` (start page), `theme=instrument|oled|paper|amber` (this
 screen only). Keys: ← → or Page Up/Down change page, `F` toggles full screen;
 swipe on touch screens.
+
+## Set up several screens
+
+1. In **Dashboards**, create and publish a layout. Duplicate a layout before
+   changing it if those changes should only appear on one screen.
+2. In **Devices**, choose **Add browser screen**. Name the screen, add an optional
+   group, choose a dashboard and select a start page. Save with **Create screen**.
+3. Use **Open screen** to view it. Bookmark the resulting `br_` address on the
+   tablet or monitor. Its address stays the same when you reassign it in Devices.
+4. Select the screen in the header to preview the layout and see how pages
+   rotate. The preview runs locally. It cannot tell whether another browser is
+   connected, or whether someone there has moved to another page.
+
+You can save up to 32 browser screens. Each screen follows its own assignment.
+Layout edits, timing and app state are shared. A named start page survives page
+reordering. If the page is removed, the screen starts on the first page.
+Reassign or remove all linked browser screens before deleting a layout.
+Removing a screen stops its address and leaves the dashboard intact.
+
+A screen address confers no access. A private layout still needs an authorised
+session or a display link for that layout. To use a display link on a wall
+screen, open **Screen links** in the designer, select the named screen under
+**Destination** and create a link. Copy the address while it is shown. Keep
+the token private. A link for one layout cannot grant access
+to a different private layout after reassignment. Screen names, groups and
+assignments are backed up, without tokens. When restoring an older backup,
+screens keep their assignments where the restored layouts still exist.
 
 ## Model
 
@@ -166,7 +195,7 @@ class DiaryApp(AppPlugin[DiaryConfig]):
 
 | Message | When |
 |---|---|
-| `{"type": "hello", "protocol": 1, "dashboard", "access": {via, control, signed_in}, "server_time", "timezone", "hour_format", "units"}` | On connect and whenever the dashboard is published again |
+| `{"type": "hello", "protocol": 1, "dashboard", "access": {via, control, signed_in}, "server_time", "timezone", "hour_format", "units"}` | On connect, publish or reassignment. Named screens also receive `start_page`, a page ID or `null` |
 | `{"type": "state", "source", "rev", "state", "meta": {health, message, running, data, simulated, fetched_at, error, updated_at}}` | The current state of every source on connect, then only when it changes |
 | `{"type": "display", "night", "brightness", "takeover"}` | On connect and when the scheduler's display changes; `takeover` is `{title, detail, source, app, priority, since, until}` or null |
 | `{"type": "ping", "t"}` | Every 15 s (clients reconnect after 45 s of silence) |
@@ -204,6 +233,10 @@ Management (signed in; writes are JSON and same-origin):
 |---|---|---|
 | `GET /api/dashboards` | | `[{id, name, theme, access, pages, widgets, updated_at, has_draft, link}]`; the first is the default |
 | `GET /api/dashboards/templates` | | `[{id, name, description, apps, dashboard}]` |
+| `GET /api/dashboards/screens` | | Named screens, each with an ID, assignment, revision and resolved dashboard and page names |
+| `POST /api/dashboards/screens` | `{name, group?, dashboard_id, page_id?}` | `201` created screen. Omit the page or pass `null` to start on the first page |
+| `PUT /api/dashboards/screens/{id}` | Assignment plus `revision` | Saved screen, or `409` if it changed or was removed |
+| `DELETE /api/dashboards/screens/{id}` | `{revision}` | `204` removed, or `409` on stale revision |
 | `POST /api/dashboards` | `{template, name}` or `{dashboard}` | `201` detail (`{dashboard, draft, draft_saved_at, link, default}`) |
 | `GET /api/dashboards/{id}` | | Detail |
 | `PUT /api/dashboards/{id}` | dashboard body | Publish (drops the draft). `422` field errors |

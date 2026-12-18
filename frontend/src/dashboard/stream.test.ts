@@ -20,6 +20,16 @@ describe("dashboard stream", () => {
     expect(s.sources.get("weather")?.state).toEqual({ a: 2 });
   });
 
+  it("keeps a selected screen’s stable start page through a stream update", () => {
+    const hello = {
+      type: "hello", dashboard: null, access: null, start_page: "p2",
+      server_time: "2026-11-28T09:41:27Z", timezone: "Europe/London", hour_format: 24, units: "metric",
+    } as const;
+    const initial = reduce(EMPTY_SNAPSHOT, hello, 0);
+    expect(initial.hello?.start_page).toBe("p2");
+    expect(reduce(initial, { ...hello, start_page: null }, 0).hello?.start_page).toBeNull();
+  });
+
   it("drops old app states when reconnecting under a different grant", () => {
     const dashboard: Dashboard = {
       id: "db_abc123", name: "Home", updated_at: "2026-11-28T09:41:27Z", revision: 1,

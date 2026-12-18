@@ -6,6 +6,7 @@ import { MatrixPreview } from "../components/MatrixPreview";
 import { PanelButton } from "../components/panel";
 import { Button, CopyField, Field, Loading, Notice, PageHeader, Panel, Select, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { formatAge } from "../lib/format";
@@ -193,6 +194,7 @@ function GeometryPanel({
   const invalid = sizeError(size.width, size.height);
   const upright = rotation === 90 || rotation === 270 ? `${size.height}×${size.width}` : `${size.width}×${size.height}`;
   const unchanged = size.width === settings.width && size.height === settings.height && rotation === settings.rotation;
+  useUnsavedChanges(!unchanged);
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();

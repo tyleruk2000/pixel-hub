@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DisplayTarget } from "../api/types";
+import { DeviceSchedule } from "../components/automation/DeviceSchedule";
+import { useScreens } from "../hooks/useScreens";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { ApiError } from "../api/client";
 import type { AppInfo, Automation, AutomationSettings, DisplaySettings } from "../api/types";
 import { BrightnessPanel, NightPanel } from "../components/automation/LightPanels";
@@ -13,14 +17,26 @@ import { useResource } from "../hooks/useResource";
 import { reduce, type Action } from "../lib/automation/form";
 import { appName } from "../lib/automation/status";
 
-export function AutomationPage() {
+export function AutomationPage({ target }: { readonly target: DisplayTarget | null }) {
+  const { updated } = useScreens();
+  useEffect(() => { document.title = "Automation · PixelHub"; }, []);
+  if (!target) return <MainAutomation />;
+  return <>
+    <PageHeader kicker="Automation · This screen only" title={target.name} />
+    <DeviceSchedule target={target} onSaved={updated} />
+  </>;
+}
+
+function MainAutomation() {
   const { api } = useApi();
   const automation = useResource<Automation>(() => api.automation(), "automation", 5000);
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
 
   useEffect(() => {
-    document.title = "Automation · PixelHub";
-  }, []);
+    if (automation.resource.status === "ready" && apps.resource.status === "ready" && window.location.hash === "#playlists") {
+      document.getElementById("playlists")?.scrollIntoView();
+    }
+  }, [automation.resource.status, apps.resource.status]);
 
   if (!automation.resource.data || !apps.resource.data) {
     const error = automation.resource.error ?? apps.resource.error;
@@ -56,6 +72,7 @@ function Editor({
   const [openTrigger, setOpenTrigger] = useState<number | null>(null);
   const settings = draft ?? automation.settings;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(automation.settings);
+  useUnsavedChanges(dirty);
   const byId = useMemo(() => new Map(apps.map((a) => [a.id, a])), [apps]);
   const name = useCallback((id: string) => appName(byId, id), [byId]);
   const { status } = automation;

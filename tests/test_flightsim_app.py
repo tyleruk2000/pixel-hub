@@ -1,16 +1,24 @@
 """Run all flight simulator pages and automation from the bundled bridge recording."""
 
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.flightsim.config import FlightSimConfig, Page
+from pixelhub.config import BootConfig
 from pixelhub.integrations.simbridge.feed import SIM_BRIDGE
+from pixelhub.integrations.simbridge.protocol import Event, FlightTelemetry, Status
+from pixelhub.integrations.simbridge.state import SimEvent, SimState, Stamped
 from pixelhub.providers.simbrief import SimBriefPlan
-from pixelhub.sdk import RenderProfile
-from pixelhub.sdk.testing import AppTester
+from pixelhub.providers.vatsim import VATSIM, VatsimFeed
+from pixelhub.render import RGB, Align, BitmapFont, Canvas
+from pixelhub.sdk import RenderProfile, UpdateContext
+from pixelhub.sdk.testing import AppTester, snapshot
+from tests.apiclient import running
 from tests.golden import assert_golden
 from tests.simreplay import T0, SimReplay
 
@@ -94,4 +102,119 @@ async def test_only_explicit_import_calls_simbrief(monkeypatch: pytest.MonkeyPat
     assert calls == ["test-alias"]
     assert tester.app.state()["progress"]["destination"] == "EGJB"
     assert "test-alias" not in str(tester.app.state())
+    await tester.stop()
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        ("pfd", ("3980", "212", "208", "+0")),
+        ("systems", ("216", "5.7")),
+        ("radios", ("119.950", "118.900", "4621")),
+    ],
+)
+async def test_compact_readings_preserve_significant_digits(
+    page: Page, expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    replay = SimReplay(FlightSimApp(FlightSimConfig(default_page=page)), "msfs")
+    await replay.start()
+    await replay.run_to(350)
+    canvas = Canvas(64, 32)
+    draw = canvas.text
+    labels = []
+
+    def record(x: int, y: int, text: str, font: BitmapFont, color: RGB, **kwargs: Any) -> int:
+        width = draw(x, y, text, font, color, **kwargs)
+        if any(value in text for value in expected):
+            if kwargs.get("align") == Align.RIGHT:
+                assert width <= x <= canvas.width
+            else:
+                assert x + width <= canvas.width
+        labels.append(text)
+        return width
+
+    monkeypatch.setattr(canvas, "text", record)
+    replay.tester.app.render(canvas, replay.tester.render_context(64, 32))
+    for value in expected:
+        assert any(value in label for label in labels), (value, labels)
+
+
+async def test_continuous_flight_measures_distance_from_observed_takeoff() -> None:
+    takeoff = SimEvent(1, T0, Event(type="takeoff", lat=0, lon=0))
+    tester = AppTester(FlightSimApp(FlightSimConfig()), now=T0, data={SIM_BRIDGE: None})
+    await tester.start()
+    for step in range(1, 11):
+        now = T0 + timedelta(seconds=step)
+        # One hundredth of a degree along the equator in ten 1-second samples.
+        tester.now = now
+        position = FlightTelemetry(lat=0, lon=step / 1000, altitude_ft=step * 10)
+        tester.subscriptions[SIM_BRIDGE].set(
+            SimState(
+                "msfs",
+                status=Stamped(Status(connected=True), T0, 0),
+                telemetry=Stamped(position, now, step + 1),
+                events=(takeoff,),
+            )
+        )
+        await tester.app.update(UpdateContext(now, lambda: None, tester.preferences))
+    assert tester.app.state()["progress"]["flown_nm"] == pytest.approx(0.6004, abs=0.001)
+    await tester.stop()
+
+
+def test_scoped_simbrief_import_is_explicit_and_uses_saved_display_alias(
+    make_boot: Callable[..., BootConfig], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+
+    async def fetch(alias: str) -> SimBriefPlan:
+        calls.append(alias)
+        return SimBriefPlan(origin="EGJJ", destination="EGJB", route="PIXEL HUBSY")
+
+    monkeypatch.setattr("pixelhub.apps.flightsim.app.import_latest", fetch)
+    with running(make_boot()) as client:
+        providers = {item["id"]: item for item in client.get("/api/providers").json()["providers"]}
+        assert "flightsim" in providers["vatsim"]["apps"]
+        assert "flightsim" in providers["sim-bridge"]["apps"]
+        target = client.post("/api/targets/virtual", json={"profile": "led-64x32"}).json()
+        path = f"/api/targets/{target['id']}/apps/flightsim"
+        assert client.put(
+            f"{path}/config", json={"config": {"simbrief_username": "test-alias"}}
+        ).is_success
+        controls = client.get(f"{path}/actions").json()
+        assert controls["inherited"] is False
+        assert controls["actions"][0]["available"] is True
+        assert not client.get("/api/apps/flightsim").json()["actions"][0]["available"]
+        assert calls == []
+        result = client.post(
+            f"{path}/actions/import_simbrief",
+            json={"inherited": False, "revision": controls["revision"]},
+        )
+        assert result.is_success, result.text
+        assert calls == ["test-alias"]
+        assert "test-alias" not in result.text
+
+
+async def test_simulated_network_fallback_has_estimates_and_no_invented_instruments() -> None:
+    network = VatsimFeed().simulated().sample(T0)
+    tester = AppTester(
+        FlightSimApp(FlightSimConfig(vatsim_cid=42, vatsim_callsign="OTHER")),
+        now=T0,
+        data={
+            SIM_BRIDGE: None,
+            VATSIM: snapshot(network, T0, simulated=True, stale_after=VatsimFeed.stale_after),
+        },
+    )
+    await tester.start()
+    state = tester.app.state()
+    assert state["simulated"] is True
+    assert state["source"] == "vatsim"
+    assert state["callsign"] == "PIX214"
+    assert state["progress"]["ete_source"] == "estimate"
+    assert state["progress"]["ete_s"] > 0
+    assert state["radios"] is None
+    assert state["systems"] is None
+    assert state["ias_kt"] is None
+    tester.now += timedelta(minutes=4)
+    await tester.app.update(UpdateContext(tester.now, lambda: None, tester.preferences))
+    assert tester.app.state()["position"] is None
     await tester.stop()

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
-import type { AppInfo, LogLine } from "../api/types";
+import { ConfigLoader } from "../components/TargetAppSettings";
+import { useScreens } from "../hooks/useScreens";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import type { AppInfo, DisplayTarget, LogLine } from "../api/types";
 import { AppActions } from "../components/AppActions";
 import { Attribution, ProviderList, SimBadge } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
@@ -15,8 +18,9 @@ import { appStatus } from "../lib/appStatus";
 import { formatClock } from "../lib/format";
 import { buildConfig, describeSchema, isDirty, toFormValues, type FormValue } from "../lib/schemaForm";
 
-export function AppDetailPage({ appId }: { readonly appId: string }) {
+export function AppDetailPage({ appId, target }: { readonly appId: string; readonly target: DisplayTarget | null }) {
   const { api } = useApi();
+  const { targets } = useScreens();
   const { resource, set } = useResource<AppInfo>(() => api.app(appId), `app:${appId}`, 15000);
   const onLink = useLinkHandler();
   // Held here so it survives the form re-mounting after a save.
@@ -42,6 +46,32 @@ export function AppDetailPage({ appId }: { readonly appId: string }) {
         </Notice>
       </>
     );
+  }
+  if (target) {
+    const app = resource.data;
+    return <>
+      {back}
+      <div className="my-5 flex items-center gap-4">
+        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-12 shrink-0" />
+        <div className="min-w-0">
+          <p className="label-engraved text-amber [overflow-wrap:anywhere]">{target.name} · This screen only</p>
+          <h1 className="mt-1 text-2xl font-semibold text-ink">{app.manifest.name}</h1>
+        </div>
+      </div>
+      {!app.enabled && <Notice className="mb-4">Disabled on the server. Select the main display to enable this app for all screens.</Notice>}
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <Panel title="App settings" className="min-w-0 lg:col-span-2">
+          <ConfigLoader target={target} app={app} onSaved={targets.reload} />
+        </Panel>
+        <Panel title="When to show">
+          <p className="mb-3 text-sm text-ink-dim">{target.app === app.id ? "Showing now." : "Saving settings leaves the current content in place."}</p>
+          <div className="flex flex-col gap-3 text-sm text-amber">
+            <a href="/automation" onClick={onLink}>Edit weekly schedule →</a>
+            <a href={`/devices/${target.id}`} onClick={onLink}>Set a single app or playlist →</a>
+          </div>
+        </Panel>
+      </div>
+    </>;
   }
   // Re-mount the form when the saved config changes, so it starts from the new values.
   return <AppDetail key={JSON.stringify(resource.data.config)} app={resource.data} onChange={set} back={back} message={message} setMessage={setMessage} />;
@@ -72,6 +102,7 @@ function AppDetail({
   const onLink = useLinkHandler();
   const status = appStatus(app);
   const dirty = isDirty(loaded, values);
+  useUnsavedChanges(dirty);
 
   const change = (name: string, value: FormValue) => {
     setValues((v) => ({ ...v, [name]: value }));

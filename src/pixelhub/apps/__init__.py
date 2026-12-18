@@ -10,6 +10,7 @@ from pixelhub.apps.clock import ClockApp
 from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
+from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.iracing import IRacingApp
 from pixelhub.apps.meshcore import MeshCoreApp
@@ -49,6 +50,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     TflApp,
     F1App,
     IRacingApp,
+    FlightSimApp,
     AnimationsApp,
     TestPatternApp,
 )

@@ -8,6 +8,8 @@ import { PanelButton } from "../components/panel";
 import { Button, Field, Loading, Notice, PageHeader, Panel, Readout, Select, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
+import { useScreens } from "../hooks/useScreens";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { emulatorPath, resolutionLabel, technologyLabel } from "../lib/devices";
@@ -19,10 +21,10 @@ const FRAME_RATES = [1, 2, 5, 10, 15, 20, 30];
 export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   const { api } = useApi();
   const onLink = useLinkHandler();
-  const target = useResource<DisplayTarget>(() => api.target(targetId), `target-${targetId}`, 5000);
+  const { selected, targets, updated } = useScreens();
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
-  const data = target.resource.data;
+  const data = selected?.kind === "browser" ? undefined : selected;
   const [settingsMessage, setSettingsMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -30,7 +32,7 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   }, [data?.name]);
 
   if (!data) {
-    return target.resource.error ? <Notice tone="error">{target.resource.error.message}</Notice> : <Loading />;
+    return <Loading />;
   }
 
   const sendGesture = (event: OperatorEvent) => {
@@ -43,7 +45,8 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
         All displays
       </a>
       <PageHeader kicker={`${technologyLabel(data.technology)} · ${data.kind}`} title={data.name}>
-        <DeviceLamp status={data.status} />
+        {data.kind === "device" && <DeviceLamp status={data.status} />}
+        <a href="/automation" onClick={onLink} className="text-sm text-amber hover:underline">Weekly schedule</a>
         {data.kind !== "main" && <a href="#app-settings" className="text-sm text-amber hover:underline">App settings</a>}
         <a
           href={data.kind === "main" ? "/display/matrix" : emulatorPath(data.id)}
@@ -69,24 +72,24 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
             )}
           </Panel>
           {data.kind === "main" ? (
-            <MainSettings target={data} onSaved={target.set} />
+            <MainSettings target={data} onSaved={updated} />
           ) : (
             <SettingsForm
-              key={`${data.id}-${data.settings.orientation}-${data.assignment.kind}`}
+              key={data.id}
               target={data}
               apps={apps.resource.data ?? []}
               automation={automation.resource.data}
-              onSaved={target.set}
+              onSaved={updated}
               message={settingsMessage}
               setMessage={setSettingsMessage}
             />
           )}
           {data.kind !== "main" && apps.resource.data && (
-            <TargetAppSettings target={data} apps={apps.resource.data} onSaved={target.reload} />
+            <TargetAppSettings target={data} apps={apps.resource.data} onSaved={targets.reload} />
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
-          <ActionsPanel target={data} onChanged={target.reload} />
+          <ActionsPanel target={data} onChanged={targets.reload} />
           <InfoPanel target={data} />
           {data.kind === "device" && <DiagnosticsPanel targetId={data.id} />}
         </div>
@@ -101,6 +104,7 @@ function MainSettings({ target, onSaved }: { readonly target: DisplayTarget; rea
   const [name, setName] = useState(target.name);
   const [group, setGroup] = useState(target.group);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  useUnsavedChanges(name !== target.name || group !== target.group);
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     api.putTarget(target.id, { name: name.trim(), group: group.trim() }).then(
@@ -154,6 +158,8 @@ function SettingsForm({
   readonly setMessage: (message: { tone: "ok" | "error"; text: string } | null) => void;
 }) {
   const { api } = useApi();
+  const onLink = useLinkHandler();
+  const [baseline, setBaseline] = useState(target);
   const caps = target.capabilities;
   const [name, setName] = useState(target.name);
   const [group, setGroup] = useState(target.group);
@@ -161,6 +167,18 @@ function SettingsForm({
   const [assignment, setAssignment] = useState<Assignment>(target.assignment.kind === "schedule" ? { kind: "main" } : target.assignment);
   const [busy, setBusy] = useState(false);
   const playlists = automation?.settings.playlists ?? [];
+  const assignmentChanged = JSON.stringify(assignment) !== JSON.stringify(baseline.assignment);
+  const settingsChanged = JSON.stringify(settings) !== JSON.stringify(baseline.settings);
+  const dirty = name !== baseline.name || group !== baseline.group || assignmentChanged || settingsChanged;
+  useUnsavedChanges(dirty);
+  const stale = target.name !== baseline.name || target.group !== baseline.group || JSON.stringify(target.settings) !== JSON.stringify(baseline.settings) || JSON.stringify(target.assignment) !== JSON.stringify(baseline.assignment);
+  const reset = () => {
+    setBaseline(target);
+    setName(target.name);
+    setGroup(target.group);
+    setSettings(target.settings);
+    if (target.assignment.kind !== "schedule") setAssignment(target.assignment);
+  };
   const recommended = new Set(target.recommended);
   const pull = target.effective.mode === "pull";
   const patch = (next: Partial<TargetSettings>) => {
@@ -169,10 +187,20 @@ function SettingsForm({
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
+    if (stale) return;
+    if (assignmentChanged && baseline.assignment.kind === "weekly" && !window.confirm("Replace the weekly schedule and remove its saved rules?")) return;
     setBusy(true);
-    api.putTarget(target.id, { name: name.trim(), group: group.trim(), settings, assignment }).then(
+    api.putTarget(target.id, {
+      ...(name !== baseline.name && { name: name.trim() }),
+      ...(group !== baseline.group && { group: group.trim() }),
+      ...(settingsChanged && { settings }),
+      ...(assignmentChanged && baseline.assignment.kind !== "schedule" && { assignment, expected_assignment: baseline.assignment }),
+    }).then(
       (saved) => {
         setBusy(false);
+        setBaseline(saved);
+        setName(saved.name);
+        setGroup(saved.group);
         onSaved(saved);
         setMessage({ tone: "ok", text: "Saved and applied." });
       },
@@ -186,6 +214,7 @@ function SettingsForm({
   return (
     <Panel title="This display’s settings">
       <form onSubmit={save} noValidate className="flex flex-col gap-4">
+        {stale && <Notice tone="warn">This screen changed in another session. <Button type="button" onClick={reset}>Load latest settings</Button></Notice>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" htmlFor="t-name">
             <TextInput id="t-name" value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} />
@@ -197,7 +226,7 @@ function SettingsForm({
 
         <div className="flex flex-col gap-2">
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Content for this display</p>
-          <p className="text-xs text-ink-faint">These choices apply only to {target.name}. <a href="/automation" className="text-amber hover:underline">Edit the shared schedule and playlists</a>.</p>
+          <p className="text-xs text-ink-faint">These choices apply only to {target.name}. <a href="/automation" onClick={onLink} className="text-amber hover:underline">{assignment.kind === "weekly" ? "Edit weekly schedule" : "Set up a weekly schedule"}</a>.</p>
           <div role="group" aria-label="Shows" className="flex flex-wrap gap-1">
             <PanelButton pressed={assignment.kind === "main"} onClick={() => { setAssignment({ kind: "main" }); }}>Follow main schedule</PanelButton>
             <PanelButton pressed={assignment.kind === "app"} onClick={() => { setAssignment({ kind: "app", app: target.app ?? apps[0]?.id ?? "clock" }); }}>Single app</PanelButton>
@@ -221,7 +250,8 @@ function SettingsForm({
             </Select>
           )}
           <p className="text-xs leading-relaxed text-ink-faint">
-            {assignment.kind === "main"
+            {assignment.kind === "weekly" ? "Weekly schedule active. Choose another mode and save to replace it."
+              : assignment.kind === "main"
               ? "Shows whatever the main display's schedule shows, drawn for this display."
               : assignment.kind === "playlist"
                 ? "Steps through the playlist on its own; swiping left or right on a touch screen moves along."
@@ -316,7 +346,7 @@ function SettingsForm({
 
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
         <div>
-          <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>
+          <Button type="submit" variant="primary" busy={busy} disabled={!name.trim() || stale || !dirty}>
             Save settings
           </Button>
         </div>

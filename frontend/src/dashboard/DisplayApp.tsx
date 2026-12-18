@@ -86,7 +86,9 @@ export function DisplayApp({ params }: { readonly params: DisplayParams }) {
       </div>
     );
   }
-  return <DashboardScreen dashboard={dashboard} snapshot={snapshot} params={params} />;
+  const start = snapshot.hello?.start_page;
+  const index = start ? dashboard.pages.findIndex((page) => page.id === start) : params.page;
+  return <DashboardScreen key={`${dashboard.id}/${start ?? ""}`} dashboard={dashboard} snapshot={snapshot} params={{ ...params, page: Math.max(0, index) }} />;
 }
 
 function Denied({ reason }: { readonly reason: string | null }) {
@@ -96,8 +98,12 @@ function Denied({ reason }: { readonly reason: string | null }) {
         <div style={{ maxWidth: 520, textAlign: "center", lineHeight: 1.5 }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>This screen cannot show the dashboard</h1>
           <p className="w-dim" style={{ margin: "0 0 16px" }}>
+            {reason === "screen removed" || reason === "no such dashboard" ? (
+              reason === "screen removed" ? "This browser screen has been removed." : "This screen or dashboard no longer exists."
+            ) : <>
             {reason === "access revoked" ? "This screen lost access to the dashboard." : "The dashboard is private."} Open it from PixelHub while signed in,
             or use a new display link from the dashboard's sharing settings.
+            </>}
           </p>
           <a className="dash-button" href="/dashboards">
             Sign in to PixelHub

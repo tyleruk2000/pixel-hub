@@ -36,6 +36,8 @@ describe("matchRoute", () => {
   it("maps dashboards: the display and the editor", () => {
     expect(matchRoute("/display/dashboard")).toEqual({ page: "dashboard", id: undefined });
     expect(matchRoute("/display/dashboard/db_ab12cd34")).toEqual({ page: "dashboard", id: "db_ab12cd34" });
+    expect(matchRoute("/display/dashboard/br_ab12cd34")).toEqual({ page: "dashboard", id: "br_ab12cd34" });
+    expect(matchRoute("/dashboards/br_ab12cd34")).toEqual({ page: "not-found" });
     expect(matchRoute("/display/dashboard/nope")).toEqual({ page: "not-found" });
     expect(matchRoute("/dashboards")).toEqual({ page: "manage", section: "dashboards" });
     expect(matchRoute("/dashboards/db_ab12cd34")).toEqual({ page: "manage", section: "dashboards", dashboard: "db_ab12cd34" });

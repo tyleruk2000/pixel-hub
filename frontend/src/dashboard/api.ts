@@ -1,12 +1,18 @@
 /** Management endpoints for dashboards (signed in). */
 
 import type { ApiClient } from "../api/client";
-import type { DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, LinkCreated } from "./model";
+import type { BrowserAssignment, BrowserScreen, DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, LinkCreated } from "./model";
 
 const enc = encodeURIComponent;
 
 export function dashboardApi(client: ApiClient) {
   return {
+    screens: () => client.get<BrowserScreen[]>("/api/dashboards/screens"),
+    addScreen: (assignment: BrowserAssignment) => client.request<BrowserScreen>("POST", "/api/dashboards/screens", assignment),
+    editScreen: (screen: BrowserScreen, assignment: BrowserAssignment) =>
+      client.request<BrowserScreen>("PUT", `/api/dashboards/screens/${enc(screen.id)}`, { ...assignment, revision: screen.revision }),
+    removeScreen: (screen: BrowserScreen) =>
+      client.request<undefined>("DELETE", `/api/dashboards/screens/${enc(screen.id)}`, { revision: screen.revision }),
     list: () => client.get<DashboardSummary[]>("/api/dashboards"),
     templates: () => client.get<DashboardTemplate[]>("/api/dashboards/templates"),
     get: (id: string) => client.get<DashboardDetail>(`/api/dashboards/${enc(id)}`),

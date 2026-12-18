@@ -37,7 +37,7 @@ export function matchRoute(pathname: string): Route {
   if (first === undefined) return { page: "manage", section: "overview" };
   if (first === "display" && second === "dashboard") {
     const [id, ...extra] = rest;
-    if (extra.length > 0 || (id !== undefined && !DASHBOARD_ID.test(id))) return { page: "not-found" };
+    if (extra.length > 0 || (id !== undefined && !/^(?:db|br)_[a-z0-9]{6,24}$/.test(id))) return { page: "not-found" };
     return { page: "dashboard", id };
   }
   if (first === "display") {

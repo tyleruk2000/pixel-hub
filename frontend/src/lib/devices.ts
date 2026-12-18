@@ -65,6 +65,8 @@ export function assignmentLabel(
   playlistName: (id: string) => string,
 ): string {
   switch (assignment.kind) {
+    case "weekly":
+      return "Weekly schedule";
     case "schedule":
       return "Schedule";
     case "main":
@@ -79,6 +81,7 @@ export function assignmentLabel(
 export function sameAssignment(a: Assignment, b: Assignment): boolean {
   if (a.kind === "app" && b.kind === "app") return a.app === b.app;
   if (a.kind === "playlist" && b.kind === "playlist") return a.playlist === b.playlist;
+  if (a.kind === "weekly" && b.kind === "weekly") return JSON.stringify(a) === JSON.stringify(b);
   return a.kind === b.kind;
 }
 

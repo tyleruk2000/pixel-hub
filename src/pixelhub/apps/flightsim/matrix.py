@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from pixelhub.apps.flightsim.config import Page
     from pixelhub.apps.flightsim.model import Landing, View
     from pixelhub.apps.flightsim.readings import Reading
-    from pixelhub.render import Canvas
+    from pixelhub.render import BitmapFont, Canvas
     from pixelhub.sdk import RenderContext
 
 LABELS = {
@@ -29,6 +29,8 @@ LABELS = {
 }
 SMALL = load_font("4x6")
 MEDIUM = load_font("5x8")
+PFD_COLUMNS = 2
+COMPACT_LABEL_WIDTH = 27
 
 
 def draw(canvas: Canvas, ctx: RenderContext, view: View, page: Page, card: Landing | None) -> None:
@@ -62,7 +64,11 @@ def draw(canvas: Canvas, ctx: RenderContext, view: View, page: Page, card: Landi
         _progress(canvas, body, view, compact=compact)
     else:
         readings = systems(view) if page == "systems" else radios(view)
-        _readings(canvas, body, readings[:6] if compact else readings, compact=compact)
+        if compact:
+            # Three full rows fit complete radio channels (including the decimal)
+            # or the autopilot, fuel and flow. The larger panel shows the full set.
+            readings = readings[:3] if page == "systems" else (*readings[:2], readings[-1])
+        _readings(canvas, body, readings, compact=compact, columns=1 if compact else 3)
 
 
 def _pfd(canvas: Canvas, body: Rect, view: View, *, compact: bool) -> None:
@@ -93,7 +99,7 @@ def _pfd(canvas: Canvas, body: Rect, view: View, *, compact: bool) -> None:
         Rect(body.x, top, body.width, body.bottom - top),
         readings,
         compact=compact,
-        columns=2,
+        columns=PFD_COLUMNS,
     )
 
 
@@ -101,7 +107,10 @@ def _progress(canvas: Canvas, body: Rect, view: View, *, compact: bool) -> None:
     p = view.progress
     route = f"{p.origin or '--'} > {p.destination or '--'}"
     top_y = body.y + (0 if compact else 2)
-    canvas.text(body.x, top_y, route, MEDIUM if compact else load_font("7x13B"), FLIGHT_CYAN)
+    font = MEDIUM if compact else load_font("7x13B")
+    if font.text_width(route) > body.width:
+        font = SMALL
+    canvas.text(body.x, top_y, route, font, FLIGHT_CYAN)
     prefix = "EST" if p.ete_source == "estimate" else "ETE"
     if compact:
         canvas.text(
@@ -131,24 +140,53 @@ def _readings(
     readings: tuple[Reading, ...],
     *,
     compact: bool,
-    columns: int = 3,
+    columns: int,
 ) -> None:
-    if compact:
-        columns = 2
     rows = (len(readings) + columns - 1) // columns
+    # PFD airspeeds need less space than a five-digit altitude or signed climb rate.
+    widths = (
+        [COMPACT_LABEL_WIDTH, 0]
+        if compact and columns == PFD_COLUMNS
+        else [body.width // columns] * columns
+    )
     for row_i, row in enumerate(body.rows(rows)):
-        for col_i, cell in enumerate(row.columns([body.width // columns] * columns, gap=0)):
+        for col_i, cell in enumerate(row.columns(widths)):
             index = row_i * columns + col_i
             if index >= len(readings):
                 return
             label, value, unit = readings[index]
             if compact:
-                label = {"AUTOPILOT": "AP", "ENGINES": "ENG", "COM1 STBY": "STBY"}.get(label, label)
-                shown = fit_text(f"{label} {value}", SMALL, cell.width - 1)
-                canvas.text(cell.x, cell.y + max(0, (cell.height - 6) // 2), shown, SMALL, TEXT)
+                _compact_reading(canvas, cell, label, value, unit if columns == 1 else "")
             else:
+                if label == "PARK BRAKE" and SMALL.text_width(label) > cell.width - 2:
+                    label = "PARK BRK"
                 canvas.text(
                     cell.x + 1, cell.y, fit_text(label, SMALL, cell.width - 2), SMALL, LABEL
                 )
-                shown = fit_text(f"{value}{' ' + unit if unit else ''}", MEDIUM, cell.width - 2)
+                shown = _value(value, unit, MEDIUM, cell.width - 2)
                 canvas.text(cell.x + 1, cell.y + 6, shown, MEDIUM, TEXT)
+
+
+def _value(value: str, unit: str, font: BitmapFont, width: int) -> str:
+    """Drop the unit before sacrificing the reading. Never truncate a number."""
+    if unit and font.text_width(f"{value} {unit}") <= width:
+        return f"{value} {unit}"
+    return value if font.text_width(value) <= width else "--"
+
+
+def _compact_reading(canvas: Canvas, cell: Rect, label: str, value: str, unit: str) -> None:
+    label = {"AUTOPILOT": "AP", "COM1 STBY": "STBY"}.get(label, label)
+    available = cell.width - SMALL.text_width(label) - 2
+    font = MEDIUM if cell.height >= MEDIUM.line_height and cell.width > canvas.width // 2 else SMALL
+    if label == "AP" and font.text_width(value) > available:
+        value = "ON"  # Too many active modes to list safely.
+    shown = _value(value, unit, font, available)
+    canvas.text(cell.x, cell.y + (cell.height - SMALL.line_height) // 2, label, SMALL, LABEL)
+    canvas.text(
+        cell.right - 1,
+        cell.y + (cell.height - font.line_height) // 2,
+        shown,
+        font,
+        TEXT,
+        align=Align.RIGHT,
+    )

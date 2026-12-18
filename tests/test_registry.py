@@ -71,6 +71,7 @@ def test_builtins() -> None:
         "tfl",
         "f1",
         "iracing",
+        "flightsim",
         "animations",
         "testpattern",
     ]
@@ -126,6 +127,7 @@ def test_reconfigure_and_system_apps() -> None:
         "tfl",
         "f1",
         "iracing",
+        "flightsim",
         "animations",
         "testpattern",
     ]

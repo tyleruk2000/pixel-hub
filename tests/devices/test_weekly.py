@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from pixelhub.core.errors import ConfigInvalidError
+from pixelhub.devices.targets import ShowPlaylist
 from pixelhub.devices.virtual import VirtualDevice
 from tests.apiclient import PASSWORD, hub_of, running, wait_for
 from tests.devicekit import caps, device_http, pair
@@ -224,3 +227,39 @@ def test_shared_playlist_is_protected_until_last_screen_releases_it(
         assert client.put("/api/automation", json=without).status_code == 422
         assign(client, b, app("clock"))
         assert client.put("/api/automation", json=without).is_success
+
+
+def test_concurrent_playlist_delete_and_assignment_cannot_leave_a_dangling_reference(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    with running(make_boot()) as client:
+        hub = hub_of(client)
+        target = screen(client, "Hall")
+        playlist_id = hub.automation.playlists[0].id
+        without = hub.automation.model_copy(update={"playlists": ()})
+
+        async def race() -> None:
+            # Start both changes in one event-loop turn. Either write may win.
+            results = await asyncio.gather(
+                hub.set_automation(without),
+                hub.devices.update(
+                    target,
+                    name=None,
+                    group=None,
+                    settings=None,
+                    assignment=ShowPlaylist(playlist=playlist_id),
+                ),
+                return_exceptions=True,
+            )
+            assert sum(isinstance(result, ConfigInvalidError) for result in results) == 1
+            assert not any(
+                isinstance(result, BaseException) and not isinstance(result, ConfigInvalidError)
+                for result in results
+            )
+
+        assert client.portal is not None
+        client.portal.call(race)
+        assignment = hub.devices.runtime(target).target.assignment
+        assert isinstance(assignment, ShowPlaylist) == (
+            hub.automation.playlist(playlist_id) is not None
+        )

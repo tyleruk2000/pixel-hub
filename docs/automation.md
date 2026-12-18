@@ -73,8 +73,29 @@ precedence; the status strip explains what is showing now.
 **Morning trains** starts a draft for Monday–Friday, 09:00–10:00. **Weekend rule**
 starts a Saturday/Sunday draft. Choose an app or a playlist and **Save and apply**.
 Creating a draft does not change the displays. Playlists set how long each app
-stays visible. The main display and screens set to **Follow main schedule** use
-this timetable; an independent app or playlist assignment does not follow it.
+stays visible.
+
+### Give a screen its own week
+
+Select a paired or virtual screen in the header and open **Automation**. Add a
+rule, choose an app or playlist under **When no rule applies**, then choose
+**Save and apply**. A screen showing a fixed app or playlist starts with that
+same content between rules. A screen following main starts with the main default
+and a blank week. **Copy main schedule** copies the current rule list when one
+exists. Later edits to the main timetable leave the copy alone.
+
+An independent schedule uses the server time zone and skips unavailable content.
+Main-display pins, interruptions and night-mode app changes stay on the main
+display and its followers. Brightness can still follow main. **Follow main**
+asks for confirmation before removing a screen’s independent timetable.
+Per-screen app settings survive these changes.
+
+**Shared playlists** opens the playlist editor in another tab so the schedule
+draft stays open. Playlist edits affect all screens using the playlist. Each
+screen controls its own playback position. Reassign any screens listed as users
+before deleting a playlist, including those with disabled rules. If another
+session changes the same screen while you edit, the server rejects the stale
+assignment. Revert your draft and review the latest schedule before saving.
 
 ## Schedule rules
 

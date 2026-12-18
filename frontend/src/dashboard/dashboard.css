@@ -521,7 +521,20 @@
 /* -- tiles ------------------------------------------------------------------------------ */
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(110px, 22cqw), 1fr)); grid-auto-rows: 1fr; gap: 1px; height: 100%; background: var(--line); }
-.tiles-cell { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 6px 8px; background: var(--panel); gap: 2px; }
+.tiles-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  padding-inline: 8px;
+  background: var(--panel);
+}
+.tiles-cell > .tiles-label { align-self: end; line-height: 1.05; }
+.tiles-cell > .tiles-value { margin-block: clamp(1px, 2cqh, 8px); }
+.tiles-cell > .spark { height: min(22cqh, 100%); min-height: 0; }
 .tiles-label { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: clamp(11px, 5cqh, 14px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tiles-value { font-weight: 600; font-size: clamp(16px, 13cqh, 40px); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tiles-unit { font-size: 0.5em; color: var(--dim); margin-left: 0.15em; font-weight: 400; }
