@@ -15,6 +15,7 @@ Windows, an app list and the current hardware status.
 ## Displays and automation
 
 - [Browser dashboards](dashboards.md) covers templates, widgets, the page designer, access and display care.
+- [Native layouts](native-layouts.md) covers larger panels and refresh behaviour.
 - [Network and virtual displays](devices.md) covers pairing, app assignments, emulation and discovery.
 - [Automation](automation.md) covers playlists, time rules, brightness, night mode and event interruptions.
 - [HUB75 hardware](hardware.md) covers the reference build, parts, power and wiring.
@@ -23,6 +24,9 @@ Windows, an app list and the current hardware status.
 
 ## Connect data and apps
 
+- [Agenda](agenda.md) uses a private calendar link and can hide event names.
+- [Air quality](air-quality.md) shows estimated pollutant levels and air quality indices.
+- [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
 - [Word clock and Time progress](time-apps.md) use the local clock and time zone.
 - [Data sources](data-sources.md) records providers, access requirements, terms and attribution.
 - [MQTT and Home Assistant](mqtt.md) covers brokers, integration and commands.

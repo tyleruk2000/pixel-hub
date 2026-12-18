@@ -736,3 +736,69 @@ Every provider has a deterministic simulated source (same data types, no
 network) used when Settings → Data sources says so, globally or per provider.
 Simulated data is marked `SIM` on the matrix (a violet tag in the footer, or
 in the header on small displays) and in the web UI.
+
+## AI usage
+
+Verified against primary documentation on 2026-12-18. The
+[optional collectors](ai-usage.md) run on the owner’s computer. Provider
+credentials stay there. PixelHub subscribes only to the configured push
+keys. Verification used documented response fixtures, without live
+organization credentials.
+
+| Source and endpoint | Access and meaning | Limits and terms |
+|---|---|---|
+| [OpenAI Costs](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) • `GET https://api.openai.com/v1/organization/costs` | Bearer organization Admin API key. Current UTC month, daily buckets, USD amounts. API spend is separate from ChatGPT plan usage. | Requests 31 buckets per page, documented maximum 180. Follow account rate limits and the [OpenAI Services Agreement](https://openai.com/policies/services-agreement/). |
+| [Anthropic Usage and Cost Analytics](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api) • `GET https://api.anthropic.com/v1/organizations/analytics/cost` | Console Admin API key or eligible Enterprise Analytics key in `x-api-key`. Uses `anthropic-version: 2026-10-21` and `anthropic-beta: analytics-usage-cost-2026-08-24`. Converts USD cents to dollars. | Beta. Current UTC month only, maximum 31 days per request. Provider reporting may lag and exclude commitment fees. Follow organization limits and [Anthropic commercial terms](https://www.anthropic.com/legal/commercial-terms). |
+| [OpenRouter credits](https://openrouter.ai/docs/api/api-reference/credits/get-remaining-credits) • `GET https://openrouter.ai/api/v1/credits` | Bearer management key recommended. One read of total purchased credits and total usage, with no reset date. | No fixed request rate assumed. Respect account limits and [OpenRouter terms](https://openrouter.ai/terms). Credits can expire. |
+| [Claude Code status line](https://code.claude.com/docs/en/statusline) and [monitoring](https://code.claude.com/docs/en/monitoring-usage) | User-supplied local status-line JSON. Five-hour and seven-day rate limits are optional. Only explicitly reported values are read. OpenTelemetry includes sessions and token counters, with approximate cost, and is not required. | No network request to Claude from this mode. Availability depends on the user’s plan and session. Use only authorized output under the applicable [Anthropic terms](https://www.anthropic.com/legal/). |
+| [Codex non-interactive JSON output](https://developers.openai.com/codex/noninteractive/) | User-supplied `codex exec --json` output. Counts tokens in completed turns for the supplied run. No account quota is inferred. | No network request to OpenAI from the collector in this mode. Normal Codex usage and [OpenAI terms](https://openai.com/policies/terms-of-use/) apply to the run. |
+
+API services may be paid. The collector performs one report per invocation
+and accepts up to eight pages, each at most 1 MiB with a 12-second network
+timeout. It refuses redirects and stops on errors including HTTP 429.
+Wait for the provider’s retry interval before trying again. The hub’s
+`POST /api/push/<key>` requires a scoped token, allows 16 KiB per request
+and 12 KiB of structured data, and permits a burst of ten followed by
+one request every two seconds per key.
+
+## Air quality
+
+Verified against the [Open-Meteo air quality documentation](https://open-meteo.com/en/docs/air-quality-api),
+[API terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing)
+on 2026-12-18. A live request for a public London coordinate returned numeric
+indices, four pollutant concentrations in µg/m³ and a Unix timestamp.
+
+```
+GET https://air-quality-api.open-meteo.com/v1/air-quality
+    ?latitude=51.51&longitude=-0.13&timeformat=unixtime
+    &current=european_aqi,us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone
+```
+
+No key on the public endpoint. Non-commercial use only, under 600 requests
+per minute, 5,000 per hour, 10,000 per day and 300,000 per month. Commercial
+deployments require a subscription and a separate customer endpoint, which
+this app does not use. PixelHub requests each distinct location every
+30 minutes, normally 48 requests per day.
+
+Air quality data by [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api)
+and [CAMS ENSEMBLE](https://atmosphere.copernicus.eu/air-quality).
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). PixelHub selects
+and rounds current values and labels the index bands. These are model
+estimates, not readings from a sensor at the chosen address.
+
+## Calendar agenda
+
+Reviewed [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html)
+on 2026-12-18, especially content lines (§3.1), dates, times and recurrence
+rules (§3.3), events (§3.6.1) and exclusions (§3.8.5). The owner supplies
+the endpoint as a secret calendar subscription URL in Settings. There is no
+fixed external calendar service or account integration.
+
+PixelHub issues a read-only HTTPS GET to the published calendar URL.
+Authentication is the private subscription link, with no cookies, account
+logins, additional headers or redirects. Use only calendars you are allowed
+to access and display. The publishing service controls its limits, terms and
+permission to redistribute events. PixelHub limits responses to 1 MiB and
+refreshes every ten minutes with a minimum five-minute retry delay.
+Verified with synthetic iCalendar fixtures and a guarded mock HTTP transport.
+No private calendars were accessed.

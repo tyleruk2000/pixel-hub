@@ -2,6 +2,9 @@
 
 from typing import Any
 
+from pixelhub.apps.agenda import AgendaApp
+from pixelhub.apps.ai_usage import AIUsageApp
+from pixelhub.apps.air_quality import AirQualityApp
 from pixelhub.apps.aircraft import AircraftApp
 from pixelhub.apps.airport_board import AirportBoardApp
 from pixelhub.apps.animations import AnimationsApp
@@ -35,13 +38,16 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     WorldClocksApp,
     WordClockApp,
     TimeProgressApp,
+    AgendaApp,
     CountdownApp,
     TimersApp,
     MessageApp,
     SunMoonApp,
     WeatherApp,
+    AirQualityApp,
     TilesApp,
     FeedApp,
+    AIUsageApp,
     MetarApp,
     AircraftApp,
     AirportBoardApp,

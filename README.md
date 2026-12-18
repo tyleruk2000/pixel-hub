@@ -36,12 +36,12 @@ See the [changelog](CHANGELOG.md) for changes and
 
 | Category | Apps |
 |---|---|
-| Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
-| Weather and aviation | Weather, airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
+| Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
+| Weather and aviation | Weather, [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
 | Radio and space | HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
 | Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, Flight Simulator. [iRacing setup](docs/iracing.md) |
-| Data and diagnostics | Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
+| Data and diagnostics | [AI usage](docs/ai-usage.md), Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits
 and attribution are recorded in the [data source guide](docs/data-sources.md).

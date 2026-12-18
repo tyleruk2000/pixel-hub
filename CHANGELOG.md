@@ -6,6 +6,8 @@
 
 - A screen selector for physical, virtual and browser displays. Each panel can have its own app settings, actions and weekly rotations. Shared changes are marked in the UI.
 - Dashboard maps and rotating stacks, Word clock and Time progress.
+- Native colour and e-paper layouts across the built-in catalogue.
+- Calendar agenda, air quality estimates and AI usage with local burn-rate forecasts.
 - Password-free management for trusted networks. Upgrades remove the old administrator password hash. Anyone who can reach the site can manage the server.
 
 - Local setup and administration, with a live display preview, schema-driven app settings, diagnostics, SQLite persistence, and settings backup and restore.
