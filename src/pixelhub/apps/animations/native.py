@@ -113,7 +113,19 @@ def _stars(pen: Pen, area: Rect, t: float) -> None:
         dx, dy = math.cos(angle), math.sin(angle)
         tail = r * (1.0 - 0.12 * depth)
         ink = pen.style.signal(mix(pen.style.faint, (191, 222, 255), depth))
-        pen.line([(cx + dx * tail, cy + dy * tail), (cx + dx * r, cy + dy * r)], ink, 1 + 2 * depth)
+        if pen.style.eink:
+            pen.line(
+                [(cx + dx * tail, cy + dy * tail), (cx + dx * r, cy + dy * r)], ink, 1 + 2 * depth
+            )
+            continue
+        # Pillow's wide-line clipping rounds edge intersections differently
+        # across platforms. Use round samples on the supersampled grid so
+        # even a trail crossing x=0 has deterministic subpixel coverage.
+        steps = max(1, math.ceil((r - tail) * 2))
+        radius = round((0.5 + depth) * pen.ss) / pen.ss
+        for step in range(steps + 1):
+            distance = tail + (r - tail) * step / steps
+            pen.dot(cx + dx * distance, cy + dy * distance, radius, ink)
 
 
 def _waves(pen: Pen, area: Rect, t: float, palette: str) -> None:

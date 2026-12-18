@@ -95,5 +95,5 @@ test("catalogue groups apps, and simulated data is labelled everywhere", async (
   await page.reload();
   await expect(page.getByTitle(/Simulated data/).first()).toBeVisible();
 
-  await page.request.put("/api/settings/data", { data: { simulate: false, providers: {} } });
+  // This server is disposable. Leave SIM on for the parallel previews and fixture credentials.
 });

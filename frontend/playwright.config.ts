@@ -79,9 +79,16 @@ export default defineConfig({
       use: browserUse,
     },
     {
-      name: "chromium",
-      testIgnore: /(management|automation)\.spec\.ts/,
+      // Record fresh management health before the shared server receives test integrations.
+      name: "landing",
+      testMatch: /landing\.spec\.ts/,
       dependencies: ["first-run"],
+      use: browserUse,
+    },
+    {
+      name: "chromium",
+      testIgnore: /(management|landing|automation)\.spec\.ts/,
+      dependencies: ["landing"],
       use: browserUse,
     },
     {
