@@ -38,6 +38,8 @@ test.describe("virtual matrix", () => {
   test("plain square view matches the framebuffer pixel for pixel", async ({ page }) => {
     // 4 CSS px per LED at DPR 1, square, no gap: too small for a lens, so each LED is a solid block.
     await page.goto("/display/matrix?zoom=4&led=square&gap=0&controls=0");
+    // The independent reference socket can deliver a frame before React mounts the canvas.
+    await expect(page.getByRole("img", { name: /LED matrix, 128 by 64 pixels/ })).toBeVisible();
     const frame = await socketFrame(page);
     await expect
       .poll(async () => compareCanvas(page, frame, "plain"), { message: "canvas differs from framebuffer" })
