@@ -256,7 +256,7 @@ class _RestartRequest:
 def _render(args: argparse.Namespace) -> int:
     from pixelhub.apps import BUILTIN_APPS  # noqa: PLC0415
     from pixelhub.clock import FixedClock, SystemClock  # noqa: PLC0415
-    from pixelhub.core.hub import load_setting, preferences_from  # noqa: PLC0415
+    from pixelhub.core.configuration import load_setting, preferences_from  # noqa: PLC0415
     from pixelhub.displays import HeadlessDisplay  # noqa: PLC0415
     from pixelhub.engine import AppServices, Engine, UnsupportedGeometryError  # noqa: PLC0415
     from pixelhub.providers import ProviderManager  # noqa: PLC0415

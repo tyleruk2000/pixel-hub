@@ -11,20 +11,20 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-import zoneinfo
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
-from pixelhub import __version__
 from pixelhub.apps.alert import AlertApp, AlertContent, Announcement, draw_announcement
 from pixelhub.auth import AuthService
+from pixelhub.core import backup_service
 from pixelhub.core.appdata import AppData
 from pixelhub.core.applogs import AppLogs
-from pixelhub.core.backup import OPTIONAL_SECTIONS, AppBackup, Backup, RestoreResult
+from pixelhub.core.backup import Backup, RestoreResult
 from pixelhub.core.clients import DisplayClients
+from pixelhub.core.configuration import config_errors, load_setting, preferences_from, stored_config
 from pixelhub.core.devices import DeviceService
 from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
@@ -36,14 +36,13 @@ from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
 from pixelhub.dashboards.service import DashboardService
 from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryStatus
-from pixelhub.devices.targets import MAIN_TARGET, MainTarget
+from pixelhub.devices.targets import MAIN_TARGET, MainTarget, StoredTarget
 from pixelhub.engine import ActionUnavailableError, AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
 from pixelhub.integrations.mqtt.link import AppTopicLink
 from pixelhub.integrations.ratelimit import TokenBucket
 from pixelhub.integrations.service import Integrations
-from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
 from pixelhub.integrations.simbridge import service as sim_bridge
 from pixelhub.net.address import WILDCARD_HOSTS
 from pixelhub.net.settings import NetworkSettings, TlsSettings
@@ -61,7 +60,7 @@ from pixelhub.scheduler import (
 from pixelhub.scheduler.localtime import host_zone
 from pixelhub.scheduler.model import StoredPin, reference_errors
 from pixelhub.scheduler.solar import SunTimes, sun_times
-from pixelhub.sdk import ActionError, Location, NoConfig, Preferences
+from pixelhub.sdk import ActionError, NoConfig
 from pixelhub.sdk.events import AppEvent, priority_name
 from pixelhub.sdk.topics import MQTT_PROVIDER
 from pixelhub.settings import (
@@ -71,7 +70,7 @@ from pixelhub.settings import (
     GeneralSettings,
     PanelSettings,
 )
-from pixelhub.store import AppRecord, Store, TargetRecord
+from pixelhub.store import AppRecord, Store
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Iterable
@@ -90,7 +89,6 @@ ACTION_RATE = 2.0
 ACTION_BURST = 10
 """Per app: app actions from the API, MQTT and buttons share one token bucket."""
 
-M = TypeVar("M", bound=BaseModel)
 
 __all__ = ["ConfigInvalidError", "DisplayState", "Hub", "SettingsError", "open_hub"]
 
@@ -104,44 +102,6 @@ class DisplayState:
     """Logical (upright) size."""
     height: int
     brightness: int
-
-
-def preferences_from(general: GeneralSettings) -> Preferences:
-    loc = general.location
-    location = (
-        Location(loc.name, loc.latitude, loc.longitude)
-        if loc.latitude is not None and loc.longitude is not None
-        else None
-    )
-    return Preferences(
-        timezone=zoneinfo.ZoneInfo(general.timezone) if general.timezone else None,
-        hour_format=general.hour_format,
-        units=general.units,
-        location=location,
-    )
-
-
-def load_setting(stored: dict[str, Any], key: str, model: type[M]) -> M:
-    raw = stored.get(key)
-    if raw is None:
-        return model()
-    try:
-        return model.model_validate(raw)
-    except ValidationError as exc:
-        log.warning("stored %s settings are invalid, using defaults: %s", key, exc)
-        return model()
-
-
-def _config_errors(exc: ValidationError, prefix: tuple[str | int, ...]) -> list[dict[str, Any]]:
-    return [
-        {"loc": [*prefix, *error["loc"]], "msg": error["msg"], "type": error["type"]}
-        for error in exc.errors()
-    ]
-
-
-def _stored_config(config: BaseModel) -> dict[str, Any]:
-    """Only values that differ from the defaults are stored, so new defaults apply later."""
-    return config.model_dump(mode="json", exclude_defaults=True)
 
 
 def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], clock: Clock) -> Hub:
@@ -300,7 +260,7 @@ class Hub:
         self.targets.start()
         self.devices.start()
         await self.discovery.apply(self.discovery_settings)
-        await self._run_event_sources()
+        await self.refresh_event_sources()
         await self.https.start()
 
     async def stop(self) -> None:
@@ -593,7 +553,7 @@ class Hub:
             self.automation = settings
         self._replan()
         self.targets.poke_all()  # playlists may have changed
-        await self._run_event_sources()
+        await self.refresh_event_sources()
         if changed:
             self.events.emit(
                 "settings.changed",
@@ -700,7 +660,7 @@ class Hub:
         label = source.manifest.name if source is not None else interruption.trigger_name
         return AlertContent(label, event.title, event.detail, priority_name(event.priority))
 
-    async def _run_event_sources(self) -> None:
+    async def refresh_event_sources(self) -> None:
         """Apps that enabled triggers listen to run in the background, to notice events."""
         sources = {
             t.source
@@ -723,7 +683,7 @@ class Hub:
         try:
             config = app.validate_config(raw)
         except ValidationError as exc:
-            raise ConfigInvalidError(_config_errors(exc, prefix)) from exc
+            raise ConfigInvalidError(config_errors(exc, prefix)) from exc
         try:
             return app.with_config(config)
         except Exception as exc:
@@ -732,7 +692,7 @@ class Hub:
 
     async def set_app_config(self, app_id: str, raw: dict[str, Any]) -> InstalledApp:
         updated = self.configured_app(app_id, raw)
-        record = AppRecord(self.is_enabled(app_id), _stored_config(updated.plugin.config))
+        record = AppRecord(self.is_enabled(app_id), stored_config(updated.plugin.config))
         await asyncio.to_thread(self.store.put_app, app_id, record)
         await self.engine.reconfigure(updated)
         self.events.emit("settings.changed", f"{updated.manifest.name} settings saved", app=app_id)
@@ -789,7 +749,7 @@ class Hub:
 
     async def set_app_enabled(self, app_id: str, *, enabled: bool) -> None:
         app = self.registry.get(app_id)
-        record = AppRecord(enabled, _stored_config(app.plugin.config))
+        record = AppRecord(enabled, stored_config(app.plugin.config))
         await asyncio.to_thread(self.store.put_app, app_id, record)
         if self._enabled.get(app_id) != enabled:
             self._enabled[app_id] = enabled
@@ -797,7 +757,7 @@ class Hub:
             self.events.emit("settings.changed", f"{app.manifest.name} {state}", app=app_id)
         self._replan()
         self.targets.poke_all()
-        await self._run_event_sources()
+        await self.refresh_event_sources()
         self.integrations.bridge.display_changed()  # the app list Home Assistant offers
 
     # -- diagnostics ---------------------------------------------------------------------
@@ -832,169 +792,31 @@ class Hub:
     # -- backup and restore --------------------------------------------------------------
 
     def backup(self) -> Backup:
-        mqtt, homeassistant, custom = self.integrations.for_backup()
-        return Backup(
-            created_at=self.clock.now(),
-            pixelhub_version=__version__,
-            display=self.display_settings,
-            panel=self.panel.settings,
-            general=self.general,
-            data=self.data,
-            automation=self.automation,
-            main_target=self.main_target,
-            targets=[runtime.target for runtime in self.targets.all()],
-            mqtt=mqtt,
-            homeassistant=homeassistant,
-            custom_sources=custom,
-            discovery=self.discovery_settings,
-            network=self.network.settings,
-            tls=self.https.settings,
-            dashboards=self.dashboards.for_backup(),
-            browser_screens=self.dashboards.screens(),
-            apps={
-                app_id: AppBackup(
-                    enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
-                )
-                for app_id, app in self.registry.apps.items()
-            },
-        )
+        return backup_service.snapshot(self)
 
     async def restore(self, backup: Backup) -> RestoreResult:
-        """Validate everything first; then write in one transaction and apply."""
-        updated, records = self._restorable_apps(backup)
-        width, height = backup.display.logical_size
-        if not self.can_render(IDLE_APP, width, height):
-            raise SettingsError(f"the backup's display size {width}x{height} is too small")
-        panel = backup.panel
-        if panel.enabled and (backup.display.width, backup.display.height) != panel.size:
-            raise SettingsError(
-                f"the backup's display size does not match its LED panel layout {panel.describe()}"
-            )
-        automation = backup.restorable_automation(set(self.registry.apps))
-        reference = reference_errors(
-            automation,
-            set(self.registry.apps),
-            has_location=preferences_from(backup.general).location is not None,
-            prefix=["automation"],
-        )
-        if reference:
-            raise ConfigInvalidError(reference)
-        targets = backup.restorable_targets(set(self.registry.apps), automation)
-        for index, target in enumerate(targets):
-            configs = {
-                app_id: self.configured_app(
-                    app_id, raw, prefix=("body", "targets", index, "app_configs", app_id)
-                ).plugin.config.model_dump(mode="json")
-                for app_id, raw in target.app_configs.items()
-                if app_id in self.registry.apps
-            }
-            targets[index] = target.model_copy(update={"app_configs": configs})
-        sections, notes = self._restorable_sections(backup)
-        settings: dict[str, BaseModel] = {
-            "display": backup.display,
-            "panel": panel,
-            "general": backup.general,
-            "data": backup.data,
-            "automation": automation,
-            "pin": StoredPin(),
-            "main_target": backup.main_target,
-            **sections,
-        }
-        async with self.devices.configuration_lock:
-            await asyncio.to_thread(
-                self.store.replace_configuration,
-                {key: value.model_dump(mode="json") for key, value in settings.items()},
-                records,
-                [TargetRecord(t.id, t.model_dump(mode="json")) for t in targets],
-            )
-            self.main_target = backup.main_target
-            self.display_settings, self.general = backup.display, backup.general
-            self.automation, self.pin = automation, StoredPin()
-            for app_id, record in records.items():
-                self._enabled[app_id] = record.enabled
-                await self.engine.reconfigure(updated[app_id])
-            self.engine.set_preferences(preferences_from(backup.general))
-            self.data = backup.data
-            if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
-                self.engine.request_render_all()
-            self._replan()
-            self.engine.set_brightness(self.scheduler.brightness)
-            self.panel.update(panel, self._shown_display())
-            await self.devices.restored(targets)
-        await self._run_event_sources()
-        await self._apply_restored_sections(sections)
-        if backup.dashboards is not None:
-            notes = notes + await self.dashboards.restore(backup.dashboards, backup.browser_screens)
-        skipped = sorted(set(backup.apps) - set(records))
-        self.events.emit("settings.changed", "Settings restored from backup")
-        return RestoreResult(
-            restored_apps=sorted(records),
-            skipped_apps=skipped,
-            restored_sections=sorted(sections),
-            unchanged_sections=sorted(set(OPTIONAL_SECTIONS) - set(sections)),
-            notes=notes,
-        )
+        return await backup_service.restore(self, backup)
 
-    def _restorable_apps(
-        self, backup: Backup
-    ) -> tuple[dict[str, InstalledApp], dict[str, AppRecord]]:
-        """Each installed app's restored instance and record; every config error at once."""
-        errors: list[dict[str, Any]] = []
-        updated: dict[str, InstalledApp] = {}
-        records: dict[str, AppRecord] = {}
-        for app_id, entry in backup.apps.items():
-            if app_id not in self.registry.apps:
-                continue
-            app = self.registry.apps[app_id]
-            try:
-                config = app.validate_config(entry.config)
-                updated[app_id] = app.with_config(config)
-            except ValidationError as exc:
-                errors.extend(_config_errors(exc, ("body", "apps", app_id, "config")))
-                continue
-            except Exception as exc:  # noqa: BLE001 - plugin code; reported as a field error
-                errors.append(
-                    {"loc": ["body", "apps", app_id, "config"], "msg": str(exc), "type": "plugin"}
-                )
-                continue
-            records[app_id] = AppRecord(entry.enabled, _stored_config(config))
-        if errors:
-            raise ConfigInvalidError(errors)
-        return updated, records
-
-    def _restorable_sections(self, backup: Backup) -> tuple[dict[str, BaseModel], list[str]]:
-        """The version 4 sections to write, and what the owner must do afterwards."""
-        sections = backup.present()
-        notes: list[str] = []
-        if backup.custom_sources is not None:
-            custom, hook_notes = self.integrations.restorable(backup.custom_sources)
-            sections["custom_sources"] = custom
-            notes += hook_notes
-        notes += self.integrations.missing_credentials(
-            backup.mqtt, backup.homeassistant, backup.custom_sources
-        )
-        if backup.tls is not None and backup.tls.enabled and backup.tls.mode == "imported":
-            notes.append("HTTPS uses an imported certificate: upload it again here")
-        return sections, notes
-
-    async def _apply_restored_sections(self, sections: dict[str, BaseModel]) -> None:
-        """Apply the version 4 sections a restore has written."""
-
-        def get(name: str, model: type[M]) -> M | None:
-            value = sections.get(name)
-            return value if isinstance(value, model) else None
-
-        await self.integrations.apply_restored(
-            get("mqtt", MqttSettings),
-            get("homeassistant", HomeAssistantSettings),
-            get("custom_sources", CustomSources),
-        )
-        if (discovery := get("discovery", DiscoverySettings)) is not None:
-            self.discovery_settings = discovery
-            await self.discovery.apply(discovery)
-        if (network := get("network", NetworkSettings)) is not None:
-            self.network.settings = network
-            await self.discovery.readvertise(self.network.address().url)
-        if (tls_settings := get("tls", TlsSettings)) is not None:
-            self.https.settings = tls_settings
-            await self.https.apply()
+    async def apply_restored_settings(
+        self,
+        backup: Backup,
+        automation: AutomationSettings,
+        updated: dict[str, InstalledApp],
+        records: dict[str, AppRecord],
+        targets: list[StoredTarget],
+    ) -> None:
+        """Refresh live engines after the store commit, under the device configuration lock."""
+        self.main_target = backup.main_target
+        self.display_settings, self.general = backup.display, backup.general
+        self.automation, self.pin = automation, StoredPin()
+        for app_id, record in records.items():
+            self._enabled[app_id] = record.enabled
+            await self.engine.reconfigure(updated[app_id])
+        self.engine.set_preferences(preferences_from(backup.general))
+        self.data = backup.data
+        if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
+            self.engine.request_render_all()
+        self._replan()
+        self.engine.set_brightness(self.scheduler.brightness)
+        self.panel.update(backup.panel, self._shown_display())
+        await self.devices.restored(targets)
