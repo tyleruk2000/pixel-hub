@@ -31,6 +31,8 @@ def _json_bytes(scale: Scale) -> bytes:
         {
             "scale": scale,
             "land": _coordinates(data.land),
+            "lakes": _coordinates(data.lakes),
+            "islands": _coordinates(data.islands),
             "coast": _coordinates(data.coast),
             "borders": _coordinates(data.borders),
             "places": [

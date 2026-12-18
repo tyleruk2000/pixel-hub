@@ -26,6 +26,7 @@ Windows, an app list and the current hardware status.
 
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.
 - [Air quality](air-quality.md) shows estimated pollutant levels and air quality indices.
+- [Aircraft](aircraft.md) explains flight tracking, estimates and map labels.
 - [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
 - [Word clock and Time progress](time-apps.md) use the local clock and time zone.

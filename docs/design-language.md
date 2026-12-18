@@ -176,7 +176,7 @@ Empty states use `draw_page_notice` (a calm sentence, never a blank page) and
 | `draw_icon` | Weather, sunrise/sunset and wind icons in both styles |
 | `place_labels` | Labels for many points without overlaps (radar, maps) |
 | `draw_flaps` + `FlapBoard` | Split-flap rows that flip on change |
-| `draw_basemap`, `draw_places` + `sdk.mapping` views | Vector world maps (Natural Earth 110m/50m): land, coast, borders and city names, antimeridian-safe |
+| `draw_basemap`, `draw_places` + `sdk.mapping` views | Vector world maps (Natural Earth 110m/50m): land, coasts, lakes, islands, borders and city names, antimeridian-safe |
 
 ## Native pages
 
@@ -214,7 +214,7 @@ The information comes in the order the reader asks for it:
 3. **Facts in small type.** The route with times (`Bengaluru → London 07:30
    est`), altitude, speed and phase from the vertical rate, `early`/`late` only
    against a scheduled time the owner typed in, distance flown and to go, and
-   `near <airport>`.
+   `near <city>`.
 4. **The header carries the identity and the age.** `FLIGHT BA118 · BAW118 ·
    BRITISH AIRWAYS · G-ABCD` on the left. On the right, `Seen 1m ago` (colour)
    or `Seen 03:04` (paper), when the page was updated, and STALE/SIM chips.

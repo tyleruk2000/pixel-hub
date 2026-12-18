@@ -1,5 +1,5 @@
 """PixelHub's bundled vector basemaps: Natural Earth (public domain) country polygons,
-coastlines, land borders and major places, simplified and quantised by
+coastlines, lakes, islands, land borders and major places, simplified and quantised by
 ``scripts/build_basemap.py``.
 
 Two scales: ``110m`` (about 30 KiB, whole-world and continental views) and ``50m``
@@ -40,6 +40,9 @@ class Basemap:
     """Land boundaries between countries (lines)."""
     places: tuple[Place, ...]
     """Most prominent first."""
+    lakes: tuple[Ring, ...] = ()
+    islands: tuple[Ring, ...] = ()
+    """Interior rings of lake polygons. Older maps omit both water layers."""
 
 
 class _Reader:
@@ -105,6 +108,8 @@ def decode(blob: bytes) -> Basemap:
         layers.get("coast", ()),
         layers.get("borders", ()),
         tuple(places),
+        layers.get("lakes", ()),
+        layers.get("islands", ()),
     )
 
 
@@ -113,4 +118,6 @@ def basemap(scale: Scale = "110m") -> Basemap:
     """The bundled basemap at ``scale`` (decoded once)."""
     blob = resources.files("pixelhub.sdk").joinpath(f"data/basemap_{scale}.bin").read_bytes()
     found = decode(blob)
-    return Basemap(scale, found.land, found.coast, found.borders, found.places)
+    return Basemap(
+        scale, found.land, found.coast, found.borders, found.places, found.lakes, found.islands
+    )

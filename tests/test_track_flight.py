@@ -21,11 +21,12 @@ from pixelhub.apps.aircraft_track import (
     APPROACH_MIN,
     TrackedFlight,
     Tracker,
+    arrival_minutes,
     eta_minutes,
     scheduled,
     status,
 )
-from pixelhub.apps.aircraft_track_view import duration, headline
+from pixelhub.apps.aircraft_track_view import duration, facts, headline
 from pixelhub.providers.adsb import Aircraft, Traffic, parse_readsb_json
 from pixelhub.providers.adsb_track import (
     LOOKUP_UNKEYED_MIN,
@@ -37,6 +38,7 @@ from pixelhub.providers.adsb_track import (
     pick,
 )
 from pixelhub.providers.geo import distance_km
+from pixelhub.render import Canvas
 from pixelhub.sdk import (
     AppEvent,
     HealthState,
@@ -46,9 +48,12 @@ from pixelhub.sdk import (
     RenderProfile,
     UpdateContext,
 )
-from pixelhub.sdk.basemap import basemap, decode
+from pixelhub.sdk.basemap import Basemap, Place, basemap, decode
+from pixelhub.sdk.hires import Style
+from pixelhub.sdk.maplayer import draw_basemap, draw_places, map_look
 from pixelhub.sdk.mapping import (
     AzimuthalView,
+    EquirectView,
     clip_polygon,
     fit_azimuthal,
     fit_equirect,
@@ -253,7 +258,7 @@ def test_status_is_honest() -> None:
     lost = status(flight, tracker, seen + timedelta(minutes=30), PREFS)
     assert lost.phase == "lost"
     assert lost.eta is None  # no estimate from an old position
-    assert lost.near is not None
+    assert lost.near == st.near  # no new location inferred from an old fix
 
 
 @dataclasses.dataclass
@@ -393,12 +398,27 @@ def test_builder_on_synthetic_natural_earth_files(tmp_path: Path) -> None:
     }
     for stem, data in (
         ("admin_0_countries", countries),
+        (
+            "lakes",
+            {
+                "features": [
+                    {
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [square, [[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]]],
+                        }
+                    }
+                ]
+            },
+        ),
         ("coastline", line),
         ("admin_0_boundary_lines_land", line),
         ("populated_places_simple", places),
     ):
         (tmp_path / f"ne_110m_{stem}.geojson").write_text(json.dumps(data), encoding="utf-8")
     found = decode(build_basemap.build("110m", tmp_path))
+    assert len(found.lakes) == 1
+    assert len(found.islands) == 1
     (ring,) = found.land
     assert len(ring) == 4  # the near-collinear point and the closing duplicate are gone
     assert (10.0, 10.0) in ring
@@ -496,3 +516,145 @@ async def test_tracked_flights_as_the_idle_page() -> None:
     )
     await plain.start()
     assert tracked.tobytes() != plain.render(800, 480, profile=RenderProfile.COLOUR).image.tobytes()
+
+
+def test_initial_climb_uses_a_cruise_prior_only_on_long_legs() -> None:
+    tracker, _ = track([0.07])
+    at = phase_at(0.07)
+    flight = TrackedFlight(**FLIGHT)
+    plane = tracker.last
+    assert plane is not None
+    assert plane.vertical_rate_fpm is not None
+    assert plane.vertical_rate_fpm > 0
+    climb = status(flight, tracker, at, PREFS)
+    assert climb.eta is not None
+    assert climb.left_km is not None
+    observed = eta_minutes(climb.left_km, plane.ground_speed_kt)
+    assert observed is not None
+    assert tracker.seen_at is not None
+    assert at + timedelta(hours=8) < climb.eta < at + timedelta(minutes=observed - 60)
+    for changes in ({"vertical_rate_fpm": 0}, {"type_code": "ZZZZ"}, {"vertical_rate_fpm": -500}):
+        tracker.last = plane.model_copy(update=changes)
+        assert status(flight, tracker, at, PREFS).eta == tracker.seen_at + timedelta(
+            minutes=observed
+        )
+    tracker.last = plane.model_copy(update={"ground_speed_kt": None})
+    assert status(flight, tracker, at, PREFS).eta is None
+
+
+def test_near_uses_city_names_and_skips_remote_airfields() -> None:
+    tracker, _ = track([0.15])
+    flight = TrackedFlight(**FLIGHT)
+    assert status(flight, tracker, phase_at(0.15), PREFS).near == "near Mumbai"
+    tracker, _ = track([0.5])
+    assert status(flight, tracker, phase_at(0.5), PREFS).near is None
+
+
+async def test_paper_tracking_can_opt_into_slow_rotation() -> None:
+    flights = [TrackedFlight(**FLIGHT), TrackedFlight(flight="UA12", label="Other")]
+    static: list[bytes] = []
+    for rotate in (False, True):
+        config = AircraftConfig.model_validate(
+            {"view": "track", "tracked": flights, "rotate_tracked_paper": rotate}
+        )
+        tester = AppTester(
+            AircraftApp(config),
+            now=BASE,
+            preferences=PREFS,
+            data={"adsb-lol": snapshot(SIM.sample(BASE), BASE, simulated=True)},
+        )
+        await tester.start()
+        frames = [
+            tester.render(
+                792, 272, BASE + timedelta(seconds=s), profile=RenderProfile.EINK
+            ).image.tobytes()
+            for s in (0, 299, 300)
+        ]
+        assert frames[0] == frames[1]
+        if not rotate:
+            static = frames
+        else:
+            assert frames[:2] == static[:2]
+            assert frames[2] != static[2]
+
+
+def test_city_dot_cannot_land_in_an_airport_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    view = EquirectView(0, 0, 0, 10, 100, 50)
+    canvas = Canvas(200, 100)
+    style = Style.paper()
+    canvas.fill(style.background)
+    data = Basemap("110m", (), (), (), (Place("Paris", 0, 0, 1),))
+    monkeypatch.setattr("pixelhub.sdk.maplayer.basemap", lambda _scale: data)
+    before = canvas.to_bytes()
+    assert (
+        draw_places(
+            canvas,
+            style,
+            Rect(0, 0, 200, 100),
+            view,
+            size=13,
+            limit=1,
+            obstacles=[Rect(80, 41, 21, 18)],
+        )
+        == []
+    )
+    assert canvas.to_bytes() == before
+
+
+def test_lake_michigan_is_water_at_both_scales() -> None:
+    style = Style.colour()
+    for scale in ("110m", "50m"):
+        view = EquirectView(-87.0, 44, 44, 22, 120, 90)
+        canvas = Canvas(240, 180)
+        draw_basemap(canvas, style, Rect(0, 0, 240, 180), view, scale=scale)
+        assert canvas.image.getpixel((120, 90)) == map_look(style).sea
+        assert canvas.image.getpixel((60, 90)) == map_look(style).land
+
+
+async def test_all_landed_tracks_expire_to_normal_view() -> None:
+    config = AircraftConfig(
+        view="track", tracked=[TrackedFlight(**FLIGHT)], rotate_tracked_paper=True
+    )
+    app = AircraftApp(config)
+    tester = AppTester(app, now=BASE, preferences=PREFS, data={"adsb-lol": None})
+    await tester.start()
+    (tracked,) = app._tracks.tracks
+    tracked.tracker.landed_at = BASE
+    after = BASE + timedelta(minutes=config.keep_landed_minutes + 1)
+    for width, height, profile in [
+        (128, 64, RenderProfile.MATRIX),
+        (792, 272, RenderProfile.EINK),
+        (800, 480, RenderProfile.COLOUR),
+    ]:
+        tester.render(width, height, after, profile=profile)
+    assert app.next_change(
+        tester.render_context(792, 272, after, profile=RenderProfile.EINK)
+    ) == after + timedelta(minutes=1)
+
+
+@pytest.mark.parametrize(("rate", "phrase"), [(None, "--"), (0, "in level flight")])
+def test_missing_climb_rate_is_not_level_flight(rate: int | None, phrase: str) -> None:
+    at = phase_at(0.5)
+    ctx = RenderContext(at, 10, 10, 100, lambda: None, PREFS)
+    tracker, _ = track([0.5])
+    assert tracker.last
+    tracker.last = tracker.last.model_copy(update={"vertical_rate_fpm": rate})
+    lines, _ = facts(status(TrackedFlight(**FLIGHT), tracker, at, PREFS), ctx, "imperial")
+    assert phrase in lines[1]
+    assert lines[0].endswith(" EST")
+
+
+def test_family_cruise_requires_explicit_type_and_sufficient_distance() -> None:
+    tracker, _ = track([0.07])
+    assert tracker.last
+    a = tracker.last.model_copy(
+        update={"category": "A5", "type_code": "A320", "ground_speed_kt": 260}
+    )
+    assert arrival_minutes(200, a) == eta_minutes(200, 260)
+    assert arrival_minutes(1000, a) == pytest.approx(
+        200 / 260 / 1.852 * 60 + 800 / 450 / 1.852 * 60 + APPROACH_MIN
+    )
+    for code in ("A3ZZ", "C17", None):
+        assert arrival_minutes(1000, a.model_copy(update={"type_code": code})) == eta_minutes(
+            1000, 260
+        )

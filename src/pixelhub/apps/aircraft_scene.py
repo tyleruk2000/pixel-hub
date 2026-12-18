@@ -74,6 +74,9 @@ def sky_colours(elevation: float) -> tuple[RGB, RGB, RGB]:
     return SKY_KEYS[-1][1:]
 
 
+Disc = tuple[float, float, float]
+
+
 @dataclass(frozen=True, slots=True)
 class Backdrop:
     width: int
@@ -88,6 +91,19 @@ class Backdrop:
     dim: bool
     ground: int
     """The horizon (pixels from the top): just above the caption."""
+
+    @property
+    def disc(self) -> Disc | None:
+        """Visible sun or moon, as a centre and radius in screen pixels."""
+        radius = min(self.width, self.height) * 0.024
+        if self.elevation > -2:  # noqa: PLR2004
+            high = self.elevation > 25  # noqa: PLR2004
+            x = self.width * (0.12 if high else 0.88)
+            y = self.ground * (
+                0.18 if high else (0.94 - 0.7 * max(0.0, min(1.0, self.elevation / 25)))
+            )
+            return x, y, radius
+        return (self.width * 0.12, self.ground * 0.2, radius * 0.8) if self.moon_lit else None
 
 
 def _hash(i: int, salt: int) -> float:
@@ -190,19 +206,19 @@ def _glow(
 
 
 def _sun_or_moon(pen: Pen, b: Backdrop, style: Style) -> None:
-    r = min(b.width, b.height) * 0.024
+    disc = b.disc
+    if disc is None:
+        return
+    x, y, r = disc
     if b.elevation > -2:  # noqa: PLR2004
-        high = b.elevation > 25  # noqa: PLR2004
-        x = b.width * (0.12 if high else 0.88)
-        y = b.ground * (0.18 if high else (0.94 - 0.7 * max(0.0, min(1.0, b.elevation / 25))))
         if b.paper:
             pen.circle(x, y, r, outline=style.text, width=1)
             return
         core = mix((255, 206, 140), (255, 250, 236), max(0.0, min(1.0, b.elevation / 20)))
         _glow(pen, (x, y), r * 4.5, core, 0.28)
         pen.circle(x, y, r, fill=core)
-    elif b.moon_lit:
-        x, y, rr = b.width * 0.12, b.ground * 0.2, r * 0.8
+    else:
+        rr = r
         lit = abs(b.moon_lit) / 10
         shape = moon_outline((x, y), rr, lit, waxing=b.moon_lit > 0)
         if b.paper:
@@ -307,7 +323,26 @@ def _caption_for(scene: Scene, s: Sighting) -> str:
     return f"{s.label} · {alt or '--'}{unit}"
 
 
-def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect) -> None:
+def clear_disc(label: Rect, bounds: Rect, disc: Disc | None, *, gap: int) -> int:
+    """Shift a caption to the nearest free side of the sun or moon."""
+    if disc is None:
+        return label.x
+    x, y, r = disc
+    pad = r + gap
+    if (
+        label.bottom <= y - pad
+        or label.y >= y + pad
+        or label.right <= x - pad
+        or label.x >= x + pad
+    ):
+        return label.x
+    left = math.floor(x - pad) - label.width
+    right = math.ceil(x + pad)
+    choices = (v for v in (left, right) if bounds.x <= v <= bounds.right - label.width)
+    return min(choices, key=lambda v: abs(v - label.x), default=label.x)
+
+
+def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect, disc: Disc | None) -> None:
     """A small caption beside the drawing, joined to it by a hairline leader."""
     style, m = scene.style, Metrics.of(canvas.width, canvas.height)
     size = m.label_for(style) if style.eink else m.small
@@ -320,11 +355,16 @@ def _leader(canvas: Canvas, scene: Scene, placed: Placed, art: Rect) -> None:
     anchor = (box.x + box.width * 0.62, box.y + box.height * (0.5 if above else 0.75))
     tx = int(min(art.right - m.margin - w, max(art.x + m.margin, anchor[0] + m.gap)))
     ty = int(box.y - m.gap * 2) if above else int(box.bottom + m.gap * 2 + cap(size))
+    tx = clear_disc(
+        Rect(tx, ty - cap(size), w, cap(size) + 3), art.inset(m.margin, 0), disc, gap=m.gap
+    )
     ink = style.text if style.eink else CAPTION
     with Pen(canvas, style, Rect(art.x, art.y, art.width, art.height)) as pen:
         end: tuple[float, float]
         if anchor[0] < tx - 3:
             end = (tx - 3, ty - cap(size) // 2)
+        elif anchor[0] > tx + w + 3:
+            end = (tx + w + 3, ty - cap(size) // 2)
         else:  # the text sits over the anchor: the leader stops just short of it
             end = (anchor[0], ty + 4 if above else ty - cap(size) - 4)
         pen.line(
@@ -375,7 +415,7 @@ def draw_sky(canvas: Canvas, scene: Scene) -> None:
     for p in reversed(placed):
         canvas.image.paste(p.image, (p.x, p.y), p.image)
     for p in placed:
-        _leader(canvas, scene, p, art)
+        _leader(canvas, scene, p, art, key.disc)
     _caption(canvas, scene, subject, Rect(0, canvas.height - caption_h, canvas.width, caption_h))
     _corner(canvas, scene)
 

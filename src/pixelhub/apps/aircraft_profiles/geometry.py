@@ -3,7 +3,7 @@
 x runs from the tail (0) to the nose (the overall length); y is down from the
 fuselage centre line. Everything derives from a ``Series`` (published
 dimensions) and the type's length: the fuselage tube with its nose and upswept
-tail cone, and the lifting surfaces as they project in a true side view. A
+tail cone, and the lifting surfaces in a shallow three-quarter projection. A
 swept wing with dihedral projects as a long shallow blade: the root chord low on
 the body, the leading edge running aft and gently up to a tip well behind it.
 """
@@ -168,6 +168,12 @@ def frame(p: Profile) -> Frame:
     keel = bezier(
         (0.0, yt + e), (t * 0.3, yt + e + depth * 0.17), (t * 0.72, bottom), (t * 1.15, bottom), 12
     )
+    if s.ramp:
+        # A recessed tailgate and a long flat cargo floor ahead of it.
+        keel = bezier(
+            (0, yt + e), (t * 0.15, yt + e), (t * 0.24, yt + e), (t * 0.31, yt + depth * 0.15), 6
+        )
+        keel += [(t * 0.79, bottom - depth * 0.035), (t * 0.88, bottom)]
     keel += reversed(chin[:-1])
     return Frame(length, depth, n, t, top, bottom, tuple(crown), tuple(keel), hump)
 
@@ -261,23 +267,37 @@ class Surface:
 
 
 @lru_cache(maxsize=64)
-def wing(p: Profile) -> Surface:
+def wing(p: Profile, *, far: bool = False) -> Surface:
     s, f = p.series, frame(p)
     half = s.span / 2 - f.depth * 0.42
     back = half * math.tan(math.radians(s.sweep))
     rise = half * math.tan(math.radians(s.dihedral))
+    if s.ramp and s.engines == "turboprop":
+        # A shallow angle separates the two hubs on nearly straight wings.
+        back += half * 0.09
+    if far:
+        # A little yaw and elevation expose the far wing behind the fuselage.
+        # The offset grows with span, so the roots stay attached to the tube.
+        back -= half * 0.24
+        rise += half * 0.059
     xr = f.length * (1 - s.wing_at)
     high = s.wing == "high"
     thick = s.root * (0.16 if high else 0.13)
     yr = f.top - thick * 0.1 if high else f.depth * 0.3
     return Surface(
-        (xr, yr), (xr - back, yr - rise), s.root, s.tip, thick, cranked=not high, soft=high
+        (xr, yr),
+        (xr - back, yr - rise),
+        s.root,
+        s.tip,
+        thick,
+        cranked=not high,
+        soft=high and not s.ramp,
     )
 
 
-def winglet(p: Profile) -> list[Pt] | None:
+def winglet(p: Profile, *, far: bool = False) -> list[Pt] | None:
     """The wingtip device, standing on the tip chord."""
-    s, w = p.series, wing(p)
+    s, w = p.series, wing(p, far=far)
     (xt, yt), c, h = w.tip_le, w.tip_chord, s.winglet_h
     if s.winglet == "blended":
         lead = bezier(
@@ -524,8 +544,17 @@ class Nacelle:
         return [(x1 + r * 0.05, cy - r * 0.2), (self.x - self.n, cy), (x1 + r * 0.05, cy + r * 0.2)]
 
 
-def nacelles(p: Profile) -> list[Nacelle]:
-    """Turbofans on the near side, the one nearest the viewer last."""
+def tail_engine(p: Profile) -> Nacelle | None:
+    """The centreline engine runs through the base of the fin, above the tail cone."""
+    s, f = p.series, frame(p)
+    if not s.centre_engine:
+        return None
+    r = s.engine_d * 0.51
+    return Nacelle(s.fin_root * 1.23, f.top - r * 1.32, r, s.fin_root * 1.19, None)
+
+
+def nacelles(p: Profile, *, far: bool = False) -> list[Nacelle]:
+    """Turbofans on one wing, inboard first, or the visible aft pod."""
     s, f = p.series, frame(p)
     r, n = s.engine_d / 2, s.engine_len
     if s.engines == "rear":
@@ -533,7 +562,7 @@ def nacelles(p: Profile) -> list[Nacelle]:
         return [Nacelle(x, -f.depth * 0.2, r, n, None)]
     if s.engines != "wing":
         return []
-    w = wing(p)
+    w = wing(p, far=far)
     stations = (0.31,) if s.pods == 1 else (0.3, 0.63)
     out = []
     for i, t in enumerate(stations):
@@ -560,14 +589,20 @@ class PropEngine:
     radius: float
 
 
-def prop_engine(p: Profile) -> PropEngine | None:
+def prop_engines(p: Profile, *, far: bool = False) -> list[PropEngine]:
+    """The two stations on a four-engine transport project onto the same short chord."""
+    stations = (0.30,) if p.pods == 1 else (0.30, 0.68)
+    return [e for station in stations if (e := prop_engine(p, station=station, far=far))]
+
+
+def prop_engine(p: Profile, *, station: float = 0.30, far: bool = False) -> PropEngine | None:
     """A turboprop nacelle under a high wing: spinner, chin intake, tapering aft past the wing."""
     s = p.series
     if s.engines != "turboprop":
         return None
-    w = wing(p)
+    w = wing(p, far=far)
     r, n = s.engine_d / 2, s.engine_len
-    lx, ly = w.le(0.3)
+    lx, ly = w.le(station)
     x = lx + n * s.engine_lead
     ty = ly + r * 1.05  # the thrust line
     aft = x - n

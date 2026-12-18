@@ -3,7 +3,7 @@ where they are and when they should land.
 
 Everything comes from what adsb.lol reported (``providers.adsb_track``) and the
 route (looked up, or given by the owner). The only estimate is the time to
-touchdown: remaining great-circle distance over the current ground speed plus a
+touchdown: remaining great-circle distance over a speed estimate plus a
 fixed approach allowance, always marked EST and only while the aircraft is
 airborne, recently seen and at a plausible speed. "Early" or "late" needs the
 scheduled arrival the owner typed in.
@@ -18,10 +18,12 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps.aircraft_status import CLIMB_FPM
 from pixelhub.providers.adsb_routes import Airport, Route
 from pixelhub.providers.adsb_track import Ident, TrackedFlightProvider, parse_ident
-from pixelhub.providers.airports import airports_near, find_airport
+from pixelhub.providers.airports import find_airport
 from pixelhub.providers.geo import KM_PER_NM, distance_km
+from pixelhub.sdk.basemap import basemap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,7 +44,30 @@ LANDED_NEAR_KM = 30.0
 ON_TIME_MIN = 5
 Phase = Literal["unknown", "ground", "airborne", "landed", "lost"]
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
-_AIRPORT_WORDS = re.compile(r"\b(?:INTERNATIONAL|INTL|AIRPORT|AIRFIELD|AERODROME|AIR BASE)\b", re.I)
+# Indicative still-air cruise by family (see docs/aircraft.md). Require a
+# recognised civil type, never a renderer fallback or a broad ADS-B category.
+_CRUISE_FAMILIES = (
+    (
+        490.0,
+        (
+            "A332 A333 A338 A339 A343 A346 A359 A35K A388 B744 B748 B762 B763 B764 "
+            "B772 B77L B773 B77W B788 B789 B78X MD11 DC10"
+        ),
+    ),
+    (450.0, "A318 A319 A19N A320 A20N A321 A21N B736 B737 B738 B739 B37M B38M B39M B752 B753"),
+    (460.0, "BCS1 BCS3 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E170 E75L E75S E175 E190 E195 E290 E295"),
+    (275.0, "AT43 AT45 AT72 AT75 AT76 DH8A DH8C DH8D SF34 B190"),
+    (
+        480.0,
+        (
+            "C25A C25B C560 C56X C68A C700 GLF4 GLF5 GLF6 GL5T GL7T GLEX F2TH FA7X FA8X "
+            "CL35 CL60 E55P PC24 LJ45 H25B"
+        ),
+    ),
+)
+CRUISE_KT = {code: speed for speed, codes in _CRUISE_FAMILIES for code in codes.split()}
+CLIMB_ALLOWANCE_KM = 200.0
+CITY_RANK = 4
 
 
 class TrackedFlight(BaseModel):
@@ -222,11 +247,29 @@ def scheduled(text: str | None, around: datetime, preferences: Preferences) -> d
 
 
 def near_text(a: Aircraft) -> str | None:
-    found = airports_near(a.latitude, a.longitude, NEAR_KM)
-    if not found:
-        return None
-    name = " ".join(_AIRPORT_WORDS.sub("", found[0].name).replace("-", " ").split())
-    return f"near {name or found[0].code}"
+    """Only name a nearby city, never substitute an obscure field or a distant landmark."""
+    candidates = (
+        (distance_km(a.latitude, a.longitude, p.latitude, p.longitude), p.name)
+        for p in basemap("50m").places
+        if p.rank <= CITY_RANK and abs(p.latitude - a.latitude) < 1 and p.name
+    )
+    distance, name = min(candidates, default=(float("inf"), ""))
+    return f"near {name}" if distance <= NEAR_KM else None
+
+
+def arrival_minutes(left_km: float, a: Aircraft) -> float | None:
+    """During climb use observed speed locally, then a conservative cruise estimate."""
+    speed = a.ground_speed_kt
+    observed = eta_minutes(left_km, speed)
+    if observed is None or speed is None or (a.vertical_rate_fpm or 0) < CLIMB_FPM:
+        return observed
+    if left_km <= CLIMB_ALLOWANCE_KM:
+        return observed
+    cruise = CRUISE_KT.get((a.type_code or "").upper())
+    if cruise is None or speed >= cruise:
+        return observed
+    climb = CLIMB_ALLOWANCE_KM / (speed * KM_PER_NM) * 60
+    return climb + (left_km - CLIMB_ALLOWANCE_KM) / (cruise * KM_PER_NM) * 60 + APPROACH_MIN
 
 
 def status(
@@ -252,7 +295,7 @@ def status(
         )
     eta = None
     if phase == "airborne" and a is not None and left is not None and tracker.seen_at is not None:
-        minutes = eta_minutes(left, a.ground_speed_kt)
+        minutes = arrival_minutes(left, a)
         if minutes is not None:
             eta = tracker.seen_at + timedelta(minutes=minutes)
     due = scheduled(flight.arrives, eta or now, preferences)

@@ -136,3 +136,15 @@ export function trackPath(points: readonly (Coordinates | null)[]): string {
   }
   return path;
 }
+
+export type Lines = readonly (readonly Coordinates[])[];
+
+export function layerPath(lines: Lines, closed = false): string {
+  const end = closed ? "Z" : "";
+  return lines.map((line) => `M${line.map(([lon, lat]) => `${lon} ${-lat}`).join("L")}${end}`).join("");
+}
+
+/** Cached payloads from older servers have no water layers. */
+export function waterPaths(data: { readonly lakes?: Lines; readonly islands?: Lines }) {
+  return { lakes: layerPath(data.lakes ?? [], true), islands: layerPath(data.islands ?? [], true) };
+}

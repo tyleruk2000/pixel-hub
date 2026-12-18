@@ -27,7 +27,9 @@
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
-.w-map-coast { stroke: color-mix(in srgb, var(--ink) 35%, var(--map-water)); stroke-width: 0.65px; }
+.w-map-water { fill: var(--map-water); }
+.w-map-shore { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.w-map-shore, .w-map-coast { stroke: color-mix(in srgb, var(--ink) 35%, var(--map-water)); stroke-width: 0.65px; }
 .w-map-borders { stroke: color-mix(in srgb, var(--ink) 22%, var(--map-water)); stroke-width: 0.65px; }
 .w-map-grid { stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-width: 0.6px; stroke-dasharray: 2 4; }
 .w-map-track { stroke: var(--accent); stroke-width: 1.3px; stroke-opacity: 0.7; }

@@ -38,7 +38,7 @@ from pixelhub.apps.aircraft_sky import (
     to_km,
 )
 from pixelhub.apps.aircraft_status import SEPARATOR, accent, status
-from pixelhub.apps.aircraft_track import TrackedFlight, TrackSet
+from pixelhub.apps.aircraft_track import Status, Track, TrackedFlight, TrackSet
 from pixelhub.providers.adsb import (
     ADSB_LOL_ATTRIBUTION,
     ADSB_LOL_ATTRIBUTION_URL,
@@ -206,6 +206,11 @@ class AircraftConfig(BaseModel):
         '"departs"/"arrives" times (HH:MM, your time zone) for early/late. Flight numbers '
         "become ICAO callsigns (BA118 -> BAW118) from PixelHub's airline table; some airlines "
         "fly under different callsigns: then give the callsign or the registration.",
+    )
+    rotate_tracked_paper: bool = Field(
+        default=False,
+        description="On e-paper, step through tracked flights every five minutes. "
+        "Off keeps the first active flight visible.",
     )
     track_poll_minutes: int = Field(
         default=6,
@@ -584,8 +589,8 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:  # noqa: PLR0911
         self._units = self.config.units or ctx.preferences.units
-        if self._show_tracked(ctx):
-            self._render_tracked(canvas, ctx)
+        if tracks := self._shown_tracks(ctx):
+            self._render_tracked(canvas, ctx, tracks)
             return
         if ctx.profile is not RenderProfile.MATRIX:
             self._render_hires(canvas, ctx)
@@ -733,32 +738,33 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         unchanged content gives the same frame); the track page every five minutes."""
         if ctx.profile is not RenderProfile.EINK:
             return None
-        if self.config.view == "track" and self._tracks.tracks:
+        if self._shown_tracks(ctx):
             return paper_boundary(ctx.now, 5)
         return paper_minute(ctx.now)
 
     # -- tracked flights -----------------------------------------------------------------
 
-    def _show_tracked(self, ctx: RenderContext) -> bool:
-        """The track page: as the view, or instead of the idle page when the sky is clear."""
+    def _shown_tracks(self, ctx: RenderContext) -> list[tuple[Track, Status]]:
+        """Expired landings fall back to the ordinary aircraft or idle view."""
         if not self._tracks.tracks:
-            return False
-        if self.config.view == "track":
-            return True
-        if self.config.idle != "tracked" or self._problem is not None:
-            return False
-        seen = self._sky(ctx.now)
-        return seen is not None and not seen[0].in_range
+            return []
+        if self.config.view != "track":
+            if self.config.idle != "tracked" or self._problem is not None:
+                return []
+            seen = self._sky(ctx.now)
+            if seen is None or seen[0].in_range:
+                return []
+        return self._tracks.statuses(ctx.now, ctx.preferences)
 
-    def _render_tracked(self, canvas: Canvas, ctx: RenderContext) -> None:
-        shown = self._tracks.statuses(ctx.now, ctx.preferences)
-        paper = ctx.profile is RenderProfile.EINK
-        index = (
-            0
-            if paper
-            else (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step)
-            % len(shown)
-        )
+    def _render_tracked(
+        self, canvas: Canvas, ctx: RenderContext, shown: list[tuple[Track, Status]]
+    ) -> None:
+        if ctx.profile is RenderProfile.EINK:
+            index = page_index(ctx.now, 300, len(shown)) if self.config.rotate_tracked_paper else 0
+        else:
+            index = (page_index(ctx.now, self.config.dwell_seconds, len(shown)) + self._step) % len(
+                shown
+            )
         track, st = shown[index]
         data = Freshness.of(track.sub, ctx.now)
         snap = track.sub.snapshot

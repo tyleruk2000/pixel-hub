@@ -33,6 +33,8 @@ VERSION = 1
 LAYERS = {
     # layer: (file stem, kind)
     "land": ("admin_0_countries", "polygon"),
+    "lakes": ("lakes", "polygon"),
+    "islands": ("lakes", "interior"),
     "coast": ("coastline", "line"),
     "borders": ("admin_0_boundary_lines_land", "line"),
 }
@@ -87,11 +89,15 @@ def rings(feature: dict[str, Any], kind: str) -> list[list[Point]]:
     geometry = feature.get("geometry") or {}
     kind_name = geometry.get("type")
     coords = geometry.get("coordinates") or []
-    if kind == "polygon":
+    if kind in {"polygon", "interior"}:
         polygons = (
             [coords] if kind_name == "Polygon" else coords if kind_name == "MultiPolygon" else []
         )
-        return [[(x, y) for x, y, *_ in ring] for polygon in polygons for ring in polygon[:1]]
+        return [
+            [(x, y) for x, y, *_ in ring]
+            for polygon in polygons
+            for ring in (polygon[1:] if kind == "interior" else polygon[:1])
+        ]
     lines = (
         [coords] if kind_name == "LineString" else coords if kind_name == "MultiLineString" else []
     )
@@ -130,15 +136,25 @@ def build(scale: str, source: Path | None) -> bytes:
     quantum, tolerance, max_rank = SETTINGS[scale]
     body = bytearray(MAGIC + struct.pack("<Hd", VERSION, quantum))
     body += struct.pack("<B", len(LAYERS))
+    # Lakes and their island rings come from one file. Country interior rings
+    # describe political enclaves, so never erase those as if they were water.
+    previous = ""
+    data: dict[str, Any] = {}
     for layer, (stem, kind) in LAYERS.items():
-        data = load(source, scale, stem)
+        if previous != stem:
+            data = load(source, scale, stem)
+            previous = stem
+        # Keep major lakes and their islands within the browser map payload budget.
+        lakes = stem == "lakes" and scale == "50m"
         items = []
         for feature in data["features"]:
+            if lakes and (feature.get("properties") or {}).get("min_zoom", 0) > 2:  # noqa: PLR2004
+                continue
             for ring in rings(feature, kind):
-                small = simplify(ring, tolerance)
-                if len(small) >= (4 if kind == "polygon" else 2):
+                small = simplify(ring, 0.065 if lakes else tolerance)
+                if len(small) >= (4 if kind != "line" else 2):
                     items.append(small)
-        encoded = encode_rings(items, quantum, closed=kind == "polygon")
+        encoded = encode_rings(items, quantum, closed=kind != "line")
         name = layer.encode()
         body += struct.pack("<B", len(name)) + name + struct.pack("<I", len(encoded)) + encoded
     places = []

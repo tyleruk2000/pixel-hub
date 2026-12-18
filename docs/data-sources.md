@@ -398,14 +398,18 @@ under callsigns that do not match their flight numbers (for example easyJet's
 * Routes come from the opt-in adsbdb lookup above, or from the manual fields,
   which take precedence.
 
-Estimates. Distance flown and still to go are great-circle distances from the
-route's airports (bundled OurAirports table). Time to touchdown is the
-remaining distance over the reported ground speed plus 8 minutes for the
-approach. It is shown only while the aircraft is airborne, was seen in the last
-15 minutes and flies between 120 and 700 kt, and it is always marked `EST`.
+Estimates. Distances are great-circle distances from the route's airports
+(bundled OurAirports table). Time to touchdown uses reported ground speed
+plus 8 minutes for approach. During climb at 300 ft/min or more, known
+aircraft use the current speed for the next 200 km, then a representative
+family cruise speed if faster. The [model and its EUROCONTROL references](aircraft.md)
+are local. PixelHub uses five indicative cruise figures from public aircraft
+performance pages, with no runtime request, account or quota. These values
+are for display estimates only. The estimate requires an airborne position
+no older than 15 minutes and a speed of 120–700 kt. It is marked `EST`.
 Early or late is shown only against a scheduled arrival the owner gave (and
-not beyond 3 hours). The phase comes from the vertical rate (±300 ft/min), and
-`near <airport>` names the nearest airport within 80 km. States: looking (no
+not beyond 3 hours). The phase comes from the vertical rate (±300 ft/min).
+`near <city>` names the nearest prominent city within 80 km. States: looking (no
 answer yet), on the ground, in the air, last seen (more than 15 minutes ago,
 with the last position), and landed. Landed means it was seen on the ground
 after being airborne, or on the ground within 30 km of the destination. A
@@ -819,3 +823,15 @@ Repeated screens with identical requests share a fetch. Additional screen
 settings, retries and other applications can use more of each account's quota.
 These are delayed informational views. Check data licensing before displaying
 prices or schedules outside your own private installation.
+
+### Natural Earth maps and place names
+
+At build time only, [the basemap builder](../scripts/build_basemap.py) reads
+`https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_{scale}_{layer}.geojson`
+for scales `110m` and `50m` and layers `admin_0_countries`, `coastline`,
+`admin_0_boundary_lines_land`, `lakes` and `populated_places_simple`.
+These are static files, with no API key or published data-service quota.
+Use a local copy with `--source` for repeat builds. The [public-domain
+terms](https://www.naturalearthdata.com/about/terms-of-use/) and source files
+were checked on 2026-12-18. Display devices and browser maps use the bundled
+data and make no calls to Natural Earth or external tile providers.

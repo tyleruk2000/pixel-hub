@@ -48,6 +48,8 @@ HOT: Stops = ((0.0, (150, 156, 166)), (0.3, (176, 181, 190)), (1.0, (96, 102, 11
 DARK: RGB = (78, 84, 95)
 
 # Level of detail, in pixels per metre.
+LOD_FAR_WING = 180
+"""Minimum fuselage length (px) that resolves a pair of offset engine lips."""
 LOD_FAIRINGS = 8.0
 LOD_PAPER_FAIRINGS = 15.0
 LOD_BELLY = 4.5
@@ -93,24 +95,41 @@ def tones(colour: RGB) -> Stops:
 
 def draw(c: Canvas, p: Profile, accent: RGB) -> None:
     s = p.series
+    if c.px(p.length_m) >= LOD_FAR_WING:
+        _far_side(c, p)
     _fin(c, p, accent)
-    high = s.wing == "high"
+    if centre := g.tail_engine(p):
+        _nacelle(c, centre)
     _fuselage(c, p, accent)
-    if high:  # the wing sits on the crown; its nacelle hangs in front
-        _wing(c, p)
     if not s.t_tail:
         _blade(c, g.tailplane(p))
-    engine = g.prop_engine(p)
-    if engine is not None:
-        _prop_engine(c, engine)
-    pods = g.nacelles(p)
     if s.engines == "rear":
-        for pod in pods:
+        for pod in g.nacelles(p):
             _nacelle(c, pod)
-    if not high:
-        _wing(c, p)
-        for pod in pods if s.engines == "wing" else ():
+    _wing(c, p)
+    for engine in g.prop_engines(p):
+        _prop_engine(c, engine)
+    if s.engines == "wing":
+        for pod in g.nacelles(p):
             _nacelle(c, pod)
+
+
+def _far_side(c: Canvas, p: Profile) -> None:
+    """Muted, simplified structure, occluded by the airframe and near wing."""
+    shadow = ((0.0, (140, 153, 171)), (1.0, (84, 95, 112)))
+    part(c, g.wing(p, far=True).outline(), shadow)
+    if tip := g.winglet(p, far=True):
+        part(c, tip, shadow)
+    if p.engines == "wing":
+        for pod in reversed(g.nacelles(p, far=True)):
+            if pod.pylon:
+                part(c, pod.pylon, shadow)
+            part(c, pod.core(), shadow)
+            part(c, pod.cowl(), shadow)
+    for engine in reversed(g.prop_engines(p, far=True)):
+        part(c, engine.body, shadow)
+        part(c, engine.spinner, shadow)
+        propeller(c, engine.hub, engine.radius)
 
 
 def _blade(c: Canvas, surface: g.Surface) -> None:
@@ -164,7 +183,10 @@ def _fuselage(c: Canvas, p: Profile, accent: RGB) -> None:
     if fairing and c.ppm >= LOD_BELLY:  # its upper edge, over the skin
         top = [pt for pt in fairing if pt[1] < f.bottom - d * 0.035]
         c.stroke(top, INK if c.paper else PANEL, 0.8)
-    _cabin(c, p, accent)
+    if s.ramp:
+        _cargo(c, p)
+    else:
+        _cabin(c, p, accent)
     _cockpit(c, p)
     ink = INK if c.paper else PANEL
     if c.ppm >= LOD_PANELS:
@@ -199,6 +221,46 @@ def _fuselage(c: Canvas, p: Profile, accent: RGB) -> None:
         ],
         INK if c.paper else DARK,
     )
+
+
+def _cargo(c: Canvas, p: Profile) -> None:
+    """Ramp seam, loadmaster door, two small round windows and a gear fairing."""
+    f = g.frame(p)
+    d = f.depth
+    ink = INK if c.paper else EDGE
+    if c.px(d) < 16:  # noqa: PLR2004
+        return
+    seam = [
+        (f.tail * 0.31, -d * 0.05),
+        (f.tail * 0.72, d * 0.12),
+        (f.tail * 0.80, d * 0.17),
+        (f.tail * 0.82, d * 0.46),
+    ]
+    c.stroke(seam, ink)
+    x = f.length - f.nose - d * 0.29
+    if c.px(d) >= 28:  # noqa: PLR2004
+        c.stroke(_rounded(x, -d * 0.18, x + d * 0.19, d * 0.22, d * 0.04), ink, closed=True)
+        # Aft jump door and a panel split above the main landing gear.
+        aft = f.tail * 0.87
+        c.stroke(
+            _rounded(aft - d * 0.11, -d * 0.18, aft + d * 0.11, d * 0.25, d * 0.03),
+            ink,
+            closed=True,
+        )
+        wing = g.wing(p)
+        mid = wing.root_le[0] - wing.root_chord * 0.5
+        c.stroke(
+            [
+                (mid - d * 0.45, d * 0.25),
+                (mid + d * 0.45, d * 0.25),
+                (mid + d * 0.54, d * 0.42),
+                (mid - d * 0.54, d * 0.42),
+            ],
+            ink if c.paper else PANEL,
+            closed=True,
+        )
+    for cx in (x + d * 0.095, f.tail * 0.87):
+        c.ellipse(cx, -d * 0.10, d * 0.033, d * 0.033, INK if c.paper else GLASS)
 
 
 def _door_xs(p: Profile, width: float) -> list[float]:
@@ -311,6 +373,8 @@ def _cockpit(c: Canvas, p: Profile) -> None:
         "smooth": (0.74, 0.34, 0.05, 0.21),
         "sharp": (0.82, 0.44, 0.05, 0.21),
     }[style]
+    if s.ramp:
+        aft, front, inset, sill = 0.91, 0.32, 0.075, 0.18
     if s.decks > 1:  # a flight deck between the two cabin decks
         aft, front, inset = 0.62, 0.3, 0.2
     xa, xf = f.length - n * aft, f.length - n * front
@@ -342,7 +406,7 @@ def _cockpit(c: Canvas, p: Profile) -> None:
         c.fill(glass, INK)
     else:
         c.shade(glass, ((0.0, (58, 70, 88)), (1.0, GLASS)))
-    if c.ppm >= LOD_MULLIONS and c.px(xf - xa) >= 12:  # noqa: PLR2004
+    if (s.ramp or c.ppm >= LOD_MULLIONS) and c.px(xf - xa) >= 12:  # noqa: PLR2004
         skin = PAPER if c.paper else (224, 228, 234)
         for t in (0.36, 0.66):
             x = xa + (xf - xa) * t

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import recorded from "./fixtures/rich-simulated.json";
-import { mapPoints, mapView, toMapPixel, trackPath } from "./mapGeometry";
+import { mapPoints, mapView, toMapPixel, trackPath, waterPaths } from "./mapGeometry";
 
 describe("map positions", () => {
   it("reads the existing aircraft, APRS and Meshtastic position feeds", () => {
@@ -60,5 +60,17 @@ describe("map projection", () => {
     );
     const edge = trackPath([[180, 0], [-180, 0]]);
     expect(edge).toBe("M-180 0L-180 0");
+  });
+});
+
+describe("lake polygons", () => {
+  it("closes lake and island outlines, including older maps with no water layer", () => {
+    expect(waterPaths({})).toEqual({ lakes: "", islands: "" });
+    expect(waterPaths({
+      lakes: [[[-87, 42], [-87, 45], [-86, 44]]],
+      islands: [[[-86.5, 43], [-86.4, 43.1], [-86.5, 43.1]]],
+    })).toEqual({
+      lakes: "M-87 -42L-87 -45L-86 -44Z", islands: "M-86.5 -43L-86.4 -43.1L-86.5 -43.1Z",
+    });
   });
 });

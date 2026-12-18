@@ -118,7 +118,7 @@ def facts(st: Status, ctx: RenderContext, units: Units) -> tuple[list[str], list
         dep = st.departed_at or st.departs
         arr = st.landed_at or st.eta
         o = f"{_city(route.origin)}{(' ' + clock_text(dep, ctx)) if dep else ''}"
-        estimated = " est" if arr is not None and arr is st.eta else ""
+        estimated = " EST" if arr is not None and arr is st.eta else ""
         d = f"{_city(route.destination)}{(' ' + clock_text(arr, ctx)) if arr else ''}{estimated}"
         left.append(f"{o} → {d}")
     a = st.aircraft
@@ -135,9 +135,11 @@ def facts(st: Status, ctx: RenderContext, units: Units) -> tuple[list[str], list
             parts.append(
                 f"{kmh * MILES_PER_KM:,.0f} mph" if units == "imperial" else f"{kmh:,.0f} km/h"
             )
-        rate = a.vertical_rate_fpm or 0
+        rate = a.vertical_rate_fpm
         parts.append(
-            "climbing"
+            "--"
+            if rate is None
+            else "climbing"
             if rate >= LEVEL_FPM
             else "descending"
             if rate <= -LEVEL_FPM
@@ -370,14 +372,14 @@ def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:  # noqa:
             for i in range(0, len(rest) - 1, 2):
                 pen.line([rest[i], rest[i + 1]], later, 2.2 if paper else 1.5)
             for i, (px, py) in enumerate((pts[0], pts[-1])):
-                r = 4.5
+                obstacles.append(Rect(round(px) - 8, round(py) - 8, 17, 17))
                 if i == 0:
-                    pen.circle(px, py, r, fill=ink)
+                    pen.circle(px, py, 4.5, fill=ink)
                 else:
                     pen.circle(
                         px,
                         py,
-                        r + 1.5,
+                        6.0,
                         fill=style.background if paper else style.panel,
                         outline=ink,
                         width=2,
@@ -417,7 +419,7 @@ def _map(canvas: Canvas, style: Style, rect: Rect, st: Status) -> None:  # noqa:
                     size=size,
                     weight="semibold",
                 )
-                obstacles.append(box)
+                obstacles.append(box.inset(-3, -3))
     small = m.label_for(style) if paper else max(10, round(m.em * 0.6))
     draw_places(
         canvas,

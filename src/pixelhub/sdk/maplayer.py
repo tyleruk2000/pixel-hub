@@ -1,6 +1,6 @@
 """Drawing the bundled vector basemap (``sdk.basemap``) for a ``mapping`` view.
 
-``draw_basemap`` paints the sea, the land, coastlines and country borders inside a
+``draw_basemap`` paints sea, land, lakes, islands, coasts and country borders inside a
 rectangle, in either style: on colour screens dark land on a near-black sea with
 muted hairlines (anti-aliased, 3x supersampled); on paper, land as a light 1-bit
 dot tint (or plain) with hairline coasts and borders. The layer is cached per
@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageChops, ImageDraw
 
 from pixelhub.sdk.basemap import Scale, basemap
-from pixelhub.sdk.hires import cap, draw_text, width_of
-from pixelhub.sdk.labels import LabelRequest, place_labels
+from pixelhub.sdk.hires import cap, draw_text, weight_for, width_of
+from pixelhub.sdk.labels import LabelRequest, overlaps, place_labels
 from pixelhub.sdk.mapping import AzimuthalView, EquirectView, View, clip_polygon
 from pixelhub.sdk.screen import Rect
 from pixelhub.sdk.vector import Pattern, Pen, pattern_mask
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pixelhub.render import RGB, Canvas
-    from pixelhub.sdk.basemap import Ring
+    from pixelhub.sdk.basemap import Basemap, Ring
     from pixelhub.sdk.hires import Style
     from pixelhub.sdk.vector import Point
 
@@ -89,6 +89,36 @@ def _visible(points: Sequence[Point], w: float, h: float) -> bool:
     return max(xs) >= 0 and min(xs) <= w and max(ys) >= 0 and min(ys) <= h
 
 
+def _fill_land(
+    view: View,
+    size: tuple[int, int],
+    ss: int,
+    data: Basemap,
+    *,
+    ld: ImageDraw.ImageDraw,
+    dl: ImageDraw.ImageDraw,
+    look: MapLook,
+) -> None:
+    """Paint water over country polygons, then restore islands inside lakes."""
+    w, h = size
+    box = (-4.0, -4.0, w + 4.0, h + 4.0)
+    for polygons, fill in ((data.land, 255), (data.lakes, 0), (data.islands, 255)):
+        for ring in polygons:
+            for pts in _project(view, ring, w):
+                if not _visible(pts, w, h):
+                    continue
+                clipped = clip_polygon(pts, box)
+                if len(clipped) >= 3:  # noqa: PLR2004
+                    ld.polygon([(x * ss, y * ss) for x, y in clipped], fill=fill)
+                    if polygons is not data.land:
+                        # Trace the original shore, never the clipping rectangle.
+                        dl.line(
+                            [(x * ss, y * ss) for x, y in [*pts, pts[0]]],
+                            fill=(*look.coast, 255),
+                            width=ss,
+                        )
+
+
 @lru_cache(maxsize=12)
 def _layer(
     view: View, size: tuple[int, int], scale: Scale, look: MapLook, *, paper: bool
@@ -100,13 +130,7 @@ def _layer(
     land = Image.new("L", big)
     lines = Image.new("RGBA", big, (0, 0, 0, 0))
     ld, dl = ImageDraw.Draw(land), ImageDraw.Draw(lines)
-    box = (-4.0, -4.0, w + 4.0, h + 4.0)
-    for ring in data.land:
-        for pts in _project(view, ring, w):
-            if _visible(pts, w, h):
-                clipped = clip_polygon(pts, box)
-                if len(clipped) >= 3:  # noqa: PLR2004
-                    ld.polygon([(x * ss, y * ss) for x, y in clipped], fill=255)
+    _fill_land(view, size, ss, data, ld=ld, dl=dl, look=look)
     for layer, colour, width in ((data.borders, look.border, 1), (data.coast, look.coast, 1)):
         for ring in layer:
             for pts in _project(view, ring, w):
@@ -196,9 +220,14 @@ def draw_places(
     for place in basemap(scale).places:
         x, y = view.xy(place.latitude, place.longitude)
         if rect.x + 4 <= x <= rect.right - 4 and rect.y + 4 <= y <= rect.bottom - 4:
-            candidates.append((place.name, x, y))
+            dot = Rect(round(x) - 3, round(y) - 3, 7, 7)
+            if not any(overlaps(dot, box) for box in obstacles):
+                candidates.append((place.name, x, y))
     requests = [
-        LabelRequest(x, y, width_of(name, size) + 2, cap(size) + 4) for name, x, y in candidates
+        LabelRequest(
+            x, y, width_of(name, size, weight_for(style, size, "regular")) + 4, cap(size) + 8
+        )
+        for name, x, y in candidates
     ]
     dots = [Rect(round(x) - 2, round(y) - 2, 5, 5) for _, x, y in candidates]
     boxes = place_labels(requests, rect.inset(2, 2), gap=4, obstacles=[*obstacles, *dots])
@@ -209,6 +238,8 @@ def draw_places(
             pen.dot(x, y, 1.6 if not style.eink else 1.5, ink)
     for (name, _, _), box in shown:
         if box is not None:
-            draw_text(canvas, style, box.x + 1, box.y + 2 + cap(size), name, size=size, color=ink)
+            if style.eink:
+                canvas.rect(box.x, box.y, box.width, box.height, style.background, filled=True)
+            draw_text(canvas, style, box.x + 2, box.y + 3 + cap(size), name, size=size, color=ink)
             used.append(box)
     return used

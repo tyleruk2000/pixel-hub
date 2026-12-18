@@ -42,6 +42,8 @@ def test_anonymous_bundled_basemap(anonymous: TestClient, scale: str, max_size: 
         assert all(
             -180 <= lon <= 180 and -90 <= lat <= 90 for line in data[layer] for lon, lat in line
         )
+    assert len(data["lakes"]) > 10
+    assert bool(data["islands"]) == (scale == "50m")
     assert any(place[0] == "London" for place in data["places"])
 
 

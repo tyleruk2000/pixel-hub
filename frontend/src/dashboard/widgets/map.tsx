@@ -1,16 +1,17 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { mapPoints, mapView, toMapPixel, trackPath, type Coordinates, type MapPoint, type MapView } from "../mapGeometry";
+import { mapPoints, mapView, toMapPixel, trackPath, layerPath, waterPaths, type Lines, type MapPoint, type MapView } from "../mapGeometry";
 import { option, type WidgetProps } from "./context";
 import { useSize } from "./useSize";
 import "./map.css";
 
 type Scale = "110m" | "50m";
 type Place = readonly [name: string, longitude: number, latitude: number, rank: number];
-type Lines = readonly (readonly Coordinates[])[];
 
 interface BasemapPayload {
   readonly scale: Scale;
   readonly land: Lines;
+  readonly lakes?: Lines;
+  readonly islands?: Lines;
   readonly coast: Lines;
   readonly borders: Lines;
   readonly places: readonly Place[];
@@ -18,14 +19,11 @@ interface BasemapPayload {
 
 interface BasemapDrawing {
   readonly land: string;
+  readonly lakes: string;
+  readonly islands: string;
   readonly coast: string;
   readonly borders: string;
   readonly places: readonly Place[];
-}
-
-function layerPath(lines: Lines, closed = false): string {
-  const end = closed ? "Z" : "";
-  return lines.map((line) => `M${line.map(([lon, lat]) => `${lon} ${-lat}`).join("L")}${end}`).join("");
 }
 
 // All tiles on this page share the one fetch and path conversion for each scale.
@@ -41,6 +39,7 @@ function loadBasemap(scale: Scale): Promise<BasemapDrawing> {
       if (data.scale !== scale) throw new Error("Unexpected basemap scale");
       return {
         land: layerPath(data.land, true),
+        ...waterPaths(data),
         coast: layerPath(data.coast),
         borders: layerPath(data.borders),
         places: data.places,
@@ -186,6 +185,8 @@ function MapDrawing({ scale, points, track, view, notice }: {
             <g id={`${mapId}-base`}>
               {basemap && <>
                 <path className="w-map-land" d={basemap.land} />
+                <path className="w-map-water w-map-shore" d={basemap.lakes} />
+                <path className="w-map-land w-map-shore" d={basemap.islands} />
                 <path className="w-map-coast" d={basemap.coast} />
                 <path className="w-map-borders" d={basemap.borders} />
               </>}
