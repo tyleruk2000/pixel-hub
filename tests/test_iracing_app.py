@@ -21,8 +21,10 @@ from pixelhub.apps.iracing.model import (
     relative,
     short_name,
 )
+from pixelhub.integrations.simbridge.feed import SIM_BRIDGE
 from pixelhub.integrations.simbridge.protocol import IRacingSession, IRacingTelemetry
-from pixelhub.sdk import Preferences, RenderProfile
+from pixelhub.sdk import Preferences, RenderProfile, UpdateContext
+from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
 from tests.simreplay import SimReplay
 
@@ -235,3 +237,56 @@ def test_relative_wraps_around_the_lap() -> None:
     assert all(g is not None and g < 0 for g in gaps[me + 1 :])
     best = tel.value.lap_best_s or 0
     assert all(abs(g or 0) <= best / 2 for g in gaps)
+
+
+async def test_simulation_is_preserved_on_offline_restart(tmp_path: Path) -> None:
+    r = await replay(ON_TRACK)
+    stored = r.tester.storage.get("summary")
+    assert isinstance(stored, dict)
+    assert stored["simulated"] is True
+    offline = AppTester(
+        IRacingApp(IRacingConfig()), r.now, data={SIM_BRIDGE: None}, storage=r.tester.storage
+    )
+    await offline.start()
+    assert offline.app.state()["last_session"]["simulated"] is True
+    assert offline.app.state()["last_session"]["ended_at"] is None
+    for size, profile in [
+        ((792, 272), RenderProfile.EINK),
+        ((272, 792), RenderProfile.EINK),
+        ((128, 64), RenderProfile.MATRIX),
+    ]:
+        image = offline.render(*size, profile=profile).image
+        assert_golden(image, f"iracing_restored_{size[0]}x{size[1]}_{profile.value}", tmp_path)
+    await offline.stop()
+    del stored["simulated"]
+    offline.storage.set("summary", stored)
+    await offline.start()
+    assert offline.app.state()["last_session"]["track"] == stored["track"]
+    assert offline.app.state()["last_session"]["simulated"] is None
+
+
+async def test_yellow_flag_keeps_simulation_visible_across_profiles(tmp_path: Path) -> None:
+    r = await replay(YELLOW_ONSET + 1)
+    for size, profile in [((64, 32), RenderProfile.MATRIX), ((800, 480), RenderProfile.COLOUR)]:
+        image = r.tester.render(*size, profile=profile).image
+        assert_golden(image, f"iracing_yellow_{size[0]}x{size[1]}_{profile.value}", tmp_path)
+
+
+async def test_disconnect_records_one_end_time_and_new_session_clears_it() -> None:
+    r = await replay(ON_TRACK)
+    sub = r.tester.subscriptions[SIM_BRIDGE]
+    previous = sub.snapshot
+    assert previous is not None
+    sub.set(None)
+    later = r.now + timedelta(seconds=5)
+    await r.tester.app.update(UpdateContext(later, lambda: None))
+    stored = r.tester.storage.get("summary")
+    assert isinstance(stored, dict)
+    assert stored["ended_at"] == later.isoformat()
+    await r.tester.app.update(UpdateContext(later + timedelta(minutes=5), lambda: None))
+    assert r.tester.storage.get("summary") == stored
+    restart = later + timedelta(minutes=6)
+    sub.set(snapshot(previous.value, restart, simulated=False))
+    await r.tester.app.update(UpdateContext(restart, lambda: None))
+    assert r.tester.app.state()["last_session"]["ended_at"] is None
+    assert r.tester.app.state()["last_session"]["simulated"] is False

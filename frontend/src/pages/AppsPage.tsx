@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AppInfo, DisplayTarget } from "../api/types";
 import { Attribution, DataLine } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
-import { Loading, Notice, PageHeader, StatusTag, Toggle } from "../components/ui";
+import { Loading, Notice, PageHeader, StatusTag, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
@@ -15,6 +15,7 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
   const { resource, set } = useResource<AppInfo[]>(() => api.apps(), "apps", 20000);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<CategoryFilter>("all");
 
   useEffect(() => {
@@ -22,7 +23,7 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
   }, []);
 
   const apps = resource.data;
-  const sections = useMemo(() => (apps ? groupApps(apps, filter) : []), [apps, filter]);
+  const sections = useMemo(() => (apps ? groupApps(apps, filter, query) : []), [apps, filter, query]);
   const counts = useMemo(() => (apps ? categoryCounts(apps) : []), [apps]);
 
   const toggle = (app: AppInfo, enabled: boolean) => {
@@ -52,6 +53,17 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
       {resource.error && !apps && <Notice tone="error">{resource.error.message}</Notice>}
       {apps && (
         <>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="w-full sm:max-w-sm">
+              <TextInput type="search" aria-label="Find an app" placeholder="Find an app by name or description" value={query}
+                onChange={(event) => { setQuery(event.target.value); }} />
+            </div>
+            {(query || filter !== "all") && (
+              <button type="button" className="min-h-9 text-sm text-amber hover:underline" onClick={() => { setQuery(""); setFilter("all"); }}>
+                Clear filters
+              </button>
+            )}
+          </div>
           <div role="group" aria-label="Filter by category" className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
             <FilterChip active={filter === "all"} onClick={() => { setFilter("all"); }} label="All" count={apps.length} />
             {counts.map(({ category, count }) => (
@@ -66,6 +78,7 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
               />
             ))}
           </div>
+          {sections.length === 0 && <p role="status" className="py-4 text-sm text-ink-dim">No matching apps.</p>}
           {/* A board: small categories sit side by side; a category with more apps spans the row. */}
           <div className="grid gap-x-3 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
             {sections.map((section) => (
@@ -102,12 +115,12 @@ function FilterChip({ active, onClick, label, count }: { readonly active: boolea
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-xs border px-3 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors ${
+      className={`inline-flex h-10 shrink-0 sm:h-9 items-center gap-2 rounded-xs border px-3 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors ${
         active ? "border-amber-dim bg-panel-700 text-amber" : "border-hairline bg-panel-800 text-ink-dim hover:border-hairline-strong hover:text-ink"
       }`}
     >
       {label}
-      <span className={active ? "text-amber-dim" : "text-ink-faint"}>{count}</span>
+      <span className={active ? "text-amber" : "text-ink-faint"}>{count}</span>
     </button>
   );
 }

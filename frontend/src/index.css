@@ -22,11 +22,11 @@
   --color-hairline-strong: #3a4448;
 
   --color-ink: #d9ddd5;
-  --color-ink-dim: #959e98;
-  --color-ink-faint: #616a66;
+  --color-ink-dim: #aab3ae;
+  --color-ink-faint: #8c9892;
 
   --color-amber: #ffb000;
-  --color-amber-dim: #8a6100;
+  --color-amber-dim: #9e710d;
   --color-green: #5fd38a;
   --color-green-dim: #2d6b45;
   --color-red: #ff5b3a;
@@ -76,7 +76,7 @@
 /* Small upper-case label that reads as engraved into the panel. */
 @utility label-engraved {
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   line-height: 1;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;

@@ -270,7 +270,7 @@ class WorldClocksApp(MinutePage[WorldClocksConfig]):
             context=f"{reference:%a %d %b}".upper() if wide else f"{reference:%a %d}".upper(),
             footer=footer,
         )
-        rows = [self._row(c, hour_format) for c in cities]
+        rows = [self._row(c, hour_format, compact=not wide) for c in cities]
         style = _style(rows, body.width, body.height)
         page = page_index(ctx.now, self.config.page_seconds, style.pages)
         shown = rows[page * style.per_page : (page + 1) * style.per_page]
@@ -286,13 +286,16 @@ class WorldClocksApp(MinutePage[WorldClocksConfig]):
         if style.pages > 1:
             draw_page_dots(canvas, body.right - 1, body.y, style.pages, page)
 
-    def _row(self, city: CityTime, hour_format: int) -> list[Cell]:
+    def _row(self, city: CityTime, hour_format: int, *, compact: bool) -> list[Cell]:
         ink = self.config.home_color if city.home else TEXT
         offset = f"{city.day_offset:+d}" if city.day_offset else ""
+        # On the small matrix the day marker takes the place of the dot.
+        # Its colour still carries the local time of day.
+        marker = offset if compact and offset else DOT
         return [
-            Cell(DOT, sky_color(city.local.hour)),
+            Cell(marker, sky_color(city.local.hour)),
             Cell(city.label, ink),
-            Cell(offset, LABEL),
+            *([] if compact else [Cell(offset, LABEL)]),
             Cell(format_time(city.local, hour_format), ink),
         ]
 
@@ -318,6 +321,7 @@ def _style(rows: list[list[Cell]], width: int, height: int) -> _Style:
     no fewer than four letters unless even the smallest font needs it).
     """
     count = len(rows)
+    column_count = len(rows[0])
     fewest = -(-count // max(1, height // STYLES[-1][1]))
     for strict in (True, False):
         for pages in range(fewest, fewest + 2 if strict else fewest + 1):
@@ -326,10 +330,16 @@ def _style(rows: list[list[Cell]], width: int, height: int) -> _Style:
                 if per_page * row_height > height:
                     continue
                 font = load_font(name)
-                widths = [max(font.text_width(r[i].text or "") for r in rows) for i in range(4)]
+                widths = [
+                    max(font.text_width(r[i].text or "") for r in rows) for i in range(column_count)
+                ]
                 widths[0] += 1
+                # Separate "+1" from "08:47" by a visible character space. Without
+                # this gutter the offset reads like part of a three-digit hour.
+                if column_count == 4 and widths[2]:  # noqa: PLR2004
+                    widths[3] += max(0, font.text_width(" ") - gap)
                 usable = width - (3 if pages > 1 else 0)
-                spare = usable - widths[0] - sum(widths[2:]) - gap * 3
+                spare = usable - widths[0] - sum(widths[2:]) - gap * (column_count - 1)
                 clipped = widths[1] > spare
                 readable = spare >= font.text_width("MMMM") or name == STYLES[-1][0]
                 if clipped and (strict or not readable):

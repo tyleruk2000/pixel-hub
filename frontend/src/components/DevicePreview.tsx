@@ -90,7 +90,7 @@ export function DevicePreview({
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-3 py-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-faint">
         <span className="min-w-0 truncate">
           <span className={stream.link === "live" ? "text-green" : stream.link === "lost" ? "text-red" : "text-amber"}>
-            {stream.link === "live" ? "● Live" : stream.link === "lost" ? "● Lost" : "● Linking"}
+            {stream.link === "live" ? "● Connected" : stream.link === "lost" ? "● Lost" : "● Linking"}
           </span>
           {" · "}
           {hello?.app ?? "—"}

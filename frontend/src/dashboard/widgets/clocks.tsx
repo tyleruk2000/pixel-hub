@@ -158,14 +158,14 @@ function offsetLabel(minutes: number): string {
 export function WorldClocks({ widget, state }: WidgetProps) {
   const env = useEnv();
   const now = useServerNow(5000);
-  const cities = worldCities(state, stringList(widget.options, "zones"), env.zone);
+  const cities = worldCities(state, stringList(widget.options, "zones"), env.zone).slice(0, 6);
   if (cities.length === 0) return <p className="w-empty">Add cities in the World clocks app, or zones in this widget.</p>;
   const home = env.zone ?? "UTC";
   const homeOffset = zoneOffsetMinutes(now, home);
   const homeDay = clockParts(now, home).weekday;
   return (
     <div className="world">
-      {cities.slice(0, 6).map((city) => {
+      {cities.map((city) => {
         const p = clockParts(now, city.zone);
         const hour = hourText(p.hours, env.hourFormat);
         const diff = zoneOffsetMinutes(now, city.zone) - homeOffset;

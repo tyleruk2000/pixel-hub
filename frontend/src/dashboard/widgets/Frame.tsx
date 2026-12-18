@@ -4,7 +4,7 @@
  * makes every app usable on a dashboard before it has a native widget.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDisplayStream } from "../../hooks/useDisplayStream";
 import { frameRenderSize } from "../adapters";
 import { option, useEnv, type WidgetProps } from "./context";
@@ -15,7 +15,15 @@ export function AppFrame({ widget }: WidgetProps) {
   const { theme } = useEnv();
   const [box, size] = useSize();
   const wanted = look === "screen" ? frameRenderSize(size.width, size.height) : null;
-  const profile = wanted ? `${theme === "paper" ? "eink" : "lcd"}-${wanted.w}x${wanted.h}` : undefined;
+  const nextProfile = wanted ? `${theme === "paper" ? "eink" : "lcd"}-${wanted.w}x${wanted.h}` : undefined;
+  // A rotation briefly reports the old grid at the new viewport width. Keep
+  // scaling the last frame until the layout settles instead of opening a socket
+  // for each intermediate profile.
+  const [profile, setProfile] = useState<string>();
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setProfile(nextProfile); }, 120);
+    return () => { window.clearTimeout(timer); };
+  }, [nextProfile]);
   const ready = Boolean(widget.app) && (look === "led" || profile !== undefined);
   const stream = useDisplayStream({
     app: widget.app ?? undefined,

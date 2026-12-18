@@ -48,7 +48,7 @@ export function DevicesPage() {
             if (window.location.hash !== "#add-virtual") window.history.pushState(null, "", "#add-virtual");
             focusVirtualSetup();
           }}
-          className="inline-flex h-10 items-center rounded-xs border border-hairline bg-panel-800 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:border-hairline-strong hover:text-ink"
+          className="inline-flex h-10 items-center rounded-xs border border-amber-dim bg-amber/10 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-amber hover:border-amber hover:bg-amber/15"
         >
           Add virtual display
         </a>
@@ -150,6 +150,28 @@ function ago(iso: string | null, now: number): string {
   return iso ? `${formatAge(now - new Date(iso).getTime())} ago` : "—";
 }
 
+/** Show the panel's installed shape without starting a live preview. */
+function DisplayShape({ target, selected }: { readonly target: DisplayTarget; readonly selected: boolean }) {
+  const { native_width: w, native_height: h } = target.capabilities;
+  const sideways = target.settings.orientation % 180 !== 0;
+  const scale = Math.min(46 / (sideways ? h : w), 34 / (sideways ? w : h));
+  const width = (sideways ? h : w) * scale;
+  const height = (sideways ? w : h) * scale;
+  const paper = target.technology === "eink";
+  return (
+    <svg aria-hidden="true" viewBox="0 0 56 48" className={`mt-1 w-12 shrink-0 sm:w-16 ${selected ? "text-amber" : "text-ink-dim"}`}>
+      <g transform={`translate(${28 - width / 2} ${24 - height / 2})`}>
+        <rect x="-3" y="-3" width={width + 6} height={height + 6} rx="2" stroke="currentColor" fill="#151a1b" />
+        <rect width={width} height={height} fill={paper ? "#d9ddd5" : "#050607"} />
+        {Array.from({ length: 3 }, (_, i) => (
+          <path key={i} d={`M${width * 0.12} ${height * (0.25 + i * 0.25)}h${width * (i === 1 ? 0.75 : 0.48)}`}
+            stroke={paper ? "#151a1b" : "currentColor"} strokeWidth="1.6" strokeDasharray={target.technology === "led_matrix" ? "1.6 1.3" : undefined} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 function TargetRow({
   target,
   now,
@@ -162,23 +184,27 @@ function TargetRow({
   readonly playlistName: (id: string) => string;
 }) {
   const onLink = useLinkHandler();
+  const selected = useScreens().id === target.id;
   const t = target.telemetry;
   const device = target.kind === "device";
   const refresh = target.effective.mode === "pull" ? `${target.settings.refresh_interval_s} s poll` : target.effective.mode === "push" ? `${target.effective.max_frame_rate} fps` : "live";
   const brightness = target.effective.brightness;
   return (
-    <li className="surface rounded-sm">
+    <li className={`surface rounded-sm ${selected ? "ring-1 ring-amber-dim" : ""}`}>
       <div className="group flex min-w-0 flex-col gap-3 p-4">
         <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="truncate font-medium text-ink"><a href={`/devices/${target.id}`} onClick={onLink} className="hover:text-amber">{target.name}</a></h3>
+          <DisplayShape target={target} selected={selected} />
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words font-medium text-ink"><a href={`/devices/${target.id}`} onClick={onLink} className="hover:text-amber">{target.name}</a></h3>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-amber">{target.kind === "main" ? "Shared main output" : device ? "Physical display" : "Virtual display · browser"}</p>
             <p className="mt-0.5 truncate font-mono text-[11px] text-ink-faint">
-              {technologyLabel(target.technology)} · {resolutionLabel(target)} · {target.model}
-              {target.kind === "virtual" && " · virtual"}
+              {technologyLabel(target.technology)} · {resolutionLabel(target)}{device && ` · ${target.model}`}
             </p>
           </div>
-          {device ? <DeviceLamp status={target.status} /> : <span className="label-engraved text-ink-faint">{target.kind === "main" ? "Main" : "Virtual"}</span>}
+          <div className="flex flex-col items-end gap-2">
+            {selected && <span className="label-engraved text-amber">Selected</span>}
+            {device && <DeviceLamp status={target.status} />}
+          </div>
         </div>
         <dl className="grid grid-cols-2 gap-px bg-hairline font-mono text-[11px] sm:grid-cols-4">
           <Cell label="Showing" value={target.app ? appName(target.app) : "—"} tone="amber" />
@@ -198,7 +224,7 @@ function TargetRow({
             </>
           )}
         </dl>
-        <div className="flex flex-wrap gap-4 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 text-sm [&_a]:inline-flex [&_a]:min-h-9 [&_a]:items-center">
           <a href={`/devices/${target.id}`} onClick={onLink} aria-label={`Manage ${target.name}`} className="text-amber hover:underline">Manage</a>
           <a href={target.kind === "main" ? "/display/matrix" : emulatorPath(target.id)} target="_blank" rel="noreferrer" aria-label={`Preview ${target.name}`} className="text-ink-dim hover:text-ink">Preview ↗</a>
           <a href={`/automation?screen=${target.id}`} onClick={onLink} className="text-ink-dim hover:text-ink">Schedule</a>

@@ -89,12 +89,22 @@ test fails if those copies differ from a fresh export.
 ### A one-file Windows build
 
 `.github/workflows/sim-bridge.yml` runs the bridge's tests on Linux and
-Windows and builds `pixelhub-sim-bridge.exe` with PyInstaller as an artifact:
+Windows and builds `pixelhub-sim-bridge.exe` with PyInstaller. Keep the
+`notices/` folder alongside the executable when distributing the artifact.
+To reproduce the packaging steps in PowerShell 7 from `bridge/`, use a clean
+`dist/` directory and run the following commands.
 
 ```console
-> uv sync --project bridge --extra iracing --group build
-> uv run --project bridge pyinstaller --onefile --console --name pixelhub-sim-bridge bridge/src/pixelhub_bridge/__main__.py
+> uv sync --locked --no-dev --extra iracing --group build
+> uv run --no-sync pyinstaller --onefile --console --name pixelhub-sim-bridge --collect-submodules pixelhub_bridge --exclude-module zeroconf src/pixelhub_bridge/__main__.py
+> uv run --no-sync pyi-archive_viewer -b -r dist/pixelhub-sim-bridge.exe > build/modules.txt
+> uv run --no-sync python scripts/notices.py build/modules.txt dist
 ```
+
+The packaging check inspects the frozen imports, copies licence files from
+the build environment and checks the downloaded artifact against those
+originals. When adding a runtime dependency, update `scripts/notices.py`
+and inspect its licence and any bundled native components.
 
 The Windows test job and PyInstaller build passed on GitHub Actions on 2026-11-29
 (run 46320953866). This verifies tests and executable packaging, not operation with real simulators.
@@ -185,11 +195,10 @@ the server has it on (`https://` server URL, `wss://` stream).
 
 ## Licensing
 
-The bridge is MIT like PixelHub, and so are its dependencies: websockets
-(BSD-3-Clause), pyirsdk (MIT, optional) with PyYAML (MIT), zeroconf
-(LGPL-2.1, optional and never bundled), PyInstaller for the build
-(GPL-2.0 with its bootloader exception, which allows distributing the built
-program under any licence).
+The bridge itself is MIT. The Windows artifact carries the original notices
+for the bridge, Python, websockets (BSD-3-Clause), pyirsdk and PyYAML (MIT)
+and PyInstaller (including the bootloader exception and runtime hook terms).
+Optional zeroconf (LGPL-2.1) is excluded from the frozen executable.
 
 **SimConnect route.** The established Python wrapper, *Python-SimConnect*
 (PyPI `SimConnect` 0.4.26, last release 2020), is **AGPL-3.0**;

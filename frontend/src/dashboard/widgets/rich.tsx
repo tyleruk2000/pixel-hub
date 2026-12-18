@@ -132,11 +132,42 @@ function airDistance(distanceKm: number | null, units: AircraftData["units"]) {
   return units === "metric" ? reading(distanceKm, 1, " km") : reading(distanceKm / 1.852, 1, " nm");
 }
 
-function PlaneGlyph() {
-  return <svg className="w-plane-glyph" viewBox="0 0 84 86" aria-hidden="true">
-    <path d="M42 4c-3 0-5 5-5 12v17L6 53v7l31-11v19L25 77v5l17-5 17 5v-5l-12-9V49l31 11v-7L47 33V16c0-7-2-12-5-12Z" />
-    <path d="M42 14v56M13 55l24-13m10 0 24 13" />
-  </svg>;
+/** Original plan views. The source supplies a broad silhouette and ground track, not a heading. */
+function PlaneGlyph({ plane }: { readonly plane: Sighting }) {
+  const track = plane.track;
+  const label = track === null ? "--" : `${String(Math.round(track) % 360).padStart(3, "0")}°`;
+  let outline = "M50 19 69 73 50 63 31 73Z";
+  let detail = "M50 29V60";
+  switch (plane.silhouette) {
+    case "airliner":
+      outline = "M50 18q-4 1-4 10v13L20 58v5l26-9v15l-10 7v4l14-4 14 4v-4l-10-7V54l26 9v-5L54 41V28q0-9-4-10Z";
+      detail = "M50 26v45M25 59l21-11m8 0 21 11M34 48v-4h4v2m24 0v-2h4v4";
+      break;
+    case "light":
+      outline = "M46 26h8l1 12 26 2v8l-26 1-3 20 10 3v4H38v-4l10-3-3-20-26-1v-8l26-2Z";
+      detail = "M38 24h24M45 38h10M50 49v20";
+      break;
+    case "helicopter":
+      outline = "M50 23C37 23 36 54 47 58l2 16-7 1v3h16v-3l-7-1 2-16C64 54 63 23 50 23Z";
+      detail = "M29 24l42 42m0-42L29 66M39 35v19m22-19v19";
+      break;
+    case "military":
+      outline = "M50 18l6 24 20 22-1 4-19-7 6 16-12-5-12 5 6-16-19 7-1-4 20-22Z";
+      detail = "M50 28v40M37 54l7-2m12 0 7 2";
+  }
+  return <div className="w-plane-block" style={plane.accent ? { "--plane-accent": plane.accent } as CSSProperties : undefined}>
+    <svg className="w-plane-glyph" viewBox="0 0 100 100" role="img" aria-label={`Ground track ${label}`}>
+      {track !== null && <>
+        <circle cx="50" cy="50" r="39" fill="none" stroke="currentColor" opacity="0.55" strokeDasharray="0.8 6.01" strokeWidth="3" />
+        <text x="50" y="9" textAnchor="middle" fontSize="10" fill="var(--ink)">N</text>
+      </>}
+      <g transform={track === null ? undefined : `rotate(${track.toFixed(2)} 50 50)`}>
+        <path d={outline} />
+        <path d={detail} />
+      </g>
+    </svg>
+    <span aria-hidden="true">Track {label}</span>
+  </div>;
 }
 
 function AircraftCard({ plane, units }: { readonly plane: Sighting; readonly units: AircraftData["units"] }) {
@@ -145,7 +176,7 @@ function AircraftCard({ plane, units }: { readonly plane: Sighting; readonly uni
   const identity = [plane.airline, plane.type].filter(Boolean).join(" · ");
   return <div className="w-rich w-aircraft-card">
     <div className="w-aircraft-identity">
-      <div className="w-plane-block" style={plane.accent ? { "--plane-accent": plane.accent } as CSSProperties : undefined}><PlaneGlyph /></div>
+      <PlaneGlyph plane={plane} />
       <div className="w-aircraft-name">
         <div className="w-rich-kicker">Nearest aircraft</div>
         <strong className="w-rich-hero w-ellipsis">{plane.label ?? DASH}</strong>
@@ -258,8 +289,9 @@ export function AirportBoard({ state, widget }: WidgetProps) {
   const view = airportView(state, source);
   const direction = option(widget.options, "direction", "both");
   const singleDirection = direction === "arrivals" || direction === "departures" ? direction : null;
-  const [shown, setShown] = useState<Direction>("arrivals");
+  const [selected, setShown] = useState<Direction | null>(null);
   if (!view?.kind) return <Empty>{view?.problem ?? "Waiting for airport data"}</Empty>;
+  const shown = selected ?? (view.arrivals.length === 0 && view.departures.length ? "departures" : "arrivals");
   return <div className="w-rich w-airport">
     <div className="w-airport-heading">
       <strong>{view.code ?? DASH}</strong>

@@ -35,6 +35,7 @@ from pixelhub.sdk import (
     RenderProfile,
     UpdateContext,
 )
+from pixelhub.sdk.data import DataState
 from pixelhub.sdk.events import PriorityName
 from pixelhub.sdk.hires import style_for
 from pixelhub.sdk.page import next_minute
@@ -87,6 +88,8 @@ class IRacingApp(AppPlugin[IRacingConfig]):
         self._session_key: tuple[str, int | None] | None = None
         self._summary: Summary | None = None
         self._was_driving = False
+        self._session_active = False
+        self._finish: datetime | None = None
 
     # -- lifecycle -----------------------------------------------------------------------
 
@@ -115,18 +118,20 @@ class IRacingApp(AppPlugin[IRacingConfig]):
         tel = live.telemetry
         assert tel is not None  # noqa: S101 - _live checked it
         session = live.session
-        self._fuel.feed(tel.lap_completed, tel.fuel_l)
+        self._session_active = True
         key = (session.track_name, session.session_num) if session else None
         if key is not None and key != self._session_key:
             if self._session_key is not None:
                 self._fuel = FuelTracker()
             self._session_key = key
+            self._finish = None
             assert session is not None  # noqa: S101
             self._emit(
                 "iracing.session_start",
                 f"{session.session_type} at {session.track_name}",
                 detail=session.series_name or session.car_name or None,
             )
+        self._fuel.feed(tel.lap_completed, tel.fuel_l)
         if tel.on_track:
             self._emit(
                 "iracing.on_track",
@@ -151,7 +156,9 @@ class IRacingApp(AppPlugin[IRacingConfig]):
                     priority=FLAG_PRIORITY.get(flag.key, "normal"),
                     hold_s=15,
                 )
-        self._remember(live, tel, ctx.now if flag.key == "checkered" else None)
+        if flag.key == "checkered" and self._finish is None:
+            self._finish = ctx.now
+        self._remember(live, tel, self._finish)
 
     def _emit(
         self,
@@ -176,7 +183,9 @@ class IRacingApp(AppPlugin[IRacingConfig]):
     def _remember(self, live: IRacingView, tel: IRacingTelemetry, ended: datetime | None) -> None:
         session = live.session
         me = next((d for d in session.drivers if d.is_player), None) if session else None
+        snap = self._sub.snapshot if self._sub else None
         summary = Summary(
+            simulated=snap.simulated if snap else None,
             track=session.track_name if session else "",
             session_type=session.session_type if session else "",
             position=tel.position or None,
@@ -186,8 +195,12 @@ class IRacingApp(AppPlugin[IRacingConfig]):
             incidents=tel.incidents,
             irating=me.irating if me else None,
             licence=me.licence if me else "",
-            ended_at=ended or (self._summary.ended_at if self._summary else None),
+            ended_at=ended,
+            recorded_at=snap.fetched_at if snap else None,
         )
+        self._save_summary(summary)
+
+    def _save_summary(self, summary: Summary) -> None:
         if summary != self._summary:
             self._summary = summary
             if self._ctx is not None:
@@ -196,8 +209,13 @@ class IRacingApp(AppPlugin[IRacingConfig]):
 
     def _end_session(self, now: datetime) -> None:
         self._flag, self._flag_since, self._session_key = NONE, None, None
+        if not self._session_active:
+            return
+        self._session_active = False
+        self._finish = None
+        self._fuel = FuelTracker()
         if self._summary is not None and self._summary.ended_at is None:
-            self._summary = dataclasses.replace(self._summary, ended_at=now)
+            self._save_summary(dataclasses.replace(self._summary, ended_at=now))
 
     # -- state ---------------------------------------------------------------------------
 
@@ -264,13 +282,17 @@ class IRacingApp(AppPlugin[IRacingConfig]):
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         view = self._view(ctx)
         data = Freshness.of(self._sub, ctx.now)
+        if view is None and self._summary is not None:
+            # Disconnected screens show the saved session, which can have a
+            # different source from the current bridge subscription.
+            data = Freshness(DataState.OK, simulated=self._summary.simulated is True)
         if ctx.profile is RenderProfile.EINK:
             style = style_for(ctx)
-            hires.summary_page(canvas, ctx, style, self._summary, live=view is not None)
+            hires.summary_page(canvas, ctx, style, self._summary, data, live=view is not None)
             return
         if view is None:
             if ctx.profile is RenderProfile.COLOUR:
-                hires.idle(canvas, ctx, style_for(ctx), self._summary)
+                hires.idle(canvas, ctx, style_for(ctx), self._summary, data)
             else:
                 matrix.idle(canvas, ctx, self._summary, simulated=data.simulated)
             return
@@ -283,7 +305,7 @@ class IRacingApp(AppPlugin[IRacingConfig]):
             and ctx.now - self._flag_since < timedelta(seconds=FLAG_CARD_S)
             and ctx.profile is RenderProfile.MATRIX
         ):
-            matrix.flag_card(canvas, flag)
+            matrix.flag_card(canvas, flag, simulated=view.simulated)
             return
         page = self.page(ctx, view)
         if ctx.profile is RenderProfile.COLOUR:
@@ -351,6 +373,7 @@ def _flag_detail(tel: IRacingTelemetry) -> str:
 def _dump_summary(summary: Summary) -> dict[str, Any]:
     out = dataclasses.asdict(summary)
     out["ended_at"] = summary.ended_at.isoformat() if summary.ended_at else None
+    out["recorded_at"] = summary.recorded_at.isoformat() if summary.recorded_at else None
     return out
 
 
@@ -358,7 +381,10 @@ def _load_summary(raw: Any) -> Summary | None:  # noqa: ANN401 - stored JSON
     if not isinstance(raw, dict):
         return None
     try:
-        ended = raw.get("ended_at")
-        return Summary(**{**raw, "ended_at": datetime.fromisoformat(ended) if ended else None})
+        values = dict(raw)
+        for key in ("ended_at", "recorded_at"):
+            stamp = values.get(key)
+            values[key] = datetime.fromisoformat(stamp) if stamp else None
+        return Summary(**values)
     except (TypeError, ValueError):
         return None

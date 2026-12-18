@@ -9,6 +9,7 @@ import pytest
 from pixelhub.store import MIGRATIONS
 from pixelhub.store.database import connect, prepare_data_dir
 from tests.apiclient import complete_setup, hub_of, running
+from tests.devicekit import device_http, pair, ws_headers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,7 +87,20 @@ def test_upgrade_preserves_settings_and_secrets_without_a_login(
     path = prepare_data_dir(boot.data_dir)
     code_file = boot.data_dir / "setup-code"
     code_file.write_text("obsolete", encoding="utf-8")
+    # Exercise a real pairing, then copy its persisted rows into the pre-upgrade schema.
+    seed = make_boot(data_dir=boot.data_dir.parent / "seed")
+    with running(seed) as initial:
+        display, display_id = pair(initial, "eink-792x272", "Desk")
+    previous = connect(prepare_data_dir(seed.data_dir))
     db = connect(path, MIGRATIONS[:5])
+    db.executemany(
+        "INSERT INTO targets VALUES (?, ?, ?)", previous.execute("SELECT * FROM targets")
+    )
+    db.executemany(
+        "INSERT INTO device_tokens VALUES (?, ?, ?, ?, ?)",
+        previous.execute("SELECT * FROM device_tokens"),
+    )
+    previous.close()
     db.execute("INSERT INTO admin VALUES (1, 'obsolete', '2026-11-29T10:00:00+00:00')")
     db.execute("INSERT INTO secrets VALUES ('test.key', 'saved', '2026-11-29T10:00:00+00:00')")
     db.execute("INSERT INTO settings VALUES ('general', ?)", ('{"timezone":"Europe/London"}',))
@@ -99,6 +113,11 @@ def test_upgrade_preserves_settings_and_secrets_without_a_login(
         assert not code_file.exists()
         assert client.get("/api/settings/general").json()["timezone"] == "Europe/London"
         assert hub_of(client).store.secret("test.key") == "saved"
+        assert client.get(f"/api/targets/{display_id}").json()["name"] == "Desk"
+        with device_http(client) as panel:
+            config = panel.get("/api/device/v1/config", headers=ws_headers(display))
+            assert config.status_code == 200
+            assert config.json()["time"]["timezone"] == "Europe/London"
         assert client.get("/api/settings/secrets").json()[0]["name"] == "test.key"
         assert "saved" not in client.get("/api/settings/secrets").text
     db = connect(path)

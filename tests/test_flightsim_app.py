@@ -58,7 +58,7 @@ async def test_landing_card_and_events(tmp_path: Path) -> None:
     ]
     assert replay.events[-1].detail == "-142 FPM"
     assert replay.tester.app.state()["landing"]["fpm"] == -142
-    for w, h, profile in SIZES:
+    for w, h, profile in (*SIZES, (240, 536, RenderProfile.COLOUR)):
         canvas = replay.tester.render(w, h, profile=profile)
         assert_golden(canvas.image, f"flightsim_landing_{w}x{h}_{profile.value}", tmp_path)
     await replay.run_to(replay.recording.duration)

@@ -71,6 +71,7 @@ export function aircraftView(state: unknown) {
       return {
         label: text(row.callsign) ?? text(row.registration) ?? text(row.hex),
         airline: text(row.airline),
+        silhouette: text(row.silhouette),
         type: text(row.type_name) ?? text(row.type),
         accent: accent && /^#[0-9a-f]{6}$/i.test(accent) ? accent : null,
         altitudeFt: finite(row.altitude_ft),

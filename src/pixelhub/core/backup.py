@@ -46,14 +46,15 @@ INCLUDED = (
     "Every app's settings and whether it is enabled",
     "Displays and devices (names, settings, assignments)",
     "Data sources: live or simulated",
-    "MQTT, Home Assistant and custom source settings",
+    "MQTT, Home Assistant and custom sources, including URLs and plain header values",
     "Device discovery, public address, flasher link and HTTPS settings",
     "Browser screens and published dashboard layouts",
 )
 EXCLUDED = (
     "Management sessions and first-run status",
-    "API credentials, including the MQTT and broker passwords and the Home Assistant token",
-    "Webhook tokens: restored webhooks need a new token unless they exist here",
+    "Stored API credentials, MQTT and broker passwords and the Home Assistant token",
+    "Webhook tokens and tokens for push keys. Create new tokens on a new server.",
+    "Sim Bridge tokens. Reconnect each bridge on a new server.",
     "Device tokens: restored displays pair again",
     "Dashboard display links: make a new link for each wall screen",
     "HTTPS certificates and private keys",
@@ -103,7 +104,7 @@ class Backup(BaseModel):
     mqtt: MqttSettings | None = None
     homeassistant: HomeAssistantSettings | None = None
     custom_sources: CustomSources | None = None
-    """Webhook token hashes are always empty here."""
+    """Webhook and push token hashes are always empty here."""
     discovery: DiscoverySettings | None = None
     network: NetworkSettings | None = None
     tls: TlsSettings | None = None

@@ -8,7 +8,7 @@ test.describe("virtual matrix", () => {
   test("/display/matrix shows the frozen clock, LED for LED", async ({ page, consoleErrors, request }) => {
     await page.goto("/display/matrix");
     await expect(page.getByRole("img", { name: /LED matrix, 128 by 64 pixels, showing clock/ })).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "Live" })).toBeAttached();
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeAttached();
 
     const frame = await socketFrame(page);
     expect(frame).toMatchObject({ width: WIDTH, height: HEIGHT, app: "clock" });
@@ -52,7 +52,7 @@ test.describe("virtual matrix", () => {
     expect(new URL((await socketUrl).url()).searchParams.get("app")).toBe("testpattern");
 
     await expect(page.getByRole("img", { name: /showing testpattern/ })).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "Live" })).toContainText("testpattern");
+    await expect(page.getByRole("status").filter({ hasText: "Connected" })).toContainText("testpattern");
 
     const frame = await socketFrame(page, "testpattern");
     expect(frame.app).toBe("testpattern");

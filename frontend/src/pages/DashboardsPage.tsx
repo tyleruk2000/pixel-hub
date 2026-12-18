@@ -1,3 +1,4 @@
+import { TemplateThumb } from "../components/TemplateThumb";
 /** Dashboards: the list, templates to start from, import and export. */
 
 import { useMemo, useRef, useState } from "react";
@@ -224,27 +225,5 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
         </div>
       </div>
     </>
-  );
-}
-
-/** The first page's layout as a small schematic. */
-function TemplateThumb({ body }: { readonly body: DashboardBody }) {
-  const page = body.pages[0];
-  if (!page) return null;
-  return (
-    <svg viewBox={`0 0 120 ${page.rows * 10}`} className="w-full rounded-xs bg-black" aria-hidden="true" style={{ aspectRatio: `120 / ${page.rows * 10 + 0.01}` }}>
-      {page.widgets.map((w) => (
-        <rect
-          key={w.id}
-          x={w.landscape.x * 10 + 0.8}
-          y={w.landscape.y * 10 + 0.8}
-          width={w.landscape.w * 10 - 1.6}
-          height={w.landscape.h * 10 - 1.6}
-          rx="0.8"
-          className="fill-panel-800 stroke-hairline-strong"
-          strokeWidth="0.5"
-        />
-      ))}
-    </svg>
   );
 }

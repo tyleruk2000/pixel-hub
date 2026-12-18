@@ -30,7 +30,7 @@ function Sparkline({ values }: { readonly values: readonly number[] }) {
 }
 
 function timeText(iso: string | null, zone: string | null, format: 12 | 24): string {
-  if (!iso) return "--";
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "--";
   const p = clockParts(Date.parse(iso), zone);
   const h = hourText(p.hours, format);
   return `${h.text}:${String(p.minutes).padStart(2, "0")}${h.meridiem ?? ""}`;
@@ -43,23 +43,33 @@ export function SunMoon({ state }: WidgetProps) {
   if (!view) return <p className="w-empty">Set your location in Settings to see the sun and moon.</p>;
   const rise = view.sunrise ? Date.parse(view.sunrise) : null;
   const set = view.sunset ? Date.parse(view.sunset) : null;
-  const progress = rise !== null && set !== null ? Math.max(0, Math.min(1, (now - rise) / (set - rise))) : null;
+  const progress = rise !== null && set !== null && set > rise ? Math.max(0, Math.min(1, (now - rise) / (set - rise))) : null;
   const up = progress !== null && progress > 0 && progress < 1;
   const angle = Math.PI * (1 - (progress ?? 0));
   const sx = 50 + Math.cos(angle) * 42;
   const sy = 46 - Math.sin(angle) * 38;
-  const hours = view.dayLengthS === null ? null : view.dayLengthS / 3600;
+  const minutes = view.dayLengthS === null ? null : Math.round(view.dayLengthS / 60);
   const waxing = view.ageDays !== null ? view.ageDays < 14.77 : true;
   return (
     <div className="sun">
-      <svg className="w-svg sun-arc" viewBox="0 0 100 50" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-        <line x1="2" x2="98" y1="46" y2="46" stroke="var(--line-strong)" strokeWidth="0.6" />
-        <path d="M8 46 A42 38 0 0 1 92 46" fill="none" stroke="var(--line-strong)" strokeWidth="0.6" strokeDasharray="1.2 1.6" />
-        {up && (
-          <path d={`M8 46 A42 38 0 0 1 ${sx.toFixed(2)} ${sy.toFixed(2)}`} fill="none" stroke="var(--accent)" strokeWidth="1.1" />
+      <div className="sun-sky">
+        <svg className="sun-arc" viewBox="0 0 100 50" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+          <line x1="2" x2="98" y1="46" y2="46" stroke="var(--line-strong)" strokeWidth="0.6" />
+          <path d="M8 46 A42 38 0 0 1 92 46" fill="none" stroke="var(--faint)" strokeWidth="0.6" strokeDasharray="1.2 1.6" />
+          {up && (
+            <>
+              <path d={`M8 46 A42 38 0 0 1 ${sx.toFixed(2)} ${sy.toFixed(2)}`} fill="none" stroke="var(--accent)" strokeWidth="1.1" />
+              <circle cx={sx} cy={sy} r="3.5" fill="var(--accent)" />
+            </>
+          )}
+        </svg>
+        {view.illumination !== null && (
+          <div className="sun-phase">
+            <MoonDisc illumination={view.illumination} waxing={waxing} />
+            <span>{view.phase ?? "Moon"} · <b>{Math.round(view.illumination * 100)}%</b></span>
+          </div>
         )}
-        <circle cx={up ? sx : progress === 1 ? 92 : 8} cy={up ? sy : 46} r="3" fill={up ? "var(--accent)" : "var(--panel)"} stroke="var(--accent)" strokeWidth="0.8" />
-      </svg>
+      </div>
       <div className="sun-facts">
         <div>
           <span>Sunrise</span>
@@ -67,21 +77,12 @@ export function SunMoon({ state }: WidgetProps) {
         </div>
         <div>
           <span>Daylight</span>
-          <b>{hours === null ? "--" : `${Math.floor(hours)}h ${String(Math.round((hours % 1) * 60)).padStart(2, "0")}`}</b>
+          <b>{minutes === null ? "--" : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}`}</b>
         </div>
         <div>
           <span>Sunset</span>
           <b>{timeText(view.sunset, env.zone, env.hourFormat)}</b>
         </div>
-        {view.illumination !== null && (
-          <div className="sun-moon-row" title={view.phase ?? undefined}>
-            <MoonDisc illumination={view.illumination} waxing={waxing} size={34} />
-            <div>
-              <span>{view.phase}</span>
-              <b>{Math.round(view.illumination * 100)}%</b>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

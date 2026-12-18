@@ -59,3 +59,17 @@ it("reports absent timetable values without guessing a platform or estimated tim
   expect(markup).toContain(">--<");
   expect(markup).not.toContain("ON TIME");
 });
+
+it("plots the reported ground track and keeps its direction distinct from the observer's bearing", () => {
+  const card = tile("aircraft", "aircraft", simulated.aircraft, { view: "card" });
+  expect(card).toContain("Ground track 282°");
+  expect(card).toContain("rotate(282.05 50 50)");
+  const missing = tile("aircraft", "aircraft", { aircraft: [{ callsign: "TEST", bearing_deg: 123 }] }, { view: "card" });
+  expect(missing).toContain("Track --");
+  expect(missing).not.toContain("rotate(");
+});
+
+it("selects departures by default on compact boards when only departures are present", () => {
+  const card = tile("airport.board", "airport_board", { live: { departures: [{ callsign: "TEST" }] } });
+  expect(card).toContain('aria-pressed="true">Departures');
+});

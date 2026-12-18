@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import configparser
 import hashlib
 import json
 import os
@@ -164,6 +165,19 @@ def check_flasher(root: Path) -> None:
             raise ValueError(f"Missing flasher asset {name}")
 
 
+def firmware_args(project: Path) -> list[str]:
+    """Compile each board in the committed project, excluding host tests."""
+    config = configparser.ConfigParser(interpolation=None)
+    config.read_string(project.read_text(encoding="utf-8"))
+    args: list[str] = []
+    for section in config.sections():
+        if section.startswith("env:") and section != "env:native":
+            args.extend(("-e", section.removeprefix("env:")))
+    if not args:
+        raise ValueError("No firmware environments found")
+    return args
+
+
 def build_flasher(work: Path, stage: Path, revision: str) -> None:
     """Rebuild from the same commit as the UI, never from local firmware/dist."""
     archive = work / "boards.zip"
@@ -190,18 +204,7 @@ def build_flasher(work: Path, stage: Path, revision: str) -> None:
         "platformio==6.2.0",
         "pio",
         "run",
-        "-e",
-        "crowpanel-579-epaper",
-        "-e",
-        "crowpanel-50-hmi",
-        "-e",
-        "esp32s3-hub75",
-        "-e",
-        "esp32s3-hub75-octal",
-        "-e",
-        "matrixportal-s3-hub75",
-        "t-display-s3-amoled",
-        "esp32s3-ssd1306",
+        *firmware_args(work / "firmware" / "platformio.ini"),
     )
     run(
         work,

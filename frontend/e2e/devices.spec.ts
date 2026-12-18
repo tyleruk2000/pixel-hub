@@ -36,7 +36,7 @@ test("a virtual e-paper display previews in black and white", async ({ page }) =
   await page.getByLabel("Name").last().fill("E2E paper");
   await page.getByRole("button", { name: "Create virtual display", exact: true }).click();
   await expect(page.getByRole("heading", { name: "E2E paper" })).toBeVisible();
-  await expect(page.getByText("● Live")).toBeVisible();
+  await expect(page.getByText("● Connected")).toBeVisible();
   await expect(page.getByRole("img", { name: /E2E paper: clock, 792 by 272 pixels/ })).toBeVisible();
   // Two tones only: the page and the ink of a 1-bit display.
   await expect.poll(() => screenColours(page)).toEqual(["232,228,216", "32,33,36"]);

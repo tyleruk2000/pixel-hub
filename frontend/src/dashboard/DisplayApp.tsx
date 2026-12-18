@@ -239,7 +239,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
         <div className="dash-shell" data-dim={dim} style={drift.x || drift.y ? { transform: `translate(${drift.x}px, ${drift.y}px)` } : undefined}>
           {showHeader && (
             <header className="dash-head">
-              <span className="dash-lamp" data-link={snapshot.link} role="img" aria-label={snapshot.link === "live" ? "Live" : "Not connected"} />
+              <span className="dash-lamp" data-link={snapshot.link} role="img" aria-label={snapshot.link === "live" ? "Connected" : "Not connected"} />
               <span className="dash-head-name">{dashboard.name}</span>
               {pages.length > 1 && <span className="dash-head-page">{page.name}</span>}
               <span className="dash-head-spacer" />
@@ -254,7 +254,7 @@ function DashboardScreen({ dashboard, snapshot, params }: { readonly dashboard: 
               )}
             </header>
           )}
-          <main className="dash-stage" data-orientation={orientation} aria-label={page.name}>
+          <main key={page.id} className="dash-stage" data-orientation={orientation} aria-label={page.name}>
             <PageGrid page={page} orientation={orientation} sources={snapshot.sources} lastSeen={snapshot.lastSeen} appearance={dashboard.appearance} />
           </main>
         </div>

@@ -103,3 +103,24 @@ test("a SimBrief alias enables import only for its own screen and never fetches 
   await expect(page.getByRole("button", { name: /Import SimBrief/ })).toHaveCount(0);
   expect(actions).toEqual([]);
 });
+
+test("a selected display stays identifiable while finding apps and opening layout previews", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Station" } });
+  const { id } = await response.json() as { id: string };
+  await page.goto(`/devices?screen=${id}`);
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Manage Station" }) });
+  await expect(card.getByText("Selected", { exact: true })).toBeVisible();
+  await page.goto("/apps");
+  const search = page.getByRole("searchbox", { name: "Find an app" });
+  await search.fill(" UK_RaIL ");
+  await expect(page.locator('a[href="/apps/uk_rail"]')).toBeVisible();
+  await expect(page.locator('a[href="/apps/clock"]')).toHaveCount(0);
+  await search.fill("no-such-app");
+  await expect(page.getByText("No matching apps.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.locator('a[href="/apps/clock"]')).toBeVisible();
+  await page.goto("/dashboards");
+  await expect(page.getByRole("button", { name: /^Aviation/ }).locator("svg path").first()).toBeVisible();
+});

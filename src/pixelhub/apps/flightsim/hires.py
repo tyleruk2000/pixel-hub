@@ -11,7 +11,7 @@ from pixelhub.render import Align
 from pixelhub.sdk.data import DataState
 from pixelhub.sdk.hires import Metrics, cap, draw_fitted, draw_text, style_for
 from pixelhub.sdk.page import draw_page, draw_page_notice
-from pixelhub.sdk.panels import grid, stack, value_tile
+from pixelhub.sdk.panels import grid, panel, stack, value_tile
 from pixelhub.sdk.vector import Pen
 
 if TYPE_CHECKING:
@@ -45,23 +45,13 @@ def draw(canvas: Canvas, ctx: RenderContext, view: View, page: Page, card: Landi
         style,
         title="Landing" if card else TITLES[page],
         context=" · ".join(part for part in (view.callsign, view.phase) if part),
-        footer=source_name(view) + (" · Natural Earth" if page == "map" else ""),
+        footer=source_name(view) + (" · Natural Earth" if page == "map" and not card else ""),
         data=view.freshness,
         updated=view.fetched_at,
         status=style.signal(FLIGHT_CYAN),
     )
     if card:
-        peak = f"Peak {card.peak_g:.2f} g" if card.peak_g is not None else None
-        value_tile(
-            canvas,
-            style,
-            body,
-            "TOUCHDOWN VERTICAL SPEED",
-            number(card.fpm),
-            unit="FPM",
-            sub=peak,
-            color=style.signal(FLIGHT_CYAN),
-        )
+        _landing(canvas, style, body, m, card)
     elif view.source is None and view.plan is None:
         message = (
             "Flight signal lost"
@@ -78,6 +68,68 @@ def draw(canvas: Canvas, ctx: RenderContext, view: View, page: Page, card: Landi
     else:
         readings = systems(view) if page == "systems" else radios(view)
         _tiles(canvas, style, body, m, readings, columns=2 if m.tall else 3)
+
+
+def _landing(canvas: Canvas, style: Style, body: Rect, m: Metrics, card: Landing) -> None:
+    scene, readings = stack(body, [1.0, 1.25], gap=m.gap, vertical=m.tall)
+    _runway(canvas, style, panel(canvas, style, scene))
+    vertical, load = readings.rows(2, gap=m.gap)
+    value_tile(
+        canvas,
+        style,
+        vertical,
+        "TOUCHDOWN RATE",
+        number(card.fpm),
+        unit="FPM",
+        color=style.signal(FLIGHT_CYAN),
+    )
+    value_tile(
+        canvas,
+        style,
+        load,
+        "PEAK LOAD",
+        f"{card.peak_g:.2f}" if card.peak_g is not None else None,
+        unit="g",
+    )
+
+
+def _runway(canvas: Canvas, style: Style, rect: Rect) -> None:
+    """A fixed pictogram, independent of airframe, runway or recorded attitude."""
+    cx = rect.x + rect.width / 2
+    scale = min(rect.width, rect.height) / 100
+    horizon = rect.y + rect.height / 2 + 3 * scale
+    cyan = style.signal(FLIGHT_CYAN)
+
+    def p(x: float, y: float) -> tuple[float, float]:
+        return cx + x * scale, horizon + y * scale
+
+    with Pen(canvas, style, rect) as pen:
+        pen.line([p(-46, 0), p(46, 0)], style.border, scale * 0.5)
+        pen.polygon(
+            [p(-6, 0), p(6, 0), p(35, 37), p(-35, 37)],
+            fill=style.border,
+        )
+        for side in (-1, 1):
+            pen.line([p(side * 6, 0), p(side * 35, 37)], style.muted, 0.6 * scale)
+            for y in (2, 5, 10, 17, 26, 37):
+                pen.dot(*p(side * (8 + y * 0.9), y), scale * (0.35 + y / 50), cyan)
+            for x in (12, 16, 20, 24):
+                pen.line([p(side * x * 0.76, 25), p(side * x, 33)], style.text, scale * 1.6)
+        for y, length in ((3, 1.5), (7, 3), (14, 5), (24, 9)):
+            pen.line([p(0, y), p(0, y + length)], style.text, scale * 0.8)
+
+        # Rear view with swept wings, paired engines and extended main gear.
+        for side in (-1, 1):
+            pen.polygon(
+                [p(0, -15), p(side * 39, -21), p(side * 41, -24), p(side * 40, -19), p(0, -11)],
+                fill=style.text,
+            )
+            pen.circle(*p(side * 17, -12.7), 3.7 * scale, outline=style.text, width=scale)
+            pen.line([p(side * 7, -13), p(side * 7, -5)], style.muted, scale)
+            pen.line([p(side * 7, -6), p(side * 7, -3)], style.text, scale * 2.5)
+            pen.line([p(0, -22), p(side * 13, -24)], style.text, scale * 1.5)
+        pen.polygon([p(-2, -18), p(-0.6, -35), p(0.6, -35), p(2, -18)], fill=cyan)
+        pen.circle(*p(0, -15), scale * 6, fill=style.panel, outline=style.text, width=scale * 1.5)
 
 
 def _pfd(canvas: Canvas, style: Style, body: Rect, m: Metrics, view: View) -> None:

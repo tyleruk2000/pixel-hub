@@ -117,17 +117,17 @@ def _flag_strip(canvas: Canvas, view: View, style: Style, margin: int) -> Rect:
     if flag.key not in ("none", "green"):
         canvas.rect(strip.x, strip.y, strip.width, strip.height, flag.colour, filled=True)
         size = round(strip.height * 0.6)
-        draw_text(
+        draw_fitted(
             canvas,
             style,
             w // 2,
             strip.y + (strip.height + cap(size)) // 2,
-            flag.label,
+            flag.label + (" · SIM" if view.simulated else ""),
+            width=w - 2 * margin,
             size=size,
             color=flag.ink,
             weight="semibold",
             align=Align.CENTER,
-            tracking=0.08,
         )
     else:
         colour = GREEN if flag.key == "green" else style.faint
@@ -484,8 +484,18 @@ def session(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: 
         value_tile(canvas, style, rect, label, value, unit=unit, sub=sub)
 
 
-def idle(canvas: Canvas, ctx: RenderContext, style: Style, summary: Summary | None) -> None:
-    body = draw_page(canvas, ctx, style, title="iRacing", context="Sim bridge")
+def idle(
+    canvas: Canvas, ctx: RenderContext, style: Style, summary: Summary | None, data: Freshness
+) -> None:
+    body = draw_page(
+        canvas,
+        ctx,
+        style,
+        title="iRacing",
+        context="Last session" if summary else "Sim bridge",
+        data=data,
+        updated=(summary.ended_at or summary.recorded_at) if summary else None,
+    )
     if summary is None:
         draw_page_notice(
             canvas,
@@ -499,11 +509,27 @@ def idle(canvas: Canvas, ctx: RenderContext, style: Style, summary: Summary | No
 
 
 def summary_page(
-    canvas: Canvas, ctx: RenderContext, style: Style, summary: Summary | None, *, live: bool
+    canvas: Canvas,
+    ctx: RenderContext,
+    style: Style,
+    summary: Summary | None,
+    data: Freshness,
+    *,
+    live: bool,
 ) -> None:
     """E-paper: the session in a few calm numbers (refreshed at most once a minute)."""
-    title = "iRacing · live" if live else "iRacing · last session"
-    body = draw_page(canvas, ctx, style, title=title, context=summary.track if summary else "")
+    title = "iRacing · last session"
+    if live:
+        title = "iRacing · replay" if data.simulated else "iRacing · live"
+    body = draw_page(
+        canvas,
+        ctx,
+        style,
+        title=title,
+        context=summary.track if summary else "",
+        data=data,
+        updated=(summary.ended_at or summary.recorded_at) if summary and not live else None,
+    )
     if summary is None:
         draw_page_notice(
             canvas, style, body, "No session yet", ["Results appear here after you drive"]
@@ -514,7 +540,7 @@ def summary_page(
 
 def _summary(canvas: Canvas, style: Style, body: Rect, summary: Summary) -> None:
     m = Metrics.of(canvas.width, canvas.height)
-    left, right = stack(body, [0.4, 0.6], gap=m.gap, vertical=False)
+    left, right = stack(body, [0.4, 0.6], gap=m.gap, vertical=m.tall)
     pos = summary.class_position or summary.position
     inner = panel(canvas, style, left)
     draw_text(
@@ -553,7 +579,12 @@ def _summary(canvas: Canvas, style: Style, body: Rect, summary: Summary) -> None
             size=m.label_for(style),
             color=style.muted,
         )
-    tiles = grid(right, 2, 2, gap=m.gap)
+    tiles = grid(right, 2, 2, gap=m.gap * 2 if style.eink else m.gap)
+    if style.eink:
+        x = tiles[0].right + m.gap
+        y = tiles[0].bottom + m.gap
+        canvas.vline(x, right.y, right.height, style.border)
+        canvas.hline(right.x, y, right.width, style.border)
     value_tile(canvas, style, tiles[0], "Best lap", lap_time(summary.best_lap_s))
     value_tile(canvas, style, tiles[1], "Laps", str(summary.laps))
     value_tile(

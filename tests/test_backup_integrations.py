@@ -66,7 +66,10 @@ def test_contents_lists_what_is_left_out(make_boot: Callable[..., BootConfig]) -
         excluded = " ".join(contents["excluded"])
         for word in ("password", "credentials", "Webhook tokens", "Device tokens", "private keys"):
             assert word in excluded
+        assert "push keys" in excluded
+        assert "Sim Bridge tokens" in excluded
         assert any("MQTT" in line for line in contents["included"])
+        assert any("plain header values" in line for line in contents["included"])
 
 
 def test_integrations_round_trip_without_secrets(

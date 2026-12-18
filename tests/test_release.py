@@ -90,3 +90,18 @@ def test_local_installer_rejects_missing_images_and_bad_checksums(tmp_path: Path
     (directory / "board.merged.bin").write_bytes(b"wrong image")
     with pytest.raises(ValueError, match="checksum"):
         check(tmp_path)
+
+
+def test_each_firmware_environment_has_its_own_selection_flag() -> None:
+    project = Path(__file__).parents[1] / "firmware" / "platformio.ini"
+    args = script["firmware_args"](project)
+    assert args[::2] == ["-e"] * 7
+    assert set(args[1::2]) == {
+        "crowpanel-579-epaper",
+        "crowpanel-50-hmi",
+        "esp32s3-hub75",
+        "esp32s3-hub75-octal",
+        "matrixportal-s3-hub75",
+        "t-display-s3-amoled",
+        "esp32s3-ssd1306",
+    }

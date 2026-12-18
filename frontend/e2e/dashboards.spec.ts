@@ -83,11 +83,23 @@ test("a display link opens the dashboard without a management session, until it 
   await expect(wall.getByRole("timer").first()).toHaveAttribute("aria-label", new RegExp(`^${FIXED_CLOCK_TEXT}`));
   await expect(wall.locator(".dash-head")).toHaveCount(0);
 
+  // A second viewer can join independently and must lose access even after a disconnect.
+  const tablet = await browser.newContext();
+  const portrait = await tablet.newPage();
+  await portrait.setViewportSize({ width: 390, height: 844 });
+  await portrait.goto(path);
+  await expect(portrait.getByRole("timer").first()).toBeVisible();
+  await tablet.setOffline(true);
   const revoked = await page.request.delete(`/api/dashboards/${id}/link`, { headers: { "Content-Type": "application/json" } });
   expect(revoked.status()).toBe(204);
   await expect(wall.getByText("This screen lost access to the dashboard.")).toBeVisible();
   await expect(wall.getByRole("timer")).toHaveCount(0);
   await wall.reload();
   await expect(wall.getByRole("heading", { name: "This screen cannot show the dashboard" })).toBeVisible();
+  await tablet.setOffline(false);
+  await portrait.reload();
+  await expect(portrait.getByRole("timer")).toHaveCount(0);
+  await expect(portrait.getByRole("heading", { name: "This screen cannot show the dashboard" })).toBeVisible();
+  await tablet.close();
   await anonymous.close();
 });

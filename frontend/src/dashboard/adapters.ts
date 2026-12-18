@@ -209,13 +209,12 @@ export function hourText(hours: number, format: 12 | 24): { text: string; meridi
 /** The UTC offset of `zone` at `ms`, in minutes. */
 export function zoneOffsetMinutes(ms: number, zone: string): number {
   const p = clockParts(ms, zone);
-  const asUtc = Date.UTC(2000, 0, 1, p.hours, p.minutes);
   const utc = clockParts(ms, "UTC");
-  const utcMs = Date.UTC(2000, 0, 1, utc.hours, utc.minutes);
-  let diff = (asUtc - utcMs) / 60_000;
-  if (diff > 14 * 60) diff -= 24 * 60;
-  if (diff < -14 * 60) diff += 24 * 60;
-  return diff;
+  const diff = (p.hours - utc.hours) * 60 + p.minutes - utc.minutes;
+  // Local dates can be a day ahead or behind UTC. Time alone is ambiguous
+  // at the date line (e.g. Sydney at UTC+11 vs an apparent UTC-13).
+  if (p.weekday === utc.weekday) return diff;
+  return diff < 0 ? diff + 1440 : diff - 1440;
 }
 
 export interface WorldCity {

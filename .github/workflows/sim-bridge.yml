@@ -1,8 +1,7 @@
 name: Sim bridge
 
 # The PixelHub Sim Bridge (bridge/): its tests on Linux and Windows, and a
-# one-file Windows build as an artifact. The Windows build has not been run by
-# the authors yet (see docs/sim-bridge.md, "Verified and unverified").
+# one-file Windows build with its original licence notices alongside.
 
 on:
   push:
@@ -38,8 +37,8 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests scripts
+      - run: uv run ruff format --check src tests scripts
       - run: uv run mypy
       - run: uv run pytest
 
@@ -59,15 +58,32 @@ jobs:
         with:
           python-version: "3.11"
           enable-cache: true
-      - run: uv sync --locked --extra iracing --group build
+      - run: uv sync --locked --no-dev --extra iracing --group build
       - name: PyInstaller
         run: >
-          uv run pyinstaller --onefile --console --name pixelhub-sim-bridge
-          --collect-submodules pixelhub_bridge src/pixelhub_bridge/__main__.py
+          uv run --no-sync pyinstaller --onefile --console --name pixelhub-sim-bridge
+          --collect-submodules pixelhub_bridge --exclude-module zeroconf
+          src/pixelhub_bridge/__main__.py
       - name: Smoke test
         run: dist/pixelhub-sim-bridge.exe --version
+      - name: Check frozen modules and collect the original notices
+        run: |
+          uv run --no-sync pyi-archive_viewer -b -r dist/pixelhub-sim-bridge.exe > build/modules.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run --no-sync python scripts/notices.py build/modules.txt dist
       - uses: actions/upload-artifact@v5
         with:
           name: pixelhub-sim-bridge-windows
-          path: bridge/dist/pixelhub-sim-bridge.exe
+          path: bridge/dist/
           if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        with:
+          name: pixelhub-sim-bridge-windows
+          path: bridge/build/downloaded
+      - name: Verify the downloaded executable and licence texts
+        run: |
+          uv run --no-sync python scripts/notices.py build/modules.txt build/downloaded --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash dist/pixelhub-sim-bridge.exe).Hash -ne (Get-FileHash build/downloaded/pixelhub-sim-bridge.exe).Hash) {
+            throw "The downloaded executable differs from the build"
+          }

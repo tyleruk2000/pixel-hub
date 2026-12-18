@@ -111,33 +111,43 @@ def _map(canvas: Canvas, style: Style, rect: Rect, page: RadioPage) -> None:
     plot = Polar.fit(rect, inset=m.gap)
     polar_grid(canvas, style, plot, [(0.5, page.ring_labels[0]), (1.0, page.ring_labels[1])])
     size = m.label_for(style) if style.eink else m.small
-    requests: list[LabelRequest] = []
+    # Reserve the compass and the two lower-right captions drawn by polar_grid.
+    obstacles = [Rect(round(plot.cx) - size, round(plot.cy - plot.r) - size, 4 * size, 2 * size)]
+    for fraction, label in zip((0.5, 1.0), page.ring_labels, strict=True):
+        x, y = plot.xy(160, fraction)
+        obstacles.append(Rect(round(x), round(y), width_of(label, size, "semibold") + 6, size + 4))
+    obstacles.append(Rect(round(plot.cx) - 4, round(plot.cy) - 4, 9, 9))
+    contacts: list[tuple[MapPoint, float, float]] = []
     with Pen(canvas, style, rect) as pen:
         pen.dot(plot.cx, plot.cy, max(2.0, m.em / 6), style.text)
         for point in sorted(page.points, key=lambda p: p.strong):
             fraction = min(1.0, point.fix.km / page.range_km) if page.range_km > 0 else 1.0
             x, y = plot.xy(point.fix.bearing, fraction)
             radius = max(2.5, m.em / (4 if point.strong else 5.5))
+            # Every station is an obstacle, including those below the label limit.
+            pad = round(radius) + 1
+            obstacles.append(Rect(round(x) - pad, round(y) - pad, 2 * pad + 1, 2 * pad + 1))
+            contacts.append((point, x, y))
             colour = style.signal(point.colour)
             if style.eink and not point.strong:
                 pen.circle(x, y, radius, outline=style.text, width=1.5)
             else:
                 pen.dot(x, y, radius, colour)
-    labelled = list(page.points[:MAX_LABELS])
-    for point in labelled:
-        fraction = min(1.0, point.fix.km / page.range_km) if page.range_km > 0 else 1.0
-        x, y = plot.xy(point.fix.bearing, fraction)
-        requests.append(
-            LabelRequest(x, y, width_of(point.label, size, "semibold") + 2, cap(size) + 4)
-        )
-    boxes = place_labels(requests, rect, gap=max(3, m.gap // 2))
-    for point, box in zip(labelled, boxes, strict=True):
+    labelled = sorted(contacts, key=lambda item: not item[0].strong)[:MAX_LABELS]
+    requests = [
+        LabelRequest(x, y, width_of(point.label, size, "semibold") + 6, size + 4)
+        for point, x, y in labelled
+    ]
+    boxes = place_labels(requests, rect, gap=round(m.em / 4) + 3, obstacles=obstacles)
+    for (point, _, _), box in zip(labelled, boxes, strict=True):
         if box is None:
             continue
+        # Knock out grid lines behind the glyphs, especially on one-bit paper.
+        canvas.rect(box.x, box.y, box.width, box.height, style.panel, filled=True)
         draw_text(
             canvas,
             style,
-            box.x + 1,
+            box.x + 3,
             box.y + cap(size) + 2,
             point.label,
             size=size,

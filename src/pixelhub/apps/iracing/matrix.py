@@ -15,7 +15,18 @@ from pixelhub.apps.iracing.model import (
 )
 from pixelhub.render import Align, load_font
 from pixelhub.sdk import Cell, Column, Row, draw_frame, draw_notice
-from pixelhub.sdk.screen import ACCENT, ALERT, CAUTION, FAINT, GOOD, LABEL, TEXT, Rect
+from pixelhub.sdk.screen import (
+    ACCENT,
+    ALERT,
+    CAUTION,
+    FAINT,
+    GOOD,
+    LABEL,
+    SIM,
+    TEXT,
+    Rect,
+    draw_tag,
+)
 from pixelhub.sdk.widgets import draw_rows, draw_table, page_index
 
 if TYPE_CHECKING:
@@ -127,6 +138,8 @@ def dash(canvas: Canvas, ctx: RenderContext, view: View) -> None:
     last = lap_time(tel.lap_last_s)
     canvas.text(right, 50, last or "", small, LABEL, align=Align.RIGHT)
     delta_bar(canvas, Rect(2, 59, canvas.width - 4, 3), delta)
+    if view.simulated:
+        draw_tag(canvas, 16, 43, "SIM", SIM)
 
 
 def _dash_small(canvas: Canvas, ctx: RenderContext, view: View) -> None:
@@ -155,9 +168,11 @@ def _dash_small(canvas: Canvas, ctx: RenderContext, view: View) -> None:
     )
     canvas.text(1, 23, delta_text(tel.delta_best_s) or "", tiny, _delta_colour(tel.delta_best_s))
     delta_bar(canvas, Rect(0, 29, canvas.width, 2), tel.delta_best_s)
+    if view.simulated:
+        draw_tag(canvas, right, 23, "SIM", SIM)
 
 
-def flag_card(canvas: Canvas, flag: FlagState) -> None:
+def flag_card(canvas: Canvas, flag: FlagState, *, simulated: bool) -> None:
     w, h = canvas.width, canvas.height
     if flag.key == "checkered":
         square = max(4, h // 8)
@@ -188,6 +203,8 @@ def flag_card(canvas: Canvas, flag: FlagState) -> None:
     else:
         ink = flag.ink
     canvas.text(w // 2, y + 2, label, font, ink, align=Align.CENTER)
+    if simulated:
+        draw_tag(canvas, w - 2, 3, "SIM", SIM)
 
 
 def _rows(canvas: Canvas, body: Rect, rows: list[Row]) -> None:

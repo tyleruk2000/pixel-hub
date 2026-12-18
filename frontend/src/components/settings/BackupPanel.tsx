@@ -61,8 +61,8 @@ export function BackupPanel({ onRestored }: { readonly onRestored: () => void })
   return (
     <Panel title="Backup & restore" id="backup">
       <p className="mb-4 text-sm leading-relaxed text-ink-dim">
-        One JSON file with every setting: display, automation, apps, displays, integrations and network. Secrets are
-        never in it. Restoring validates the whole file before it changes anything.
+        Back up your displays, apps, schedules and integrations in one JSON file. PixelHub leaves out stored
+        credentials and validates the whole file before restoring settings.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={showContents}>
@@ -109,6 +109,10 @@ export function BackupPanel({ onRestored }: { readonly onRestored: () => void })
           <Loading />
         ) : (
           <div className="grid gap-5 sm:grid-cols-2">
+            <p className="text-sm leading-relaxed text-ink sm:col-span-2">
+              <strong>Keep this file private.</strong> It includes your location, URLs and plain header values.
+              Use named credentials for secret headers and keep secrets out of URLs.
+            </p>
             <section aria-labelledby="backup-included">
               <h3 id="backup-included" className="label-engraved mb-2 text-green">Included</h3>
               <ul className="flex flex-col gap-1.5 text-sm text-ink-dim">
@@ -126,8 +130,8 @@ export function BackupPanel({ onRestored }: { readonly onRestored: () => void })
               </ul>
             </section>
             <p className="text-xs leading-relaxed text-ink-faint sm:col-span-2">
-              Backup format version {contents.version}. Older backups restore too; settings they do not have are left as
-              they are. To move everything, secrets included, copy the data directory while PixelHub is stopped.
+              Backup format version {contents.version}. Restoring an older backup leaves missing settings unchanged.
+              To move stored credentials too, stop PixelHub and copy the data directory securely.
             </p>
           </div>
         )}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from pixelhub.apps.iracing.model import (
@@ -66,6 +66,10 @@ class Summary:
     irating: int | None
     licence: str
     ended_at: datetime | None
+    simulated: bool | None = None  # summaries saved before source tracking
+    # Timestamp the sample that last changed a reading. Do not rewrite a
+    # stored summary just because another identical sample arrived.
+    recorded_at: datetime | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

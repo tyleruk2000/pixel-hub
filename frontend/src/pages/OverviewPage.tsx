@@ -308,6 +308,7 @@ const PROVIDER_NAMES: Readonly<Record<string, string>> = {
 function DataPanel({ overview }: { readonly overview: ProvidersOverview | null }) {
   const onLink = useLinkHandler();
   if (!overview || overview.providers.length === 0) return null;
+  const idle = overview.providers.filter((p) => !p.entries.length);
   const failing = overview.providers.filter((p) => p.entries.some((e) => e.state === "error")).length;
   return (
     <Panel
@@ -321,19 +322,21 @@ function DataPanel({ overview }: { readonly overview: ProvidersOverview | null }
       }
     >
       <ul className="divide-y divide-hairline">
-        {overview.providers.map((provider) => (
+        {overview.providers.filter((p) => p.entries.length).map((provider) => (
           <li key={provider.id} className="flex min-w-0 items-center justify-between gap-3 px-4 py-2.5">
             <span className="min-w-0 truncate text-sm text-ink-dim">{PROVIDER_NAMES[provider.id] ?? provider.id}</span>
-            {provider.entries.length > 0 ? (
-              <DataLine statuses={provider.entries} />
-            ) : (
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
-                Not used yet {provider.simulated && <SimBadge />}
-              </span>
-            )}
+            <DataLine statuses={provider.entries} />
           </li>
         ))}
       </ul>
+      {idle.length > 0 && (
+        <details className="border-t border-hairline px-4 text-sm text-ink-dim">
+          <summary className="cursor-pointer py-3 hover:text-ink">Unused sources ({idle.length})</summary>
+          <ul className="grid grid-cols-2 gap-2 pb-4 text-xs text-ink-faint">
+            {idle.map((provider) => <li key={provider.id}>{PROVIDER_NAMES[provider.id] ?? provider.id}</li>)}
+          </ul>
+        </details>
+      )}
       <p className="border-t border-hairline px-4 py-2 text-xs text-ink-faint">
         <a href="/settings#data" onClick={onLink} className="text-ink-dim underline-offset-4 hover:text-ink hover:underline">
           Live or simulated data →

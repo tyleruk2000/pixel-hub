@@ -66,56 +66,79 @@ export function WeatherHourly({ widget, state }: WidgetProps) {
   const points: WeatherHour[] = (view?.hourly ?? []).filter((h) => Date.parse(h.time) >= start).slice(0, Math.max(6, Math.min(48, hours)));
   if (!view || points.length < 2) return <p className="w-empty">Waiting for the forecast</p>;
   const { width, height } = size;
-  const left = 4;
-  const right = 6;
-  const top = Math.max(18, height * 0.1);
-  const axis = Math.max(16, height * 0.075);
-  const rainH = Math.max(10, (height - top - axis) * 0.22);
-  const plotBottom = height - axis - rainH - 6;
-  const temps = points.map((p) => p.temperature ?? NaN).filter(Number.isFinite);
+  const text = Math.round(Math.max(12, Math.min(21, height * 0.08)));
+  const axis = text * 1.4;
+  const rainH = Math.max(6, height * 0.17);
+  const plotBottom = height - axis - rainH - 5;
+  const top = Math.min(text * 1.5, plotBottom);
+  const left = Math.min(width / 5, text * 3.6);
+  const right = width - 8;
+  const x = (i: number) => left + i * (right - left) / (points.length - 1);
+  const runs: { i: number; value: number }[][] = [];
+  points.forEach(({ temperature }, i) => {
+    if (temperature === null) return;
+    if (i === 0 || points[i - 1]?.temperature === null) runs.push([]);
+    runs.at(-1)?.push({ i, value: temperature });
+  });
+  const temps = runs.flat().map(({ value }) => value);
   const lo = Math.min(...temps);
   const hi = Math.max(...temps);
+  const mid = (lo + hi) / 2;
   const span = Math.max(4, hi - lo);
-  const x = (i: number) => left + (i / (points.length - 1)) * (width - left - right);
-  const y = (t: number) => top + (1 - (t - (lo - span * 0.1)) / (span * 1.2)) * (plotBottom - top);
-  const line = points
-    .map((p, i) => (p.temperature === null ? null : `${x(i).toFixed(1)},${y(p.temperature).toFixed(1)}`))
-    .filter(Boolean)
-    .join(" L");
-  const every = width / points.length < 22 ? 6 : 3;
-  const text = Math.round(Math.max(11, Math.min(20, height * 0.055)));
-  const barW = Math.max(2, ((width - left - right) / points.length) * 0.55);
+  const y = (t: number) => top + (0.5 - (t - mid) / (span * 1.1)) * (plotBottom - top);
+  const spacing = (right - left) / (points.length - 1);
+  const every = [1, 2, 3, 4, 6, 8, 12, 24].find((step) => step * spacing >= text * 4) ?? points.length;
+  const barW = Math.min(16, Math.max(2, spacing * 0.6));
+  const range = temps.length ? `${round(lo)} to ${round(hi)}${view.unit}` : "--";
   return (
     <div ref={ref} className="w-fill">
       {width > 0 && (
-        <svg className="w-svg" width={width} height={height} role="img" aria-label={`Temperature ${round(lo)} to ${round(hi)}${view.unit} over the next ${points.length} hours`}>
+        <svg className="w-svg" width={width} height={height} role="img" aria-label={`Temperature ${range} and chance of rain over the next ${points.length} hours`}>
           <defs>
             <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
               <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <line className="chart-grid" x1={left} x2={width - right} y1={plotBottom} y2={plotBottom} />
-          <path d={`M${line} L${x(points.length - 1)},${plotBottom} L${x(0)},${plotBottom}Z`} fill={`url(#${gradient})`} />
-          <path className="chart-line" d={`M${line}`} />
-          {points.map((p, i) => {
-            const rain = p.rain ?? 0;
-            const h = (rain / 100) * rainH;
-            return <rect key={`r${p.time}`} className="chart-rain" x={x(i) - barW / 2} y={height - axis - h} width={barW} height={h} rx="1" />;
-          })}
-          {points.map((p, i) =>
-            i % every === 0 && p.temperature !== null ? (
-              <g key={`t${p.time}`}>
-                <circle cx={x(i)} cy={y(p.temperature)} r="2.4" fill="var(--panel)" stroke="var(--accent)" strokeWidth="1.5" />
-                <text className="chart-value" fontSize={text} x={x(i)} y={y(p.temperature) - text * 0.6} textAnchor={i === 0 ? "start" : "middle"}>
-                  {round(p.temperature)}°
-                </text>
-                <text className="chart-axis" fontSize={text * 0.9} x={x(i)} y={height - 2} textAnchor={i === 0 ? "start" : "middle"}>
-                  {i === 0 ? "Now" : hourLabel(p.time, env.zone, env.hourFormat)}
-                </text>
+          <text className="chart-value" x={0} y={text} fontSize={text}>{temps.length ? view.unit : "--"}</text>
+          <text className="chart-rain" x={0} y={height - axis} fontSize={text * 0.85}>Rain %</text>
+          <line className="chart-grid" x1={left} x2={right} y1={plotBottom} y2={plotBottom} />
+          {runs.map((run) => {
+            const first = run.at(0);
+            const last = run.at(-1);
+            if (!first || !last) return null;
+            if (run.length === 1) return <circle key={first.i} cx={x(first.i)} cy={y(first.value)} r="2.5" fill="var(--accent)" />;
+            const line = run.map(({ i, value }) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(" L");
+            return (
+              <g key={first.i}>
+                <path d={`M${line} L${x(last.i)},${plotBottom} L${x(first.i)},${plotBottom}Z`} fill={`url(#${gradient})`} />
+                <path className="chart-line" d={`M${line}`} />
               </g>
-            ) : null,
-          )}
+            );
+          })}
+          {points.map((p, i) => {
+            const h = p.rain === null ? null : (p.rain / 100) * rainH;
+            return (
+              <g key={p.time}>
+                {h !== null && (
+                  <rect className="chart-rain" x={x(i) - barW / 2} y={height - axis - h} width={barW} height={h} rx="1">
+                    <title>{`Rain ${p.rain}%`}</title>
+                  </rect>
+                )}
+                {i % every === 0 && (
+                  <g textAnchor={x(i) > width - text * 1.5 ? "end" : "middle"}>
+                    {p.temperature !== null && <circle cx={x(i)} cy={y(p.temperature)} r="2.5" fill="var(--panel)" stroke="var(--accent)" strokeWidth="1.5" />}
+                    <text className="chart-value" fontSize={text} x={x(i)} y={p.temperature === null ? text : y(p.temperature) - text * 0.5}>
+                      {p.temperature === null ? "--" : `${round(p.temperature)}°`}
+                    </text>
+                    <text className="chart-axis" fontSize={text * 0.9} x={x(i)} y={height - 2}>
+                      {i === 0 && Date.parse(p.time) <= now ? "Now" : hourLabel(p.time, env.zone, env.hourFormat)}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
         </svg>
       )}
     </div>
@@ -139,7 +162,8 @@ export function WeatherDays({ widget, state }: WidgetProps) {
           <span className="wx-day-name">{dayName(day.date, i)}</span>
           <WeatherIcon sky={day.sky} day className="wx-day-icon" />
           <span className="wx-day-temps">
-            {round(day.high)}°<span className="wx-day-low">{round(day.low)}°</span>
+            <span>{day.high === null ? "--" : `${round(day.high)}°`}</span>
+            <span className="wx-day-low">{day.low === null ? "--" : `${round(day.low)}°`}</span>
           </span>
           <span className="wx-day-rain">{day.rain !== null && day.rain >= 20 ? `${Math.round(day.rain)}%` : ""}</span>
         </div>

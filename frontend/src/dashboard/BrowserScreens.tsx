@@ -1,3 +1,4 @@
+import { useScreens } from "../hooks/useScreens";
 /** Named browser screens share published layouts, never device or dashboard credentials. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +35,7 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
   readonly screens: readonly BrowserScreen[];
   readonly onSelect: (id: string) => void;
 }) {
+  const { id: selectedId } = useScreens();
   const [editor, setEditor] = useState<BrowserScreen | "add" | null>(() => window.location.hash === "#add-browser" ? "add" : null);
   const [saved, setSaved] = useState("");
   const open = (edit: BrowserScreen | "add") => {
@@ -77,7 +79,7 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
       {screens.length > 0 && (
         <ul>
           {screens.map((screen) => (
-            <li key={screen.id} className="flex flex-wrap items-center gap-3 border-t border-hairline px-4 py-3">
+            <li key={screen.id} className={`flex flex-wrap items-center gap-3 border-t border-hairline px-4 py-3 ${screen.id === selectedId ? "ring-1 ring-inset ring-amber-dim" : ""}`}>
               <div className="min-w-0 flex-auto basis-48">
                 <button type="button" aria-label={`Select ${screen.name}`} className="max-w-full break-words text-left font-semibold text-ink hover:text-amber" disabled={!!editor} onClick={() => { onSelect(screen.id); }}>
                   {screen.name}
@@ -86,6 +88,7 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
                   {screen.group && <span className="text-ink-faint">{screen.group} · </span>}{screen.dashboard_name} · {screen.page_name}
                 </p>
               </div>
+              {screen.id === selectedId && <span className="label-engraved text-amber">Selected</span>}
               <OpenScreen screen={screen} />
               <Button size="sm" disabled={!!editor} onClick={() => { open(screen); }}>Edit</Button>
             </li>
