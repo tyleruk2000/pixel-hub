@@ -70,7 +70,7 @@ def warnings_for(b: dict) -> list[str]:
                 "Check the board before flashing (module marking and revision): " + short(c, 300)
             )
     rev = str(b.get("hardware_revision", ""))
-    if rev and rev != "unknown" and ("," in rev or " and " in rev or "V1" in rev):
+    if rev and rev != "unknown":
         out.append("Check your board revision: " + short(rev, 200))
     for lim in b.get("known_limitations") or []:
         if re.search(r"Wi-Fi radio|not recommend|warns|UF2 bootloader", lim):

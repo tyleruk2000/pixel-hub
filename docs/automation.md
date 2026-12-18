@@ -1,7 +1,11 @@
 # Automation: playlists, schedules, events, night mode and brightness
 
-Everything here is set on the **Automation** page of the web UI and stored as
-one settings document (`GET`/`PUT /api/automation`, see [api.md](api.md)).
+Select a screen in the header before opening **Automation**. For the main
+display, the server stores playlists, rules, events and brightness in
+[`/api/automation`](api.md). Paired and virtual screens can follow main
+or save their own weekly rules in their display assignment. Browser screens
+use [dashboard page rotation](dashboards.md).
+
 The scheduler (`pixelhub.scheduler`) decides what the main display shows,
 why, and how bright it is. It sleeps until the next thing it knows will
 change (a playlist step, a rule boundary, the end of an interruption, a
@@ -74,6 +78,8 @@ precedence; the status strip explains what is showing now.
 starts a Saturday/Sunday draft. Choose an app or a playlist and **Save and apply**.
 Creating a draft does not change the displays. Playlists set how long each app
 stays visible.
+
+![Hallway schedule with weekday rail departures and weekend weather](images/weekly-schedule.png)
 
 ### Give a screen its own week
 

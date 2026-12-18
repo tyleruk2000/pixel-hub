@@ -61,3 +61,11 @@ Windows, an app list and the current hardware status.
 - [Architecture and decisions](architecture.md) covers module boundaries, render sessions and design decisions.
 - [Development](development.md) covers setup, testing, golden images and Beads. [Frontend development](../frontend/README.md) · [Benchmarks](benchmarks.md)
 - [Credits](credits.md) covers artwork, fonts and inspiration. [Changelog](../CHANGELOG.md)
+
+## Release review
+
+- [Cross-feature checks](integration-audit.md) cover ten user journeys and their test evidence.
+- [Codebase health](code-health.md) includes architecture, measurements and release risks.
+- [Trust and dependencies](health-trust.md) describes management access, backup contents and packaging.
+- [Display review](display-review.md) compares matrix, e-paper and colour output.
+- [Checks that need the owner](owner-verification.md) lists bench tests, account checks and repository settings.

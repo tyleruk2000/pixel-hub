@@ -4,6 +4,10 @@
 
 ### Added
 
+- Search in Applications, display shape and selection cues in Devices, illustrated dashboard layouts and a shorter data-source summary.
+- Local music, fitness summaries, radio activity, Forza, infrastructure, uptime, energy, Wake-on-LAN, markets, feeds, mountains and space displays.
+- Experimental LilyGO AMOLED and SSD1306 builds, a local USB installer, offline signed manifest checks and a plugin template.
+
 - A screen selector for physical, virtual and browser displays. Each panel can have its own app settings, actions and weekly rotations. Shared changes are marked in the UI.
 - Dashboard maps and rotating stacks, Word clock and Time progress.
 - Native colour and e-paper layouts across the built-in catalogue.
@@ -22,6 +26,10 @@
 - Plugin SDK support for provider subscriptions, MQTT topic streams, actions and buffered per-app storage.
 
 ### Fixed
+
+- Mobile dashboard navigation, clipped forecasts and clocks, UTC offsets across midnight and aircraft headings.
+- Overlapping radio labels and world clock dates, simulated iRacing flags and restored race results.
+- Backup exclusions and release notices for the web UI, firmware and Windows bridge.
 
 - The virtual device preserves multiple frames received in a single packet and closes failed upgrades.
 - Windows startup now works without Unix identity APIs. Linux images and the Pi installer include the text shaping library for consistent layouts.

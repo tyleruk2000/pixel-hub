@@ -100,7 +100,16 @@ change settings without a password. Keep the default loopback address for
 local use. Before sharing with other devices, restrict network access to
 trusted clients. See [Security](SECURITY.md#scope-and-design-assumptions).
 
-![The management overview with the live display preview](docs/images/overview.png)
+For example, add a virtual display called **Hallway** in **Devices**. Select
+it in the header and open **Applications → UK rail departures**. Use **Set up
+rail API key** to store the shared Rail Data Marketplace key. Return to the
+app and save **WNT** for [Wandsworth Town](https://www.nationalrail.co.uk/stations/wandsworth-town/)
+on that display.
+In **Automation**, choose **Morning trains**, then **Weekend rule** and set
+the weekend app to Weather. Choose **Save and apply**. The other screens
+keep their own schedules. [Weekly planner](docs/automation.md#weekly-planner)
+
+![Hallway overview with a simulated train board and independent weekday and weekend rules](docs/images/overview.png)
 
 ## Display pages
 
@@ -128,8 +137,7 @@ on-screen controls update the URL so you can bookmark your settings.
 | `controls` | `0` hides the control bar entirely (kiosk) | `1` |
 | `w`, `h` | Framebuffer size requested from the server | server's |
 
-Example kiosk URL: `/display/matrix?controls=0&glow=1`. Displays → Display
-pages in the UI builds these links for you.
+Example kiosk URL: `/display/matrix?controls=0&glow=1`. **Main display** builds these links for you.
 Keyboard: `F` fullscreen, `G` grid, `S` screenshot, `+`/`-` zoom, `0` fit.
 
 The virtual matrix receives the server's RGB framebuffer. Browser tests

@@ -57,6 +57,9 @@ async function waitForServer() {
       .filter((card) => card.querySelector("esp-web-install-button") && ["planned", "unsupported"].includes(card.querySelector(".badge")?.textContent))
       .map((card) => card.dataset.board));
     check(!incorrect.length, `installable cards have supported catalogue status (${incorrect.join(", ") || "all"})`);
+    const amoled = page.locator('[data-board="lilygo-t-display-s3-amoled"]');
+    const revisions = await amoled.locator(".warn").allTextContents();
+    check(revisions.some((warning) => warning.includes("V2.0")), "LilyGO shows the supported AMOLED board revision");
     const matrixPortal = page.locator('[data-board="adafruit-matrixportal-s3"]');
     check(await matrixPortal.locator(".badge").textContent() === "experimental", "MatrixPortal S3 has experimental status");
     const cautions = await matrixPortal.locator(".warn").allTextContents();

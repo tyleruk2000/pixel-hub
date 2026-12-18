@@ -1,3 +1,4 @@
+import { RailSetup } from "./RailSetup";
 import { useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
 import type { AppInfo, DisplayTarget, TargetAppConfig } from "../api/types";
@@ -45,6 +46,7 @@ export function ConfigLoader({ target, app, onSaved }: {
   const [message, setMessage] = useState<Message>(null);
   if (!resource.data) return resource.error ? <Notice tone="error" className="mt-4">{resource.error.message}</Notice> : <Loading />;
   return <>
+    {app.id === "uk_rail" && <RailSetup local />}
     <TargetAppActions key={String(resource.data.inherited)} target={target} app={app} />
     <ConfigForm key={JSON.stringify(resource.data)} target={target} app={app} saved={resource.data} message={message} setMessage={setMessage} onSaved={(next) => { set(next); onSaved(); }} />
   </>;

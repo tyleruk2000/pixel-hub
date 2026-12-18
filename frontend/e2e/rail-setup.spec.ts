@@ -16,3 +16,21 @@ test("rail setup opens a named credential preset without exposing its value", as
   expect(JSON.stringify(records)).not.toContain("fixture-rail-key-not-real");
   await page.request.delete("/api/settings/secrets/rdm_ldb_api_key", { data: {} });
 });
+
+test("rail setup distinguishes screen stations from the shared key on both display editors", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const added = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Hall trains" } });
+  const { id } = await added.json() as { id: string };
+  const setup = page.getByRole("link", { name: "Set up rail API key" });
+  await page.goto(`/apps/uk_rail?screen=${id}`);
+  await expect(page.getByText(/WNT for Wandsworth Town/)).toBeVisible();
+  await expect(page.getByText(/API key and data mode are shared/)).toBeVisible();
+  await setup.click();
+  await expect(page.getByRole("region", { name: "API credentials" }).getByLabel("Name", { exact: true })).toHaveValue("rdm_ldb_api_key");
+  await page.goto(`/devices/${id}`);
+  await page.getByLabel("Application to configure").selectOption("uk_rail");
+  await expect(setup).toHaveAttribute("href", "/settings?credential=rdm_ldb_api_key#credentials");
+  await expect(page.getByText(/WNT for Wandsworth Town/)).toBeVisible();
+});

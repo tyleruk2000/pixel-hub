@@ -49,6 +49,14 @@ to a different private layout after reassignment. Screen names, groups and
 assignments are backed up, without tokens. When restoring an older backup,
 screens keep their assignments where the restored layouts still exist.
 
+## Choose a starting layout
+
+Open **Dashboards** and select a template. Each illustration follows the first
+page’s widget positions and theme. The symbols are diagrams. Open the screen
+to see its readings. **Blank** starts with one clock.
+
+![Dashboard templates with illustrated widget layouts](images/dashboard-templates.png)
+
 ## Model
 
 A dashboard has a name, a theme, an appearance (accent, density), display
@@ -134,6 +142,8 @@ while the pointer hovers over it or a finger is touching it. Its dots select
 a widget, and the Pause and Play buttons control automatic rotation.
 
 ## The designer
+
+![The Home dashboard in the editor with simulated weather and room readings](images/dashboard-designer.png)
 
 - A **live canvas**: the dashboard drawn at a real screen's resolution (Monitor
   16:9, Ultrawide 21:9, Tablet 4:3, ESP32 LCD 800×480, tablet, phone and

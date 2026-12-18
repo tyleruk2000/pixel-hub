@@ -218,12 +218,12 @@ def test_replace_moves_settings_to_a_new_pairing(client: TestClient) -> None:
     config_url = "/api/device/v1/config"
     first_config = old.http.get(config_url, headers=ws_headers(old)).json()
     override = client.put(
-        f"/api/targets/{old_id}/apps/uk_rail/config", json={"config": {"stations": ["WWR"]}}
+        f"/api/targets/{old_id}/apps/uk_rail/config", json={"config": {"stations": ["WNT"]}}
     )
     assert override.is_success
     device_config = old.http.get(config_url, headers=ws_headers(old)).json()
     assert device_config["config_version"] == first_config["config_version"]
-    assert "WWR" not in json.dumps(device_config)
+    assert "WNT" not in json.dumps(device_config)
     client.put(
         f"/api/targets/{old_id}",
         json={"name": "Kitchen", "group": "Ground", "settings": {"refresh_interval_s": 900}},
@@ -238,7 +238,7 @@ def test_replace_moves_settings_to_a_new_pairing(client: TestClient) -> None:
     assert approved["group"] == "Ground"
     moved = client.get(f"/api/targets/{approved['id']}/apps/uk_rail/config").json()
     assert moved["inherited"] is False
-    assert moved["config"]["stations"] == ["WWR"]
+    assert moved["config"]["stations"] == ["WNT"]
     assert [t["id"] for t in client.get("/api/targets").json()] == ["main", approved["id"]]
     del old
 
@@ -363,7 +363,7 @@ def test_rail_boards_share_matching_fetches_and_release_on_removal(client: TestC
     client.put("/api/settings/secrets/rdm_ldb_api_key", json={"value": "simulated"})
     first = add_virtual(client, "led-128x64")["id"]
     second = add_virtual(client, "led-128x64")["id"]
-    for target_id, stations in [(first, ["wwr"]), (second, ["WWR", "KGX"])]:
+    for target_id, stations in [(first, ["wnt"]), (second, ["WNT", "KGX"])]:
         base = f"/api/targets/{target_id}"
         response = client.put(
             base + "/apps/uk_rail/config", json={"config": {"stations": stations}}
@@ -500,12 +500,12 @@ def test_restore_validates_display_app_settings_before_changing_displays(
 ) -> None:
     first = add_virtual(client, "led-128x64")["id"]
     url = f"/api/targets/{first}/apps/uk_rail/config"
-    assert client.put(url, json={"config": {"stations": ["WWR"]}}).is_success
+    assert client.put(url, json={"config": {"stations": ["WNT"]}}).is_success
     backup = client.get("/api/settings/backup").json()
-    assert backup["targets"][0]["app_configs"]["uk_rail"]["stations"] == ["WWR"]
+    assert backup["targets"][0]["app_configs"]["uk_rail"]["stations"] == ["WNT"]
     assert client.delete(url, headers=JSON).json()["inherited"]
     assert client.post("/api/settings/restore", json=backup).is_success
-    assert client.get(url).json()["config"]["stations"] == ["WWR"]
+    assert client.get(url).json()["config"]["stations"] == ["WNT"]
     backup["targets"][0]["app_configs"]["uk_rail"]["stations"] = ["invalid"]
     restore = client.post("/api/settings/restore", json=backup)
     assert restore.status_code == 422
@@ -517,7 +517,7 @@ def test_restore_validates_display_app_settings_before_changing_displays(
         "uk_rail",
         "stations",
     ]
-    assert client.get(url).json()["config"]["stations"] == ["WWR"]
+    assert client.get(url).json()["config"]["stations"] == ["WNT"]
 
 
 @pytest.mark.parametrize("keep_target", [True, False])
@@ -527,7 +527,7 @@ def test_restore_serializes_concurrent_display_app_settings(
     hub = hub_of(client)
     target_id = add_virtual(client, "led-128x64")["id"]
     url = f"/api/targets/{target_id}/apps/uk_rail/config"
-    assert client.put(url, json={"config": {"stations": ["WWR"]}}).is_success
+    assert client.put(url, json={"config": {"stations": ["WNT"]}}).is_success
     backup = hub.backup()
     if not keep_target:
         backup = backup.model_copy(update={"targets": []})
