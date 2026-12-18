@@ -65,6 +65,7 @@ def test_builtins() -> None:
         "feed",
         "ai_usage",
         "markets",
+        "music",
         "radio_activity",
         "forza",
         "fitness",

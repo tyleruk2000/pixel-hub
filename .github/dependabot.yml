@@ -8,6 +8,14 @@ updates:
       python:
         patterns: ["*"]
 
+  - package-ecosystem: uv
+    directory: /bridge
+    schedule:
+      interval: weekly
+    groups:
+      bridge-python:
+        patterns: ["*"]
+
   - package-ecosystem: npm
     directory: /frontend
     schedule:

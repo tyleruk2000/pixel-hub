@@ -26,6 +26,7 @@ from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.mountains import MountainsApp
+from pixelhub.apps.music import MusicApp
 from pixelhub.apps.radio_activity import RadioActivityApp
 from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.space import SpaceApp
@@ -59,6 +60,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     FeedApp,
     AIUsageApp,
     MarketsApp,
+    MusicApp,
     RadioActivityApp,
     ForzaApp,
     FitnessApp,

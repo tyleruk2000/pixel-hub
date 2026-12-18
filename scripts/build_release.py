@@ -200,6 +200,8 @@ def build_flasher(work: Path, stage: Path, revision: str) -> None:
         "esp32s3-hub75-octal",
         "-e",
         "matrixportal-s3-hub75",
+        "t-display-s3-amoled",
+        "esp32s3-ssd1306",
     )
     run(
         work,

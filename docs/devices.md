@@ -205,3 +205,7 @@ The standard server wheel omits firmware images.
 Backups include every display's name, group, capabilities, settings and
 assignment and per-display app configurations, but never device tokens: after restoring onto a new server,
 devices pair again (choose **Replaces** to keep their settings).
+
+## Small OLED displays
+
+Check the [exact board revisions, wiring and test steps](additional-displays.md) before flashing. Both profiles are experimental.

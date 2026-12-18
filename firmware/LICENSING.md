@@ -11,6 +11,7 @@ A summary for users and contributors, not legal advice.
 | `src/app.cpp`, `src/main.cpp`, `src/board.h` | MIT |
 | `src/boards/crowpanel_579_epaper/` | MIT as written, but it links GxEPD2 (GPL-3.0): see below |
 | `src/boards/crowpanel_50_hmi/` | MIT (links LovyanGFX, MIT AND BSD-2-Clause) |
+| `src/boards/oled/` | MIT, uses Arduino Wire and ESP-IDF SPI. [LilyGO reference notice](src/boards/oled/THIRD_PARTY.md) |
 | `src/boards/hub75/` | MIT (links ESP32-HUB75-MatrixPanel-DMA, MIT) |
 | `web-flasher/`, `scripts/build_flasher_site.py` | MIT; the assembled site vendors ESP Web Tools (Apache-2.0) |
 | `test/`, `scripts/` | MIT |

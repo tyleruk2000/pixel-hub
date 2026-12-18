@@ -35,7 +35,8 @@ No board has been run by this project: everything here is `experimental` or
 | [Elecrow CrowPanel Advance 5.0"](elecrow-crowpanel-advance-50-hmi.yaml) | planned | push + pull | Different board from DIS07050H; revision-dependent backlight |
 | [Adafruit MatrixPortal S3](adafruit-matrixportal-s3.yaml) | experimental | push | Compiles. Flashing replaces the UF2 bootloader layout. HUB75 library warns of Wi-Fi problems |
 | [ESP32 Trinity](brian-lough-esp32-trinity.yaml) | planned | push | Original ESP32, not S3 |
-| [LilyGO T-Display-S3 AMOLED](lilygo-t-display-s3-amoled.yaml) | planned | push | D5 (AMOLED) |
+| [LilyGO T-Display-S3 AMOLED](lilygo-t-display-s3-amoled.yaml) | experimental | push + pull | 1.91-inch QSPI V2.0 only |
+| [ESP32-S3-DevKitC-1 + SSD1306](generic-esp32-s3-devkitc-ssd1306.yaml) | experimental | push + pull | N16R8 v1.1 with Adafruit #326 |
 | [M5Stack CoreS3](m5stack-cores3.yaml) | planned | push | |
 | [M5Stack M5Paper](m5stack-m5paper.yaml) | planned | pull | Original ESP32; 16-grey e-paper (GRAY4) |
 

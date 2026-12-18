@@ -1,13 +1,14 @@
 # Display firmware (ESP32)
 
 > **Status: compiles and passes host tests; not yet verified on hardware.**
-> All five board builds (`crowpanel-579-epaper`, `crowpanel-50-hmi`,
-> `esp32s3-hub75`, `esp32s3-hub75-octal`, `matrixportal-s3-hub75`) link and
+> All seven board builds (`crowpanel-579-epaper`, `crowpanel-50-hmi`,
+> `esp32s3-hub75`, `esp32s3-hub75-octal`, `matrixportal-s3-hub75`,
+> `t-display-s3-amoled`, `esp32s3-ssd1306`) link and
 > their logic is unit-tested on a PC against the protocol vectors, but nobody
 > has run any of them on a board yet. Pin assignments, panel timings and power
 > handling, button wake, partial refresh after deep sleep, backlight PWM,
 > touch and the WebSocket client come from the boards' documentation and the
-> libraries' source, not from a test on the board. Both catalogue entries
+> libraries' source, not from a test on the board. These catalogue entries
 > stay `experimental` until someone reports them working.
 
 The firmware in [`firmware/`](../firmware/) is the device side of the
@@ -21,6 +22,8 @@ server. One binary per board.
 | [Elecrow CrowPanel 5.0" HMI](../hardware/catalogue/elecrow-crowpanel-50-hmi.yaml) (DIS07050H, V1.0–V3.0) | `crowpanel-50-hmi` | push (pull fallback) | compiles, host-tested |
 | [ESP32-S3-DevKitC-1-N16R8 + HUB75 wiring](../hardware/catalogue/generic-esp32-s3-devkitc-hub75.yaml) | `esp32s3-hub75` | push (pull fallback) | compiles, host-tested |
 | [Waveshare ESP32-S3-RGB-Matrix](../hardware/catalogue/waveshare-esp32-s3-rgb-matrix.yaml), DevKitC-1-N32R16V | `esp32s3-hub75-octal` | push (pull fallback) | compiles, host-tested |
+| [LilyGO T-Display-S3 AMOLED V2.0](additional-displays.md) | `t-display-s3-amoled` | push + pull | 1.91-inch QSPI only, compiles and host-tested |
+| [DevKitC-1 N16R8 and SSD1306](additional-displays.md) | `esp32s3-ssd1306` | push + pull | Adafruit #326, compiles and host-tested |
 | [Adafruit MatrixPortal S3](../hardware/catalogue/adafruit-matrixportal-s3.yaml) | `matrixportal-s3-hub75` | push (pull fallback) | compiles, host-tested; library warns about Wi-Fi on this board |
 | [Brian Lough ESP32 Trinity](../hardware/catalogue/brian-lough-esp32-trinity.yaml) (original ESP32) | — | — | planned: does not fit the ESP32's RAM (see HUB75 section) |
 
@@ -136,8 +139,8 @@ copies to drift. They cover:
   backoff reset, dead-connection timeout), and the screens and orientation
   mapping.
 
-76 tests in five suites (`test_codec`, `test_json`, `test_logic`,
-`test_push`, `test_improv`). The push suite also covers switching the
+Host suites (`test_codec`, `test_json`, `test_logic`,
+`test_push`, `test_improv`, `test_oled_boards`). The push suite also covers switching the
 framebuffer to the server's `pixel_format` (RGB888 on HUB75) and the compact
 light-on-dark screens with the offline corner marker on 128×64; the Improv
 suite checks the device side against a C++ copy of the client logic in
@@ -372,8 +375,7 @@ next `welcome`.
 datasheet allows 20 kHz–1 MHz PWM on EN for dimming; the firmware uses 25 kHz
 PWM for `brightness` (config) and `set_brightness`. Not tried on the board;
 build with `-DPIXELHUB_BACKLIGHT_PWM=0` for on/off (any value > 0 = on).
-There is no screen-off schedule in config (N15); `brightness: 0` turns the
-backlight off.
+The server applies scheduled brightness. A value of zero turns the backlight off.
 
 **Local actions** (no usable buttons: BOOT is the pixel clock). Touch and
 hold the screen right after power-on: 5 s opens the Wi-Fi portal, 15 s does a

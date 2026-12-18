@@ -1026,3 +1026,48 @@ compared speed to the local velocity magnitude and lap time to elapsed
 milliseconds. [ForzaTelemetryReader](https://github.com/grimsi/ForzaTelemetryReader)
 also documents metres per second. No sample bytes or parser code are bundled.
 [Setup and live verification](forza.md) require the owner's game.
+
+### Now playing · local players
+
+[Now playing](music.md) reads an owner's [Home Assistant media player](https://developers.home-assistant.io/docs/core/entity/media-player/)
+via the shared connection (`/api/websocket`, event updates, or
+`GET /api/states/{entity_id}` every 30 s in fallback). Long-lived token in Settings.
+Owner-controlled limits and media rights apply. A local player can instead push
+to `POST /api/push/{id}` with a scoped `X-PixelHub-Token`. Only owner-provided
+inline pixel covers are accepted. There are no album image requests.
+
+Service review on 18 December 2026, **no direct requests implemented**.
+
+- [Spotify currently playing](https://developer.spotify.com/personal/documentation/web-api/reference/get-the-users-currently-playing-track)
+  uses `GET /v1/me/player/currently-playing` with OAuth scope
+  `user-read-currently-playing`. [Rate limits](https://developer.spotify.com/documentation/web-api/concepts/rate-limits)
+  include burst controls and unpublished quota buckets shared across personal apps.
+  HTTP 429 carries Retry-After. [Policy](https://developer.spotify.com/policy)
+  and [design rules](https://developer.spotify.com/documentation/design)
+  require official marks and links to the content.
+- [Last.fm recent tracks](https://www.last.fm/api/show/user.getRecentTracks)
+  uses `GET https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks` with
+  username and API key. [Terms](https://www.last.fm/api/tos) require a **paid
+  Pro account** for this use and limit ordinary access to small personal,
+  non-commercial projects, 2 requests/s averaged over five minutes and 50,000
+  requests/calendar month across the owner's accounts. They also require linked
+  attribution and separate artwork rights.
+
+The non-interactive panels cannot provide the required links. Permissions
+and account checks are tracked in ph-6o9. No streaming-service marks, account
+tokens, protected covers or playback sessions are used.
+
+### Independent Meshtastic gateway design
+
+[The optional gateway boundary](meshtastic-gateway.md) uses the existing
+[Meshtastic JSON topic](https://meshtastic.org/docs/software/integrations/mqtt/),
+`<root>/2/json/<channel>/<gateway-id>`, on an owner-managed MQTT broker.
+Use a TLS-verified read-only account scoped to selected topics. This is a
+push stream with the broker's limits and PixelHub's 64 KiB message limit.
+No hosted service, channel credentials or radio commands are involved.
+The [protobuf repository](https://github.com/meshtastic/protobufs) and
+[official Python client](https://github.com/meshtastic/python) use GPL-3.0
+and remain outside the PixelHub distribution. Confirm permission for all
+forwarded readings. Checked the official documentation and licence notices
+2026-12-18. The proposed JSON boundary passed a synthetic consumer test.
+No external gateway is bundled or live-tested.

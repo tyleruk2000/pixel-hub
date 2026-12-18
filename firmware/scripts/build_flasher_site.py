@@ -30,6 +30,8 @@ from pathlib import Path
 
 import yaml
 
+from firmware_notices import collect
+
 ROOT = Path(__file__).resolve().parents[2]
 FW = ROOT / "firmware"
 CATALOGUE = ROOT / "hardware" / "catalogue"
@@ -82,7 +84,7 @@ def warnings_for(b: dict) -> list[str]:
 
 
 def display_text(d: dict) -> str:
-    tech = {"eink": "E-paper", "lcd": "LCD", "led_matrix": "HUB75 LED matrix"}.get(
+    tech = {"oled": "OLED", "amoled": "AMOLED", "eink": "E-paper", "lcd": "LCD", "led_matrix": "HUB75 LED matrix"}.get(
         d.get("technology"), d.get("technology", "")
     )
     res = d.get("resolution", "unknown")
@@ -128,23 +130,7 @@ def write_licenses(out: Path, envs: list[str]) -> None:
     shutil.copy2(FW / "LICENSING.md", lic / "LICENSING.md")
     found = {"LICENSING.md": "Which licence each firmware image is under"}
     for env in envs:
-        libdeps = FW / ".pio" / "libdeps" / env
-        for src, name, what in [
-            (
-                libdeps / "LovyanGFX" / "license.txt",
-                "LovyanGFX-license.txt",
-                "LovyanGFX (MIT, BSD-2-Clause)",
-            ),
-            (libdeps / "GxEPD2" / "LICENSE", "GxEPD2-LICENSE.txt", "GxEPD2 (GPL-3.0)"),
-            (
-                libdeps / "ESP32 HUB75 LED MATRIX PANEL DMA Display" / "LICENSE.txt",
-                "ESP32-HUB75-MatrixPanel-DMA-LICENSE.txt",
-                "ESP32-HUB75-MatrixPanel-DMA (MIT)",
-            ),
-        ]:
-            if src.exists():
-                shutil.copy2(src, lic / name)
-                found[name] = what
+        found.update(collect(FW / ".pio" / "libdeps", env, lic))
     if (lic / "esp-web-tools-LICENSE.txt").exists():
         found["esp-web-tools-LICENSE.txt"] = f"ESP Web Tools {ESP_WEB_TOOLS_VERSION} (Apache-2.0)"
     items = "\n".join(

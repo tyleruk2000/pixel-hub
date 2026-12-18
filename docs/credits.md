@@ -76,3 +76,14 @@ the project's licence:
 avalanche ratings under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 PixelHub converts units, calculates wind chill and summarises active ratings.
 See [data sources](data-sources.md) for terms and update intervals.
+
+## OLED panel references
+
+- The LilyGO 1.91-inch V2.0 QSPI profile uses panel and wiring information
+  from [LilyGo-AMOLED-Series](https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/tree/1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4).
+  Copyright © 2023 TTGO. [MIT notice](../firmware/src/boards/oled/THIRD_PARTY.md).
+- The SSD1306 profile follows the [Solomon Systech datasheet](https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf)
+  and [Adafruit breakout documentation](https://learn.adafruit.com/monochrome-oled-breakouts/wiring-128x64-oleds).
+  The [Adafruit reference driver](https://github.com/adafruit/Adafruit_SSD1306)
+  was consulted for panel settings. Neither board links a third-party graphics
+  driver. Both use the Arduino core and ESP-IDF listed in [firmware licensing](../firmware/LICENSING.md).

@@ -471,11 +471,27 @@ void run() {
 
   board::init_inputs();
   g_store.load(g_settings);
-  board::display().begin(g_state.refresh.panel_known);
+  if (!board::display().begin(g_state.refresh.panel_known)) {
+    // The bus or framebuffer may not exist. Even display().sleep() is unsafe.
+    g_state.refresh.panel_known = false;
+    g_state.frame_etag[0] = '\0';
+    if (g_state.consecutive_failures < 0xFFFFFFFFu) ++g_state.consecutive_failures;
+    const uint32_t wait_s = failed_wake_sleep_s(g_state.consecutive_failures - 1, 300);
+    Serial.printf("[pixelhub] display initialization failed, retry in %u s\n",
+                  static_cast<unsigned>(wait_s));
+    save_wake_state(g_state);
+    g_clock.sleep_ms(wait_s * 1000u);
+    ESP.restart();
+    for (;;) {
+      delay(1000);
+    }
+  }
   screens().set_orientation(g_settings.has_config ? g_settings.config.orientation : 0);
   ap_name(g_ap_name, sizeof g_ap_name);
   fill_caps();
-  screens().set_led_style(g_caps.technology == Technology::LedMatrix);
+  screens().set_led_style(g_caps.technology == Technology::LedMatrix ||
+                          g_caps.technology == Technology::Oled ||
+                          g_caps.technology == Technology::Amoled);
   apply_brightness();
   queue_wake_buttons(reason);
 

@@ -117,15 +117,11 @@ messages are kept.
 
 **Deliberately not implemented:**
 
-- *The protobuf topic* (`…/2/e/…`, `ServiceEnvelope`, AES-CTR with the channel
-  key). Two blockers: PixelHub's MQTT client decodes every payload as JSON or
-  UTF-8 text for tiles, so binary payloads are not available to apps without a
-  platform change; and the Meshtastic protobuf definitions are GPL-3.0, so
-  generated code cannot be bundled in PixelHub. JSON output carries the same
-  decoded fields.
-- *A node's HTTP API or TCP port 4403*: both speak the protobuf `FromRadio`
-  stream (same licence question) and the TCP API is a single-client
-  interface; planned only if a permissively licensed decoder appears.
+- The SDK supports raw MQTT subscriptions. PixelHub keeps binary envelopes,
+  channel keys and GPL components outside the server. An independently
+  installed [owner-managed gateway](meshtastic-gateway.md) can supply a
+  limited JSON feed through a private MQTT broker.
+- Direct HTTP or TCP access to a radio remains outside this integration.
 
 **Verified** 2026-11-29 from meshtastic/firmware (`src/mqtt/MQTT.cpp`,
 `src/serialization/MeshPacketSerializer.cpp`), meshtastic/protobufs

@@ -11,6 +11,8 @@ export default defineConfig({
   build: {
     // Served by the Python package; see ADR-6 in docs/architecture.md.
     outDir: "../src/pixelhub/web/static",
+    // Vite collects notices from the modules that actually enter the bundle.
+    license: { fileName: "third-party-licenses.json" },
     emptyOutDir: true,
     target: "es2020",
   },

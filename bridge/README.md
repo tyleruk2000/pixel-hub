@@ -1,8 +1,10 @@
 # PixelHub Sim Bridge
 
-Streams iRacing and Microsoft Flight Simulator telemetry from a Windows gaming PC
+Streams iRacing, Forza Motorsport and Microsoft Flight Simulator telemetry from a Windows gaming PC
 to a PixelHub server. Setup, protocol, licensing and what has and has not been
-verified: [docs/sim-bridge.md](../docs/sim-bridge.md).
+verified are covered in the [Sim Bridge guide](../docs/sim-bridge.md).
+To receive [Forza Motorsport Dash](../docs/forza.md), include `forza` when
+setup asks for simulators. Direct and SimHub-forwarded UDP use local port 5300.
 
 ```console
 > uv sync --extra iracing                    # pyirsdk, for iRacing

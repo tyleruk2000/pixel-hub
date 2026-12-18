@@ -19,6 +19,7 @@ Windows, an app list and the current hardware status.
 - [Network and virtual displays](devices.md) covers pairing, app assignments, emulation and discovery.
 - [Automation](automation.md) covers playlists, time rules, brightness, night mode and event interruptions.
 - [HUB75 hardware](hardware.md) covers the reference build, parts, power and wiring.
+- [OLED and AMOLED wiring](additional-displays.md) · [Offline firmware signing and verification](signed-firmware.md)
 - [ESP32 firmware](firmware.md) covers board targets, builds, tests, flashing and first start. [Board catalogue](../hardware/catalogue/README.md) · [Firmware libraries](firmware-libraries.md)
 - [Display Protocol v1](display-protocol.md) specifies pairing, frames and input. [Schemas and test vectors](../protocol/README.md) · [Universal display design](universal-displays.md)
 
@@ -35,8 +36,10 @@ Windows, an app list and the current hardware status.
 - [Space](space.md) covers launches, aurora forecasts and solar activity.
 - [Fitness](fitness.md) covers local activity imports, weekly goals and race countdowns.
 - [Forza Motorsport](forza.md) covers Data Out and SimHub forwarding.
+- [Meshtastic gateway](meshtastic-gateway.md) describes the optional external JSON bridge.
 - [Radio activity](radio-activity.md) covers FT8, WSPR and spot feeds.
 - [Progress rings](progress-rings.md) explains ranges and missing readings on tiles.
+- [Now playing](music.md) covers local media players and owner-supplied artwork.
 - [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
 - [Word clock and Time progress](time-apps.md) use the local clock and time zone.

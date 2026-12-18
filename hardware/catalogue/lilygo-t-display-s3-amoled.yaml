@@ -1,15 +1,14 @@
-# Minimal planned entry: only facts verified from LilyGO's repository.
 id: lilygo-t-display-s3-amoled
 manufacturer: LilyGO
-model: T-Display-S3 AMOLED 1.91-inch
+model: T-Display-S3 AMOLED 1.91-inch QSPI
 sku: unknown
-hardware_revision: unknown
+hardware_revision: "V2.0"
 product_url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series
-status: planned
+status: experimental
 processor:
   soc: ESP32-S3
-  module: "ESP32-S3R8 (chip, not a module)"
-flash: 16 MB
+  module: ESP32-S3R8 (chip)
+flash: 16 MB (quad)
 psram: 8 MB (OPI)
 display:
   technology: amoled
@@ -20,22 +19,69 @@ display:
   interface: QSPI
   pixel_format: RGB565
 touch:
-  controller: "CST816 (touch version only)"
+  controller: "CST816 on the touch variant only, disabled in this firmware"
   type: capacitive
+  bus: I2C
+buttons:
+  - BOOT (active low, local recovery only)
 gpio_mapping:
-  source: LilyGO repository pin tables
+  source: LilyGO T-Display-S3 AMOLED pinout and RM67162_AMOLED in LilyGo_AMOLED.h
   schematic: unknown
   pins:
+    qspi_d0: 18
+    qspi_d1: 7
+    qspi_d2: 48
+    qspi_d3: 5
+    qspi_sclk: 47
+    qspi_cs: 6
+    display_reset: 17
+    display_te: 9
+    display_power_enable: 38
+    touch_sda: 3
+    touch_scl: 2
+    touch_irq: 21
+    boot: 0
     battery_adc: 4
-usb: { interface: unknown, download_mode: unknown }
-power: unknown
-battery_support: "Battery ADC on GPIO4 per LilyGO; charger not identified"
-firmware_target: { platformio_env: t-display-s3-amoled, state: planned, transport: push }
-required_libraries: []
-flashing: []
+    usb_dm: 19
+    usb_dp: 20
+usb:
+  interface: ESP32-S3 native USB Serial/JTAG
+  download_mode: Hold BOOT, tap RST, then release BOOT. Tap RST after flashing.
+power: USB-C. Display power enable is active high on GPIO38 on V2.0.
+battery_support: Battery ADC on GPIO4. Firmware does not report a battery or sleep.
+firmware_target: { platformio_env: t-display-s3-amoled, state: compiles, transport: push+pull }
+required_libraries:
+  - name: Arduino core for ESP32
+    platformio: platformio/espressif32
+    version_seen: "7.1.3 (Arduino 2.0.17)"
+    licence: LGPL-2.1-or-later (core), Apache-2.0 (ESP-IDF)
+    purpose: SPI master, QSPI DMA, Wi-Fi, HTTP, WebSocket, NVS and mDNS
+  - name: ArduinoJson
+    platformio: bblanchon/ArduinoJson
+    version_seen: "7.4.3"
+    licence: MIT
+    purpose: Protocol JSON
+  - name: WiFiManager
+    platformio: tzapu/WiFiManager
+    version_seen: "2.0.17"
+    licence: MIT
+    purpose: Provisioning portal
+flashing:
+  - "Use only the t-display-s3-amoled merged image at 0x0 on V2.0 QSPI. See docs/additional-displays.md."
 known_limitations:
-  - "Display and touch revisions vary across the AMOLED series; confirm the exact board before writing a profile."
+  - "Compiles only. No hardware test, touch input, battery reporting or deep sleep. No TE synchronisation."
+  - "Exclude V1.0 (GPIO38 drives an LED), Plus (SPI), Lite and T4-S3. Verify the PCB revision before flashing."
+  - "QSPI clock request is 40 MHz. The 10 fps limit is a firmware policy, not a measured rate."
 evidence:
-  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series
-    supports: "ESP32-S3R8, 16 MB flash, 8 MB OPI PSRAM, RM67162, 240x536, QSPI, CST816 on touch version, battery ADC GPIO4, MIT licence"
-last_verified: "2026-11-29"
+  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/blob/1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4/README.MD
+    revision: 1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4
+    supports: Chip, memory, resolution, GPIO assignments, V1.0 and V2.0 difference, USB and boot instructions
+  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/tree/1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4/src
+    supports: RM67162 QSPI pins, reset, portrait MADCTL, 16-bit pixels, display power, CST816, command and pixel transfers
+  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/blob/1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4/boards/T-Display-AMOLED.json
+    supports: Quad flash, qio_opi, 16 MB partitions and native USB mode
+  - url: https://github.com/Xinyuan-LilyGO/LilyGo-AMOLED-Series/blob/1f2f3fb67c646e1f8c5184a1640a4f1acc27d6f4/LICENSE
+    supports: MIT reference licence, copyright TTGO 2023. Reference library is not linked.
+  - url: https://docs.espressif.com/projects/esp-idf/en/v4.4.8/esp32s3/api-reference/peripherals/spi_master.html
+    supports: ESP-IDF quad data transactions and SPI master DMA
+last_verified: "2026-12-18"
