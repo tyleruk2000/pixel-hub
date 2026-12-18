@@ -137,5 +137,8 @@ def create_app(
         app.include_router(router)
     app.include_router(ws.router)
     app.include_router(device_ws.router)
+    app.state.local_flasher = all(
+        (static_dir / "flasher" / name).is_file() for name in ("index.html", "boards.json")
+    )
     app.include_router(frontend_router(static_dir))
     return app

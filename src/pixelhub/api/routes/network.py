@@ -30,6 +30,7 @@ class AddressOut(BaseModel):
 
 
 class NetworkOut(BaseModel):
+    local_flasher: bool
     settings: NetworkSettings
     address: AddressOut
     restart: Literal["systemd", "container"] | None
@@ -56,6 +57,7 @@ class RegenerateIn(BaseModel):
 def network_out(request: Request, hub: HubDep) -> NetworkOut:
     address = hub.network.address()
     return NetworkOut(
+        local_flasher=request.app.state.local_flasher,
         settings=hub.network.settings,
         address=AddressOut(url=address.url, source=address.source, container=address.container),
         restart=getattr(request.app.state, "restart_supervisor", None),

@@ -452,6 +452,7 @@ export interface NetworkSettings {
 export type AddressSource = "setting" | "bind" | "detected" | "local" | "container";
 
 export interface NetworkInfo {
+  readonly local_flasher: boolean;
   readonly settings: NetworkSettings;
   readonly address: { readonly url: string | null; readonly source: AddressSource; readonly container: boolean };
   /** What restarts PixelHub after a restart request; null: restart it yourself. */

@@ -42,6 +42,9 @@ def frontend_router(static_dir: Path) -> APIRouter:
         parts = PurePosixPath(path).parts
         if parts and parts[0] in RESERVED_PREFIXES:
             raise HTTPException(status_code=404, detail="not found")
+        flasher = bool(parts and parts[0] == "flasher")
+        if flasher and path.endswith("/"):
+            path += "index.html"
         if path:
             try:
                 candidate = (root / path).resolve()
@@ -49,8 +52,10 @@ def frontend_router(static_dir: Path) -> APIRouter:
             except (OSError, ValueError) as exc:  # e.g. NUL bytes or over-long names
                 raise HTTPException(status_code=404, detail="not found") from exc
             if is_file:
+                if flasher:
+                    return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
                 return FileResponse(candidate)
-            if "." in parts[-1]:
+            if flasher or (parts and "." in parts[-1]):
                 # A missing asset must 404, not return HTML in place of JS or CSS.
                 raise HTTPException(status_code=404, detail="not found")
         if index.is_file():

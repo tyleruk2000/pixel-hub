@@ -69,3 +69,24 @@ def test_release_stage_omits_build_outputs_and_local_data(tmp_path: Path) -> Non
         "frontend/src/a.ts",
         "README.md",
     }
+
+
+def test_local_installer_rejects_missing_images_and_bad_checksums(tmp_path: Path) -> None:
+    check = script["check_flasher"]
+    catalogue = tmp_path / "boards.json"
+    catalogue.write_text('{"boards": [{"env": null}]}')
+    with pytest.raises(ValueError, match="No installable"):
+        check(tmp_path)
+    (tmp_path / "SHA256SUMS").write_text("")
+    catalogue.write_text('{"boards": [{"env":"board","binary":null,"manifest":null}]}')
+    with pytest.raises(ValueError, match="Missing flasher target"):
+        check(tmp_path)
+    catalogue.write_text(
+        '{"boards": [{"env":"board","binary":"firmware/board/board.merged.bin",'
+        '"manifest":"manifests/board.json"}]}'
+    )
+    directory = tmp_path / "firmware" / "board"
+    directory.mkdir(parents=True)
+    (directory / "board.merged.bin").write_bytes(b"wrong image")
+    with pytest.raises(ValueError, match="checksum"):
+        check(tmp_path)

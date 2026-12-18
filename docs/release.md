@@ -126,3 +126,20 @@ time synchronization, a native page, network loss and recovery, then an
 upgrade with settings preserved. Retain the previous wheel and a private
 backup before upgrading. The packaging checks above produce no SD-card image
 and exercise no physical display.
+
+## Local USB installer
+
+Run `make release-flasher` to build an alternative server wheel under
+`dist/installer/`. This connected build downloads PlatformIO, board libraries
+and checksum-verified ESP Web Tools. It compiles the firmware from the same
+commit as the server, checks the catalogue, manifests and image checksums,
+and includes licences and a link to the corresponding source. Use a published
+source commit before redistributing images and follow
+[firmware licensing](../firmware/LICENSING.md). Keep this variant separate
+from the standard wheel since both have the same project name and version.
+The reproducibility check applies to the standard wheel.
+
+Install this wheel in place of the standard wheel. With no external installer
+set, open **Devices → Flash a display** over HTTPS or localhost. The browser
+can fetch everything locally under `/flasher/` without contacting a CDN.
+A successful build does not verify USB, provisioning or panel operation.

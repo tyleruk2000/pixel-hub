@@ -190,10 +190,15 @@ hashes and never appear in logs or backups.
 
 ## Flashing firmware from the browser
 
-Devices has a **Flash a display** card. It links to a hosted web flasher whose
-address you enter under Settings → Network (empty by default: no flasher is
-bundled yet). Browsers allow USB access (Web Serial, Chrome and Edge) only from
-`https://` pages or `localhost`.
+Open **Devices → Flash a display** on a computer with a USB data cable.
+With the [installer package](release.md#local-usb-installer), choose **Open
+local installer**. Use desktop Chrome or Edge over trusted HTTPS or localhost.
+The installer reads its board list, tools and images from this hub. Check your
+exact board revision and the erase prompt before connecting.
+
+For a separately hosted installer, set its address in **Settings → Network**.
+That address takes precedence. Clear it to use a bundled installer again.
+The standard server wheel omits firmware images.
 
 ## Backups
 

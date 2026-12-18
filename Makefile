@@ -56,3 +56,7 @@ release:  ## Build in a clean temporary directory and smoke-test the installed w
 
 release-offline:  ## Repeat the release check with warm npm and uv caches, without downloads
 	$(UV) run --offline --no-project python scripts/build_release.py --offline
+
+.PHONY: release-flasher
+release-flasher:  ## Compile firmware from the release commit and bundle the local installer
+	$(UV) run --no-project python scripts/build_release.py --with-flasher --out-dir dist/installer

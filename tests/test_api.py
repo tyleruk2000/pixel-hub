@@ -169,3 +169,23 @@ def test_openapi_documents_management_api(client: TestClient) -> None:
 
 def test_default_static_dir_is_inside_package() -> None:
     assert DEFAULT_STATIC_DIR.parts[-3:] == ("pixelhub", "web", "static")
+
+
+def test_local_flasher_is_optional_and_never_serves_the_spa(
+    static_dir: Path, make_boot: Callable[..., BootConfig]
+) -> None:
+    with running(make_boot(), static_dir=static_dir) as hub:
+        assert not hub.get("/api/settings/network").json()["local_flasher"]
+        assert hub.get("/flasher/").status_code == 404
+    local = static_dir / "flasher"
+    local.mkdir()
+    (local / "index.html").write_text("USB installer")
+    (local / "boards.json").write_text("{}")
+    (local / "SHA256SUMS").write_text("checksum")
+    with running(make_boot(), static_dir=static_dir) as hub:
+        assert hub.get("/api/settings/network").json()["local_flasher"]
+        assert hub.get("/flasher/").text == "USB installer"
+        assert hub.get("/flasher/boards.json").json() == {}
+        assert hub.get("/flasher/SHA256SUMS").text == "checksum"
+        assert hub.get("/flasher/missing").status_code == 404
+        assert hub.get("/flasher/boards.json").headers["cache-control"] == "no-cache"

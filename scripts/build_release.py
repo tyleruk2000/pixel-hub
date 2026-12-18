@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -133,7 +134,97 @@ def smoke(wheel: Path, stage: Path, work: Path, flags: list[str]) -> None:
     )
 
 
-def build(work: Path, *, offline: bool) -> Path:
+def check_flasher(root: Path) -> None:
+    """Refuse partial builds, including a catalogue without any installable targets."""
+    data = json.loads((root / "boards.json").read_text(encoding="utf-8"))
+    boards = [b for b in data["boards"] if b["env"]]
+    if not boards:
+        raise ValueError("No installable targets")
+    required = [
+        "index.html",
+        "app.js",
+        "style.css",
+        "vendor/esp-web-tools/install-button.js",
+        "licenses/index.html",
+        "licenses/esp-web-tools-LICENSE.txt",
+    ]
+    sums = (root / "SHA256SUMS").read_text().splitlines()
+    for board in boards:
+        env = board["env"]
+        image = f"firmware/{env}/{env}.merged.bin"
+        manifest = f"manifests/{env}.json"
+        if board["binary"] != image or board["manifest"] != manifest:
+            raise ValueError(f"Missing flasher target {env}")
+        required.extend([image, manifest])
+        digest = hashlib.sha256((root / image).read_bytes()).hexdigest()
+        if f"{digest}  {image}" not in sums:
+            raise ValueError(f"Wrong firmware checksum for {env}")
+    for name in required:
+        if not (root / name).is_file() or not (root / name).stat().st_size:
+            raise ValueError(f"Missing flasher asset {name}")
+
+
+def build_flasher(work: Path, stage: Path, revision: str) -> None:
+    """Rebuild from the same commit as the UI, never from local firmware/dist."""
+    archive = work / "boards.zip"
+    run(
+        ROOT,
+        "git",
+        "archive",
+        "--format=zip",
+        f"--output={archive}",
+        revision,
+        "--",
+        "firmware",
+        "hardware/catalogue",
+    )
+    with ZipFile(archive) as sources:
+        sources.extractall(work)
+    target = stage / "src" / STATIC / "flasher"
+    run(
+        work / "firmware",
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "platformio==6.2.0",
+        "pio",
+        "run",
+        "-e",
+        "crowpanel-579-epaper",
+        "-e",
+        "crowpanel-50-hmi",
+        "-e",
+        "esp32s3-hub75",
+        "-e",
+        "esp32s3-hub75-octal",
+        "-e",
+        "matrixportal-s3-hub75",
+    )
+    run(
+        work,
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "pyyaml",
+        "python",
+        "firmware/scripts/build_flasher_site.py",
+        "--out",
+        str(target),
+        "--source-url",
+        f"https://github.com/tyleruk2000/pixel-hub/tree/{revision}",
+    )
+    (target / ".nojekyll").unlink()
+    check_flasher(target)
+
+
+def build(work: Path, *, offline: bool, flasher: bool = False) -> Path:
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"],  # noqa: S607
+        cwd=ROOT,
+        text=True,
+    ).strip()
     stage = work / "source"
     snapshot = work / "source.zip"
     run(
@@ -142,7 +233,7 @@ def build(work: Path, *, offline: bool) -> Path:
         "archive",
         "--format=zip",
         f"--output={snapshot}",
-        "HEAD",
+        revision,
         "--",
         "frontend",
         "src/pixelhub",
@@ -153,6 +244,8 @@ def build(work: Path, *, offline: bool) -> Path:
     npm = "npm.cmd" if os.name == "nt" else "npm"
     run(stage / "frontend", npm, "ci", "--no-fund", "--no-audit", *flags)
     run(stage / "frontend", npm, "run", "build")
+    if flasher:
+        build_flasher(work, stage, revision)
     artifact = work / "wheel"
     expected = {
         p.relative_to(stage / "src").as_posix()
@@ -171,10 +264,15 @@ def main() -> None:
     parser.add_argument(
         "--offline", action="store_true", help="Use only existing npm and uv caches"
     )
+    parser.add_argument(
+        "--with-flasher", action="store_true", help="Compile and bundle the USB installer"
+    )
     parser.add_argument("--out-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
+    if args.offline and args.with_flasher:
+        parser.error("PlatformIO and ESP Web Tools downloads require a connected build")
     with tempfile.TemporaryDirectory(prefix="pixelhub-release-") as temp:
-        wheel = build(Path(temp).resolve(), offline=args.offline)
+        wheel = build(Path(temp).resolve(), offline=args.offline, flasher=args.with_flasher)
         checksum = hashlib.sha256(wheel.read_bytes()).hexdigest()
         args.out_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(wheel, args.out_dir / wheel.name)
