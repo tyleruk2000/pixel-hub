@@ -24,7 +24,7 @@ HubDep = Annotated[Hub, Depends(get_hub)]
 
 
 def client_id(connection: HTTPConnection) -> str:
-    """The peer address, used to key login rate limits."""
+    """The peer address for device rate limits and display status."""
     return connection.client.host if connection.client else "unknown"
 
 
@@ -42,19 +42,26 @@ def require_session(connection: HTTPConnection, hub: HubDep) -> str:
     if not hub.auth.sessions.valid(token):
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
-            "setup required" if hub.auth.setup_required else "not logged in",
+            "management session required",
         )
     assert token is not None  # noqa: S101 - valid() rejects None
     return token
 
 
-SessionDep = Annotated[str, Depends(require_session)]
-
-
 def same_origin(origin: str, connection: HTTPConnection) -> bool:
-    """``Origin`` names the host the request was sent to (scheme aside: TLS may end at a proxy)."""
+    """Compare the browser's HTTP origin with the HTTP or WebSocket endpoint."""
     host = connection.headers.get("host", "")
-    return bool(host) and urlsplit(origin).netloc.lower() == host.lower()
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
+    scheme = {"ws": "http", "wss": "https"}.get(connection.url.scheme, connection.url.scheme)
+    return bool(
+        host
+        and parsed.scheme == scheme
+        and parsed.netloc.lower() == host.lower()
+        and not (parsed.path or parsed.query or parsed.fragment)
+    )
 
 
 def csrf_guard(request: Request) -> None:

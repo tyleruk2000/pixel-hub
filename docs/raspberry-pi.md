@@ -34,6 +34,11 @@ Check polarity twice.
 
 ## 3. Install PixelHub
 
+**Choose a trusted network before installing.** The installer listens on all
+interfaces by default. Anyone who can reach PixelHub can manage it without
+a password. For a local kiosk, pass `--host 127.0.0.1` and open the UI on the
+Pi. For a LAN display, restrict access to trusted clients.
+
 The installer needs the PixelHub source (or a release wheel) and the `deploy/`
 folder next to `scripts/`. Node.js is not needed on the Pi, but the web UI must
 already be built: either use a release wheel, or build the UI on another
@@ -73,7 +78,7 @@ Options (`sudo scripts/install.sh --help` lists them all):
 | `--matrix-commit SHA` | Build a different driver commit |
 | `-y` | Do not ask; take the defaults |
 
-When it finishes it prints the address to open and the first-run setup code.
+When it finishes, the installer prints the address to open.
 If it changed `config.txt` or `cmdline.txt`, reboot: `sudo reboot`.
 
 ### Without a panel
@@ -87,20 +92,17 @@ works on any Debian-based Linux with systemd, not only a Pi.
 
 1. Open the address the installer printed, for example
    `http://pixelhub.local:8080/`.
-2. Enter the **setup code**. It is printed by the installer, shown on the
-   display (the panel, once its output is on, and `/display/matrix`), and kept
-   in `/var/lib/pixelhub/setup-code` until setup is done
-   (`sudo cat /var/lib/pixelhub/setup-code`). Finish setup straight away:
-   until then anyone on your network who opens the page could claim it.
-3. Choose the admin password, location and time zone.
-4. Go to **Displays → LED panel**. Tap the preset that matches your build
+2. Set the location and time zone and choose **Finish**, or choose **Skip
+   for now** to use the defaults. You can revisit these options in Settings.
+   Existing installations retain their preferences when upgraded.
+3. Go to **Main display → LED panel**. Tap the preset that matches your build
    (**Adafruit Bonnet + 2× 64×64 P2.5** for the reference build), turn
    **Drive a HUB75 panel** on and save. The display size follows the panel
    layout.
-5. The driver starts only when PixelHub starts, so the panel shows
+4. The driver starts only when PixelHub starts, so the panel shows
    **Restart required**. Press **Restart PixelHub** (or
    `sudo systemctl restart pixelhub`).
-6. Run the test pattern (**Displays → Diagnostics**) and check colours,
+5. Run the test pattern (**Main display → Diagnostics**) and check colours,
    edges and both panels.
 
 Brightness, rotation, colour correction and switching the output off and on

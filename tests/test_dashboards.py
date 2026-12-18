@@ -15,7 +15,7 @@ from pixelhub.dashboards.feeds import redact
 from pixelhub.dashboards.model import DashboardBody, Page, Rect, Widget
 from pixelhub.dashboards.templates import TEMPLATES
 from pixelhub.sdk import AppManifest, AppPlugin, NoConfig
-from tests.apiclient import PASSWORD, hub_of, running, wait_for
+from tests.apiclient import hub_of, running, wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -73,7 +73,7 @@ def log_out(client: TestClient) -> None:
 
 
 def log_in(client: TestClient) -> None:
-    assert client.post("/api/session", json={"password": PASSWORD}).status_code == 200
+    assert client.post("/api/session", json={}).status_code == 200
 
 
 def create(client: TestClient, **extra: Any) -> str:

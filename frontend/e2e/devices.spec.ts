@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 const repoRoot = resolve(import.meta.dirname, "..", "..");
@@ -21,15 +20,14 @@ async function screenColours(page: import("@playwright/test").Page): Promise<str
   });
 }
 
-async function logIn(page: import("@playwright/test").Page, path: string): Promise<void> {
+async function openManagement(page: import("@playwright/test").Page, path: string): Promise<void> {
   await page.goto(path);
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
 }
 
 test("a virtual e-paper display previews in black and white", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await logIn(page, "/devices");
+  await openManagement(page, "/devices");
   await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
   await page.getByRole("link", { name: "Add virtual display", exact: true }).click();
   await expect(page.locator("#add-virtual")).toBeInViewport();
@@ -44,9 +42,9 @@ test("a virtual e-paper display previews in black and white", async ({ page }) =
   await expect.poll(() => screenColours(page)).toEqual(["232,228,216", "32,33,36"]);
 });
 
-test("the virtual-display setup link works after login and on repeated visits", async ({ page }) => {
+test("the virtual-display setup link works after startup and on repeated visits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await logIn(page, "/devices#add-virtual");
+  await openManagement(page, "/devices#add-virtual");
   await expect(page.locator("#add-virtual")).toBeInViewport();
   await expect(page.locator("#virtual-name")).toBeFocused();
   await page.locator("#virtual-name").fill("Do not create this");
@@ -61,7 +59,7 @@ test("the virtual-display setup link works after login and on repeated visits", 
 });
 
 test("multiple displays have clear types, management and independent content", async ({ page }) => {
-  await logIn(page, "/devices");
+  await openManagement(page, "/devices");
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
   for (const name of ["Office preview", "Kitchen preview"]) {
     const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name } });
@@ -109,7 +107,7 @@ test("the Python virtual device pairs by code and receives a frame", async ({ pa
     await expect.poll(() => /Pairing code: (\S+)/.exec(output)?.[1] ?? null, { timeout: 30_000 }).not.toBeNull();
     const code = /Pairing code: (\S+)/.exec(output)?.[1] ?? "";
 
-    await logIn(page, "/devices");
+    await openManagement(page, "/devices");
     await expect(page.getByText("virtual-epaper", { exact: true })).toBeVisible(); // waiting to pair, code not shown
     await expect(page.getByText(code)).toHaveCount(0);
     await page.getByLabel("Code on the display").fill(code.toLowerCase());

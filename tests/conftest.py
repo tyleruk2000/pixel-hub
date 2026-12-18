@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from pixelhub.auth import passwords
 from pixelhub.config import BootConfig
 from tests.golden import UPDATE_ENV
 
@@ -26,12 +25,6 @@ def _isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
             monkeypatch.delenv(name)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     monkeypatch.chdir(tmp_path)
-
-
-@pytest.fixture(autouse=True)
-def _fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Production scrypt cost is deliberately slow; tests only need the same code path."""
-    monkeypatch.setattr(passwords, "N", 2**8)
 
 
 @pytest.fixture

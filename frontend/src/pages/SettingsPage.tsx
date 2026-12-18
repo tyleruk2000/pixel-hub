@@ -1,5 +1,4 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
-import { ApiError } from "../api/client";
 import type { GeneralSettings, Health, Secret, SystemInfo } from "../api/types";
 import { DataSourcesPanel } from "../components/DataSourcesPanel";
 import { GeneralForm } from "../components/GeneralForm";
@@ -52,10 +51,11 @@ export function SettingsPage() {
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <AboutPanel system={system.resource.data} health={health.resource.data} />
+          <Notice tone="warn">Anyone who can reach PixelHub can manage all screens and change settings. Keep it on a trusted network.</Notice>
           <NetworkPanel system={system.resource.data} />
           <HttpsPanel />
           <SimBridgePanel />
-          <PasswordPanel />
+
         </div>
       </div>
     </>
@@ -211,72 +211,6 @@ function AboutPanel({ system, health }: { readonly system: SystemInfo | null; re
           ))}
         </ul>
       )}
-    </Panel>
-  );
-}
-
-function PasswordPanel() {
-  const { api, signedOut } = useApi();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = (event: SyntheticEvent) => {
-    event.preventDefault();
-    const local: Record<string, string> = {};
-    if (!current) local.current = "Enter the current password.";
-    if (next.length < 8) local.next = "At least 8 characters.";
-    else if (next !== confirm) local.confirm = "The passwords do not match.";
-    setErrors(local);
-    setMessage(null);
-    if (Object.keys(local).length) return;
-    setBusy(true);
-    api.changePassword(current, next).then(
-      () => {
-        setBusy(false);
-        setCurrent("");
-        setNext("");
-        setConfirm("");
-        setMessage({ tone: "ok", text: "Password changed. Other sessions were logged out." });
-      },
-      (e: unknown) => {
-        setBusy(false);
-        if (e instanceof ApiError && e.status === 403) setErrors({ current: "That is not the current password." });
-        else setMessage({ tone: "error", text: e instanceof Error ? e.message : String(e) });
-      },
-    );
-  };
-
-  return (
-    <Panel title="Admin password">
-      <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-        <Field label="Current password" htmlFor="pw-current" error={errors.current}>
-          <TextInput id="pw-current" type="password" autoComplete="current-password" value={current} invalid={Boolean(errors.current)} onChange={(e) => { setCurrent(e.target.value); }} />
-        </Field>
-        <Field label="New password" htmlFor="pw-new" error={errors.next}>
-          <TextInput id="pw-new" type="password" autoComplete="new-password" value={next} invalid={Boolean(errors.next)} onChange={(e) => { setNext(e.target.value); }} />
-        </Field>
-        <Field label="Repeat new password" htmlFor="pw-confirm" error={errors.confirm}>
-          <TextInput id="pw-confirm" type="password" autoComplete="new-password" value={confirm} invalid={Boolean(errors.confirm)} onChange={(e) => { setConfirm(e.target.value); }} />
-        </Field>
-        {message && <Notice tone={message.tone}>{message.text}</Notice>}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" busy={busy}>
-            Change password
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              api.logout().then(signedOut, signedOut);
-            }}
-          >
-            Log out
-          </Button>
-        </div>
-      </form>
     </Panel>
   );
 }

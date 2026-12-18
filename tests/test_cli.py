@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -60,7 +59,7 @@ def test_render_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     out = str(tmp_path / "x.png")
     assert main(["render", "--app", "nope", "--out", out]) == 2
     assert "unknown app 'nope'" in capsys.readouterr().err
-    assert main(["render", "--app", "setup", "--out", out]) == 2  # system apps are not public
+    assert main(["render", "--app", "alert", "--out", out]) == 2  # system apps are not public
     assert main(["render", "--app", "clock", "--out", out, "--width", "16", "--height", "16"]) == 2
     assert "needs at least 32x16" in capsys.readouterr().err
     with pytest.raises(SystemExit):
@@ -97,16 +96,11 @@ def test_apps_lists_installed(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert lines[-1].split()[:3] == ["testpattern", "1.0.0", "disabled"]
 
 
-def test_reset_password(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    data = tmp_path / "data"
-    store = Store.open(data)
-    store.set_password_hash("scrypt$x", datetime.fromisoformat(AT))
-    store.close()
-    assert main(["--data-dir", str(data), "reset-password"]) == 0
-    assert "restart PixelHub" in capsys.readouterr().out
-    store = Store.open(data)
-    assert store.password_hash() is None
-    store.close()
+def test_reset_password_is_no_longer_a_command(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_status:
+        main(["--help"])
+    assert exit_status.value.code == 0
+    assert "reset-password" not in capsys.readouterr().out
 
 
 def test_python_dash_m(tmp_path: Path) -> None:

@@ -11,6 +11,7 @@ first turned on) and is compared in constant time.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import logging
 import secrets
@@ -107,6 +108,38 @@ class BundledBroker:
     async def _start(self, settings: BrokerSettings) -> None:
         from amqtt.broker import Broker  # noqa: PLC0415 - optional dependency, imported lazily
 
+        class TcpBroker(Broker):  # type: ignore[misc]
+            """Own every accepted TCP stream, including clients yet to send CONNECT."""
+
+            closing = False
+
+            async def stream_connected(
+                self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, listener_name: str
+            ) -> None:
+                # amqtt tracks MQTT sessions only after the handshake. A peer that
+                # leaves earlier can otherwise outlive the broker and its event loop.
+                streams.add(writer)
+                try:
+                    if not self.closing:
+                        await super().stream_connected(reader, writer, listener_name)
+                finally:
+                    writer.close()
+                    try:
+                        with contextlib.suppress(ConnectionError):
+                            await writer.wait_closed()
+                    finally:
+                        streams.discard(writer)
+
+            async def close_streams(self) -> None:
+                self.closing = True
+                for writer in tuple(streams):
+                    writer.close()
+                if streams:
+                    await asyncio.gather(
+                        *(writer.wait_closed() for writer in streams), return_exceptions=True
+                    )
+
+        streams: set[asyncio.StreamWriter] = set()
         logging.getLogger("amqtt").setLevel(logging.WARNING)
         host = f"[{settings.host}]" if ":" in settings.host else settings.host
         config = {
@@ -120,7 +153,7 @@ class BundledBroker:
             "plugins": {f"{__name__}.PixelHubBrokerPlugin": {"token": self._token}},
         }
         BundledBroker._instances[self._token] = self
-        broker = Broker(config, loop=asyncio.get_running_loop())
+        broker = TcpBroker(config, loop=asyncio.get_running_loop())
         try:
             await broker.start()
         except Exception as exc:  # noqa: BLE001 - shown in the UI; the service keeps running
@@ -136,9 +169,10 @@ class BundledBroker:
     async def stop(self) -> None:
         broker, self._broker = self._broker, None
         if broker is not None:
-            _drop_connections(broker)
+            _stop_listening(broker)
             try:
                 async with asyncio.timeout(SHUTDOWN_TIMEOUT):
+                    await broker.close_streams()
                     await broker.shutdown()
             except Exception:
                 log.exception("bundled MQTT broker did not shut down cleanly")
@@ -183,18 +217,13 @@ class BundledBroker:
         return round(total / RATE_WINDOW, 1)
 
 
-def _drop_connections(broker: Any) -> None:  # noqa: ANN401 - amqtt is untyped
-    """Stop listening and drop client connections first. Since Python 3.12
-    ``Server.wait_closed`` waits for every open connection, and amqtt's shutdown can
-    otherwise wait forever on a client that keeps its socket open."""
+def _stop_listening(broker: Any) -> None:  # noqa: ANN401 - amqtt is untyped
+    """Stop accepting clients before draining streams and awaiting amqtt shutdown."""
     for server in getattr(broker, "_servers", {}).values():
         instance = getattr(server, "instance", None)
         if instance is None:
             continue
         instance.close()
-        abort = getattr(instance, "abort_clients", None)
-        if abort is not None:
-            abort()
 
 
 def _plugin_base() -> type[Any]:

@@ -34,7 +34,7 @@ Windows, an app list and the current hardware status.
 - [Writing plugins](plugins.md) covers the SDK lifecycle, app actions, storage, MQTT streams and render profiles.
 - [Writing providers](providers.md) covers fetching, simulation, freshness and subscriptions.
 - [Display design language](design-language.md) covers matrix, e-paper and colour layouts.
-- [HTTP API](api.md) covers authentication, management and display and integration endpoints.
+- [HTTP API](api.md) covers management sessions, display access and integration endpoints.
 - [Architecture and decisions](architecture.md) covers module boundaries, render sessions and design decisions.
 - [Development](development.md) covers setup, testing, golden images and Beads. [Frontend development](../frontend/README.md) · [Benchmarks](benchmarks.md)
 - [Credits](credits.md) covers artwork, fonts and inspiration. [Changelog](../CHANGELOG.md)

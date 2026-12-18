@@ -167,11 +167,16 @@ a widget, and the Pause and Play buttons control automatic rotation.
 
 ## Access
 
-Dashboards are **private by default**.
+Dashboards are **private by default** when opened from a display address.
+A display page never creates a management session. A browser that has already
+opened management on the same origin can use its existing cookie. Anyone who
+can reach management can start a session without a password, so keep the
+server on a trusted network. To restrict a wall browser to its link's scope,
+use a separate browser profile and restrict its network access to management.
 
 | Viewer | Sees | May press buttons |
 |---|---|---|
-| Signed in (same origin) | Every dashboard, and the designer's live preview | Yes |
+| Management session (same origin) | Every dashboard, and the designer's live preview | Yes |
 | Display link (`?token=phdl_…`) | That dashboard only | Only if the link was made with "can press buttons" |
 | Anyone, on a dashboard set to **Public on my network** | That dashboard, without `@system` and without keys apps mark `sensitive_state` | Only if the dashboard allows public buttons |
 
@@ -200,7 +205,7 @@ class DiaryApp(AppPlugin[DiaryConfig]):
 | `{"type": "display", "night", "brightness", "takeover"}` | On connect and when the scheduler's display changes; `takeover` is `{title, detail, source, app, priority, since, until}` or null |
 | `{"type": "ping", "t"}` | Every 15 s (clients reconnect after 45 s of silence) |
 
-Close code `1008` means no access (or revoked). `id=preview` (signed in only)
+Close code `1008` means no access (or revoked). `id=preview` (management session only)
 streams the sources the client asks for with `{"type": "sources", "sources":
 […]}` — the designer's live preview of unsaved edits.
 
@@ -221,13 +226,13 @@ queueing them. States over 256 KiB are refused.
   a dim clock that moves once a minute.
 - **Takeovers**: an event the automation shows on the main display appears as a
   calm panel at the bottom with a countdown to when it returns, "Hide here"
-  (this screen) and "Dismiss" (ends it everywhere; signed in or control links).
+  (this screen) and "Dismiss" (ends it everywhere with management or control access).
 - **Offline**: the last data stays with an `OFFLINE` chip and a banner; the
   client reconnects with jittered backoff and when the tab becomes visible.
 
 ## API
 
-Management (signed in; writes are JSON and same-origin):
+Management requires a [session](api.md#session) and same-origin JSON writes.
 
 | Method and path | Body | Result |
 |---|---|---|

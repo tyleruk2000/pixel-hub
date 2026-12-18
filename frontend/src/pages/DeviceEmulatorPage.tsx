@@ -145,7 +145,7 @@ export function DeviceEmulatorPage({ source }: { readonly source: EmulatorSource
         </PanelGroup>
         {display?.touch && (
           <span className="flex h-8 items-center font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-faint">
-            {touch ? `Touch on${lastInput ? ` · ${lastInput}` : ""}` : "Sign in to simulate touch"}
+            {touch ? `Touch on${lastInput ? ` · ${lastInput}` : ""}` : "Open management to simulate touch"}
           </span>
         )}
       </div>

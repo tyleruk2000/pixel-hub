@@ -1,10 +1,8 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("two browser screens can share a layout and be reassigned independently", async ({ page }) => {
   await page.goto("/devices#add-browser");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
 
   const created: string[] = [];

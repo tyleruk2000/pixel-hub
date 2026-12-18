@@ -1,10 +1,8 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("a bridge token sends telemetry, shows as connected and can be revoked", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
   const panel = page.locator("section", { has: page.locator("#sim-bridge-title") });

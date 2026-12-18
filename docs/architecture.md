@@ -29,7 +29,7 @@ Scheduler ── display assignments ──► Engine ── RGB frames ──�
 |---|---|---|
 | `pixelhub.sdk` | Public plugin API: `AppPlugin`, `AppManifest`, `AppContext`/`UpdateContext`/`RenderContext`, provider and MQTT subscriptions, actions, storage and drawing helpers | Import anything from `engine`, `displays`, `api` |
 | `pixelhub.render` | RGB `Canvas`, BDF bitmap fonts, scalable type for native layouts and palettes | Do I/O beyond loading bundled assets |
-| `pixelhub.registry` | Discover and validate built-in and locally installed plugins (`<data_dir>/plugins`); instantiate them with stored configs; hold system screens (setup) apart from the catalogue | Fetch code from the network |
+| `pixelhub.registry` | Discover and validate built-in and locally installed plugins (`<data_dir>/plugins`); instantiate them with stored configs; hold system screens apart from the catalogue | Fetch code from the network |
 | `pixelhub.engine` | Render sessions, frame scheduling, change detection, fan-out | Know about HTTP or hardware |
 | `pixelhub.displays` | `DisplayAdapter` implementations; panel orientation (`to_panel`) | Know about apps |
 | `pixelhub.devices` | Display capabilities and profiles, target models, pixel encoders and compression, the device protocol's messages, pairing, per-device link state, the push stream's backpressure, mDNS, the Python virtual device | Import `api`, `core`, `engine` or `displays` |
@@ -37,8 +37,8 @@ Scheduler ── display assignments ──► Engine ── RGB frames ──�
 | `pixelhub.scheduler` | What the main display shows, why, and how bright: playlists, schedule rules, pins, night mode, diagnostics, event interruptions, the brightness schedule and local sunrise/sunset ([automation.md](automation.md)) | Render, persist, import the engine |
 | `pixelhub.config` | Boot options only: host, port, data directory (flags, else `PIXELHUB_*`) | Hold anything editable in the UI |
 | `pixelhub.settings` | Pydantic models of the settings stored in the database | — |
-| `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs and state, credentials, password hash, sessions, network devices and dashboards | Know about HTTP or the engine |
-| `pixelhub.auth` | scrypt password hashing, setup code, cookie sessions, login backoff | Know about HTTP |
+| `pixelhub.store` | SQLite persistence (stdlib `sqlite3`, WAL, forward-only migrations): settings, app configs and state, credentials, management sessions, network devices and dashboards | Know about HTTP or the engine |
+| `pixelhub.auth` | Passwordless management sessions and first-run preferences | Know about HTTP |
 | `pixelhub.core` | The hub: owns store, registry, engine, scheduler and auth; validates, persists and applies every management change live; events, per-app logs, system figures, backup | Know about HTTP |
 | `pixelhub.dashboards` | Dashboard definitions, display links, app state feeds and access policy | Draw or lay out browser widgets |
 | `pixelhub.api` | FastAPI app factory, REST, WebSocket, session and CSRF checks, static assets | Contain rendering or business logic |
@@ -169,16 +169,17 @@ source (checked per integration in Phase 4).
   stored values fall back to defaults with a reported problem instead of
   stopping the service. Local plugins load from `<data_dir>/plugins` by
   convention. The Phase 1 TOML/env configuration was removed.
-- **ADR-8 Authenticated management, public read-only display** (revised in
-  Phase 2). One admin account, created in a first-run flow that requires a
-  one-time code shown on the display, logged, and written to
-  `<data_dir>/setup-code` (0600). Passwords are hashed with stdlib scrypt;
-  sessions are random tokens in an `HttpOnly`, `SameSite=Strict` cookie,
-  stored server-side as SHA-256 hashes with a fixed expiry and written only on
-  login/logout. Writes must be JSON with a same-origin `Origin` (and
-  `Sec-Fetch-Site`); logins back off per client. `/ws/display`,
-  `/api/display`, `/api/display/frame.png` and `/api/health` (trimmed) stay
-  public and read-only.
+- **ADR-8 Passwordless management and scoped display access.** The UI opens
+  or reuses a management session with a same-origin JSON
+  `POST /api/session` and an empty object. The server stores only hashes of
+  random session tokens and sets an `HttpOnly`, `SameSite=Strict` cookie.
+  JSON writes reject cross-origin browser requests. Optional first-run
+  location and time preferences use the normal settings API. A session can
+  mark those preferences complete with `POST /api/setup` and `{}`. Migration
+  removes the old admin password hash and keeps existing installations set up.
+  Public display clients do not automatically create management sessions.
+  Device pairing, scoped push keys and dashboard links keep their separate
+  grants. The display stream, frame and basic health endpoints stay public.
 - **ADR-9 The scheduler owns the main display** (revised in Phase 5).
   Precedence: critical event > diagnostics > event interruption > manual pin >
   night mode's quiet app > first matching schedule rule > default playlist or
@@ -231,8 +232,8 @@ source (checked per integration in Phase 4).
 - **ADR-15 Device auth separate from the management API.** Devices use
   `/api/device/v1` with per-device bearer tokens (`phd1_…`, SHA-256 stored,
   shown to the device once, revocable), obtained by pairing: a device
-  registers (rate limits, caps, expiry) and shows a code that a signed-in user
-  types into the UI. Device endpoints ignore cookies and CSRF; management
+  registers (rate limits, caps, expiry) and shows a code that the user
+  enters in Devices. Device endpoints ignore cookies and CSRF; management
   endpoints ignore bearer tokens, so a device token reaches nothing else.
   Plain HTTP on the LAN is the default and its limits are documented
   ([devices.md](devices.md)); TLS works unchanged behind a proxy. Devices keep
@@ -322,17 +323,15 @@ simulated source for development and tests.
 ## 6. Security and privileges
 
 - Default bind is `127.0.0.1`; the Pi installer opts in to LAN binding.
-- Display clients are read-only. Management endpoints require a session
-  (ADR-8). The data directory is `0700` and the database `0600`. Stored API
-  credentials are write-only through the API and never in backups, but they
-  are **not encrypted**: file permissions are their only protection.
-- **First-run window.** Until setup completes, anyone who can reach the
-  service can read the code from the public display stream. The default
-  `127.0.0.1` bind limits this to the local machine; LAN installs should
-  complete setup at once.
-- No host allow-list is enforced; a DNS-rebinding page cannot use the
-  session cookie (it is bound to the real host name), but could read the
-  public display stream.
+- **Trust the network.** Anyone who can reach the server can start a
+  management session (ADR-8). Keep guest devices and untrusted networks
+  away from both listeners. The session cookie, JSON and origin checks help
+  against cross-origin browser writes. They do not limit direct access.
+  Where needed, restrict host names and require authentication at a reverse
+  proxy with direct server access blocked.
+- The data directory is `0700` and the database `0600`. Stored API credentials
+  are write-only through the API and excluded from settings backups. They
+  are unencrypted on disk, so protect the data directory and any copies.
 - User-supplied URLs (custom JSON sources, Phase 5) pass an SSRF guard;
   templates are a restricted expression language, never `eval`.
 - **HUB75 privileges (Phase 3, implemented; unverified on hardware).** The

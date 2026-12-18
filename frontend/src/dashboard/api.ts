@@ -1,4 +1,4 @@
-/** Management endpoints for dashboards (signed in). */
+/** Management endpoints for dashboards. */
 
 import type { ApiClient } from "../api/client";
 import type { BrowserAssignment, BrowserScreen, DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, LinkCreated } from "./model";

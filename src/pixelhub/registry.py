@@ -83,7 +83,7 @@ class InstalledApp:
 class AppRegistry:
     """User-facing apps (in catalogue order) plus internal system screens.
 
-    System apps (such as the first-run setup screen) can be rendered by the
+    System apps (such as the takeover alert) can be rendered by the
     engine but are never listed, configured or previewed through the API.
     """
 

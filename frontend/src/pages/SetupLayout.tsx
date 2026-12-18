@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "../components/Wordmark";
 
-/** Centred panel for setup and login: works one-handed on a phone. */
-export function AuthLayout({ kicker, title, children }: { readonly kicker: string; readonly title: string; readonly children: ReactNode }) {
+/** Centred panel for the optional first-run preferences. */
+export function SetupLayout({ kicker, title, children }: { readonly kicker: string; readonly title: string; readonly children: ReactNode }) {
   return (
     <div className="graticule flex min-h-full flex-col">
       <header className="flex h-14 items-center border-b border-hairline bg-panel-900 px-4 sm:px-6">

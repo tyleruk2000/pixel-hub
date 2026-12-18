@@ -23,7 +23,7 @@ import json
 import logging
 import secrets
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import ValidationError
 
@@ -84,6 +84,16 @@ def _new_id(prefix: str, taken: set[str]) -> str:
         candidate = f"{prefix}{secrets.token_hex(5)}"
         if candidate not in taken:
             return candidate
+
+
+_Document = TypeVar("_Document", BrowserScreen, Dashboard)
+
+
+def _restored(document: _Document, current: _Document | None) -> _Document:
+    """Never reuse a live revision number for different restored content."""
+    if current is None or document == current or document.revision > current.revision:
+        return document
+    return document.model_copy(update={"revision": current.revision + 1})
 
 
 class DashboardService:
@@ -379,11 +389,14 @@ class DashboardService:
     ) -> list[str]:
         """Replace every dashboard; display links are not restored. Returns notes."""
         async with self._layout_lock:
-            items = [StoredDashboard(dashboard=d) for d in dashboards]
-            by_id = {d.id: d for d in dashboards}
+            live = {item.dashboard.id: item.dashboard for item in self._items.values()}
+            by_id = {d.id: _restored(d, live.get(d.id)) for d in dashboards}
+            items = [StoredDashboard(dashboard=d) for d in by_id.values()]
             previous = self.screens() if screens is None else screens
             linked = [
-                s.resolved(by_id[s.dashboard_id]) for s in previous if s.dashboard_id in by_id
+                _restored(s.resolved(by_id[s.dashboard_id]), self.screen(s.id))
+                for s in previous
+                if s.dashboard_id in by_id
             ]
             await asyncio.to_thread(self._store.replace_all, items, linked)
             self._screens = {s.id: s for s in linked}

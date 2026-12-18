@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { ADMIN_PASSWORD, FIXED_CLOCK_TEXT } from "./constants.ts";
+import { FIXED_CLOCK_TEXT } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 // One server, one story: these run in order against a fresh data directory.
@@ -8,35 +6,24 @@ test.describe.configure({ mode: "serial" });
 
 const MANAGEMENT_ENDPOINTS = ["/api/apps", "/api/system", "/api/events", "/api/settings/general", "/api/settings/backup"];
 
-function setupCode(): string {
-  const dataDir = process.env.PIXELHUB_E2E_DATA_DIR;
-  if (!dataDir) throw new Error("PIXELHUB_E2E_DATA_DIR is not set (see playwright.config.ts)");
-  // Written (mode 0600) while setup is pending, for headless installs; also shown on the display.
-  return readFileSync(join(dataDir, "setup-code"), "utf8").trim();
-}
-
 test("anonymous callers cannot reach the management API", async ({ request }) => {
   for (const path of MANAGEMENT_ENDPOINTS) {
     expect((await request.get(path)).status(), path).toBe(401);
   }
   const write = await request.put("/api/display/settings", { data: { width: 64, height: 64, brightness: 10, rotation: 0 } });
   expect(write.status()).toBe(401);
-  const login = await request.post("/api/session", { data: { password: "guess" } });
-  expect(login.status()).toBe(409); // nobody can log in before setup
+  const crossSite = await request.post("/api/session", { data: {}, headers: { Origin: "https://untrusted.invalid" } });
+  expect(crossSite.status()).toBe(403);
   // Display endpoints stay public and read-only; health is trimmed.
   expect((await (await request.get("/api/health")).json()) as unknown).toEqual({ status: "ok", version: expect.any(String) as unknown });
-  expect((await (await request.get("/api/display")).json()) as unknown).toMatchObject({ active_app: "setup" });
+  expect((await (await request.get("/api/display")).json()) as unknown).toMatchObject({ active_app: "clock" });
 });
 
-test("first-run setup with the code from the display", async ({ page }) => {
+test("first run offers optional location and time without a password", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Claim this PixelHub" })).toBeVisible();
-  await page.getByLabel("Setup code").fill(setupCode().toLowerCase());
-  await page.getByLabel("New admin password").fill(ADMIN_PASSWORD);
-  await page.getByLabel("Repeat password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Claim and continue" }).click();
-
   await expect(page.getByRole("heading", { name: "Where is this display?" })).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
   await page.getByLabel("Time zone").selectOption("Europe/London");
   await page.getByLabel("Place name").fill("London");
   await page.getByRole("button", { name: "Finish" }).click();
@@ -47,13 +34,8 @@ test("first-run setup with the code from the display", async ({ page }) => {
   expect((await state.json()) as unknown).toMatchObject({ state: { time: FIXED_CLOCK_TEXT } });
 });
 
-test("log in, configure an app, switch the display, log out", async ({ page }) => {
+test("open management directly, configure an app and switch the display", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill("not the password");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByText("That password is not correct.")).toBeVisible();
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   // Change the test pattern's config through the generated form; it applies live.
@@ -81,15 +63,15 @@ test("log in, configure an app, switch the display, log out", async ({ page }) =
   await expect.poll(async () => ((await (await page.request.get("/api/display")).json()) as { active_app: string }).active_app).toBe("clock");
   await page.request.put("/api/apps/testpattern/config", { data: { config: {} } });
 
-  await page.getByRole("button", { name: "Log out" }).first().click();
-  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
-  expect((await page.request.get("/api/apps")).status()).toBe(401);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.getByText("Admin password", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(0);
 });
 
 test("catalogue groups apps, and simulated data is labelled everywhere", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   // Simulated data only: the end-to-end run must not depend on the network.

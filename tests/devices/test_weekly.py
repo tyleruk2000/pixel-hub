@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from pixelhub.core.errors import ConfigInvalidError
 from pixelhub.devices.targets import ShowPlaylist
 from pixelhub.devices.virtual import VirtualDevice
-from tests.apiclient import PASSWORD, hub_of, running, wait_for
+from tests.apiclient import hub_of, running, wait_for
 from tests.devicekit import caps, device_http, pair
 from tests.fakes import FakeClock
 
@@ -195,7 +195,7 @@ def test_weekly_restore_restart_and_device_replacement(
         assert approved["assignment"] == plan
         url = f"/api/targets/{approved['id']}"
     with running(boot, logged_in=False) as client:
-        assert client.post("/api/session", json={"password": PASSWORD}).is_success
+        assert client.post("/api/session", json={}).is_success
         assert client.get(url).json()["assignment"] == plan
         backup = client.get("/api/settings/backup").json()
         backup["targets"][0]["assignment"]["rules"].append(

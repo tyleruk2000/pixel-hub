@@ -37,6 +37,21 @@ jobs:
       - name: pytest
         run: make test
 
+  windows-startup:
+    name: Windows server startup
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Check ordinary startup and reject unsupported privilege changes
+        run: uv run --locked pytest tests/test_portable_startup.py tests/test_privileges.py -q
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

@@ -123,6 +123,13 @@ MIGRATIONS: tuple[Migration, ...] = (
     _display_targets,
     APP_DATA_TABLE,
     DASHBOARDS_TABLES,
+    # 6: Retire human passwords. Keep onboarding completion separate from device,
+    # bridge and integration credentials, which are unaffected by this migration.
+    """
+    INSERT OR REPLACE INTO settings (key, value)
+        SELECT 'setup_complete', 'true' FROM admin WHERE id = 1;
+    DROP TABLE admin;
+    """,
 )
 """``MIGRATIONS[n]`` upgrades schema version ``n`` to ``n + 1``. Append only; never edit."""
 

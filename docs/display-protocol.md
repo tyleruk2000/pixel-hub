@@ -183,7 +183,7 @@ validation; an array left empty is an error.
 ### 3.1 Flow
 
 ```
-device                                  server                         admin (browser)
+device                                  server                         management UI
   | POST register {capabilities} ------->|  creates pending entry
   |<---------- 201 {pairing_id, code,   |
   |       poll_secret, expires_in_s}    |
@@ -263,12 +263,11 @@ that collected it and shows it in the management UI.
 
 Token format: `phd1_` + 43 base64url characters (32 CSPRNG bytes). The prefix
 lets secret scanners recognise leaked tokens. The server stores only SHA-256 of
-the token (as it does for login sessions). Tokens do not expire; they end on
+the token (as it does for management sessions). Tokens do not expire; they end on
 revocation.
 
-**Approval (management side, normative for the UI).** A signed-in user
-approves by typing the code shown on the device into the Devices page; the
-server matches it against pending entries. Selecting a pending row without the
+**Approval (management side, normative for the UI).** The user enters
+the code shown on the device into the Devices page. The server matches it against pending entries. Selecting a pending row without the
 code MUST NOT approve it. The user names the device and may choose to replace
 an existing display target (moving its settings and assignment). Approval
 requires the normal session and CSRF checks of the management API.
@@ -293,7 +292,7 @@ requires the normal session and CSRF checks of the management API.
 |---|---|
 | Fake devices flooding pending list | Pending cap, per-address cap, rate limit, 10-minute expiry, 8 KiB body cap |
 | Look-alike pending entry (attacker registers "Kitchen display") | Approval requires the code shown on the physical device; names in a pending entry are labelled "reported by device" |
-| Guessing a code to hijack an approval | The code is not used by the device to obtain anything; the poll secret is. Codes are only typed by an authenticated user |
+| Guessing a code to hijack an approval | The code is not used by the device to obtain anything; the poll secret is. Approval requires the code and a management session |
 | Replaying a pairing poll | Token is delivered once; later polls get `410` |
 | Spoofed `id` (`capabilities.id`) | `id` is a display hint and a duplicate warning only. The server keys devices by its own `device_key` and token. A new registration with the `id` of a paired device creates a new pending entry; it never inherits the old pairing |
 | Stolen token | Revoke in the UI; the token grants only §9.4's scope |
@@ -1036,16 +1035,17 @@ Every non-2xx, non-304 response has a JSON body
 
 ### 13.1 Threat model
 
-Home LAN, possibly shared (flatmates, guests, IoT devices on the same Wi-Fi).
-Assets: the admin account and API credentials on the server (never on
-devices); what frames show (calendars, presence, travel); the ability to put
-content on a display; device tokens.
+Use a trusted LAN. Anyone who can reach the management API can start a
+session without a password, manage displays, approve pairings with a valid
+code and change integration settings. Isolate guests and untrusted devices
+from the server. Protect the data directory, service credentials, device
+tokens and displayed content.
 
-| Attacker on the LAN | Can | Cannot |
-|---|---|---|
-| Passive, plain HTTP | Read device tokens, poll secrets and frames; see when devices wake | Read the admin password or API credentials (never sent to devices) |
-| Active | Use a sniffed token as that device (fetch its frames, post fake status and named input actions); race to collect a token with a sniffed poll secret (§13.2); spoof mDNS or the server and show its own frames; force a device to unpair with forged `401`s; flood registration within the caps | Approve a device without the admin session and the code on the device; use a device token on the management API; read other devices' data with one token |
-| Off-LAN | Nothing, unless the server is exposed; do not port-forward the device API | |
+| Access | Exposure |
+|---|---|
+| Passive observer of plain HTTP | Can read device tokens, poll secrets and frames. Provider credentials are never sent to display devices. Use HTTPS for confidential management traffic. |
+| Active LAN client | Can request a management session independently of pairing. Can also impersonate devices with stolen tokens, race pairing polls, spoof discovery or forge responses. A device token alone grants only the scope in §9.4. |
+| Off-LAN | Keep both the device and management APIs off the public internet. |
 
 ### 13.2 Plain HTTP
 
@@ -1057,7 +1057,7 @@ the LAN can impersonate a paired device and see its frames; pairing can be
 raced (if the attacker collects the token first, the real device gets `410`
 and says so, and the UI shows who collected it, so the user can revoke).
 Wi-Fi WPA2/WPA3 protects against outsiders, not against other members of the
-network. Keep frames on shared networks free of sensitive content, or use TLS.
+network. Keep server access on a trusted network, even when using TLS.
 
 ### 13.3 Optional TLS
 

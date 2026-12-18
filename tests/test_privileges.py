@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import pwd
 import subprocess
 import sys
 import tempfile
@@ -144,6 +143,7 @@ def test_acting_as_restores_after_an_error() -> None:
 
 
 def test_lookup_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    pwd = pytest.importorskip("pwd")
     entries = {
         "root": pwd.struct_passwd(("root", "x", 0, 0, "", "/root", "/bin/sh")),
         "pixelhub": pwd.struct_passwd(("pixelhub", "x", 990, 990, "", "/srv", "/bin/sh")),
@@ -175,7 +175,7 @@ class Recorder:
 
 def test_panel_starts_before_the_drop(monkeypatch: pytest.MonkeyPatch) -> None:
     hub = Recorder()
-    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
     monkeypatch.setattr(cli, "drop_to", lambda user: hub.steps.append(f"drop_to {user.name}"))
     cli._start_panel(hub, USER, allow_root=False)  # type: ignore[arg-type]
     assert hub.steps == ["initialise", "drop_to pixelhub"]
@@ -183,7 +183,7 @@ def test_panel_starts_before_the_drop(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_root_without_user_does_not_start_the_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     hub = Recorder()
-    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
     cli._start_panel(hub, None, allow_root=False)  # type: ignore[arg-type]
     assert hub.steps == ["refuse: PixelHub was started as root w"]
     hub.steps.clear()
@@ -196,17 +196,17 @@ def test_root_without_user_does_not_start_the_driver(monkeypatch: pytest.MonkeyP
 
 def test_unprivileged_start_needs_no_drop(monkeypatch: pytest.MonkeyPatch) -> None:
     hub: Hub = Recorder()  # type: ignore[assignment]
-    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
     cli._start_panel(hub, None, allow_root=False)
     assert hub.steps == ["initialise"]  # type: ignore[attr-defined]
 
 
 def test_user_flag_needs_root(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "lookup_user", lambda _name: USER)
-    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
     with pytest.raises(PrivilegeError, match="started as root"):
         cli._service_user(argparse.Namespace(user="nobody"))
-    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
     assert cli._service_user(argparse.Namespace(user="pixelhub")) == USER
     assert cli._service_user(argparse.Namespace(user=None)) is None
 

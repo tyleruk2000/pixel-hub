@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
-import { ADMIN_PASSWORD, FIXED_CLOCK_TEXT } from "./constants.ts";
+import { FIXED_CLOCK_TEXT } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
-async function logIn(page: Page, path: string): Promise<void> {
+async function openManagement(page: Page, path: string): Promise<void> {
   await page.goto(path);
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
 }
 
 /** Where a widget sits, from its handle's accessible name ("column 3, row 1, 3 by 2"). */
@@ -18,7 +17,7 @@ async function place(page: Page, name: string): Promise<{ x: number; y: number; 
 }
 
 test("design a dashboard: template, add, drag, resize, undo, publish", async ({ page }) => {
-  await logIn(page, "/dashboards");
+  await openManagement(page, "/dashboards");
   await expect(page.getByRole("heading", { name: "Dashboards", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Blank/ }).click();
   await expect(page.getByRole("heading", { name: "New dashboard" })).toBeVisible();
@@ -65,8 +64,8 @@ test("design a dashboard: template, add, drag, resize, undo, publish", async ({ 
   await expect(page.getByText("Published. Screens showing this dashboard have it now.")).toBeVisible();
 });
 
-test("a display link opens the dashboard without signing in, until it is revoked", async ({ page, browser }) => {
-  await logIn(page, "/dashboards");
+test("a display link opens the dashboard without a management session, until it is revoked", async ({ page, browser }) => {
+  await openManagement(page, "/dashboards");
   await expect(page.getByRole("heading", { name: "Dashboards", exact: true })).toBeVisible();
   const created = await page.request.post("/api/dashboards", { data: { template: "blank", name: "Hall tablet" } });
   expect(created.status()).toBe(201);

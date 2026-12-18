@@ -101,12 +101,12 @@ function Denied({ reason }: { readonly reason: string | null }) {
             {reason === "screen removed" || reason === "no such dashboard" ? (
               reason === "screen removed" ? "This browser screen has been removed." : "This screen or dashboard no longer exists."
             ) : <>
-            {reason === "access revoked" ? "This screen lost access to the dashboard." : "The dashboard is private."} Open it from PixelHub while signed in,
+            {reason === "access revoked" ? "This screen lost access to the dashboard." : "The dashboard is private."} Open it from PixelHub management
             or use a new display link from the dashboard's sharing settings.
             </>}
           </p>
           <a className="dash-button" href="/dashboards">
-            Sign in to PixelHub
+            Open PixelHub management
           </a>
         </div>
       </div>

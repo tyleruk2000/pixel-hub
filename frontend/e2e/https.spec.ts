@@ -1,6 +1,5 @@
 import { createServer } from "node:net";
 import { readFileSync } from "node:fs";
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 async function freePort(): Promise<number> {
@@ -20,8 +19,7 @@ async function freePort(): Promise<number> {
 test("turn on generated HTTPS and download the CA certificate", async ({ page }) => {
   const port = await freePort();
   await page.goto("/settings");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   const panel = page.locator("section", { has: page.getByRole("heading", { name: "Security · HTTPS" }) });
   await expect(panel).toBeVisible();
 

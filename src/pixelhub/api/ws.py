@@ -9,8 +9,7 @@
 3. Whenever the app, geometry or brightness changes, the server sends a new
    hello, and the frames that follow match it.
 
-Without ``app`` the client follows the main display (the scheduler's choice,
-the setup screen during first-run setup). With ``app`` it previews that app
+Without ``app`` the client follows the main display. With ``app`` it previews that app
 and does not follow switches. ``monitor=1`` marks a preview embedded in the
 management UI: it is listed separately and raises no connect events. ``w``
 and ``h`` (8..512 each) override the size; otherwise the display's upright

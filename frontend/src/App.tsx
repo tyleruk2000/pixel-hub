@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ApiClient } from "./api/client";
 import { endpoints } from "./api/endpoints";
 import type { SessionInfo } from "./api/types";
@@ -7,7 +7,7 @@ import { useScreens } from "./hooks/useScreens";
 import { BrowserOverview } from "./dashboard/BrowserScreens";
 import { TargetOverview } from "./pages/TargetOverview";
 import { AppShell } from "./components/AppShell";
-import { Loading, Notice } from "./components/ui";
+import { Button, Loading, Notice } from "./components/ui";
 import { ApiContext } from "./hooks/useApi";
 import { usePathname } from "./hooks/useLocation";
 import { matchRoute, type Route } from "./lib/routes";
@@ -20,7 +20,6 @@ import { DeviceEmulatorPage } from "./pages/DeviceEmulatorPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { DisplayPage } from "./pages/DisplayPage";
 import { DisplaysPage } from "./pages/DisplaysPage";
-import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -50,63 +49,44 @@ export function App() {
   return <Management route={route} />;
 }
 
-function Management({ route }: { readonly route: Extract<Route, { page: "manage" }> }) {
-  const [session, setSession] = useState<SessionInfo | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [inSetup, setInSetup] = useState(false);
-
-  const signedOut = useCallback(() => {
-    setSession((s) => (s ? { ...s, authenticated: false } : s));
-  }, []);
-  const api = useMemo(() => endpoints(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
-  const context = useMemo(() => ({ api, signedOut }), [api, signedOut]);
-
-  const refresh = useCallback(() => {
-    api.session().then(
+function managementClient(setSession: (value: SessionInfo) => void, setFailure: (error: string | null) => void) {
+  const sessionApi = endpoints(new ApiClient());
+  let opening = false;
+  const refreshSession = () => {
+    if (opening) return;
+    opening = true;
+    sessionApi.openSession().then(
       (next) => {
         setFailure(null);
         setSession(next);
-        if (next.setup_required) setInSetup(true);
       },
-      (e: unknown) => {
-        setFailure(e instanceof Error ? e.message : String(e));
-      },
-    );
-  }, [api]);
+      (e: unknown) => { setFailure(e instanceof Error ? e.message : String(e)); },
+    ).finally(() => { opening = false; });
+  };
+  return { api: endpoints(new ApiClient({ onUnauthorized: refreshSession })), refreshSession };
+}
+
+function Management({ route }: { readonly route: Extract<Route, { page: "manage" }> }) {
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Only management pages open a session. A wall display keeps its own access scope.
+  const context = useMemo(() => managementClient(setSession, setFailure), []);
+  const refresh = context.refreshSession;
 
   useEffect(refresh, [refresh]);
 
   let content;
-  if (failure && !session) {
-    content = (
-      <div className="mx-auto max-w-md p-6">
-        <Notice tone="error">{failure}</Notice>
-      </div>
-    );
-  } else if (!session) {
-    content = (
-      <div className="mx-auto max-w-md p-6">
-        <Loading label="Connecting" />
-      </div>
-    );
-  } else if (inSetup) {
-    content = (
-      <SetupPage
-        onAuthenticated={() => {
-          setSession({ setup_required: false, authenticated: true });
-        }}
-        onDone={() => {
-          setInSetup(false);
-          refresh();
-        }}
-      />
-    );
-  } else if (!session.authenticated) {
-    content = <LoginPage onLoggedIn={refresh} />;
+  if (!session) {
+    content = <div className="mx-auto max-w-md p-6">
+      {failure ? <Notice tone="error">{failure} <Button onClick={refresh}>Try again</Button></Notice> : <Loading label="Connecting" />}
+    </div>;
+  } else if (session.setup_required) {
+    content = <SetupPage onDone={setSession} />;
   } else {
     content = (
       <ScreenProvider route={route}>
         <AppShell section={route.section}>
+          {failure && <Notice tone="error">Could not reconnect. Your changes have not been sent. <Button onClick={refresh}>Reconnect</Button></Notice>}
           <Workspace route={route} />
         </AppShell>
       </ScreenProvider>

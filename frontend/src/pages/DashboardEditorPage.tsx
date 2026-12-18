@@ -74,8 +74,8 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: string }) {
-  const { api: mainApi, signedOut } = useApi();
-  const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
+  const { api: mainApi, refreshSession } = useApi();
+  const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: refreshSession })), [refreshSession]);
   const [history, setHistory] = useState<History<DashboardBody> | null>(null);
   const [published, setPublished] = useState<DashboardBody | null>(null);
   const [initialSaved, setInitialSaved] = useState<DashboardBody | null>(null);

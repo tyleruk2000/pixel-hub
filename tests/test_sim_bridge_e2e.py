@@ -54,10 +54,7 @@ async def test_replayed_race_reaches_the_app(  # noqa: PLR0915 - one story, star
             await asyncio.sleep(0.02)
         hub = app.state.hub
         async with httpx.AsyncClient(base_url=base, headers={"Origin": base}) as client:
-            setup = await client.post(
-                "/api/setup",
-                json={"code": hub.auth.setup_code, "password": "correct horse battery"},
-            )
+            setup = await client.post("/api/session", json={})
             assert setup.status_code == 200, setup.text
             created = await client.post("/api/sim-bridge/tokens", json={"name": "Replay"})
             token = created.json()["token"]

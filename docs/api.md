@@ -6,22 +6,21 @@ The OpenAPI description is served at `/api/openapi.json` and browsable at
 
 ## Conventions
 
-- **Authentication.** One admin account. `POST /api/session` with the password
-  sets an `HttpOnly`, `SameSite=Strict` cookie named `pixelhub_session`
-  (`Secure` when the request arrived over https). Sessions last 30 days and
-  end on logout, on a password change (all but the current one) or on
-  `pixelhub reset-password`. Every endpoint not marked *public* below needs
-  the cookie and answers `401` without it (`{"detail": "setup required"}`
-  before first-run setup, else `{"detail": "not logged in"}`).
+- **Management access.** Anyone who can reach the server can request a
+  management session. Restrict it to trusted clients. The management UI
+  sends `POST /api/session` with `{}` automatically. Scripts should do this
+  once and reuse the returned `pixelhub_session` cookie. It is `HttpOnly`,
+  `SameSite=Strict` and also `Secure` over HTTPS. Management endpoints
+  return `401` without a valid session. Sessions expire after 30 days. At
+  128 active sessions, a new session displaces the oldest one. Public
+  routes, device tokens,
+  scoped push keys and dashboard display links have separate access rules.
 - **Writes are JSON only.** `POST`, `PUT` and `DELETE` must send
   `Content-Type: application/json` (also when there is no body), or get `415`.
   A request whose `Origin` names another host, or whose `Sec-Fetch-Site` is
   `cross-site`/`same-site`, gets `403`. With the `SameSite=Strict` cookie this
   stops other web pages from driving PixelHub through your browser. No CORS
   headers are ever sent.
-- **Rate limits.** After 5 wrong passwords (or setup codes) from one address,
-  further attempts are refused with `429` and `Retry-After` for 1 s, doubling
-  per failure up to 15 min. A success resets the count.
 - **Errors** are `{"detail": "message"}`, or for validation errors
   `{"detail": [{"loc": ["body", "field", …], "msg": "…", "type": "…"}]}` with
   status `422`. App config errors use `loc` `["body", "config", <field>]`.
@@ -29,8 +28,8 @@ The OpenAPI description is served at `/api/openapi.json` and browsable at
 - Times are ISO 8601 with offset.
 
 ```bash
-# Log in and keep the cookie, then change the brightness.
-curl -c jar -H 'Content-Type: application/json' -d '{"password":"…"}' http://pi:8080/api/session
+# Open a session and keep the cookie, then change the brightness.
+curl -c jar -H 'Content-Type: application/json' -d '{}' http://pi:8080/api/session
 curl -b jar -X PUT -H 'Content-Type: application/json' \
      -d '{"width":128,"height":64,"brightness":40,"rotation":0}' http://pi:8080/api/display/settings
 ```
@@ -40,16 +39,20 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /api/session` *(public)* | | `{setup_required, authenticated}` |
-| `POST /api/setup` *(public)* | `{code, password}` | Creates the admin password (8–256 characters) and logs in. `401` wrong code, `409` already set up |
-| `POST /api/session` *(public)* | `{password}` | Logs in. `401` wrong password, `409` setup still required |
-| `DELETE /api/session` | | `204`; ends this session |
-| `POST /api/session/password` | `{current, new}` | `204`; ends every other session. `403` if `current` is wrong |
+| `POST /api/session` *(public)* | `{}` | Creates or reuses a management session and returns `{setup_required, authenticated: true}` |
+| `POST /api/setup` | `{}` | Marks first-run preferences complete. Safe to repeat. Returns `{setup_required: false, authenticated: true}` |
+| `DELETE /api/session` | `{}` | `204` ends this session. Opening the management UI can start another |
+
+Setup is optional. The initial `setup_required` flag controls the first-run
+prompt only. To save location and time preferences, use
+`PUT /api/settings/general` before marking setup complete. Upgrades from an
+existing admin account skip the prompt. Session and setup requests accept no password fields.
 
 ## Display (public, read-only)
 
 | Method and path | Result |
 |---|---|
-| `GET /api/health` | `{status: "ok"|"degraded", version}`; logged-in callers also get `apps` (health per app), `problems` (plugins that failed to load, stored configs that no longer validate) and `provider_errors` (`"key: message"` for each subscribed data provider whose last fetch failed; any makes the status `degraded`) |
+| `GET /api/health` | `{status: "ok"|"degraded", version}`; callers with a management session also get `apps` (health per app), `problems` (plugins that failed to load, stored configs that no longer validate) and `provider_errors` (`"key: message"` for each subscribed data provider whose last fetch failed; any makes the status `degraded`) |
 | `GET /api/display` | `{width, height, rotation, brightness, logical_width, logical_height, active_app, protocol}`. `width`/`height` are the panel as wired; `logical_*` the upright size apps render at |
 | `GET /api/display/frame.png?app=&orientation=` | The current frame as PNG. `app` previews a catalogue app; `orientation=panel` turns it as a rotated panel receives it |
 | `WS /ws/display` | The live frame stream, below |
@@ -201,7 +204,7 @@ Ids are `[a-z0-9-]`, up to 40 characters, chosen by the client.
 endpoints and `POST /api/events`):
 `{active, mode, reason: {label, until, returns_to}, since, next_change_at, next_app, override, interruption, queued, pending (an announced takeover, with `starts_at`), playlist, playlist_index, rule, pin, night, brightness}`.
 `mode` is `event`, `override` (diagnostics), `pin`, `night`, `schedule`,
-`default`, `idle` or `setup`. `reason.label` explains it for people
+`default` or `idle`. `reason.label` explains it for people
 (`Schedule: Morning`, `Event: Aircraft overhead`); `next_app` is what is
 expected at `next_change_at`; `brightness` is the level the display runs at
 now. `interruption` and each `queued` entry are
@@ -306,7 +309,7 @@ take only a bridge token. See [sim-bridge.md](sim-bridge.md).
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /api/settings/network` | | `{settings: {public_url, flasher_url}, address: {url, source, container}, restart}`. `address` is the public address in use: `source` `setting`, `bind`, `detected`, `local` or `container` (then `url` is `null`: inside a container PixelHub cannot know its LAN address). `restart` is `systemd`, `container` or `null` (what `POST /api/system/restart` relies on) |
-| `PUT /api/settings/network` | `{public_url, flasher_url}` | `public_url`: `http(s)://host[:port]` or empty; `flasher_url`: an http(s) URL or empty. Applied live (setup screen, help texts, mDNS TXT `url`) |
+| `PUT /api/settings/network` | `{public_url, flasher_url}` | `public_url`: `http(s)://host[:port]` or empty; `flasher_url`: an http(s) URL or empty. Applied live to help text and mDNS TXT `url` |
 | `GET /api/settings/https` | | `{settings: {enabled, port, mode}, installed, state, message, certificate, ca, imported, warnings}`; `state` `off`, `not_installed`, `no_certificate`, `serving`, `not_running` (restart required) or `error`; certificates as `{subject, issuer, dns_names, ip_addresses, not_before, not_after, fingerprint_sha256}`. Never a key |
 | `PUT /api/settings/https` | `{enabled, port (1–65535, default 8443), mode: "generated" \| "imported"}` | Saved and applied: the HTTPS listener starts, moves or stops in place. In backups |
 | `POST /api/settings/https/import` | `{certificate, private_key}` (PEM, ≤ 64 KiB each) | Validated (parses, key matches, in date) and stored; `{status, warnings}` (names it lacks, chain order). `422` with the reason. The key is write-only |

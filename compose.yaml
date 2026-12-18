@@ -1,7 +1,8 @@
 # PixelHub with Docker Compose. See docs/docker.md.
 #
 #   docker compose up -d --build
-#   docker compose exec pixelhub cat /data/setup-code
+#
+# Trusted networks only. Anyone who can reach PixelHub can manage it.
 #
 # Then open http://<this-machine>:8080/ (management) and
 # http://<this-machine>:8080/display/matrix (display) from any browser on your LAN.
@@ -20,7 +21,7 @@ services:
     volumes:
       - pixelhub-data:/data
     # PixelHub writes only to its data directory (/data: the SQLite database and
-    # its -wal/-shm files, setup-code, plugins/). /tmp is for SQLite temporary
+    # its -wal/-shm files, plugins/). /tmp is for SQLite temporary
     # files. It runs as an unprivileged user on a port above 1024, so it needs no
     # capabilities and never gains privileges.
     read_only: true

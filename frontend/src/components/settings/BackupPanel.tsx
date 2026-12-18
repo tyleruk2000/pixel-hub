@@ -38,7 +38,7 @@ export function BackupPanel({ onRestored }: { readonly onRestored: () => void })
         } catch {
           throw new ApiError(400, "That file is not JSON.");
         }
-        if (!window.confirm("Replace the settings in this backup? Credentials, the password and certificates are kept.")) return null;
+        if (!window.confirm("Replace the settings in this backup? Credentials and certificates are kept.")) return null;
         setBusy(true);
         return api.restore(parsed);
       })

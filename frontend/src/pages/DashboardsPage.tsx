@@ -34,9 +34,9 @@ function parseImport(text: string): DashboardBody {
 }
 
 export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) {
-  const { signedOut } = useApi();
+  const { refreshSession } = useApi();
   const handleLink = useLinkHandler();
-  const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
+  const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: refreshSession })), [refreshSession]);
   const list = useResource(api.list, "dashboards");
   const templates = useResource(api.templates, "templates");
   const [busy, setBusy] = useState<string | null>(null);

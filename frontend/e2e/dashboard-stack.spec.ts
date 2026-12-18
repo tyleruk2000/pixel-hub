@@ -1,10 +1,8 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("edit a smart stack, undo child changes and publish its draft", async ({ page }) => {
   await page.goto("/dashboards");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await page.getByRole("button", { name: /^Blank/ }).click();
   await page.getByRole("tab", { name: "Add widget" }).click();
   await page.getByRole("button", { name: "Add Smart stack" }).click();
@@ -45,8 +43,7 @@ test("edit a smart stack, undo child changes and publish its draft", async ({ pa
 
 test("a mobile smart stack pauses during touch and offers manual selection", async ({ page, browser }) => {
   await page.goto("/dashboards");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dashboards", exact: true })).toBeVisible();
   const created = await page.request.post("/api/dashboards", { data: { dashboard: {
     name: "Stack rotation", pages: [{ id: "p1", name: "Today", widgets: [{

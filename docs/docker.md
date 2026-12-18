@@ -21,6 +21,12 @@ is expected.
 
 ## Quick start
 
+**Use a trusted network.** Compose publishes ports on every host interface by
+default. Anyone who can reach management can change settings without a
+password. To keep access on the Docker host, use `127.0.0.1:8080:8080` and
+`127.0.0.1:8443:8443` for the two published ports in `compose.yaml`. For a
+LAN install, restrict both ports to trusted clients.
+
 You need Docker Engine with the Compose plugin (`docker compose version`).
 Node.js and Python are not needed on the host: both are used only inside the
 build.
@@ -45,35 +51,15 @@ the left-hand side of `ports:` in `compose.yaml`, for example `"9000:8080"`.
 
 ## First-run setup
 
-Until an admin password exists, PixelHub shows a one-time **setup code**.
-Get it from the data volume:
+Open `http://<host>:8080/` using the Docker host's name or IP address.
+Choose your location and time zone, then **Finish**, or **Skip for now**.
+Upgrades from a previously configured installation go straight to management.
+The database migration removes the old password hash and keeps your settings
+and integration credentials.
 
-```bash
-docker compose exec pixelhub cat /data/setup-code
-```
-
-or from the log:
-
-```bash
-docker compose logs pixelhub | grep "setup code"
-```
-
-Then open `http://<host>:8080/` from any browser on your network, enter the
-code and choose the admin password, then your location and time zone. The
-code changes on every restart until setup is done, and `setup-code` is
-deleted when it is.
-
-PixelHub notices that it runs in a container, whose own address (such as
-`172.18.0.2`) other machines cannot reach, so the setup screen says
-**THIS DEVICE'S IP:8080**: open the Docker host's address or name instead (see
-below). Once set up, enter that address under Settings → Network → **Public
-address** (for example `http://pixelhub.local:8080`); the setup screen, help
-texts and mDNS then show it. With `network_mode: host` (see
-[Host networking](#host-networking)) PixelHub sees the host's own address.
-
-Finish setup straight away: until then anyone on your network who opens the
-display page can read the code and claim the device. Do not expose PixelHub
-directly to the internet.
+Set **Settings → Network → Public address** to the address your other devices
+can reach, for example `http://pixelhub.local:8080`. The container's own
+address, such as `172.18.0.2`, is usually only reachable inside Docker.
 
 ## Opening the display on another machine
 
@@ -81,7 +67,7 @@ On the laptop (or tablet, TV, kiosk), open:
 
 | URL | What it is |
 |---|---|
-| `http://<host>:8080/display/matrix` | The full-screen virtual LED matrix (no login) |
+| `http://<host>:8080/display/matrix` | The full-screen virtual LED matrix (public) |
 | `http://<host>:8080/` | The management UI |
 
 `<host>` is the Docker host's IP address (`hostname -I` on the host lists
@@ -92,7 +78,7 @@ The display page options (`?controls=0&glow=1` and others) are listed in the
 
 If the page does not load from another machine but
 `curl http://127.0.0.1:8080/api/health` works on the host, a firewall on the
-host is blocking port 8080 (with ufw: `sudo ufw allow 8080/tcp`).
+host or the published port binding may be limiting access. Allow only trusted clients.
 
 ## Restarting from the web UI
 
@@ -125,7 +111,6 @@ Run these in the checkout, next to `compose.yaml`.
 | Restart | `docker compose restart` |
 | Logs | `docker compose logs -f pixelhub` |
 | List apps | `docker compose exec pixelhub pixelhub apps` |
-| Forgotten password | `docker compose exec pixelhub pixelhub reset-password`, then `docker compose restart` and set up again with the new code |
 | Remove (keeps data) | `docker compose down` |
 | Remove with all data | `docker compose down -v` (deletes the volume: settings, credentials, everything) |
 
@@ -152,15 +137,14 @@ at `/data` in the container (`PIXELHUB_DATA_DIR=/data`):
 
 | Path | What it is |
 |---|---|
-| `pixelhub.db` (+ `-wal`, `-shm`) | Settings, app configs, playlist, credentials, password hash, sessions |
+| `pixelhub.db` (+ `-wal`, `-shm`) | Settings, app configs, playlist, credentials, management sessions |
 | `plugins/` | Trusted local plugins, if you add any ([plugins.md](plugins.md)) |
-| `setup-code` | Only while first-run setup is pending |
 | `cache/`, `tls/` | Apps' cache files; HTTPS certificates and keys (only once HTTPS is used) |
 
 There are two kinds of backup:
 
 - **Settings only:** Settings → Backup in the web UI downloads a JSON file.
-  It leaves out credentials, the password, sessions, certificates and apps'
+  It leaves out credentials, sessions, certificates and apps'
   saved state. See
   [configuration.md](configuration.md#backup-and-restore).
 - **Everything:** a copy of the volume, credentials included. Stop PixelHub
@@ -208,12 +192,11 @@ sudo install -d -o 10001 -g 10001 -m 0700 /srv/pixelhub
 - **Image.** Three build stages: Node 22 builds the web UI, uv installs
   PixelHub and its locked dependencies (`uv.lock`, no development tools) into
   a virtual environment, and the final stage copies only that environment
-  onto `python:3.13-slim`. No compilers, Node or uv in the final image, and
-  nothing secret is baked in: the admin password, sessions and API keys exist
-  only in the data volume.
+  onto `python:3.13-slim`. The final image excludes compilers, Node and uv.
+  Sessions and API keys live in the data volume.
 - **User.** PixelHub runs as `pixelhub` (UID/GID 10001), never as root.
-- **Where it writes.** Only `/data` (the database, its WAL files, the setup
-  code, plugins). It writes nothing periodically. `compose.yaml` therefore
+- **Where it writes.** Only `/data` (the database, its WAL files, plugins,
+  cache and HTTPS material). `compose.yaml` therefore
   makes the rest of the file system read-only, with a small `tmpfs` at
   `/tmp` for SQLite's temporary files.
 - **Privileges.** It listens on port 8080 (above 1024) and needs no Linux
@@ -236,9 +219,8 @@ sudo install -d -o 10001 -g 10001 -m 0700 /srv/pixelhub
 
 `compose.yaml` has a commented-out `network_mode: host`. With it (Linux
 only), the container uses the host's network directly: PixelHub listens on
-port 8080 of every host interface, the setup screen shows the host's real
-address, and future features that discover devices on the LAN (mDNS) can
-work. Remove the `ports:` section when you turn it on, and set
+port 8080 of every host interface and can discover devices on the LAN
+with mDNS. Remove the `ports:` section when you turn it on, and set
 `PIXELHUB_PORT` under `environment:` if 8080 is taken on the host. You do
 not need it for viewing the display in a browser.
 
@@ -304,7 +286,7 @@ Build arguments, all optional: `NODE_VERSION`, `PYTHON_VERSION`,
 `linux/arm64` on pull requests that touch the image's inputs (build only,
 nothing is pushed), and runs a smoke test: start the container with the same
 restrictions as `compose.yaml`, check `/api/health` and the display page,
-read the setup code and check that it stops cleanly. Pushes to `main` and
+open a passwordless session and check that it stops cleanly. Pushes to `main` and
 `v*` tags also push to `ghcr.io/tyleruk2000/pixel-hub` (`edge` for `main`;
 `1.2.3`, `1.2` and `latest` for a `v1.2.3` tag; plus a short-SHA tag). GitHub
 creates a new package as private: after the first push, make it public in the

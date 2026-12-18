@@ -36,7 +36,7 @@ export function NetworkPanel({ system }: { readonly system: SystemInfo | null })
             <Notice tone="warn" className="mb-4">
               PixelHub runs in a container, so it cannot see this computer’s network address (its own one is not
               reachable from your network). Open it at <span className="font-mono">http://&lt;this computer’s IP or name&gt;:8080</span>{" "}
-              and enter that address below; the display’s setup screen and help texts then show it.
+              and enter that address below so help text shows the right address.
             </Notice>
           )}
           <NetworkForm
@@ -100,7 +100,7 @@ function NetworkForm({
 
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-3">
-      <Field label="Public address" htmlFor="net-public" error={errors.public_url} hint="How people and devices reach PixelHub, e.g. http://pixelhub.local:8080. Shown on the display’s setup screen and in help texts, and advertised by mDNS. Empty: detected.">
+      <Field label="Public address" htmlFor="net-public" error={errors.public_url} hint="How people and devices reach PixelHub, e.g. http://pixelhub.local:8080. Shown in help text and advertised by mDNS. Leave empty for automatic detection.">
         <TextInput id="net-public" placeholder="http://pixelhub.local:8080" value={publicUrl} spellCheck={false} autoCapitalize="off" invalid={Boolean(errors.public_url)} onChange={(e) => { setPublicUrl(e.target.value); setMessage(null); onEdit(); }} />
       </Field>
       <Field label="Firmware flasher link" htmlFor="net-flasher" error={errors.flasher_url} hint="Optional: a hosted web flasher for display firmware, linked from Devices. Browsers allow flashing over USB only from https:// or localhost pages.">

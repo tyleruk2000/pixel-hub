@@ -12,6 +12,10 @@ When HTTPS is on, PixelHub serves the same web UI and API on a second port
 Python virtual device) keep using HTTP: their firmware does not check
 certificates, so HTTPS would add nothing for them.
 
+**Limit access to trusted clients on both ports.** HTTPS encrypts the
+connection. Anyone who can reach the UI can manage PixelHub without a
+password, including over HTTPS.
+
 ## Two ways to get a certificate
 
 ### Generate one here (the default)
@@ -52,7 +56,7 @@ for you: upload the renewed one before it expires.
 ## Trusting the local CA
 
 1. Under Settings → Security, **Download CA certificate**
-   (`pixelhub-local-ca.crt`; you must be logged in).
+   (`pixelhub-local-ca.crt`) from the management UI.
 2. Compare its **SHA-256 fingerprint** with the one shown in the UI, which
    your system shows in the certificate's details. Matching fingerprints prove
    the file was not swapped on the way.
@@ -87,7 +91,7 @@ you can instead set `security.enterprise_roots.enabled` to `true` in
 `about:config` so Firefox uses the system store.
 
 **iPhone and iPad.** Open PixelHub in **Safari** (other browsers cannot install
-profiles), log in and tap **Download CA certificate**, then Allow. In Settings
+profiles) and tap **Download CA certificate**, then Allow. In Settings
 tap **Profile Downloaded** (or General → VPN & Device Management) → Install.
 Then switch on full trust: Settings → General → About → **Certificate Trust
 Settings** → *PixelHub local CA*. Without this last step Safari does not trust

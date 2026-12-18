@@ -24,7 +24,7 @@ from pixelhub.api.schemas import (
     SchedulerOut,
     SunOut,
 )
-from pixelhub.core.hub import SETUP_APP, Hub
+from pixelhub.core.hub import Hub
 from pixelhub.scheduler import AutomationSettings, Interruption, localtime
 from pixelhub.sdk.events import priority_name
 
@@ -55,13 +55,12 @@ def _interruption(item: Interruption) -> InterruptionOut:
 
 def scheduler_out(hub: Hub) -> SchedulerOut:
     s = hub.scheduler.status()
-    setup = hub.display.value.app == SETUP_APP
     reason = s.reason
     return SchedulerOut(
         active=hub.display.value.app,
-        mode="setup" if setup else s.mode,
+        mode=s.mode,
         reason=ReasonOut(
-            label="First-run setup" if setup else reason.label,
+            label=reason.label,
             until=reason.until,
             returns_to=reason.returns_to,
         ),

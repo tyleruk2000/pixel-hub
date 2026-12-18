@@ -22,14 +22,14 @@ make frontend-build     # vite build into src/pixelhub/web/static
 src/pixelhub/
   sdk/          public plugin API: AppPlugin, AppManifest, contexts and preferences, field types
   render/       Canvas, BDF bitmap fonts (fonts/ holds the bundled fonts and their licences), colours
-  apps/         built-in apps (clock, testpattern) and the first-run setup screen
+  apps/         built-in apps such as Clock and Test pattern
   registry.py   discovery and validation of built-in and local plugins
   engine/       render sessions, frame scheduling, error cards
   displays/     display adapters (virtual WebSocket fan-out, headless PNG), panel orientation
   scheduler/    what the main display shows and why: playlists, schedule rules, event
                 interruptions, night mode, brightness schedule, sunrise/sunset (docs/automation.md)
   store/        SQLite persistence: schema migrations, settings, apps, credentials, sessions
-  auth/         password hashing, setup code, sessions, login rate limiting
+  auth/         management sessions and optional first-run preferences
   core/         the hub that applies management changes live; events, app logs, system info, backup
   settings.py   typed settings models stored in the database
   api/          FastAPI app: REST, WebSocket, auth and CSRF checks, serving the built UI
@@ -101,11 +101,10 @@ git diff --stat tests/golden/
 `make e2e` (or `npm run e2e` in `frontend/` after a build) starts the real
 service with `uv run pixelhub run`, on a free port, with the clock frozen by
 `PIXELHUB_FIXED_TIME` and a new, empty data directory, so your own settings
-never affect it. The `first-run` project goes first: it checks that anonymous
-callers are refused, claims the instance through the setup screen (reading
-the code from `setup-code` in the data directory), logs in, changes an app's
-settings, switches the display and logs out. The display specs then compare
-the emulator canvas with the server's framebuffer LED by LED.
+never affect it. The `first-run` project runs before the other specs. It checks
+that management routes require a session, opens the web UI without a password,
+completes the optional preferences and exercises app settings and switching.
+Display specs compare the emulator canvas with the server framebuffer LED by LED.
 
 Playwright needs its Chromium build once per machine:
 
@@ -129,9 +128,10 @@ uv run pixelhub --data-dir .dev-data run   # terminal 1: the real service on :80
 cd frontend && npm run dev                 # terminal 2: open http://localhost:5173/
 ```
 
-A throwaway `--data-dir` keeps development settings apart from your own; the
-first start prints the setup code (also in `.dev-data/setup-code`). Vite
-proxies same-origin requests, so the session cookie and CSRF checks work
+A throwaway `--data-dir` keeps development settings apart from your own.
+Open the management UI to start a session automatically. Choose **Skip for
+now** to use the defaults. Keep both servers on a trusted interface. Vite
+proxies same-origin requests so the session cookie and CSRF checks work
 unchanged. Add `PIXELHUB_FIXED_TIME=2026-11-28T09:41:00Z` to the first command
 for a still clock. Without Python, `npm run mock` in `frontend/` starts a small
 mock of the display stream on port 8080 (display pages only; the management UI

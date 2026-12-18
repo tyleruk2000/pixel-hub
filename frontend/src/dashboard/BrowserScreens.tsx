@@ -11,8 +11,8 @@ import { dashboardApi } from "./api";
 import type { BrowserScreen, DashboardSummary } from "./model";
 
 function useDashboardApi() {
-  const { signedOut } = useApi();
-  return useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: signedOut })), [signedOut]);
+  const { refreshSession } = useApi();
+  return useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: refreshSession })), [refreshSession]);
 }
 
 function address(screen: BrowserScreen) {

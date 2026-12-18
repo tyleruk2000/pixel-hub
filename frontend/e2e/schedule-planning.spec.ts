@@ -1,11 +1,9 @@
 import type { Automation } from "../src/api/types.ts";
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("plan weekday trains and a weekend rotation from Overview", async ({ page, consoleErrors }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   const readAutomation = async () => ((await (await page.request.get("/api/automation")).json()) as Automation).settings;

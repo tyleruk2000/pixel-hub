@@ -14,7 +14,7 @@ from pixelhub.displays.hub75 import driver
 from pixelhub.displays.hub75.host import Host
 from pixelhub.privileges import running_as
 from tests import fake_rgbmatrix
-from tests.apiclient import PASSWORD, hub_of, running, wait_for
+from tests.apiclient import hub_of, running, wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -45,7 +45,7 @@ def restarted(boot: BootConfig) -> Iterator[TestClient]:
     hub_of_app = app.state.hub
     hub_of_app.panel.initialise()
     with TestClient(app) as test_client:
-        login = test_client.post("/api/session", json={"password": PASSWORD})
+        login = test_client.post("/api/session", json={})
         assert login.status_code == 200, login.text
         yield test_client
 

@@ -47,7 +47,8 @@ order:
 
 1. The service is still running and reachable: open `/api/health` from the
    same browser.
-2. Other devices: by default PixelHub only listens on `127.0.0.1`. Start it
+2. For other devices on a trusted network, first restrict access to trusted
+   clients. By default PixelHub only listens on `127.0.0.1`. Start it
    with `--host 0.0.0.0` (or `PIXELHUB_HOST=0.0.0.0`) and browse to the
    computer's LAN address.
 3. A reverse proxy, corporate proxy or browser extension in between must pass
@@ -60,28 +61,25 @@ order:
 The display reconnects by itself with back-off once the link returns, and
 keeps showing the last frame (marked "Signal lost") meanwhile.
 
-## Where is the setup code?
+## Why can anyone on my network change settings?
 
-On first start (and after `pixelhub reset-password`) PixelHub prints a line
-like `first-run setup: open http://192.168.1.50:8080/ and enter setup code
-K7QM-3XPA`. The same code is on the display (open `/display/matrix` if you
-have no panel yet) and in the file `setup-code` in the data directory, for
-example `cat ~/.local/share/pixelhub/setup-code`. A new code is generated on
-every restart until setup is complete; codes are not case-sensitive.
+PixelHub opens management without a password, including after an upgrade.
+For local use, bind to `127.0.0.1`. For a shared installation, restrict access
+to trusted clients before opening the HTTP or HTTPS ports. See
+[Security](../SECURITY.md#scope-and-design-assumptions).
 
-## "That code is not correct" or "Too many attempts"
+## The management page cannot start a session
 
-Check that you are reading the code from the instance you are talking to (the
-log line names its address) and that it has not restarted since. After five
-wrong codes or passwords from one address, PixelHub makes you wait, starting
-at one second and doubling up to 15 minutes; waiting, or a correct attempt
-from another device, is the fix.
+Open the server's own address and allow cookies for it. A reverse proxy must
+preserve the browser's origin and forward the session cookie. Scripts should
+send `POST /api/session` with JSON `{}` and keep the cookie for later calls.
+A `403` on a browser write can mean the origin does not match. A `415` means
+the request needs `Content-Type: application/json`. See the
+[API example](api.md#conventions).
 
-## I forgot the admin password
-
-Run `uv run pixelhub reset-password` on the device (add `--data-dir …` before
-`reset-password` if you use a non-default one) and restart PixelHub. It shows a
-new setup code; your other settings are kept.
+If an old password prompt still appears after upgrading, reload the page
+without the browser cache and check that the server and bundled UI came
+from the same version. Device pairing codes are still required for hardware.
 
 ## "Use my browser location" does nothing or is refused
 

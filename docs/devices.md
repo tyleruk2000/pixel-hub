@@ -133,10 +133,9 @@ The emulator shows any display as its hardware would:
 E-paper is drawn as paper with ink (with the refresh flash and the panel's
 minimum refresh interval, both switchable), LCD and AMOLED as plain pixels
 behind glass, LED matrices as LEDs. *Disconnect* and *Slow* simulate an
-outage and a slow network; *Screenshot* saves the frame as shown. Signed in,
-you can tap and swipe a touch display's screen to send input to its app.
-These pages are public and read-only like `/display/matrix`; input needs a
-signed-in session.
+outage and a slow network. *Screenshot* saves the frame as shown. Open
+management in the same browser first to enable tap and swipe input on a
+touch display. Without a management session these pages are read-only.
 
 ## The Python virtual device
 

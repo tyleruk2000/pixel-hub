@@ -7,7 +7,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from pixelhub.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from pixelhub.providers import ProviderStatus
 from pixelhub.scheduler import AutomationSettings, Mode, Outcome
 from pixelhub.scheduler.solar import Polar
@@ -18,8 +17,6 @@ from pixelhub.sdk.manifest import APP_ID_PATTERN
 PROTOCOL_VERSION = 1
 SECRET_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"  # noqa: S105 - a pattern
 MAX_SECRET_LENGTH = 4096
-
-Password = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 class _In(BaseModel):
@@ -42,7 +39,7 @@ class HealthBrief(BaseModel):
 
 
 class HealthOut(HealthBrief):
-    """What a logged-in caller sees."""
+    """What a client with a management session sees."""
 
     apps: dict[str, HealthStatus]
     problems: list[PluginProblemOut]
@@ -71,18 +68,8 @@ class SessionOut(BaseModel):
     authenticated: bool
 
 
-class SetupIn(_In):
-    code: str = Field(min_length=1, max_length=32)
-    password: str = Password
-
-
-class LoginIn(_In):
-    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
-
-
-class PasswordChangeIn(_In):
-    current: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
-    new: str = Password
+class EmptySessionIn(_In):
+    """Session requests accept an empty JSON object, without credentials."""
 
 
 # -- apps --------------------------------------------------------------------------------
@@ -186,7 +173,7 @@ class PinOut(BaseModel):
 
 class SchedulerOut(BaseModel):
     active: str
-    mode: Mode | Literal["setup"]
+    mode: Mode
     reason: ReasonOut
     since: datetime
     next_change_at: datetime | None

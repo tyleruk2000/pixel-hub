@@ -69,7 +69,7 @@ def backup_contents() -> BackupContents:
 
 @router.get("/backup", response_model=Backup)
 def backup(hub: HubDep) -> Response:
-    """Every setting except credentials and the password, as a JSON download."""
+    """Export settings without integration credentials or sessions."""
     document = hub.backup()
     return Response(
         document.model_dump_json(indent=2),

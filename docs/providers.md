@@ -249,8 +249,8 @@ shared provider client.
   dump1090, a Home Assistant box). It admits loopback, RFC 1918, link-local,
   CGNAT and unique-local addresses. Multicast, unspecified, `255.255.255.255`
   and cloud-metadata addresses (`169.254.169.254`, `169.254.170.2`,
-  `fd00:ec2::254`) stay blocked. Loopback includes PixelHub's own API, so only
-  offer the opt-in to authenticated owners.
+  `fd00:ec2::254`) stay blocked. Loopback includes PixelHub's own API. Keep
+  this opt-in in the management UI and limit access to trusted clients.
 - **DNS rebinding.** `GuardedTransport` rewrites the request to the IP address
   it just validated and keeps the original `Host` header and TLS SNI, so the
   certificate is still checked against the hostname. Nothing resolves the name

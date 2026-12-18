@@ -136,17 +136,16 @@ def test_geometry_and_brightness_changes_resend_hello(client: TestClient) -> Non
         assert next_text(ws) == hello("clock", 64, 64, 20)
 
 
-def test_main_display_follows_setup_completion(make_boot: Callable[..., BootConfig]) -> None:
+def test_main_display_live_before_optional_setup(make_boot: Callable[..., BootConfig]) -> None:
     with (
         running(make_boot(), logged_in=False) as client,
         client.websocket_connect("/ws/display") as ws,
     ):
-        assert ws.receive_json()["app"] == "setup"
-        ws.receive_bytes()
-        code = hub_of(client).auth.setup_code
-        response = client.post("/api/setup", json={"code": code, "password": "long enough pw"})
-        assert response.status_code == 200
         assert ws.receive_json()["app"] == "clock"
+        assert ws.receive_bytes()
+        assert client.post("/api/session", json={}).is_success
+        assert client.post("/api/setup", json={}).is_success
+        assert client.get("/api/display").json()["active_app"] == "clock"
 
 
 def test_client_disconnect_stops_session(client: TestClient) -> None:

@@ -115,7 +115,9 @@ def test_backup_and_removed_start_page(make_boot: Callable[..., BootConfig]) -> 
         assert updated["page_name"] == "One"
         assert updated["revision"] > screen["revision"]
         assert client.post("/api/settings/restore", json=backup).status_code == 200
-        assert client.get(SCREENS).json() == [screen]
+        restored = client.get(SCREENS).json()[0]
+        assert restored["revision"] > updated["revision"]
+        assert restored == {**screen, "revision": restored["revision"]}
 
 
 def test_alias_rechecks_grants_and_published_pages(make_boot: Callable[..., BootConfig]) -> None:
@@ -138,3 +140,31 @@ def test_alias_rechecks_grants_and_published_pages(make_boot: Callable[..., Boot
             with pytest.raises(WebSocketDisconnect) as closed:
                 receive_until(ws, "hello")
             assert closed.value.reason == "access revoked"
+
+
+def test_restore_with_equal_revision_updates_viewer_and_rejects_old_editor(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    with running(make_boot()) as client:
+        dashboard = board(client, "Daily")
+        screen = add(client, dashboard)
+        backup = client.get("/api/settings/backup").json()
+        backup["browser_screens"][0]["name"] = "Restored screen"
+        backup["dashboards"][0]["name"] = "Restored layout"
+        with client.websocket_connect(f"/ws/dashboard?id={screen['id']}") as ws:
+            before = receive_until(ws, "hello")["dashboard"]
+            assert before["name"] == "Daily"
+            assert client.post("/api/settings/restore", json=backup).status_code == 200
+            saved = client.get(SCREENS).json()[0]
+            assert saved["revision"] > screen["revision"]
+            stale = {
+                "name": "Old editor",
+                "dashboard_id": dashboard,
+                "revision": screen["revision"],
+            }
+            assert client.put(f"{SCREENS}/{screen['id']}", json=stale).status_code == 409
+            assert (
+                client.get(f"{ROOT}/{dashboard}").json()["dashboard"]["revision"]
+                > before["revision"]
+            )
+            assert receive_until(ws, "hello")["dashboard"]["name"] == "Restored layout"

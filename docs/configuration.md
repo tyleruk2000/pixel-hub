@@ -3,7 +3,7 @@
 Everything you would want to change — display size, brightness and rotation,
 which apps run and their settings, playlists, schedules, event triggers,
 night mode and the brightness schedule ([automation.md](automation.md)), location, time zone,
-units, API credentials, the admin password — is set in the web UI and stored
+units and API credentials — is set in the web UI and stored
 in one SQLite file. There are no configuration files to edit.
 
 Boot inputs choose where to listen, where to keep data and, for the Linux
@@ -18,7 +18,7 @@ the default.
 |---|---|---|---|
 | `--host` (on `run`) | `PIXELHUB_HOST` | `127.0.0.1` | Address to listen on. `127.0.0.1` keeps PixelHub private to this machine; `0.0.0.0` serves your LAN |
 | `--port` (on `run`) | `PIXELHUB_PORT` | `8080` | TCP port |
-| `--data-dir` (before the command) | `PIXELHUB_DATA_DIR` | see below | Database, plugins and the pending setup code |
+| `--data-dir` (before the command) | `PIXELHUB_DATA_DIR` | see below | Database, plugins, cache and HTTPS material |
 | `--user` (on `run`) | | none | When started as root: start the LED panel driver, then run as this user for good. The systemd service passes `--user pixelhub` |
 | `--allow-root` (on `run`) | | off | Let the LED panel driver start while PixelHub stays root. Not recommended |
 
@@ -64,10 +64,9 @@ Contents:
 
 | Path | What it is |
 |---|---|
-| `pixelhub.db` (+ `-wal`, `-shm`) | The SQLite database: settings, app configs, automation, credentials, password hash, login sessions |
+| `pixelhub.db` (+ `-wal`, `-shm`) | The SQLite database: settings, app configs, automation, credentials, management sessions |
 | `cache/<app id>/` | Apps' cache files (`ctx.cache`, at most 32 MiB per app; safe to delete while PixelHub is stopped) |
 | `plugins/` | Trusted local plugins, loaded at start-up (see [plugins.md](plugins.md)). Create it yourself |
-| `setup-code` | Only while first-run setup is pending: the one-time setup code. Deleted when setup completes |
 | `tls/` | Only once HTTPS is used: the local CA, the server certificate and keys, an imported certificate (all `0600`; [https.md](https.md)) |
 
 On Linux and macOS the directory is created with mode `0700` and the files
@@ -76,8 +75,8 @@ parent, which for `%LOCALAPPDATA%` is the user only.
 
 ### SD cards
 
-PixelHub writes only when something changes: saving a setting, logging in or
-out, or an app changing its stored state (a timer started, satellite elements
+PixelHub writes only when something changes: saving a setting, opening or
+ending a session, or an app changing its stored state (a timer started, satellite elements
 fetched). Apps' state (`ctx.storage`) is written in one batch at most a minute
 after the first change, and when the app stops or PixelHub shuts down, never
 per change. Events, app logs and system figures live in memory only. The database uses SQLite's write-ahead log with
@@ -86,35 +85,21 @@ database on power loss (at worst the last change is lost).
 
 ## First-run setup
 
-While no admin password exists, PixelHub generates a one-time setup code at
-start-up and shows it in three places:
+Open the management UI to choose your location and time zone, or skip these
+preferences and set them in **Settings** later. The main display runs even
+before you finish. On upgrade, PixelHub drops the old admin password hash.
+Existing settings, service credentials and device pairings are preserved.
 
-1. on the display itself (the main display shows a setup screen with the
-   address to open and the code);
-2. in the log, at warning level;
-3. in `<data dir>/setup-code` (mode `0600`), for headless installs:
-   `cat ~/.local/share/pixelhub/setup-code`.
+**Anyone who can reach management can change settings without a password.**
+The web UI opens a session automatically. The session cookie and origin checks
+help prevent unwanted requests from other sites. They cannot identify which
+person is using PixelHub. Keep the default loopback address for local use.
+For network access, limit both the HTTP and HTTPS ports to trusted clients.
+Do not publish either port directly on the internet.
 
-Open the web UI, enter the code and choose a password (at least 8
-characters); you are then logged in and asked for location and time zone. The
-code changes on every restart until setup is complete.
-
-**The setup window.** Until setup completes, anyone who can reach PixelHub
-can read the display stream, which shows the code, and so could claim the
-device first. The default bind address (`127.0.0.1`) closes this window for
-everything but the local machine; on a LAN install, complete setup right
-after the first start.
-
-### Forgotten password
-
-On the device (or wherever its data directory lives):
-
-```bash
-uv run pixelhub reset-password      # add --data-dir … if you use a non-default one
-```
-
-then restart PixelHub. All sessions end and a new setup code is shown. Other
-settings are kept.
+Device pairing codes and tokens, API keys, private dashboard display links
+and integration credentials still work independently. See the
+[session API](api.md#session) for scripts.
 
 ## Credentials
 
@@ -145,14 +130,11 @@ See [devices.md](devices.md).
 
 ## Network and security
 
-Under Settings → **Network**: the **public address** (for example
-`http://pixelhub.local:8080`), used by the display's setup screen, help texts
-and the mDNS advertisement. Empty, PixelHub uses the address it listens on, or
-the LAN address of its default route. Inside a Docker container it cannot see
-the host's address (its own, often `172.17.x.x`, is unreachable from your
-network), so the setup screen says *this device's IP:8080* instead: set the
-public address once to show the real one. The same panel holds the optional
-**firmware flasher link** shown under Devices.
+In **Settings → Network**, set the **public address** used in help text and
+mDNS advertisements, for example `http://pixelhub.local:8080`. Leave it empty
+to use the listen address or default route. In Docker, set the host address
+explicitly so other devices receive a reachable address. This panel also
+holds the optional **firmware flasher link** shown under Devices.
 
 Under Settings → **Security · HTTPS**: optional HTTPS next to HTTP, with a
 generated or imported certificate ([https.md](https.md)).
@@ -169,9 +151,9 @@ time; automation (playlists, schedule rules, triggers, night mode, brightness
 schedule); every app's enabled state and settings; every display target (name,
 group, capabilities, settings, assignment); data source modes; MQTT, Home
 Assistant and custom source settings; device discovery; the public address and
-flasher link; and the HTTPS settings.
+flasher link; published dashboard layouts, named browser screens and HTTPS settings.
 
-Never included: the admin password and sessions; API credentials (including
+Backups exclude management sessions and API credentials (including
 the MQTT and broker passwords and the Home Assistant token); webhook tokens
 (only their hashes are stored, and those are left out too: restored webhooks
 need **New token** unless the same webhook exists on this install); device

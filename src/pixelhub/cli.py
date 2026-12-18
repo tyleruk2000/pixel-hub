@@ -25,7 +25,14 @@ from pixelhub.config import (
     resolve_boot_config,
 )
 from pixelhub.devices.cli import add_parser as add_virtual_device_parser
-from pixelhub.privileges import PrivilegeError, ServiceUser, acting_as, drop_to, lookup_user
+from pixelhub.privileges import (
+    PrivilegeError,
+    ServiceUser,
+    acting_as,
+    drop_to,
+    effective_uid,
+    lookup_user,
+)
 from pixelhub.registry import PluginError, UnknownAppError
 from pixelhub.settings import MAX_DISPLAY_SIZE, MIN_DISPLAY_SIZE
 from pixelhub.store import StoreError
@@ -119,12 +126,6 @@ def build_parser() -> argparse.ArgumentParser:
     apps = commands.add_parser("apps", help="list installed apps")
     apps.set_defaults(handler=_apps)
 
-    reset = commands.add_parser(
-        "reset-password",
-        help="forget the admin password and sessions; the next start shows a new setup code",
-    )
-    reset.set_defaults(handler=_reset_password)
-
     add_virtual_device_parser(commands)
     return parser
 
@@ -145,9 +146,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def _service_user(args: argparse.Namespace) -> ServiceUser | None:
     """The user to drop to after starting the panel driver, or None to stay as we are."""
+    uid = effective_uid()
+    if uid is None and (args.user or args.allow_root):
+        raise PrivilegeError("--user and --allow-root require Linux service privileges")
     user = lookup_user(args.user) if args.user else None
-    if os.geteuid() != 0:
-        if user is not None and user.uid != os.geteuid():
+    if uid != 0:
+        if user is not None and user.uid != uid:
             raise PrivilegeError(f"--user {user.name} needs PixelHub to be started as root")
         return None
     return user
@@ -156,7 +160,11 @@ def _service_user(args: argparse.Namespace) -> ServiceUser | None:
 def _start_panel(hub: Hub, user: ServiceUser | None, *, allow_root: bool) -> None:
     """Start the LED panel driver, unless that would leave us running as root unasked."""
     log = logging.getLogger(__name__)
-    if user is None and os.geteuid() == 0 and not allow_root and hub.panel.settings.enabled:
+    uid = effective_uid()
+    if uid is None and hub.panel.settings.enabled:
+        hub.panel.refuse("The local HUB75 driver requires a Raspberry Pi running Linux.")
+        return
+    if user is None and uid == 0 and not allow_root and hub.panel.settings.enabled:
         log.warning("not starting the LED panel driver as root without --user")
         hub.panel.refuse(
             "PixelHub was started as root without --user, so the driver was not started (it "
@@ -168,7 +176,7 @@ def _start_panel(hub: Hub, user: ServiceUser | None, *, allow_root: bool) -> Non
     if user is not None:
         drop_to(user)
         log.info("running as %s from now on", user.name)
-    elif os.geteuid() == 0 and hub.panel.settings.enabled:
+    elif uid == 0 and hub.panel.settings.enabled:
         log.warning("running as root with the LED panel driver (--allow-root)")
 
 
@@ -199,7 +207,7 @@ def _run(args: argparse.Namespace) -> int:
     hub: Hub = app.state.hub
     listener = TlsListener(app, boot.host, options)
     https = hub.https.settings
-    if https.enabled and https.port < PRIVILEGED_PORTS and os.geteuid() == 0:
+    if https.enabled and https.port < PRIVILEGED_PORTS and effective_uid() == 0:
         listener.prebind(https.port)  # before privileges are dropped
     hub.https.listener = listener
     _start_panel(hub, user, allow_root=args.allow_root)
@@ -325,22 +333,6 @@ def _apps(args: argparse.Namespace) -> int:
         print(f"{m.id:<16} {m.version:<8} {state:<9} {m.name}  [{app.source}]")
     for problem in registry.problems:
         print(f"problem {problem.source}: {problem.message}", file=sys.stderr)
-    return EXIT_OK
-
-
-def _reset_password(args: argparse.Namespace) -> int:
-    from pixelhub.store import Store  # noqa: PLC0415
-
-    boot = resolve_boot_config(data_dir=args.data_dir)
-    store = Store.open(boot.data_dir)
-    try:
-        store.clear_admin()
-    finally:
-        store.close()
-    print(
-        f"admin password and sessions cleared in {boot.data_dir}; restart PixelHub and "
-        "complete setup with the new code it shows"
-    )
     return EXIT_OK
 
 

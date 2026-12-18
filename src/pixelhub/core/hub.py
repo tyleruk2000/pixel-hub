@@ -20,7 +20,6 @@ from pydantic import BaseModel, ValidationError
 
 from pixelhub import __version__
 from pixelhub.apps.alert import AlertApp, AlertContent, Announcement, draw_announcement
-from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.auth import AuthService
 from pixelhub.core.appdata import AppData
 from pixelhub.core.applogs import AppLogs
@@ -30,7 +29,7 @@ from pixelhub.core.devices import DeviceService
 from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
 from pixelhub.core.https import HttpsService
-from pixelhub.core.network import NetworkService, public_address
+from pixelhub.core.network import NetworkService
 from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
 from pixelhub.core.targets import TargetService
@@ -46,7 +45,7 @@ from pixelhub.integrations.ratelimit import TokenBucket
 from pixelhub.integrations.service import Integrations
 from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
 from pixelhub.integrations.simbridge import service as sim_bridge
-from pixelhub.net.address import WILDCARD_HOSTS, PublicAddress, in_container
+from pixelhub.net.address import WILDCARD_HOSTS
 from pixelhub.net.settings import NetworkSettings, TlsSettings
 from pixelhub.providers import ProviderManager, ProviderState, ProviderStatus
 from pixelhub.registry import AppRegistry, InstalledApp, build_registry
@@ -77,7 +76,6 @@ from pixelhub.store import AppRecord, Store, TargetRecord
 if TYPE_CHECKING:
     from collections.abc import Coroutine, Iterable
     from datetime import date, datetime, tzinfo
-    from pathlib import Path
 
     from pixelhub.clock import Clock
     from pixelhub.config import BootConfig
@@ -87,9 +85,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-SETUP_APP = "setup"
 TEST_PATTERN_APP = "testpattern"
-SETUP_CODE_FILE = "setup-code"
 ACTION_RATE = 2.0
 ACTION_BURST = 10
 """Per app: app actions from the API, MQTT and buttons share one token bucket."""
@@ -148,37 +144,18 @@ def _stored_config(config: BaseModel) -> dict[str, Any]:
     return config.model_dump(mode="json", exclude_defaults=True)
 
 
-def setup_address(address: PublicAddress, port: int) -> str:
-    """The setup screen's "open in a browser" line: ``host:port``, or in a container
-    (whose own address is unreachable) the port on this device's address."""
-    return address.host_port or f"THIS DEVICE'S IP:{port}"
-
-
 def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], clock: Clock) -> Hub:
     """Open the store, load plugins with their stored configs and build the hub."""
     store = Store.open(boot.data_dir)
     try:
         auth = AuthService(store, clock.now)
-        system: list[AppPlugin[Any]] = []
         network = load_setting(store.settings(), "network", NetworkSettings)
-        if auth.setup_code is not None:
-            address = setup_address(
-                public_address(network, boot, container=in_container()), boot.port
-            )
-            system.append(SetupScreenApp(SetupScreenConfig(address=address, code=auth.setup_code)))
-            _write_setup_code(boot.data_dir / SETUP_CODE_FILE, auth.setup_code)
-            log.warning(
-                "first-run setup: open http://%s/ and enter setup code %s "
-                "(also shown on the display and in %s)",
-                address,
-                auth.setup_code,
-                boot.data_dir / SETUP_CODE_FILE,
-            )
+        # Remove the obsolete first-run file left by an unfinished older installation.
+        (boot.data_dir / "setup-code").unlink(missing_ok=True)
         alert = AlertApp(NoConfig())
-        system.append(alert)
         configs = {app_id: record.config for app_id, record in store.apps().items()}
         registry = build_registry(
-            builtins, plugin_dir=boot.plugin_dir, configs=configs, system=system
+            builtins, plugin_dir=boot.plugin_dir, configs=configs, system=[alert]
         )
         hub = Hub(
             boot=boot, store=store, registry=registry, auth=auth, clock=clock, network=network
@@ -188,14 +165,6 @@ def open_hub(boot: BootConfig, *, builtins: Iterable[type[AppPlugin[Any]]], cloc
         raise
     alert.feed = hub.alert_content
     return hub
-
-
-def _write_setup_code(path: Path, code: str) -> None:
-    """For headless installs: ``cat`` the code instead of reading the panel. Mode 0600."""
-    path.unlink(missing_ok=True)
-    with path.open("x", encoding="utf-8") as fh:
-        path.chmod(0o600)
-        fh.write(f"{code}\n")
 
 
 class Hub:
@@ -401,8 +370,7 @@ class Hub:
 
     def _display_state(self) -> DisplayState:
         width, height = self.display_settings.logical_size
-        app = SETUP_APP if self.auth.setup_required else self.scheduler.active
-        return DisplayState(app, width, height, self.scheduler.brightness)
+        return DisplayState(self.scheduler.active, width, height, self.scheduler.brightness)
 
     def _replan(self) -> None:
         self.scheduler.set_plan(self._plan())
@@ -496,15 +464,6 @@ class Hub:
             mode = "simulated" if settings.simulate else "live"
             extra = f", {len(settings.providers)} override(s)" if settings.providers else ""
             self.events.emit("settings.changed", f"Data sources: {mode}{extra}")
-
-    # -- first-run setup -----------------------------------------------------------------
-
-    async def complete_setup(self, client: str, code: str, password: str) -> tuple[str, datetime]:
-        session = await self.auth.complete_setup(client, code, password)
-        (self.boot.data_dir / SETUP_CODE_FILE).unlink(missing_ok=True)
-        self.events.emit("auth", "First-run setup completed")
-        self.display.set(self._display_state())
-        return session
 
     # -- settings ------------------------------------------------------------------------
 

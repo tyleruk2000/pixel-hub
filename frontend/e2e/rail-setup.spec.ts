@@ -1,10 +1,8 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("rail setup opens a named credential preset without exposing its value", async ({ page }) => {
   await page.goto("/apps/uk_rail");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await page.getByRole("link", { name: "Set up rail API key", exact: true }).click();
   const panel = page.getByRole("region", { name: "API credentials", exact: true });
   await expect(panel).toBeInViewport();

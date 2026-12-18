@@ -51,7 +51,7 @@ INCLUDED = (
     "Browser screens and published dashboard layouts",
 )
 EXCLUDED = (
-    "The admin password and login sessions",
+    "Management sessions and first-run status",
     "API credentials, including the MQTT and broker passwords and the Home Assistant token",
     "Webhook tokens: restored webhooks need a new token unless they exist here",
     "Device tokens: restored displays pair again",

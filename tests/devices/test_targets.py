@@ -17,7 +17,7 @@ from pixelhub.core.devices import DeviceNotFoundError
 from pixelhub.devices.virtual import VirtualDevice
 from pixelhub.store import MIGRATIONS, Store
 from pixelhub.store.database import connect, prepare_data_dir, schema_version
-from tests.apiclient import PASSWORD, hub_of, running, wait_for
+from tests.apiclient import hub_of, running, wait_for
 from tests.devicekit import CounterApp, caps, device_http, pair, ws_headers
 from tests.fakes import FakeClock, StaticApp
 
@@ -349,7 +349,7 @@ def test_independent_clock_frames_inheritance_reset_and_restart(
         assert client.get(url).json()["inherited"] is False
 
     with running(boot, logged_in=False) as client:
-        assert client.post("/api/session", json={"password": PASSWORD}).is_success
+        assert client.post("/api/session", json={}).is_success
         wait_for(lambda: (255, 0, 0) in colours(first) and (0, 255, 0) in colours(second))
         blue = {"color": "#0000ff"}
         shared = client.put("/api/apps/clock/config", json={"config": blue}).json()["config"]

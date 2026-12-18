@@ -86,11 +86,7 @@ def test_secrets_are_listed_by_name_only(store: Store) -> None:
     assert store.secret("owm.key") is None
 
 
-def test_admin_and_sessions(store: Store) -> None:
-    assert store.password_hash() is None
-    store.set_password_hash("scrypt$1", NOW)
-    store.set_password_hash("scrypt$2", NOW)
-    assert store.password_hash() == "scrypt$2"
+def test_session_replacement_is_atomic(store: Store) -> None:
     record = SessionRecord("abc", NOW, NOW + timedelta(days=1))
     store.add_session(record)
     assert store.sessions() == [record]
@@ -98,8 +94,9 @@ def test_admin_and_sessions(store: Store) -> None:
     store.delete_sessions([])
     assert store.sessions() == []
     store.add_session(record)
-    store.clear_admin()
-    assert (store.password_hash(), store.sessions()) == (None, [])
+    other = SessionRecord("xyz", NOW, NOW + timedelta(days=2))
+    store.add_session(other, ["abc"])
+    assert store.sessions() == [other]
 
 
 def test_reopen_keeps_data(tmp_path: Path) -> None:

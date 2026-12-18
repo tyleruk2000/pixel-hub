@@ -70,7 +70,7 @@ export function parseErrorBody(status: number, body: unknown, strip: readonly st
 }
 
 function statusMessage(status: number): string {
-  if (status === 401) return "Not logged in.";
+  if (status === 401) return "Management session expired. Please try again.";
   if (status === 403) return "Not allowed.";
   if (status === 404) return "Not found.";
   if (status === 413) return "That is too large.";
@@ -81,7 +81,7 @@ function statusMessage(status: number): string {
 
 export interface ClientOptions {
   readonly fetch?: FetchLike;
-  /** Called on any 401 so the UI can return to the login screen. */
+  /** Called on any 401 so management can reconnect. */
   readonly onUnauthorized?: () => void;
 }
 

@@ -1,10 +1,8 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("screen selection follows navigation and never transfers a draft or a weekly plan", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const create = async (name: string) => {
     const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name } });
@@ -53,8 +51,7 @@ test("screen selection follows navigation and never transfers a draft or a weekl
 
 test("declining shared controls and starting a private timer leave the other screen alone", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const ids: string[] = [];
   for (const name of ["Bench timer", "Wall timer"]) {
@@ -85,8 +82,7 @@ test("declining shared controls and starting a private timer leave the other scr
 
 test("a SimBrief alias enables import only for its own screen and never fetches automatically", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Flight deck" } });
   const { id } = await response.json() as { id: string };
@@ -101,7 +97,7 @@ test("a SimBrief alias enables import only for its own screen and never fetches 
   await page.getByRole("button", { name: "Save for this display" }).click();
   await expect(page.getByRole("button", { name: /Import SimBrief/ })).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Default page", { exact: true })).toHaveValue("map");
+  await expect(page.getByLabel("Default page", { exact: true }).locator("option:checked")).toHaveText("map");
   await page.getByRole("combobox", { name: "Selected screen" }).selectOption("main");
   await expect(page.getByLabel("SimBrief username", { exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: /Import SimBrief/ })).toHaveCount(0);

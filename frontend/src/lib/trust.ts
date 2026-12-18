@@ -68,7 +68,7 @@ export const TRUST_GUIDES: readonly TrustGuide[] = [
     id: "ios",
     label: "iPhone & iPad",
     steps: [
-      "Open this page in Safari on the device (other browsers cannot install profiles), log in and tap Download CA certificate. Allow the download.",
+      "Open this page in Safari on the device (other browsers cannot install profiles), then tap Download CA certificate. Allow the download.",
       "Open Settings: tap Profile Downloaded near the top (or General → VPN & Device Management), then Install and enter your passcode.",
       "Then turn on full trust: Settings → General → About → Certificate Trust Settings → switch on “PixelHub local CA”.",
     ],

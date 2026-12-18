@@ -1,11 +1,9 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 test("app settings belong to the selected display and can return to shared defaults", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/devices");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
   const first = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Tokyo clock" } });
   expect(first.status()).toBe(201);
@@ -34,8 +32,7 @@ test("app settings belong to the selected display and can return to shared defau
 
 test("a disabled saved app is labelled truthfully in a display assignment", async ({ page }) => {
   await page.goto("/devices");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
   const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Disabled app display" } });
   const target = await response.json() as { id: string };

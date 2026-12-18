@@ -50,11 +50,8 @@ const enc = encodeURIComponent;
 export function endpoints(client: ApiClient) {
   return {
     session: () => client.get<SessionInfo>("/api/session"),
-    setup: (code: string, password: string) => client.request<SessionInfo>("POST", "/api/setup", { code, password }),
-    login: (password: string) => client.request<SessionInfo>("POST", "/api/session", { password }),
-    logout: () => client.request<undefined>("DELETE", "/api/session"),
-    changePassword: (current: string, next: string) =>
-      client.request<undefined>("POST", "/api/session/password", { current, new: next }),
+    openSession: () => client.request<SessionInfo>("POST", "/api/session", {}),
+    completeSetup: () => client.request<SessionInfo>("POST", "/api/setup", {}),
 
     health: () => client.get<Health>("/api/health"),
     apps: () => client.get<AppInfo[]>("/api/apps"),

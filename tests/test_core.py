@@ -1,29 +1,19 @@
-"""Event log, watched values, app log capture, panel orientation and the setup screen."""
+"""Event log, watched values, app log capture and panel orientation."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
 
 import pytest
 
-from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
 from pixelhub.core.applogs import LINES_PER_APP, AppLogs
 from pixelhub.core.events import HISTORY, SUBSCRIBER_BUFFER, EventLog
-from pixelhub.core.hub import setup_address
 from pixelhub.core.watch import Watched
 from pixelhub.displays import to_panel
 from pixelhub.engine import Frame
-from pixelhub.net.address import PublicAddress
-from pixelhub.render import Canvas
-from pixelhub.sdk import RenderContext
 from tests.fakes import T0, settle
-from tests.golden import assert_golden
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class Now:
@@ -124,18 +114,3 @@ def test_to_panel_rotates_for_mounting() -> None:
     assert to_panel(frame, 270).data == bytes([255, 0, 0, 0, 255, 0])
     with pytest.raises(ValueError, match="rotation"):
         to_panel(frame, 45)
-
-
-@pytest.mark.parametrize(("width", "height"), [(128, 64), (64, 64), (64, 32)])
-def test_setup_screen_golden(tmp_path: Path, width: int, height: int) -> None:
-    app = SetupScreenApp(SetupScreenConfig(address="192.168.1.50:8080", code="K7QM-3XPA"))
-    canvas = Canvas(width, height)
-    app.render(canvas, RenderContext(T0, width, height, 100, lambda: None))
-    assert_golden(canvas.image, f"setup_{width}x{height}", tmp_path)
-
-
-def test_setup_address() -> None:
-    known = PublicAddress("http://192.168.1.9:8080", "detected", container=False)
-    assert setup_address(known, 8080) == "192.168.1.9:8080"
-    unknown = PublicAddress(None, "container", container=True)
-    assert setup_address(unknown, 8080) == "THIS DEVICE'S IP:8080"

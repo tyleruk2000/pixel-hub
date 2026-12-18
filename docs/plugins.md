@@ -28,10 +28,10 @@ An app subclasses `AppPlugin[ConfigT]` and provides:
 | `render(canvas, ctx)` | yes | Draw the current state. **Synchronous, no I/O.** Use `ctx.now`, never the system clock, so output is deterministic and testable |
 | `async start(ctx: AppContext)` / `async stop()` | no | Acquire resources when the first consumer starts using the app and release them when the last leaves. Subscribe to providers and read credentials in `start(ctx)`. [Data providers](#data-providers-credentials-and-freshness) |
 | `async update(ctx: UpdateContext)` | no | Fetch or compute data and keep it on `self`. Runs once after `start(ctx)` and repeats if `manifest.refresh_interval` is set |
-| `state()` | no | Return a JSON-serialisable view model for browser dashboards and the signed-in `GET /api/apps/<id>/state` endpoint |
+| `state()` | no | Return a JSON-serialisable view model for browser dashboards and the management endpoint `GET /api/apps/<id>/state` |
 | `async on_action(action_id, ctx: AppContext)` | no | Run a named control from `manifest.actions`. [Actions](#actions-buttons-for-your-app) |
 | `on_input(event)` / `next_change(ctx: RenderContext)` | no | Handle device input or report the next expected frame change for e-paper scheduling. [Render profiles and input](#other-displays-render-profiles-and-input) |
-| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)` for the app card and the signed-in health response |
+| `health()` | no | Return `HealthStatus.ok()`, `.degraded(msg)` or `.failed(msg)` for the app card and the detailed health response for management sessions |
 
 PixelHub validates your settings with `Config` and passes the result to
 `__init__(config)`, available as `self.config`. If you override `__init__`,

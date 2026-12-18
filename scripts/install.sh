@@ -385,7 +385,7 @@ install_service() {
 }
 
 report() {
-  local address=${HOST} probe=${HOST} code_file=${DATA_DIR}/setup-code tries=0 up=no
+  local address=${HOST} probe=${HOST} tries=0 up=no
   if [[ ${HOST} == 0.0.0.0 ]]; then
     address=$(primary_ip || true)
     probe=127.0.0.1
@@ -404,13 +404,10 @@ report() {
   else
     warn "PixelHub did not answer within a minute; see: journalctl -u pixelhub -e"
   fi
-  if [[ -s ${code_file} ]]; then
-    echo "    First-run setup code: $(<"${code_file}")"
-    echo "    (also on the display, and in ${code_file}). Finish setup now: until then"
-    echo "    anyone on your network who opens the page could claim this PixelHub."
-  fi
+  echo "    Keep PixelHub on a trusted network. Anyone who can reach it can change its settings."
+  echo "    Open the web interface to choose your location and time zone."
   if [[ ${MODE} == matrix ]]; then
-    echo "    Turn on the LED panel in the web UI: Displays → LED panel, then restart PixelHub."
+    echo "    Turn on the LED panel in the web UI: Main display → LED panel, then restart PixelHub."
   fi
   if [[ ${REBOOT_NEEDED} == yes ]]; then
     warn "reboot to apply the boot settings changed above: sudo reboot"

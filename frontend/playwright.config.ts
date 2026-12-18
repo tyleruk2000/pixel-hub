@@ -10,8 +10,7 @@ import { FIXED_TIME } from "./e2e/constants.ts";
  * production build in src/pixelhub/web/static. Build it first: `npm run build`.
  *
  * Every run starts from an empty data directory, so the `first-run` project
- * claims the instance through the setup screen first; the other specs depend
- * on it and log in with the password it chose.
+ * sets the location and clock before other specs open their own management sessions.
  *
  * Environment:
  *   PIXELHUB_E2E_PORT       port for the backend (default: a free port)

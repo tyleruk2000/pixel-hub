@@ -1,5 +1,4 @@
-import { useState, type ReactNode } from "react";
-import { useApi } from "../hooks/useApi";
+import type { ReactNode } from "react";
 import { useLinkHandler } from "../hooks/useLocation";
 import { sectionPath, type Section } from "../lib/routes";
 import { NavIcon } from "./icons";
@@ -19,14 +18,6 @@ const NAV: readonly { section: Section; label: string; short: string }[] = [
 /** Header, a side rail on wide screens and a bottom tab bar on phones. */
 export function AppShell({ section, children }: { readonly section: Section; readonly children: ReactNode }) {
   const onLink = useLinkHandler();
-  const { api, signedOut } = useApi();
-  const [leaving, setLeaving] = useState(false);
-
-  const logout = () => {
-    setLeaving(true);
-    api.logout().then(signedOut, signedOut);
-  };
-
   return (
     <div className="min-h-full bg-panel-950">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-panel-800 focus:px-3 focus:py-2">
@@ -36,16 +27,9 @@ export function AppShell({ section, children }: { readonly section: Section; rea
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 lg:px-6">
           <div className="max-sm:[&_span]:hidden"><Wordmark /></div>
           <ScreenPicker />
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={logout}
-              disabled={leaving}
-              className="h-8 rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:border-hairline-strong hover:text-ink disabled:opacity-40"
-            >
-              Log out
-            </button>
-          </div>
+          <a href="/devices" onClick={onLink} className="label-engraved shrink-0 rounded-xs border border-hairline px-3 py-2 text-ink-dim hover:border-hairline-strong hover:text-ink">
+            All screens
+          </a>
         </div>
       </header>
 

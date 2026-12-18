@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Coroutine
+from collections.abc import AsyncIterator, Coroutine
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 
 import pytest
@@ -59,30 +60,30 @@ class Display:
         )
 
 
-async def setup(
+@asynccontextmanager
+async def bridge_session(
     **settings: Any,
-) -> tuple[Any, MqttClient, MqttClient, StateBridge, Display, list[Message]]:
-    port = free_port()
-    broker = await start_broker(port)
-    client = MqttClient(now=now)
-    observer = MqttClient(now=now)
-    bridge = StateBridge(client, "abc123")
-    display = Display()
-    seen: list[Message] = []
-    await observer.configure(endpoint(port, client_id="observer"))
-    await eventually(lambda: observer.connected)
-    observer.watch("#", seen.append)
-    await asyncio.sleep(0.2)
-    bridge.configure(MqttSettings.model_validate({**ON, **settings}), display.port())
-    await client.configure(endpoint(port, will=("pixelhub/main/status", b"offline")))
-    await eventually(lambda: client.connected)
-    return broker, client, observer, bridge, display, seen
-
-
-async def teardown(broker: Any, *clients: MqttClient) -> None:
-    for client in clients:
-        await client.stop()
-    await broker.stop()
+) -> AsyncIterator[tuple[MqttClient, MqttClient, StateBridge, Display, list[Message]]]:
+    """Register cleanup before each connection so a failed setup also drains the broker."""
+    async with AsyncExitStack() as cleanup:
+        port = free_port()
+        broker = await start_broker(port)
+        cleanup.push_async_callback(broker.stop)
+        client = MqttClient(now=now)
+        observer = MqttClient(now=now)
+        cleanup.push_async_callback(observer.stop)
+        cleanup.push_async_callback(client.stop)
+        bridge = StateBridge(client, "abc123")
+        display = Display()
+        seen: list[Message] = []
+        await observer.configure(endpoint(port, client_id="observer"))
+        await eventually(lambda: observer.connected)
+        observer.watch("#", seen.append)
+        await asyncio.sleep(0.2)
+        bridge.configure(MqttSettings.model_validate({**ON, **settings}), display.port())
+        await client.configure(endpoint(port, will=("pixelhub/main/status", b"offline")))
+        await eventually(lambda: client.connected)
+        yield client, observer, bridge, display, seen
 
 
 def values(seen: list[Message], topic: str) -> list[Any]:
@@ -91,8 +92,7 @@ def values(seen: list[Message], topic: str) -> list[Any]:
 
 async def test_state_is_published_and_commands_are_off_by_default() -> None:
     assert MqttSettings().accept_commands is False
-    broker, client, observer, bridge, display, seen = await setup()
-    try:
+    async with bridge_session() as (client, observer, bridge, display, seen):
         await eventually(lambda: values(seen, "pixelhub/main/app") == ["clock"])
         assert values(seen, "pixelhub/main/status") == ["online"]
         assert values(seen, "pixelhub/main/brightness") == [80]
@@ -108,15 +108,16 @@ async def test_state_is_published_and_commands_are_off_by_default() -> None:
         assert values(seen, "pixelhub/main/event") == []  # publish_events is off
         await client.stop(final=("pixelhub/main/status", b"offline"))
         await eventually(lambda: values(seen, "pixelhub/main/status") == ["online", "offline"])
-    finally:
-        await teardown(broker, client, observer)
 
 
 async def test_commands_are_validated_and_rate_limited() -> None:
-    broker, client, observer, bridge, display, seen = await setup(
-        accept_commands=True, publish_events=True
-    )
-    try:
+    async with bridge_session(accept_commands=True, publish_events=True) as (
+        _client,
+        observer,
+        bridge,
+        display,
+        seen,
+    ):
         await asyncio.sleep(0.3)
         observer.publish("pixelhub/main/set/app", "tiles")
         observer.publish("pixelhub/main/set/app", "not-installed")
@@ -151,8 +152,6 @@ async def test_commands_are_validated_and_rate_limited() -> None:
         await asyncio.sleep(0.3)
         assert display.shown == ["tiles"]
         observer.publish("pixelhub/main/set/app", b"", retain=True)  # clear it
-    finally:
-        await teardown(broker, client, observer)
 
 
 REQUIRED_PLATFORM_KEYS = {
@@ -218,18 +217,34 @@ def test_discovery_payload_matches_the_documented_schema() -> None:
 
 
 async def test_discovery_is_published_republished_and_removed() -> None:
-    broker, client, observer, bridge, display, seen = await setup(
-        ha_discovery=True, accept_commands=True
-    )
     topic = "homeassistant/device/pixelhub_main/config"
-    try:
+    async with bridge_session(ha_discovery=True, accept_commands=True) as (
+        _client,
+        observer,
+        bridge,
+        display,
+        seen,
+    ):
         await eventually(lambda: len(values(seen, topic)) == 1)
         check_discovery_schema(values(seen, topic)[0])
         observer.publish("homeassistant/status", "online")  # Home Assistant restarted
         await eventually(lambda: len(values(seen, topic)) == 2)
         bridge.configure(MqttSettings.model_validate(ON), display.port())
         await eventually(lambda: values(seen, topic)[-1] == "")  # removed
-    finally:
-        await teardown(broker, client, observer)
     with pytest.raises(ValueError, match="state publishing"):
         MqttSettings.model_validate({"ha_discovery": True})
+
+
+async def test_broker_shutdown_closes_clients_still_waiting_for_connect() -> None:
+    """A TCP peer can be accepted before sending MQTT CONNECT or creating a session."""
+    port = free_port()
+    broker = await start_broker(port)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        async with asyncio.timeout(2):
+            await broker.stop()
+            assert await reader.read(1) == b""
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        await broker.stop()

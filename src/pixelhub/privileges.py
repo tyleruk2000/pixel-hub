@@ -23,7 +23,6 @@ them), including the driver's refresh thread started in step 3.
 from __future__ import annotations
 
 import os
-import pwd
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -62,23 +61,29 @@ class IdentityOps(Protocol):
     def setresuid(self, ruid: int, euid: int, suid: int, /) -> None: ...
 
 
-def _unsupported_identity(*_ids: int) -> Never:
+def _unsupported_identity(*_ids: object) -> Never:
     raise PrivilegeError("changing the service identity is supported only on Linux")
 
 
 class _OsOps:
-    geteuid = staticmethod(os.geteuid)
-    getgroups = staticmethod(os.getgroups)
-    setgroups = staticmethod(os.setgroups)
-    setegid = staticmethod(os.setegid)
-    seteuid = staticmethod(os.seteuid)
-    # Do not bind Linux-only functions while importing the ordinary macOS CLI.
+    # Only the verified Linux drop can call these operations. Windows has no pwd
+    # or POSIX identities, and macOS lacks saved-ID operations.
     if sys.platform == "linux":
+        geteuid = staticmethod(os.geteuid)
+        getgroups = staticmethod(os.getgroups)
+        setgroups = staticmethod(os.setgroups)
+        setegid = staticmethod(os.setegid)
+        seteuid = staticmethod(os.seteuid)
         getresuid = staticmethod(os.getresuid)
         getresgid = staticmethod(os.getresgid)
         setresgid = staticmethod(os.setresgid)
         setresuid = staticmethod(os.setresuid)
     else:
+        geteuid = staticmethod(_unsupported_identity)
+        getgroups = staticmethod(_unsupported_identity)
+        setgroups = staticmethod(_unsupported_identity)
+        setegid = staticmethod(_unsupported_identity)
+        seteuid = staticmethod(_unsupported_identity)
         getresuid = staticmethod(_unsupported_identity)
         getresgid = staticmethod(_unsupported_identity)
         setresgid = staticmethod(_unsupported_identity)
@@ -88,7 +93,16 @@ class _OsOps:
 SYSTEM: IdentityOps = _OsOps()
 
 
+def effective_uid() -> int | None:
+    """A POSIX effective user ID where supported. None grants no privileges."""
+    return os.geteuid() if hasattr(os, "geteuid") else None
+
+
 def lookup_user(name: str) -> ServiceUser:
+    if effective_uid() is None:
+        _unsupported_identity()
+    import pwd  # noqa: PLC0415 - absent on Windows
+
     try:
         entry = pwd.getpwnam(name)
     except KeyError:
@@ -103,7 +117,16 @@ def lookup_user(name: str) -> ServiceUser:
 
 def running_as() -> str:
     """The effective user's name (or uid if it has no name)."""
-    uid = os.geteuid()
+    uid = effective_uid()
+    if uid is None:
+        import psutil  # noqa: PLC0415 - keep the ordinary CLI lightweight
+
+        try:
+            return psutil.Process().username()
+        except (psutil.Error, OSError):
+            return "--"
+    import pwd  # noqa: PLC0415 - absent on Windows
+
     try:
         return pwd.getpwuid(uid).pw_name
     except KeyError:

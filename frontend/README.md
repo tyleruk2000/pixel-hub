@@ -44,7 +44,7 @@ display recover on its own.
 
 | Path | Page |
 |---|---|
-| `/` | Management overview (setup and login first) |
+| `/` | Management overview with an automatic session and optional first-run preferences |
 | `/apps`, `/apps/<id>` | Application catalogue and one app's settings, preview and log |
 | `/displays`, `/automation`, `/settings` | Display, rotation and system settings |
 | `/display`, `/display/matrix` | Fullscreen virtual LED matrix for the active app |

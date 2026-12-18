@@ -281,7 +281,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
         <legend className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Who can open it</legend>
         {(
           [
-            ["private", "Private", "Signed in to PixelHub, or a screen with this dashboard's display link."],
+            ["private", "Private", "Open in a management browser or with this dashboard’s display link."],
             ["public", "Public on my network", "Anyone who can reach PixelHub. Personal app data and PixelHub's health stay hidden."],
           ] as const
         ).map(([value, label, hint]) => (
@@ -302,7 +302,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
           </label>
         ))}
         {body.access === "public" && (
-          <Switch label="Public screens may press buttons" hint="Timer and other action buttons. Signed in, they always can." checked={body.public_control} onChange={(on) => {
+          <Switch label="Public screens may press buttons" hint="Timer and other action buttons. Management browsers can always use them." checked={body.public_control} onChange={(on) => {
             onChange((b) => ({ ...b, public_control: on }), "public_control");
           }} />
         )}
@@ -312,7 +312,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
       <fieldset className="grid gap-3">
         <legend className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Display link</legend>
         <p className="text-xs leading-relaxed text-ink-faint">
-          Set up a wall tablet once without signing in: the link opens this dashboard only. Making a new link stops the old one; revoking closes screens using it at once.
+          A display link opens just this dashboard. Replacing or revoking it disconnects screens using the old link.
         </p>
         <p className="text-sm text-ink-dim">
           {link ? `A link exists (${link.control ? "can press buttons" : "watch only"}), made ${new Date(link.created_at).toLocaleString()}.` : "No display link."}
@@ -408,7 +408,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
           </label>
         </div>
         <CopyField value={url} label="Screen address" id="dash-url" />
-        {published.access === "private" && !token && <p className="text-xs text-ink-dim">Sign in on the screen or make a display link above for access without signing in.</p>}
+        {published.access === "private" && !token && <p className="text-xs text-ink-dim">Open PixelHub management in that browser first or create a display link above.</p>}
         <div>
           <a className="inline-flex h-8 items-center rounded-xs border border-hairline px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink" href={url} target="_blank" rel="noreferrer">
             Open on this screen

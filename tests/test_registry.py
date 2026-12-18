@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from pixelhub.apps import BUILTIN_APPS
-from pixelhub.apps.setup import SetupScreenApp, SetupScreenConfig
+from pixelhub.apps.alert import AlertApp
 from pixelhub.registry import (
     BUILTIN_SOURCE,
     PluginError,
@@ -103,8 +103,8 @@ def test_invalid_stored_config_falls_back_to_defaults() -> None:
 
 
 def test_reconfigure_and_system_apps() -> None:
-    setup = SetupScreenApp(SetupScreenConfig(address="pi:8080", code="AAAA-BBBB"))
-    registry = build_registry(BUILTIN_APPS, system=[setup])
+    alert = AlertApp(NoConfig())
+    registry = build_registry(BUILTIN_APPS, system=[alert])
     assert [a.manifest.id for a in registry] == [
         "clock",
         "world_clocks",
@@ -131,9 +131,9 @@ def test_reconfigure_and_system_apps() -> None:
         "animations",
         "testpattern",
     ]
-    assert registry.resolve("setup").plugin is setup
+    assert registry.resolve("alert").plugin is alert
     with pytest.raises(UnknownAppError):
-        registry.get("setup")
+        registry.get("alert")
     clock = registry.get("clock")
     updated = clock.with_config(clock.validate_config({"show_seconds": True}))
     registry.replace(updated)

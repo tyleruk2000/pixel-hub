@@ -1,12 +1,10 @@
 import { expect, test } from "./helpers.ts";
 
-// `/` is the management UI: after first-run setup an anonymous visitor gets the
-// login screen, without console errors, and the service reports healthy.
-test("management UI asks anonymous visitors to log in", async ({ page, request, consoleErrors }) => {
+test("a new browser opens management directly", async ({ page, request, consoleErrors }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/PixelHub/);
-  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   expect(consoleErrors).toEqual([]);
 
   const health = await request.get("/api/health");

@@ -1,4 +1,3 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 // Runs last (see playwright.config.ts). The backend's clock is frozen on a Saturday at
@@ -11,8 +10,7 @@ async function activeApp(page: import("@playwright/test").Page): Promise<string>
 
 test("a schedule rule, a test event, the takeover and the return", async ({ page }) => {
   await page.goto("/automation");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Automation" })).toBeVisible();
   const why = page.getByRole("status", { name: "What the display shows and why" });
   // The management spec chose the clock by hand: that pin outranks the schedule.

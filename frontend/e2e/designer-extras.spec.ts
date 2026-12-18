@@ -1,12 +1,10 @@
 import type { Page } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 async function openDesigner(page: Page, name: string): Promise<string> {
   await page.goto("/dashboards");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dashboards", exact: true })).toBeVisible();
   const response = await page.request.post("/api/dashboards", { data: { template: "blank", name } });
   expect(response.status()).toBe(201);
@@ -176,8 +174,7 @@ test("reorders an upright dashboard at 390px with undo, redo, draft and publish"
 
 test("creates a dashboard and finds rotation and a separate browser screen address", async ({ page, consoleErrors }) => {
   await page.goto("/dashboards");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await page.getByRole("button", { name: "New dashboard", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Choose a starting layout" })).toBeInViewport();
   await page.getByRole("button", { name: /^Blank/ }).click();

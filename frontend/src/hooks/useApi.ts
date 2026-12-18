@@ -3,8 +3,8 @@ import type { Api } from "../api/endpoints";
 
 export interface ApiContextValue {
   readonly api: Api;
-  /** Forget the session locally and show the login screen. */
-  readonly signedOut: () => void;
+  /** Refresh the management cookie without unmounting open editors. */
+  readonly refreshSession: () => void;
 }
 
 export const ApiContext = createContext<ApiContextValue | null>(null);

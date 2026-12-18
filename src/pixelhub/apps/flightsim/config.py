@@ -11,7 +11,9 @@ PAGES: tuple[Page, ...] = get_args(Page)
 class FlightSimConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    default_page: Page = Field(title="Default page", default="pfd", description="Page to open first")
+    default_page: Page = Field(
+        title="Default page", default="pfd", description="Page to open first"
+    )
     show_landing_card: bool = Field(
         default=True, description="Show touchdown results for 10 seconds"
     )

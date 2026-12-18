@@ -108,7 +108,7 @@ def test_frame_png(client: TestClient, tmp_path: Path) -> None:
     pattern = Image.open(io.BytesIO(client.get("/api/display/frame.png?app=testpattern").content))
     assert_golden(pattern, "testpattern_bars_128x64", tmp_path)
     assert client.get("/api/display/frame.png?app=nope").status_code == 404
-    assert client.get("/api/display/frame.png?app=setup").status_code == 404  # system app
+    assert client.get("/api/display/frame.png?app=alert").status_code == 404  # system app
 
 
 def test_frame_png_in_panel_orientation(client: TestClient) -> None:
@@ -120,9 +120,9 @@ def test_frame_png_in_panel_orientation(client: TestClient) -> None:
     assert Image.open(io.BytesIO(panel)).size == (128, 64)
 
 
-def test_display_shows_setup_screen_until_setup(make_boot: Callable[..., BootConfig]) -> None:
+def test_display_runs_clock_before_optional_setup(make_boot: Callable[..., BootConfig]) -> None:
     with running(make_boot(), logged_in=False) as client:
-        assert client.get("/api/display").json()["active_app"] == "setup"
+        assert client.get("/api/display").json()["active_app"] == "clock"
         image = Image.open(io.BytesIO(client.get("/api/display/frame.png").content))
         assert image.getbbox() is not None
 

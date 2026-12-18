@@ -252,26 +252,7 @@ class Store:
         with self._locked() as conn:
             return conn.execute("DELETE FROM secrets WHERE name = ?", (name,)).rowcount > 0
 
-    # -- admin credentials and sessions --------------------------------------------------
-
-    def password_hash(self) -> str | None:
-        rows = self._query("SELECT password_hash FROM admin WHERE id = 1")
-        return str(rows[0]["password_hash"]) if rows else None
-
-    def set_password_hash(self, password_hash: str, now: datetime) -> None:
-        with self._locked() as conn:
-            conn.execute(
-                "INSERT INTO admin (id, password_hash, updated_at) VALUES (1, ?, ?) "
-                "ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash, "
-                "updated_at = excluded.updated_at",
-                (password_hash, now.isoformat()),
-            )
-
-    def clear_admin(self) -> None:
-        """Forget the admin password and every session: the next start runs setup again."""
-        with self._locked() as conn:
-            conn.execute("DELETE FROM admin")
-            conn.execute("DELETE FROM sessions")
+    # -- management sessions ------------------------------------------------------------
 
     def sessions(self) -> list[SessionRecord]:
         return [
@@ -283,8 +264,9 @@ class Store:
             for r in self._query("SELECT * FROM sessions")
         ]
 
-    def add_session(self, record: SessionRecord) -> None:
+    def add_session(self, record: SessionRecord, evict: Iterable[str] = ()) -> None:
         with self._locked() as conn:
+            conn.executemany("DELETE FROM sessions WHERE token_hash = ?", ((key,) for key in evict))
             conn.execute(
                 "INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)",
                 (record.token_hash, record.created_at.isoformat(), record.expires_at.isoformat()),

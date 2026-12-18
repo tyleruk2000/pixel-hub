@@ -24,7 +24,7 @@ test:  ## pytest (PIXELHUB_UPDATE_GOLDEN=1 rewrites golden images)
 
 check: lint typecheck test  ## Everything CI runs
 
-run:  ## Serve on http://127.0.0.1:8080 (first start prints a setup code)
+run:  ## Serve on http://127.0.0.1:8080
 	$(UV) run pixelhub run
 
 frontend-install:  ## Install frontend dependencies

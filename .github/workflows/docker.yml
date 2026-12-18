@@ -136,7 +136,7 @@ jobs:
           tags: pixelhub:ci
           cache-from: type=gha
 
-      - name: Run with the compose hardening and check health and setup code
+      - name: Run with the compose hardening and check health and management access
         run: |
           docker run -d --name pixelhub -p 8080:8080 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
@@ -147,7 +147,10 @@ jobs:
           done
           echo
           curl -fsS -o /dev/null http://127.0.0.1:8080/display/matrix
-          docker exec pixelhub cat /data/setup-code
+          curl -fsS -c "$RUNNER_TEMP/management.cookies" -H 'Content-Type: application/json' \
+            -d '{}' http://127.0.0.1:8080/api/session | jq -e '.authenticated and .setup_required'
+          curl -fsS -b "$RUNNER_TEMP/management.cookies" http://127.0.0.1:8080/api/targets | jq -e '.[0].kind == "main"'
+          docker exec pixelhub test ! -e /data/setup-code
           docker stop -t 15 pixelhub
           test "$(docker inspect -f '{{.State.ExitCode}}' pixelhub)" = 0
 

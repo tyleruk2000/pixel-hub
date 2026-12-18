@@ -1,4 +1,3 @@
-import { ADMIN_PASSWORD } from "./constants.ts";
 import { expect, test } from "./helpers.ts";
 
 // Runs after first-run setup (the "chromium" project depends on "first-run").
@@ -6,8 +5,7 @@ import { expect, test } from "./helpers.ts";
 // must report that a restart is needed, and the rest of PixelHub carries on.
 test("LED panel settings: preset, enable, restart required", async ({ page }) => {
   await page.goto("/displays");
-  await page.getByLabel("Admin password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Main display", exact: true })).toBeVisible();
 
   const panel = page.getByRole("region", { name: "LED panel · HUB75" });

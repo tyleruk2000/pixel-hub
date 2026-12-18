@@ -16,24 +16,23 @@ if TYPE_CHECKING:
     from pixelhub.config import BootConfig
     from pixelhub.core.hub import Hub
 
-PASSWORD = "correct horse battery"
-
 
 def hub_of(client: TestClient) -> Hub:
     hub: Hub = client.app.state.hub  # type: ignore[attr-defined]
     return hub
 
 
-def complete_setup(client: TestClient, password: str = PASSWORD) -> None:
-    code = hub_of(client).auth.setup_code
-    assert code is not None
-    response = client.post("/api/setup", json={"code": code, "password": password})
+def complete_setup(client: TestClient) -> None:
+    response = client.post("/api/session", json={})
     assert response.status_code == 200, response.text
+    if response.json()["setup_required"]:
+        response = client.post("/api/setup", json={})
+        assert response.status_code == 200, response.text
 
 
 @contextmanager
 def running(boot: BootConfig, *, logged_in: bool = True, **kwargs: Any) -> Iterator[TestClient]:
-    """A started app and client; logged in (after first-run setup) unless told otherwise."""
+    """A started client with a management cookie by default."""
     with TestClient(create_app(boot, **kwargs)) as client:
         if logged_in:
             complete_setup(client)

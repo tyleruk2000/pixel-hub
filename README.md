@@ -6,8 +6,8 @@ PixelHub is a local-first information display platform. One Python service
 runs interchangeable apps and sends their frames to a browser, a HUB75 LED
 matrix wired to a Raspberry Pi, or a paired e-paper, LCD or LED display on
 your network. Apps can draw a layout for each kind of screen. Browser
-dashboards combine app data with widgets you arrange in a page designer. A
-local admin account manages apps, devices and schedules from the web UI.
+dashboards combine app data with widgets you arrange in a page designer. Manage
+apps, devices and schedules directly in the web UI.
 
 Try the virtual matrix on a laptop with no dedicated display hardware.
 
@@ -25,7 +25,7 @@ try the display software before using a physical panel.
 | Browser displays | Virtual LED matrix, device emulator, and dashboards with templates, a page designer and revocable display links. [Devices](docs/devices.md) · [Dashboards](docs/dashboards.md) |
 | Raspberry Pi and HUB75 | Optional driver, native installer and systemd units. The driver integration has tests with a stand-in. Physical Pi and panel operation and Pi Zero 2 W performance remain unverified. [Raspberry Pi](docs/raspberry-pi.md) |
 | ESP32 network displays | Display Protocol v1 server and Python virtual device. Firmware targets cover CrowPanel 5.79-inch e-paper, CrowPanel 5-inch HMI and three ESP32-S3 HUB75 configurations. Firmware builds and host tests exist. Physical boards remain unverified. [Firmware](docs/firmware.md) · [Display protocol](docs/display-protocol.md) |
-| Sim Bridge | The Windows companion can send iRacing and Microsoft Flight Simulator telemetry. The iRacing dashboard and synthetic replay are available. Live simulator connections remain unverified, and the flight simulator display app is still pending. [Sim Bridge](docs/sim-bridge.md) · [Flight simulators](docs/flight-sim.md) |
+| Sim Bridge | The Windows companion can send iRacing and Microsoft Flight Simulator telemetry. The iRacing dashboard, Flight Simulator app and synthetic replay are available. Live simulator connections remain unverified. [Sim Bridge](docs/sim-bridge.md) · [Flight simulators](docs/flight-sim.md) |
 
 See the [changelog](CHANGELOG.md) for changes and
 [Beads](docs/development.md#tracking-work-with-beads) for current work.
@@ -38,7 +38,7 @@ See the [changelog](CHANGELOG.md) for changes and
 | Weather and aviation | Weather, airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
 | Radio and space | HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
-| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing. [iRacing setup](docs/iracing.md) |
+| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, Flight Simulator. [iRacing setup](docs/iracing.md) |
 | Data and diagnostics | Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits
@@ -67,9 +67,20 @@ uv run pixelhub run
 
 ### Windows
 
-Run PixelHub in Docker or follow the Linux instructions inside WSL. Native
-Windows server startup is currently unsupported because it depends on Unix user APIs. The Sim Bridge
-is a separate Windows application. [Docker guide](docs/docker.md) · [Sim Bridge](docs/sim-bridge.md)
+Use [Docker](docs/docker.md) or follow the Linux instructions inside WSL.
+Native Windows startup is experimental. To try it from a checkout in PowerShell,
+run each of these commands in the project directory.
+
+```powershell
+uv sync --locked
+npm --prefix frontend ci
+npm --prefix frontend run build
+uv run pixelhub run
+```
+
+The local HUB75 driver and the `--user` and `--allow-root` options require
+a Linux service host. [Sim Bridge](docs/sim-bridge.md) is a separate Windows
+application.
 
 Then open <http://127.0.0.1:8080/>. Stop the service with Ctrl+C. If you
 skipped the frontend build, the service still runs and every page explains how
@@ -77,18 +88,14 @@ to build the UI.
 
 ### First-run setup
 
-The first start prints a one-time **setup code**, and the display shows it
-too (open <http://127.0.0.1:8080/display/matrix> to see the virtual one):
+Set your location and time zone and choose **Finish**, or skip
+this step and fill them in later under **Settings**. Choose a screen in the
+header to see its preview, app settings and schedule.
 
-```
-WARNING pixelhub.core.hub: first-run setup: open http://127.0.0.1:8080/ and enter setup code K7QM-3XPA …
-```
-
-Enter it in the browser, choose the admin password, then set your location and
-time zone. Everything else (display size, brightness, apps, schedules) is
-configured in the web UI from then on, from a desktop or a phone. On a
-headless machine the code is also in `setup-code` in the
-[data directory](docs/configuration.md#the-data-directory).
+**Use a trusted network only.** Anyone who can reach the management UI can
+change settings without a password. Keep the default loopback address for
+local use. Before sharing with other devices, restrict network access to
+trusted clients. See [Security](SECURITY.md#scope-and-design-assumptions).
 
 ![The management overview with the live display preview](docs/images/overview.png)
 
@@ -96,8 +103,8 @@ headless machine the code is also in `setup-code` in the
 
 | URL | What it shows |
 |---|---|
-| `/` | The management UI (login required after setup) |
-| `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app (no login) |
+| `/` | Management and optional first-run preferences |
+| `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app (public) |
 | `/display/<app>` | The virtual matrix for a specific app, such as `/display/testpattern` |
 | `/display/device/<id>` | Emulator for a managed display, with its own app or playlist, layout and orientation |
 | `/display/dashboard` or `/display/dashboard/<id>` | The default dashboard or a specific dashboard. [Access options](docs/dashboards.md#access) |
@@ -129,8 +136,8 @@ check how the emulator displays those pixels.
 
 The web UI uses the JSON API, with interactive OpenAPI documentation at
 `/api/docs` on a running instance. The display stream and basic display and
-health endpoints are public and read-only. Management requires an admin
-session. Device pairing, push keys, dashboard links and Sim Bridge each
+health endpoints are public and read-only. The UI opens a management session
+automatically. Device pairing, push keys, dashboard links and Sim Bridge each
 have dedicated access rules. [HTTP API](docs/api.md)
 
 ## Command line
@@ -142,7 +149,6 @@ uv run pixelhub --data-dir /tmp/pixelhub run     # use a separate data directory
 uv run pixelhub apps                             # list installed apps
 uv run pixelhub render --app clock --out clock.png --at 2026-11-28T09:41:00Z
 uv run pixelhub render --app weather --simulate --out weather.png
-uv run pixelhub reset-password                   # forgot it? restart afterwards
 uv run pixelhub virtual-device --server http://127.0.0.1:8080 --profile eink-792x272
 uv run pixelhub --help                           # every option
 ```
@@ -166,8 +172,8 @@ flags or environment variables.
 | `--data-dir` (before `run`) | `PIXELHUB_DATA_DIR` | `$XDG_DATA_HOME/pixelhub` or `~/.local/share/pixelhub` (Linux), `~/Library/Application Support/PixelHub` (macOS) |
 
 The service listens on `127.0.0.1` by default. Use `--host 0.0.0.0` to let
-phones and other screens on your network reach it, and complete first-run
-setup straight away. Keep the service on your local network. The full
+phones and other screens on your trusted network reach it. Never expose
+the service directly to the internet. The full
 startup options include the Pi service user's privilege controls.
 [Configuration](docs/configuration.md)
 
@@ -179,7 +185,7 @@ and two 64×64 P2.5 panels (128×64 pixels, 320×160 mm). The Pi installer is
 [Raspberry Pi install](docs/raspberry-pi.md) · [HDMI kiosk](docs/kiosk.md)
 
 Network displays pair by code and can follow the main display, a single app
-or a playlist. Try a profile in the device emulator or with the Python
+or a playlist, or run their own weekly schedule. Try a profile in the device emulator or with the Python
 virtual device before choosing a board. [Devices](docs/devices.md) ·
 [Firmware and browser flasher](docs/firmware.md) · [Board catalogue](hardware/catalogue/README.md)
 

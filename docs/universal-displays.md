@@ -74,8 +74,8 @@ Plain HTTP and WebSocket under `/api/device/v1`.
 
 - **Pairing.** A new device registers with its capabilities and receives a
   pairing code, which it shows on its own screen. It appears as *pending* in
-  the Devices section; nothing is sent to it until a signed-in user approves
-  it. Approval issues a per-device token, revocable at any time. Device tokens
+  the Devices section until someone enters its code and approves it
+  in the management UI. Approval issues a per-device token, revocable at any time. Device tokens
   can fetch that device's frames and config and post its status and input —
   nothing else.
 - **Pull** (e-paper, battery): `GET frame` with `If-None-Match`; `304` when
