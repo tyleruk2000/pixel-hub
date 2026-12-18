@@ -1,7 +1,8 @@
 # PixelHub Sim Bridge
 
-Status: iRacing path complete in replay mode; MSFS adapter in the bridge, no
-flight-sim app yet · Research checked 2026-11-29
+The bridge supports [iRacing](iracing.md), [Flight Simulator](flight-sim.md)
+and [Forza Motorsport](forza.md) with optional SimHub forwarding. Live
+Windows simulator checks are still outstanding.
 
 Simulators run on a Windows gaming PC; PixelHub usually runs on a Raspberry Pi.
 The **PixelHub Sim Bridge** (`bridge/` in this repository) is a small Python
@@ -58,7 +59,7 @@ standings on LED panels, the 800×480 LCD and e-paper.
 5. **Switch the display automatically**: see the trigger recipe in
    [iracing.md](iracing.md#switching-the-display-when-you-drive).
 
-The config file holds `server_url`, `token`, `sims` (`["iracing", "msfs"]`),
+The config file holds `server_url`, `token`, `sims` (default `["iracing", "msfs"]`, with `forza` opt-in),
 `telemetry_hz` (15; 0.5–30), `standings_hz` (1; 0.1–2), `transport` (`auto`,
 `websocket`, `http`), `simconnect_dll` and `log_file`.
 

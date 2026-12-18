@@ -1,8 +1,9 @@
 # Amateur and mesh radio apps
 
-Three apps in the **Radio & space** category show what is happening on the air
-around you: **APRS**, **Meshtastic** and **MeshCore (experimental)**. They sit
-next to *HF conditions*, which estimates propagation from space weather.
+In **Radio & space**, **APRS**, **Meshtastic** and **MeshCore (experimental)**
+show local stations and mesh traffic. [Radio activity](radio-activity.md) shows
+reception reports and DX spots. **HF conditions** estimates propagation from
+space weather.
 
 > **Receive-only, always.** None of these apps transmits, publishes to a mesh,
 > sends a downlink or injects packets. The APRS-IS client sends exactly one
@@ -157,16 +158,17 @@ signatures are not verified, so a forged advert would appear as heard. Screens:
 (`detail` is available but MeshCore adverts carry no telemetry). **Not
 live-tested**: test packets are built byte for byte from the documented format.
 
-## Radio activity: not implemented
+## Radio activity
 
-The ticket "Amateur radio activity" (measured propagation: where your callsign
-was heard, spots by band) was not built in this round. What was checked:
-PSK Reporter's developer page asks API clients to poll
-`retrieve.pskreporter.info/query` at most once every five minutes, returns at
-most 100 reports over six hours, and reserves the right to block heavy users;
-it documents no MQTT feed. wspr.live, the Reverse Beacon Network telnet feed and
-DX-cluster etiquette were not verified. When built it must label everything
-`MEASURED` (against the HF app's `EST`) and stay inside those limits.
+[Choose a source and set up your callsign](radio-activity.md) to see where
+FT8, WSPR or Reverse Beacon Network receivers heard your station in the last
+hour. These views say `MEASURED`. The DX cluster view shows public spots
+for all calls, labelled `REPORTED`. You can try all four in simulation.
+
+DX and RBN share a plain-text connection to G1FEF's DXSpider node. The client
+sends your callsign and the command `set/skimmer` to enable receiver reports.
+It never posts spots. WSPR Live permits non-commercial use only and requires
+results to be freely accessible to everyone.
 
 ## MQTT streams
 

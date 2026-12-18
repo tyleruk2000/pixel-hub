@@ -33,6 +33,10 @@ Windows, an app list and the current hardware status.
 - [Feeds](feeds.md) covers RSS, Atom, OPML and Hacker News.
 - [Mountain conditions](mountains.md) covers weather windows and regional warnings.
 - [Space](space.md) covers launches, aurora forecasts and solar activity.
+- [Fitness](fitness.md) covers local activity imports, weekly goals and race countdowns.
+- [Forza Motorsport](forza.md) covers Data Out and SimHub forwarding.
+- [Radio activity](radio-activity.md) covers FT8, WSPR and spot feeds.
+- [Progress rings](progress-rings.md) explains ranges and missing readings on tiles.
 - [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
 - [Word clock and Time progress](time-apps.md) use the local clock and time zone.

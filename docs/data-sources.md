@@ -136,8 +136,7 @@ documentation and code show an array of arrays). Shown values:
 The band table is an **estimate** from three numbers, labelled `EST` on the
 matrix and `bands_are_estimates` in `state()`. It is not a propagation
 measurement; real conditions depend on path, time, season and antenna.
-Measured sources (PSK Reporter, WSPR, reverse beacon networks) are planned
-separately. Rules, per band group:
+See [Radio activity](radio-activity.md) for measured reports. Rules, per band group:
 
 1. Base level from the solar flux. Minimum SFI for FAIR / GOOD:
 
@@ -728,11 +727,7 @@ what was verified and what was deliberately left out are in
   dead link. Lines are at most 512 bytes. Filters used: `r/lat/lon/km` (range),
   `g/CALL*` (messages to you), `b/…` (watch list) plus an optional advanced
   term.
-- **PSK Reporter, WSPR, Reverse Beacon Network, DX cluster**: not
-  implemented (see [radio.md](radio.md#radio-activity-not-implemented)).
-  PSK Reporter's developer page (read 2026-11-29) asks clients to query
-  `retrieve.pskreporter.info` no more than once every five minutes and
-  reserves the right to block heavy users; it mentions no MQTT feed.
+- [Radio activity](radio-activity.md) covers PSK Reporter, WSPR and spot feeds.
 
 ## Simulation
 
@@ -958,3 +953,76 @@ The [Space app](space.md) has three independent, keyless views.
 - **Solar activity** uses the same four NOAA SWPC products documented above
   for HF conditions, with no extra polling when both apps are active.
   All four live responses were parsed successfully on 2026-12-18.
+
+## Radio activity
+
+The [Radio activity app](radio-activity.md) is receive-only. Each live view
+requires the station owner's callsign in the app settings. Simulation sends
+nothing. Sources and terms checked on 2026-12-18.
+
+- **PSK Reporter** (`psk-reporter`). Unauthenticated HTTPS
+  `GET https://retrieve.pskreporter.info/query` with `senderCallsign`,
+  `mode=FT8`, `flowStartSeconds=-3600`, `rptlimit=100` and `rronly=1`.
+  The [developer guide](https://pskreporter.info/pskdev.html) recommends
+  at least five minutes between queries and warns that heavy users may
+  be blocked. PixelHub polls every ten minutes with a five-minute minimum
+  per provider. The live query returned a valid empty XML response.
+  Non-empty rows were tested with fixtures. No bulk redistribution licence
+  is assumed.
+- **WSPRnet via WSPR Live** (`wspr-live`). Unauthenticated
+  `GET https://db1.wspr.live/?query=…` using the documented read-only
+  ClickHouse interface. Fixed query of `wspr.rx` for one validated
+  `tx_sign`, supported bands and the last hour, newest 100 rows at most.
+  The [service rules and API reference](https://wspr.live/) require
+  **non-commercial use and results freely accessible to everyone**.
+  Keep queries efficient and filter on time and band. No numerical
+  request quota is published. PixelHub polls every ten minutes with a
+  five-minute minimum. Two live rows validated against the response model
+  from a limited time and band query. Raw reports may contain errors.
+- **DXSpider and Reverse Beacon Network** (`dx-spider`). Public plain-text
+  TCP to `dxc.hamserve.uk:7300`. The [G1FEF node operator](https://g1fef.co.uk/connecting-to-a-dxspider-cluster-node/)
+  allows readers to log in with their own callsign. Posting requires
+  registration and is unsupported. PixelHub sends only the callsign and
+  [`set/skimmer`](https://wiki.dxcluster.org/wiki/How_to_connect). It uses
+  the downstream cluster [recommended for end users by RBN](https://beta.reversebeacon.net/pages/Telnet%2Bservers%2B30).
+  One shared connection per callsign, 180-second idle timeout, retry
+  backoff from one to 15 minutes. No numerical quota or separate
+  redistribution licence was found. Spots use
+  [DX cluster frequencies in kHz](https://www.dxcluster.org/usermanual_en-4.html)
+  and the [skimmer marker](https://www.dxatlas.com/cwskimmer/Files/CwSkimmer.pdf#page=74).
+  Checked with protocol documentation and simulated sockets. Live login
+  requires the station owner's callsign and consent.
+
+### Fitness · personal Strava TCX imports
+
+Verified the [Strava export instructions](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data),
+[Garmin TCX v2 schema](https://www8.garmin.com/xmlschemas/TrainingCenterDatabasev2.xsd)
+and [Strava API Agreement](https://www.strava.com/legal/api) on 18 December 2026.
+Strava limits API data to the consenting athlete. This app uses the owner's exported
+TCX files locally. No Strava API endpoint, login, key, polling or quota applies.
+Use only your own data, on a private display, subject to [Strava's terms](https://www.strava.com/legal/terms).
+
+The [Fitness importer](fitness.md) sends 1–80 session summaries per run to
+`POST /api/push/{key}` with a scoped PixelHub token in `X-PixelHub-Token`.
+Only sport, start timestamp and lap distance and time totals leave the computer.
+No track points or account data are needed. Checked against synthetic TCX files.
+Personal export validation is tracked in ph-4ow.
+
+## Forza Motorsport Data Out
+
+[Forza Support](https://support.forza.net/hc/en-us/articles/21742934024211-Forza-Motorsport-Data-Out-Documentation)
+documents one-way UDP at 60 Hz and the Dash fields.
+[SimHub](https://github.com/SHWotever/SimHub/wiki/Sharing-UDP-data-with-other-applications)
+documents forwarding the game's original UDP payload. Both checked 2026-12-18.
+Use your own licensed game and session. There is no vendor API credential,
+cloud query or published request quota. No rights to republish game assets
+are assumed. The local receiver accepts the 331-byte format on loopback UDP
+port 5300. Local UDP is unauthenticated. The bridge uses a revocable PixelHub
+token at `/api/bridge/v1/stream` or `/api/bridge/v1/messages`, subject to
+the normal 30 telemetry messages per second server limit.
+
+An independent check of the [public FMDatasport sample](https://github.com/ESQVR/FMDatasport)
+compared speed to the local velocity magnitude and lap time to elapsed
+milliseconds. [ForzaTelemetryReader](https://github.com/grimsi/ForzaTelemetryReader)
+also documents metres per second. No sample bytes or parser code are bundled.
+[Setup and live verification](forza.md) require the owner's game.

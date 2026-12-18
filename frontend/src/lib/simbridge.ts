@@ -1,6 +1,6 @@
 import type { Bridge } from "../api/simbridge";
 
-const SIM_NAMES: Record<string, string> = { iracing: "iRacing", msfs: "Microsoft Flight Simulator", xplane: "X-Plane" };
+const SIM_NAMES: Record<string, string> = { iracing: "iRacing", forza: "Forza Motorsport", msfs: "Microsoft Flight Simulator", xplane: "X-Plane" };
 
 export function simName(sim: string): string {
   return SIM_NAMES[sim] ?? sim;

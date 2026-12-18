@@ -34,7 +34,7 @@ MAX_BATCH_BYTES = 256 * 1024
 MAX_CARS = 64
 MAX_TEXT = 64
 
-Sim = Literal["iracing", "msfs", "xplane"]
+Sim = Literal["iracing", "msfs", "xplane", "forza"]
 Kind = Literal["status", "telemetry", "session", "standings", "event"]
 Text = Annotated[str, Field(max_length=MAX_TEXT)]
 Seconds = Annotated[float, Field(ge=-1e7, le=1e7)]
@@ -91,6 +91,22 @@ class Tyres(_Data):
     rf: TyreCorner = TyreCorner()
     lr: TyreCorner = TyreCorner()
     rr: TyreCorner = TyreCorner()
+
+
+class ForzaTelemetry(_Data):
+    """Selected Dash fields. Retain raw gear and lap numbers as supplied by the game."""
+
+    speed_mps: float = Field(ge=0, le=250)
+    rpm: float = Field(ge=0, le=50000)
+    max_rpm: float | None = Field(default=None, gt=0, le=50000)
+    gear: int = Field(ge=0, le=255)
+    lap: int = Field(ge=0, le=65535)
+    position: int | None = Field(default=None, ge=1, le=255)
+    throttle: float = Field(ge=0, le=1)
+    brake: float = Field(ge=0, le=1)
+    lap_best_s: float | None = Field(default=None, gt=0, le=86400)
+    lap_last_s: float | None = Field(default=None, gt=0, le=86400)
+    lap_current_s: float | None = Field(default=None, ge=0, le=86400)
 
 
 class IRacingTelemetry(_Data):
@@ -281,6 +297,7 @@ class FlightSession(_Data):
 
 
 DATA_MODELS: dict[tuple[str, str], type[_Data]] = {
+    ("forza", "telemetry"): ForzaTelemetry,
     ("iracing", "telemetry"): IRacingTelemetry,
     ("iracing", "session"): IRacingSession,
     ("iracing", "standings"): IRacingStandings,
@@ -382,7 +399,7 @@ def json_schema() -> dict[str, Any]:
         *((sim, kind, model) for (sim, kind), model in DATA_MODELS.items()),
         *(
             (sim, kind, model)
-            for sim in ("iracing", "msfs", "xplane")
+            for sim in ("iracing", "msfs", "xplane", "forza")
             for kind, model in (("status", Status), ("event", Event))
         ),
     ]

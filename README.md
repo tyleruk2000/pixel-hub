@@ -27,7 +27,7 @@ try the display software before using a physical panel.
 | Browser displays | Virtual LED matrix, device emulator, and dashboards with templates, a page designer and revocable display links. [Devices](docs/devices.md) · [Dashboards](docs/dashboards.md) |
 | Raspberry Pi and HUB75 | Optional driver, native installer and systemd units. The driver integration has tests with a stand-in. Physical Pi and panel operation and Pi Zero 2 W performance remain unverified. [Raspberry Pi](docs/raspberry-pi.md) |
 | ESP32 network displays | Display Protocol v1 server and Python virtual device. Firmware targets cover CrowPanel 5.79-inch e-paper, CrowPanel 5-inch HMI and three ESP32-S3 HUB75 configurations. Firmware builds and host tests exist. Physical boards remain unverified. [Firmware](docs/firmware.md) · [Display protocol](docs/display-protocol.md) |
-| Sim Bridge | The Windows companion can send iRacing and Microsoft Flight Simulator telemetry. The iRacing dashboard, Flight Simulator app and synthetic replay are available. Live simulator connections remain unverified. [Sim Bridge](docs/sim-bridge.md) · [Flight simulators](docs/flight-sim.md) |
+| Sim Bridge | The Windows companion can send iRacing, Forza Motorsport and Microsoft Flight Simulator telemetry. The iRacing dashboard, Flight Simulator app and synthetic replay are available. Live simulator connections remain unverified. [Sim Bridge](docs/sim-bridge.md) · [Flight simulators](docs/flight-sim.md) |
 
 See the [changelog](CHANGELOG.md) for changes and
 [Beads](docs/development.md#tracking-work-with-beads) for current work.
@@ -38,9 +38,9 @@ See the [changelog](CHANGELOG.md) for changes and
 |---|---|
 | Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
 | Weather and aviation | Weather, [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
-| Radio and space | [Space](docs/space.md), HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
+| Radio and space | [Space](docs/space.md), HF conditions, [Radio activity](docs/radio-activity.md), Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
-| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, Flight Simulator. [iRacing setup](docs/iracing.md) |
+| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
 | Data and diagnostics | [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [Feeds](docs/feeds.md), Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits

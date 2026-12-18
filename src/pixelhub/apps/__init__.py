@@ -14,7 +14,9 @@ from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.energy import EnergyApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
+from pixelhub.apps.fitness import FitnessApp
 from pixelhub.apps.flightsim import FlightSimApp
+from pixelhub.apps.forza import ForzaApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.infrastructure import InfrastructureApp
 from pixelhub.apps.iracing import IRacingApp
@@ -24,6 +26,7 @@ from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.mountains import MountainsApp
+from pixelhub.apps.radio_activity import RadioActivityApp
 from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.space import SpaceApp
 from pixelhub.apps.sun_moon import SunMoonApp
@@ -56,6 +59,9 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     FeedApp,
     AIUsageApp,
     MarketsApp,
+    RadioActivityApp,
+    ForzaApp,
+    FitnessApp,
     SpaceApp,
     MountainsApp,
     WakeApp,

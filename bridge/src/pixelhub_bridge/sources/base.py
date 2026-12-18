@@ -13,7 +13,7 @@ class SourceLostError(Exception):
 
 class SimSource(Protocol):
     sim: str
-    """Protocol sim id: ``iracing``, ``msfs``."""
+    """Protocol sim id: ``iracing``, ``msfs``, ``forza``."""
     poll_interval: float
     """Seconds between ``read`` calls while attached."""
 

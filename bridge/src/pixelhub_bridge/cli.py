@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import Any
 
 from pixelhub_bridge import __version__, discovery
-from pixelhub_bridge.config import SIM_CHOICES, BridgeConfig, config_dir, default_path
+from pixelhub_bridge.config import BridgeConfig, config_dir, default_path
 from pixelhub_bridge.replay import SIMS, export, replay_runner, write_recording
 from pixelhub_bridge.runner import Runner, run_thread
 from pixelhub_bridge.sources.base import SimSource
+from pixelhub_bridge.sources.forza import ForzaSource
 from pixelhub_bridge.sources.iracing import IRacingSource
 from pixelhub_bridge.sources.msfs import MsfsSource
 from pixelhub_bridge.throttle import Rates
@@ -50,6 +51,8 @@ def sources_for(config: BridgeConfig) -> list[SimSource]:
         sources.append(IRacingSource())
     if "msfs" in config.sims:
         sources.append(MsfsSource(dll=config.simconnect_dll))
+    if "forza" in config.sims:
+        sources.append(ForzaSource())
     return sources
 
 
@@ -210,9 +213,13 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print("\nIn PixelHub open Settings > Sim bridge > New bridge token, and paste it here.")
     token = input("Bridge token: ").strip()
     config.token = token or config.token
+    print("Choose iracing, msfs or forza, separated by commas.")
+    print(
+        "For forza, send Forza Motorsport (2023) Dash UDP to 127.0.0.1:5300 directly or via SimHub."
+    )
     sims = input(f"Simulators to watch [{','.join(config.sims)}]: ").strip()
     if sims:
-        config.sims = [s.strip() for s in sims.split(",") if s.strip() in SIM_CHOICES]
+        config.sims = [s.strip() for s in sims.split(",") if s.strip()]
     if problems := config.validate():
         print("Not saved:\n  " + "\n  ".join(problems))
         return 2

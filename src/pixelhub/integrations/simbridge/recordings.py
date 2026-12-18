@@ -13,17 +13,44 @@ from __future__ import annotations
 import bisect
 import gzip
 import json
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
 from importlib import resources
 
-from pixelhub.integrations.simbridge.protocol import Message, parse_message
+from pixelhub.integrations.simbridge.protocol import ForzaTelemetry, Message, Status, parse_message
 from pixelhub.integrations.simbridge.state import SimEvent, SimState, Stamped
 
 RECORDINGS = {"iracing": "iracing_race", "msfs": "msfs_flight", "xplane": "msfs_flight"}
 EVENT_WINDOW_S = 120.0
 IDLE_TAIL_S = 15.0
+
+
+@cache
+def _forza_demo() -> tuple[Message, ...]:
+    """A short synthetic circuit for SIM mode only."""
+    rows = [Message(sim="forza", kind="status", t=0, seq=0, data=Status(connected=True))]
+    for tick in range(360):
+        t = tick / 4
+        pace = math.sin(t * math.tau / 15)
+        gear = 4 + round(2 * pace)
+        data = ForzaTelemetry(
+            speed_mps=50 + 25 * pace,
+            rpm=6300 + 1600 * math.sin(t),
+            max_rpm=8200,
+            gear=gear,
+            lap=3 + int(t // 45),
+            position=5,
+            throttle=max(0, math.cos(t * math.tau / 15)),
+            brake=max(0, -math.cos(t * math.tau / 15)),
+            lap_best_s=44.23,
+            lap_last_s=45.0,
+            lap_current_s=t % 45,
+        )
+        rows.append(Message(sim="forza", kind="telemetry", t=t, seq=tick + 1, data=data))
+    rows.append(Message(sim="forza", kind="status", t=90, seq=361, data=Status(connected=False)))
+    return tuple(rows)
 
 
 @cache
@@ -43,6 +70,8 @@ class RecordedSim:
 
     @classmethod
     def bundled(cls, sim: str) -> RecordedSim:
+        if sim == "forza":
+            return cls(sim, _forza_demo())
         return cls(sim, load_recording(RECORDINGS.get(sim, "iracing_race")))
 
     @property

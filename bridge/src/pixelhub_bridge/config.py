@@ -22,7 +22,8 @@ from typing import Any
 from pixelhub_bridge.throttle import Rates
 
 TOKEN_PATTERN = re.compile(r"^phsb1_[A-Za-z0-9_-]{20,64}$")
-SIM_CHOICES = ("iracing", "msfs")
+DEFAULT_SIMS = ("iracing", "msfs")
+SIM_CHOICES = (*DEFAULT_SIMS, "forza")
 
 
 def config_dir() -> Path:
@@ -40,7 +41,7 @@ def default_path() -> Path:
 class BridgeConfig:
     server_url: str = ""
     token: str = ""
-    sims: list[str] = field(default_factory=lambda: list(SIM_CHOICES))
+    sims: list[str] = field(default_factory=lambda: list(DEFAULT_SIMS))
     telemetry_hz: float = 15.0
     standings_hz: float = 1.0
     transport: str = "auto"

@@ -526,6 +526,127 @@
       "title": "FlightTelemetry",
       "type": "object"
     },
+    "ForzaTelemetry": {
+      "description": "Selected Dash fields. Retain raw gear and lap numbers as supplied by the game.",
+      "properties": {
+        "brake": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Brake",
+          "type": "number"
+        },
+        "gear": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Gear",
+          "type": "integer"
+        },
+        "lap": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Lap",
+          "type": "integer"
+        },
+        "lap_best_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 86400,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Best S"
+        },
+        "lap_current_s": {
+          "anyOf": [
+            {
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Current S"
+        },
+        "lap_last_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 86400,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lap Last S"
+        },
+        "max_rpm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 50000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Rpm"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
+        "rpm": {
+          "maximum": 50000,
+          "minimum": 0,
+          "title": "Rpm",
+          "type": "number"
+        },
+        "speed_mps": {
+          "maximum": 250,
+          "minimum": 0,
+          "title": "Speed Mps",
+          "type": "number"
+        },
+        "throttle": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Throttle",
+          "type": "number"
+        }
+      },
+      "required": [
+        "speed_mps",
+        "rpm",
+        "gear",
+        "lap",
+        "throttle",
+        "brake"
+      ],
+      "title": "ForzaTelemetry",
+      "type": "object"
+    },
     "Gps": {
       "properties": {
         "active_plan": {
@@ -1832,6 +1953,63 @@
             "const": "event"
           },
           "sim": {
+            "const": "forza"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Event"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "status"
+          },
+          "sim": {
+            "const": "forza"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Status"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "telemetry"
+          },
+          "sim": {
+            "const": "forza"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/ForzaTelemetry"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "event"
+          },
+          "sim": {
             "const": "iracing"
           }
         }
@@ -2100,7 +2278,8 @@
       "enum": [
         "iracing",
         "msfs",
-        "xplane"
+        "xplane",
+        "forza"
       ],
       "title": "Sim",
       "type": "string"
