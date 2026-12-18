@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from pixelhub.dashboards.model import StoredDashboard
+from pixelhub.dashboards.model import BrowserScreen, StoredDashboard
+from pixelhub.store.store import _upsert_setting
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -43,9 +44,20 @@ class DashboardStore:
         rows = self._store._query("SELECT id, document FROM dashboards ORDER BY position, id")
         return [(r["id"], r["document"]) for r in rows]
 
-    def put(self, stored: StoredDashboard) -> None:
+    def load_screens(self) -> list[BrowserScreen]:
+        raw = self._store.settings().get("browser_screens", [])
+        return [BrowserScreen.model_validate(row) for row in raw]
+
+    def put_screens(self, screens: Sequence[BrowserScreen]) -> None:
+        self._store.put_setting("browser_screens", [s.model_dump(mode="json") for s in screens])
+
+    def put(self, stored: StoredDashboard, screens: Sequence[BrowserScreen] | None = None) -> None:
         """Insert (at the end) or update."""
         with self._store._locked() as conn:
+            if screens is not None:
+                _upsert_setting(
+                    conn, "browser_screens", [s.model_dump(mode="json") for s in screens]
+                )
             row = conn.execute(
                 "SELECT position FROM dashboards WHERE id = ?", (stored.dashboard.id,)
             ).fetchone()
@@ -72,9 +84,12 @@ class DashboardStore:
             cursor = conn.execute("DELETE FROM dashboards WHERE id = ?", (dashboard_id,))
             return cursor.rowcount > 0
 
-    def replace_all(self, stored: Sequence[StoredDashboard]) -> None:
+    def replace_all(
+        self, stored: Sequence[StoredDashboard], screens: Sequence[BrowserScreen]
+    ) -> None:
         """A restore: these dashboards, in this order, and no tokens."""
         with self._store._locked() as conn:
+            _upsert_setting(conn, "browser_screens", [s.model_dump(mode="json") for s in screens])
             conn.execute("DELETE FROM dashboards")
             for position, item in enumerate(stored):
                 conn.execute(

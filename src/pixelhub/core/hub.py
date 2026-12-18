@@ -37,7 +37,7 @@ from pixelhub.core.targets import TargetService
 from pixelhub.core.watch import Watched
 from pixelhub.dashboards.service import DashboardService
 from pixelhub.devices.discovery import Advertiser, DiscoverySettings, DiscoveryStatus
-from pixelhub.devices.targets import MainTarget
+from pixelhub.devices.targets import MAIN_TARGET, MainTarget
 from pixelhub.engine import ActionUnavailableError, AppServices, Engine, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.integrations.mqtt.bridge import DisplayInfo, DisplayPort
@@ -81,6 +81,7 @@ if TYPE_CHECKING:
 
     from pixelhub.clock import Clock
     from pixelhub.config import BootConfig
+    from pixelhub.engine.runtime import AppRuntime
     from pixelhub.render import Canvas
     from pixelhub.sdk import AppAction, AppPlugin, RenderContext
 
@@ -612,11 +613,25 @@ class Hub:
             set(self.registry.apps),
             has_location=preferences_from(self.general).location is not None,
         )
-        if errors:
-            raise ConfigInvalidError(errors)
-        await self._put("automation", settings)
-        changed = settings != self.automation
-        self.automation = settings
+        # Check and publish the playlist set under the same lock as screen assignments.
+        async with self.devices.configuration_lock:
+            for playlist in self.automation.playlists:
+                if settings.playlist(playlist.id) is None and (
+                    users := self.targets.playlist_users(playlist.id)
+                ):
+                    errors.append(
+                        {
+                            "loc": ["body", "playlists"],
+                            "type": "reference",
+                            "msg": f"Playlist {playlist.name!r} is used by {', '.join(users)}. "
+                            "Reassign those screens before deleting it.",
+                        }
+                    )
+            if errors:
+                raise ConfigInvalidError(errors)
+            await self._put("automation", settings)
+            changed = settings != self.automation
+            self.automation = settings
         self._replan()
         self.targets.poke_all()  # playlists may have changed
         await self._run_event_sources()
@@ -764,7 +779,25 @@ class Hub:
         self.events.emit("settings.changed", f"{updated.manifest.name} settings saved", app=app_id)
         return updated
 
-    async def run_action(self, app_id: str, action_id: str, *, source: str = "api") -> AppAction:
+    def target_app_runtime(self, target_id: str, app_id: str) -> tuple[AppRuntime, bool]:
+        """Select the saved instance without starting the app or touching its providers."""
+        self.registry.get(app_id)  # Never offer system apps as management controls.
+        if target_id != MAIN_TARGET:
+            runtime = self.devices.runtime(target_id)
+            if (instance := runtime.instances.get(app_id)) is not None:
+                return instance, False
+        return self.engine.shared_runtime(app_id), True
+
+    async def run_action(
+        self,
+        app_id: str,
+        action_id: str,
+        *,
+        source: str = "api",
+        target_id: str | None = None,
+        inherited: bool | None = None,
+        revision: str | None = None,
+    ) -> AppAction:
         """Run an app action (``POST /api/apps/{id}/actions/{action}``, MQTT ``set/action``).
 
         Raises ``UnknownActionError``, ``ActionUnavailableError``, ``RateLimitedError``,
@@ -773,12 +806,25 @@ class Hub:
         app = self.registry.get(app_id)
         if not self.is_enabled(app_id):
             raise ActionUnavailableError(f"{app.manifest.name} is disabled; enable it first")
+        instance = None
+        if target_id is not None:
+            instance, shared = self.target_app_runtime(target_id, app_id)
+            if inherited != shared or revision != instance.revision:
+                raise ActionUnavailableError("App settings changed. Review the controls again.")
         bucket = self._action_buckets.setdefault(app_id, TokenBucket(ACTION_RATE, ACTION_BURST))
         if not bucket.take():
             raise RateLimitedError("too many actions; slow down", bucket.retry_after())
-        action = await self.engine.run_action(app_id, action_id, source=source)
+        action = await self.engine.run_action(
+            app_id,
+            action_id,
+            source=source,
+            instance=instance,
+            target_id=target_id,
+            revision=revision,
+        )
+        scope = f"{target_id}: " if target_id and not inherited else ""
         self.events.emit(
-            "app.action", f"{app.manifest.name}: {action.label} ({source})", app=app_id
+            "app.action", f"{scope}{app.manifest.name}: {action.label} ({source})", app=app_id
         )
         return action
 
@@ -845,6 +891,7 @@ class Hub:
             network=self.network.settings,
             tls=self.https.settings,
             dashboards=self.dashboards.for_backup(),
+            browser_screens=self.dashboards.screens(),
             apps={
                 app_id: AppBackup(
                     enabled=self.is_enabled(app_id), config=_stored_config(app.plugin.config)
@@ -918,7 +965,7 @@ class Hub:
         await self._run_event_sources()
         await self._apply_restored_sections(sections)
         if backup.dashboards is not None:
-            notes = notes + await self.dashboards.restore(backup.dashboards)
+            notes = notes + await self.dashboards.restore(backup.dashboards, backup.browser_screens)
         skipped = sorted(set(backup.apps) - set(records))
         self.events.emit("settings.changed", "Settings restored from backup")
         return RestoreResult(

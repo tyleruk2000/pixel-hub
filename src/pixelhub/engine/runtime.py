@@ -7,6 +7,7 @@ import contextlib
 import dataclasses
 import logging
 import math
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -112,6 +113,7 @@ class AppRuntime:
         storage_id: str | None = None,
     ) -> None:
         self.app = app
+        self.revision = secrets.token_hex(16)
         self._clock = clock
         self._env = env
         self._on_error = on_error
@@ -159,10 +161,11 @@ class AppRuntime:
 
     async def replace(self, app: InstalledApp) -> None:
         """Switch to ``app`` (a new instance); restarts it in place if it is running."""
-        async with self._lock:
+        async with self._action_lock, self._lock:
             if self._listeners:
                 await self._stop()
             self.app = app
+            self.revision = secrets.token_hex(16)
             self._start_error = self._update_error = self._render_error = None
             if self._listeners:
                 # A failure is recorded in health; the sessions then render the error card.
@@ -216,7 +219,9 @@ class AppRuntime:
             return context
         return dataclasses.replace(context, _resolve_source=self._services.sources)
 
-    async def run_action(self, action: AppAction, source: str) -> None:
+    async def run_action(
+        self, action: AppAction, source: str, *, revision: str | None = None
+    ) -> None:
         """Run ``action`` on the instance, starting the app for the duration if no display
         shows it. Raises ``AppStartError``, ``ActionUnavailableError`` or the app's
         ``ActionError``."""
@@ -227,6 +232,8 @@ class AppRuntime:
         await self.acquire(hold)
         try:
             async with self._action_lock:
+                if revision is not None and revision != self.revision:
+                    raise ActionUnavailableError("App settings changed. Review the controls again.")
                 plugin = self.app.plugin
                 if not action.available(plugin.state()):
                     raise ActionUnavailableError(f"{action.label} is not available now")

@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from pixelhub.dashboards.model import MAX_DASHBOARDS, Dashboard
+from pixelhub.dashboards.model import MAX_BROWSER_SCREENS, MAX_DASHBOARDS, BrowserScreen, Dashboard
 from pixelhub.devices.discovery import DiscoverySettings
 from pixelhub.devices.targets import (
     MAX_TARGETS,
@@ -22,12 +22,14 @@ from pixelhub.devices.targets import (
     ShowApp,
     ShowPlaylist,
     StoredTarget,
+    WeeklySchedule,
 )
 from pixelhub.integrations.settings import CustomSources, HomeAssistantSettings, MqttSettings
 from pixelhub.net.settings import NetworkSettings, TlsSettings
-from pixelhub.scheduler.model import AutomationSettings
+from pixelhub.scheduler.model import AppTarget, AutomationSettings, Target
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 from pixelhub.settings import (
+    IDLE_APP,
     DataSettings,
     DisplaySettings,
     GeneralSettings,
@@ -46,7 +48,7 @@ INCLUDED = (
     "Data sources: live or simulated",
     "MQTT, Home Assistant and custom source settings",
     "Device discovery, public address, flasher link and HTTPS settings",
-    "Browser dashboards (published versions; not drafts)",
+    "Browser screens and published dashboard layouts",
 )
 EXCLUDED = (
     "The admin password and login sessions",
@@ -110,6 +112,25 @@ class Backup(BaseModel):
     """Browser dashboards, published versions (absent: left as they are). Never display
     link tokens."""
 
+    browser_screens: list[BrowserScreen] | None = Field(
+        default=None, max_length=MAX_BROWSER_SCREENS
+    )
+
+    @model_validator(mode="after")
+    def check_browser_screens(self) -> Backup:
+        if self.dashboards is None and self.browser_screens is not None:
+            raise ValueError("browser screens require their dashboards")
+        dashboards = {d.id: d for d in self.dashboards or []}
+        if len(dashboards) != len(self.dashboards or []):
+            raise ValueError("duplicate dashboard id")
+        ids: set[str] = set()
+        for screen in self.browser_screens or []:
+            board = dashboards.get(screen.dashboard_id)
+            if screen.id in ids or board is None or screen.resolved(board) != screen:
+                raise ValueError("invalid browser screen, dashboard or start page")
+            ids.add(screen.id)
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _upgrade(cls, data: Any) -> Any:  # noqa: ANN401 - raw JSON
@@ -135,8 +156,16 @@ class Backup(BaseModel):
     def restorable_targets(
         self, installed: set[str], automation: AutomationSettings
     ) -> list[StoredTarget]:
-        """Targets whose app or playlist is missing here follow the main display instead."""
+        """Keep weekly schedules independent, even if an optional plugin is absent."""
         playlists = {p.id for p in automation.playlists}
+
+        def known(value: Target) -> bool:
+            return (
+                value.app in installed
+                if isinstance(value, AppTarget)
+                else value.playlist in playlists
+            )
+
         restored = []
         for target in self.targets:
             assignment = target.assignment
@@ -144,6 +173,14 @@ class Backup(BaseModel):
                 isinstance(assignment, ShowPlaylist) and assignment.playlist not in playlists
             ):
                 restored.append(target.model_copy(update={"assignment": FollowMain()}))
+            elif isinstance(assignment, WeeklySchedule):
+                weekly = WeeklySchedule(
+                    default=assignment.default
+                    if known(assignment.default)
+                    else AppTarget(app=IDLE_APP),
+                    rules=tuple(rule for rule in assignment.rules if known(rule.target)),
+                )
+                restored.append(target.model_copy(update={"assignment": weekly}))
             else:
                 restored.append(target)
         return restored

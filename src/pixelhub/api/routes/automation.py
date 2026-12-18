@@ -6,7 +6,9 @@ the same event model apps emit with ``ctx.emit_event``.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
+from zoneinfo import TZPATH
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -23,7 +25,7 @@ from pixelhub.api.schemas import (
     SunOut,
 )
 from pixelhub.core.hub import SETUP_APP, Hub
-from pixelhub.scheduler import AutomationSettings, Interruption
+from pixelhub.scheduler import AutomationSettings, Interruption, localtime
 from pixelhub.sdk.events import priority_name
 
 router = APIRouter(
@@ -81,6 +83,28 @@ def scheduler_out(hub: Hub) -> SchedulerOut:
     )
 
 
+def _planner_zone(hub: Hub) -> str:
+    """Intl.DateTimeFormat needs an IANA name or offset, not an OS display name."""
+    zone = hub.timezone()
+    name = getattr(zone, "key", None)
+    if isinstance(name, str) and name != "localtime":
+        return name
+    if name == "localtime":
+        try:
+            resolved = localtime.HOST_ZONE_FILE.resolve()
+            for root in TZPATH:
+                tree = Path(root).resolve()
+                if resolved.is_relative_to(tree):
+                    key = resolved.relative_to(tree).as_posix()
+                    if key != "localtime" and not key.startswith(("posix/", "right/")):
+                        return key
+        except OSError:
+            pass
+    # Polling refreshes this numeric offset when the host enters or leaves DST.
+    offset = hub.clock.now().astimezone(zone).strftime("%z")
+    return f"{offset[:3]}:{offset[3:5]}"
+
+
 def automation_out(hub: Hub) -> AutomationOut:
     today = hub.sun_today()
     sun = None
@@ -92,7 +116,7 @@ def automation_out(hub: Hub) -> AutomationOut:
     return AutomationOut(
         settings=hub.automation,
         status=scheduler_out(hub),
-        timezone=str(hub.timezone()),
+        timezone=_planner_zone(hub),
         sun=sun,
     )
 

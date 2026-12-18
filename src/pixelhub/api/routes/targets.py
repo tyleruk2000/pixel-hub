@@ -10,9 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
-from pixelhub.api.schemas import AppConfigIn
-from pixelhub.core.devices import DeviceNotFoundError, PairingCodeError
-from pixelhub.core.errors import SettingsError
+from pixelhub.api.routes.apps import ActionId
+from pixelhub.api.schemas import ActionOut, AppConfigIn
+from pixelhub.core.devices import AssignmentConflictError, DeviceNotFoundError, PairingCodeError
+from pixelhub.core.errors import RateLimitedError, SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
 from pixelhub.devices.capabilities import DisplayCapabilities, Technology
 from pixelhub.devices.discovery import DiscoverySettings, DiscoveryStatus
@@ -29,7 +30,8 @@ from pixelhub.devices.targets import (
     Assignment,
     TargetSettings,
 )
-from pixelhub.sdk import InputAction, RenderProfile
+from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
+from pixelhub.sdk import ActionError, InputAction, RenderProfile
 
 router = APIRouter(
     prefix="/api",
@@ -90,6 +92,10 @@ class TargetOut(BaseModel):
     technology: Technology
     status: TargetStatus
     app: str | None
+    next_switch: datetime | None = None
+    next_app: str | None = None
+    schedule_rule: str | None = None
+    available_apps: list[str] | None = None
     assignment: Assignment | ScheduleAssignment
     settings: TargetSettings
     effective: Effective
@@ -105,12 +111,22 @@ class TargetAppConfig(BaseModel):
     inherited: bool
 
 
+class ActionScope(_In):
+    inherited: bool = Field(strict=True)
+    revision: str = Field(min_length=1, max_length=64)
+
+
+class TargetActions(ActionScope):
+    actions: list[ActionOut]
+
+
 class TargetIn(_In):
-    name: str = Field(min_length=1, max_length=64)
-    group: str = Field(default="", max_length=40)
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    group: str | None = Field(default=None, max_length=40)
     settings: TargetSettings | None = None
     """Ignored for the main display (its size, rotation and brightness are Display settings)."""
     assignment: Assignment | None = None
+    expected_assignment: Assignment | None = None
 
 
 class VirtualIn(_In):
@@ -286,6 +302,10 @@ def target_out(hub: Hub, target_id: str) -> TargetOut:
         technology=caps.technology,
         status=state,
         app=runtime.app,
+        next_switch=hub.targets.next_switch(runtime),
+        next_app=runtime.next_app,
+        schedule_rule=runtime.schedule_rule,
+        available_apps=sorted(hub.targets.available(runtime)),
         assignment=target.assignment,
         settings=target.settings,
         effective=Effective(
@@ -347,13 +367,9 @@ def get_target(target_id: str, hub: HubDep) -> TargetOut:
 
 @router.get("/targets/{target_id}/apps/{app_id}/config")
 async def target_app_config(target_id: str, app_id: str, hub: HubDep) -> TargetAppConfig:
-    app = hub.registry.get(app_id)
-    instance = (
-        None if target_id == MAIN_TARGET else hub.devices.runtime(target_id).instances.get(app_id)
-    )
-    effective = instance.app if instance is not None else app
+    instance, inherited = hub.target_app_runtime(target_id, app_id)
     return TargetAppConfig(
-        config=effective.plugin.config.model_dump(mode="json"), inherited=instance is None
+        config=instance.app.plugin.config.model_dump(mode="json"), inherited=inherited
     )
 
 
@@ -375,18 +391,70 @@ async def reset_target_app_config(target_id: str, app_id: str, hub: HubDep) -> T
     return await target_app_config(target_id, app_id, hub)
 
 
+@router.get("/targets/{target_id}/apps/{app_id}/actions")
+async def target_actions(target_id: str, app_id: str, hub: HubDep) -> TargetActions:
+    """Read action availability for this display. Never invoke actions on read."""
+    runtime, inherited = hub.target_app_runtime(target_id, app_id)
+    enabled = hub.is_enabled(app_id)
+    return TargetActions(
+        inherited=inherited,
+        revision=runtime.revision,
+        actions=[
+            ActionOut(
+                id=a.id, label=a.label, icon=a.icon, input=a.input, available=enabled and available
+            )
+            for a, available in hub.engine.actions(app_id, instance=runtime)
+        ],
+    )
+
+
+@router.post("/targets/{target_id}/apps/{app_id}/actions/{action_id}")
+async def run_target_action(
+    target_id: str, app_id: str, action_id: ActionId, body: ActionScope, hub: HubDep
+) -> TargetActions:
+    """Run only against the exact saved instance and scope the operator reviewed."""
+    try:
+        await hub.run_action(
+            app_id,
+            action_id,
+            target_id=target_id,
+            inherited=body.inherited,
+            revision=body.revision,
+        )
+    except UnknownActionError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except (ActionUnavailableError, ActionError, AppStartError) as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except RateLimitedError as exc:
+        retry = str(max(1, round(exc.retry_after)))
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, str(exc), headers={"Retry-After": retry}
+        ) from exc
+    return await target_actions(target_id, app_id, hub)
+
+
 @router.put("/targets/{target_id}")
 async def put_target(target_id: str, body: TargetIn, hub: HubDep) -> TargetOut:
     if target_id == MAIN_TARGET:
-        await hub.set_main_target(body.name, body.group)
+        if body.name is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a name is required")
+        group = hub.main_target.group if body.group is None else body.group
+        await hub.set_main_target(body.name, group)
         return _main_out(hub)
-    await hub.devices.update(
-        target_id,
-        name=body.name,
-        group=body.group,
-        settings=body.settings,
-        assignment=body.assignment,
-    )
+    try:
+        await hub.devices.update(
+            target_id,
+            name=body.name,
+            group=body.group,
+            settings=body.settings,
+            assignment=body.assignment,
+            expected_assignment=body.expected_assignment,
+        )
+    except AssignmentConflictError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The assignment changed on another screen. Reload to review it.",
+        ) from exc
     return target_out(hub, target_id)
 
 

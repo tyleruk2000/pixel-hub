@@ -2,7 +2,7 @@
 
 The main display is driven by the scheduler (``Hub``). Every other target has
 a ``TargetRuntime`` here that follows its assignment (the main display's app,
-one app, or a playlist rotating with the scheduler's rotation code), keeps one
+one app, a playlist, or a weekly timetable with its own rotation), keeps one
 engine attachment for its view (size, profile, tone) and holds the newest
 frame for previews, pull requests and push streams.
 """
@@ -13,6 +13,7 @@ import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from copy import copy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -21,20 +22,22 @@ from pydantic import ValidationError
 from pixelhub.core.errors import ConfigInvalidError, SettingsError
 from pixelhub.core.watch import Watched
 from pixelhub.devices.profiles import render_profile_for
-from pixelhub.devices.targets import FollowMain, ShowApp, ShowPlaylist, StoredTarget
+from pixelhub.devices.targets import FollowMain, ShowApp, ShowPlaylist, StoredTarget, WeeklySchedule
 from pixelhub.displays import to_panel
 from pixelhub.engine import DisplayView, EngineClosedError, UnsupportedGeometryError
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.engine.views import plan_view
 from pixelhub.registry import UnknownAppError
+from pixelhub.scheduler.model import AppTarget, PlaylistTarget
 from pixelhub.scheduler.rotation import Rotation, Step
+from pixelhub.scheduler.timetable import matching_rule, next_boundary
 from pixelhub.sdk import InputEvent
 from pixelhub.settings import IDLE_APP
 from pixelhub.store import TargetRecord
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
-    from datetime import datetime
+    from datetime import datetime, tzinfo
 
     from PIL import Image
 
@@ -47,7 +50,7 @@ if TYPE_CHECKING:
     from pixelhub.engine import Attachment, Engine, Frame
     from pixelhub.engine.runtime import AppRuntime
     from pixelhub.registry import InstalledApp
-    from pixelhub.scheduler.model import AutomationSettings
+    from pixelhub.scheduler.model import AutomationSettings, Target
     from pixelhub.sdk import InputAction
     from pixelhub.store import Store
 
@@ -72,6 +75,8 @@ class Host(Protocol):
     def is_enabled(self, app_id: str) -> bool: ...
 
     def main_next_change(self) -> datetime | None: ...
+
+    def timezone(self) -> tzinfo: ...
 
     def takeover_input(self, action: str) -> str | None:
         """Input while a takeover is announced (tap: stay, swipe: go); None: not used."""
@@ -120,7 +125,9 @@ class TargetRuntime:
     poke: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task[None] | None = None
     next_switch: datetime | None = None
-    """When the playlist moves on (playlist assignments)."""
+    """The earliest playlist step, rule boundary or end of a temporary override."""
+    next_app: str | None = None
+    schedule_rule: str | None = None
     override: tuple[str, datetime] | None = None
     """A temporary app (the test pattern) and when it ends."""
     removed: bool = False
@@ -251,6 +258,22 @@ class TargetService:
     def all(self) -> list[TargetRuntime]:
         return list(self._runtimes.values())
 
+    def playlist_users(self, playlist_id: str) -> list[str]:
+        """Screens relying on a shared playlist, including disabled timetable rules."""
+        users = []
+        for runtime in self._runtimes.values():
+            assignment = runtime.target.assignment
+            if isinstance(assignment, ShowPlaylist) and assignment.playlist == playlist_id:
+                users.append(runtime.target.name)
+            elif isinstance(assignment, WeeklySchedule):
+                choices = (assignment.default, *(rule.target for rule in assignment.rules))
+                if any(
+                    isinstance(item, PlaylistTarget) and item.playlist == playlist_id
+                    for item in choices
+                ):
+                    users.append(runtime.target.name)
+        return users
+
     # -- changing ----------------------------------------------------------------------
 
     async def save(self, target: StoredTarget) -> None:
@@ -284,7 +307,7 @@ class TargetService:
 
     # -- following the assignment ------------------------------------------------------
 
-    def _available(self, runtime: TargetRuntime) -> set[str]:
+    def available(self, runtime: TargetRuntime) -> set[str]:
         host = self._host
         return {
             app_id
@@ -301,10 +324,46 @@ class TargetService:
             return False
         return True
 
+    def _scheduled(
+        self, plan: WeeklySchedule, now: datetime, tz: tzinfo, available: set[str]
+    ) -> tuple[Target, str | None]:
+        """Use the same local periods and first-usable priority as the main scheduler."""
+
+        def usable(target: Target) -> bool:
+            if isinstance(target, AppTarget):
+                return target.app in available
+            playlist = self._host.automation.playlist(target.playlist)
+            return playlist is not None and any(item.app in available for item in playlist.items)
+
+        found = matching_rule(plan.rules, now, tz, lambda rule: usable(rule.target))
+        if found:
+            return found[0].target, found[0].id
+        if usable(plan.default):
+            return plan.default, None
+        fallback = next(
+            (app for app in self._host.engine.registry.apps if app in available), IDLE_APP
+        )
+        return AppTarget(app=fallback), None
+
+    def _step(
+        self,
+        target: ShowApp | ShowPlaylist | Target,
+        rotation: Rotation,
+        available: set[str],
+        now: datetime,
+        showing: str,
+    ) -> str:
+        if isinstance(target, (ShowApp, AppTarget)):
+            rotation.reset()
+            return target.app if target.app in available else IDLE_APP
+        steps = self._playlist_steps(target.playlist)
+        index = rotation.step(target.playlist, steps, available, now, showing)
+        return steps[index].app if index is not None else IDLE_APP
+
     def _choose(self, runtime: TargetRuntime, now: datetime) -> str:
-        """The app the target should show now (and set ``next_switch`` for playlists)."""
+        """Resolve this screen's content and the next instant it needs to wake up."""
         assignment = runtime.target.assignment
-        runtime.next_switch = None
+        runtime.next_switch = runtime.next_app = runtime.schedule_rule = None
         if runtime.override is not None:
             app, until = runtime.override
             if now < until:
@@ -312,21 +371,36 @@ class TargetService:
                 return app
             runtime.override = None
         if isinstance(assignment, FollowMain):
+            runtime.rotation.reset()
             return self._host.display.value.app
-        available = self._available(runtime)
-        if isinstance(assignment, ShowApp):
-            return assignment.app if assignment.app in available else IDLE_APP
-        steps = self._playlist_steps(assignment)
-        index = runtime.rotation.step(assignment.playlist, steps, available, now, runtime.app or "")
-        if index is None:
-            return IDLE_APP
-        runtime.next_switch = runtime.rotation.deadline
-        return steps[index].app
+        available = self.available(runtime)
+        target: ShowApp | ShowPlaylist | Target
+        boundary = None
+        if isinstance(assignment, WeeklySchedule):
+            tz = self._host.timezone()
+            target, runtime.schedule_rule = self._scheduled(assignment, now, tz, available)
+            boundary = next_boundary(assignment.rules, now, tz)
+        else:
+            target = assignment
+        current = self._step(target, runtime.rotation, available, now, runtime.app or "")
+        deadline = runtime.rotation.deadline
+        if boundary is not None and (deadline is None or boundary <= deadline):
+            runtime.next_switch = boundary
+            if isinstance(assignment, WeeklySchedule):
+                following, _ = self._scheduled(assignment, boundary, tz, available)
+                # Predict a boundary without advancing this display's live playlist.
+                runtime.next_app = self._step(
+                    following, copy(runtime.rotation), available, boundary, current
+                )
+        elif deadline is not None and isinstance(target, (ShowPlaylist, PlaylistTarget)):
+            runtime.next_switch = deadline
+            runtime.next_app = runtime.rotation.following(
+                self._playlist_steps(target.playlist), available
+            )
+        return current
 
-    def _playlist_steps(self, assignment: ShowPlaylist) -> list[Step]:
-        playlist = next(
-            (p for p in self._host.automation.playlists if p.id == assignment.playlist), None
-        )
+    def _playlist_steps(self, playlist_id: str) -> list[Step]:
+        playlist = self._host.automation.playlist(playlist_id)
         if playlist is None:
             return []
         return [Step(i.app, i.duration_s or playlist.default_dwell_s) for i in playlist.items]
@@ -421,11 +495,16 @@ class TargetService:
             choice = self._host.takeover_input(action)
             if choice is not None:
                 return Acted(f"takeover: {choice}", changes=True)
-        if isinstance(assignment, ShowPlaylist) and action in ("next", "previous"):
-            steps = self._playlist_steps(assignment)
+        if (
+            isinstance(assignment, (ShowPlaylist, WeeklySchedule))
+            and runtime.override is None
+            and runtime.rotation.playlist is not None
+            and action in ("next", "previous")
+        ):
+            steps = self._playlist_steps(runtime.rotation.playlist)
             now = self._host.clock.now()
             delta = 1 if action == "next" else -1
-            if runtime.rotation.skip(steps, self._available(runtime), now, delta) is not None:
+            if runtime.rotation.skip(steps, self.available(runtime), now, delta) is not None:
                 runtime.poke.set()
                 return Acted(f"playlist {action}", changes=True)
         if runtime.app is None or attachment is None:

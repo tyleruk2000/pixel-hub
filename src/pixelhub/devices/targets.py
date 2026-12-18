@@ -3,16 +3,16 @@
 ``main`` is the scheduler's display (its size and rotation are the display
 settings; the HUB75 panel and ``/display/matrix`` browsers show it). Every
 other target is a paired network ``device`` or a ``virtual`` display for trying
-layouts, and either follows the main display, shows one app, or steps through
-a playlist. Stored in the ``targets`` table; device tokens are kept apart and
-never leave the database (nor enter backups).
+layouts. It follows main, shows one app, rotates a playlist or runs its own
+weekly schedule. The ``targets`` table stores settings. Device tokens are kept
+apart and never leave the database (nor enter backups).
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from pixelhub.devices.capabilities import (
     Compression,
@@ -20,6 +20,7 @@ from pixelhub.devices.capabilities import (
     Orientation,
     PixelFormat,
 )
+from pixelhub.scheduler.model import MAX_RULES, ScheduleRule, Target
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 
 MAIN_TARGET = "main"
@@ -54,7 +55,23 @@ class ShowPlaylist(_Model):
     """A playlist from the automation settings; its items and dwell times apply."""
 
 
-Assignment = Annotated[FollowMain | ShowApp | ShowPlaylist, Field(discriminator="kind")]
+class WeeklySchedule(_Model):
+    """This screen's own rules. Only playlist definitions are shared with main."""
+
+    kind: Literal["weekly"] = "weekly"
+    default: Target
+    rules: tuple[ScheduleRule, ...] = Field(default=(), max_length=MAX_RULES)
+
+    @model_validator(mode="after")
+    def _distinct_rules(self) -> Self:
+        if len({rule.id for rule in self.rules}) != len(self.rules):
+            raise ValueError("each schedule rule needs a distinct id")
+        return self
+
+
+Assignment = Annotated[
+    FollowMain | ShowApp | ShowPlaylist | WeeklySchedule, Field(discriminator="kind")
+]
 
 
 class TargetSettings(_Model):

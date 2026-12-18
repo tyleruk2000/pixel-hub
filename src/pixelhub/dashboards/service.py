@@ -31,8 +31,11 @@ from pixelhub.core.errors import ConfigInvalidError, SettingsError
 from pixelhub.core.watch import Watched
 from pixelhub.dashboards.feeds import FeedHub
 from pixelhub.dashboards.model import (
+    MAX_BROWSER_SCREENS,
     MAX_DASHBOARDS,
     SYSTEM_SOURCE,
+    BrowserAssignment,
+    BrowserScreen,
     Dashboard,
     DashboardBody,
     StoredDashboard,
@@ -49,6 +52,10 @@ log = logging.getLogger(__name__)
 
 TOKEN_PREFIX = "phdl_"  # noqa: S105 - a prefix, not a secret
 TOKEN_BYTES = 24
+
+
+class ScreenConflictError(ValueError):
+    """The screen was removed or edited since the client read it."""
 
 
 class DashboardNotFoundError(LookupError):
@@ -85,6 +92,8 @@ class DashboardService:
         self._store = DashboardStore(hub.store)
         self._items: dict[str, StoredDashboard] = {}
         self._tokens: dict[str, DashboardToken] = {}
+        self._screens: dict[str, BrowserScreen] = {}
+        self._layout_lock = asyncio.Lock()
         self.changes: Watched[int] = Watched(0)
         """Bumped on every published change or access change; display streams re-check."""
         self.feeds = FeedHub(
@@ -105,6 +114,14 @@ class DashboardService:
             except ValidationError as exc:
                 log.warning("dashboard %s is not valid and was skipped: %s", dashboard_id, exc)
         self._tokens = {t.dashboard_id: t for t in self._store.tokens()}
+        try:
+            self._screens = {
+                s.id: s.resolved(self.get(s.dashboard_id).dashboard)
+                for s in self._store.load_screens()
+                if s.dashboard_id in self._items
+            }
+        except (ValidationError, TypeError):
+            log.warning("Skipped invalid browser screen settings")
 
     def _bump(self) -> None:
         self.changes.set(self.changes.value + 1)
@@ -130,7 +147,52 @@ class DashboardService:
         """``None`` or ``default``: the first dashboard."""
         if dashboard_id in (None, "", "default"):
             return self.default_id()
+        screen = self._screens.get(dashboard_id)
+        if screen:
+            return screen.dashboard_id
         return dashboard_id if dashboard_id in self._items else None
+
+    def screens(self) -> list[BrowserScreen]:
+        return list(self._screens.values())
+
+    def screen(self, screen_id: str) -> BrowserScreen | None:
+        return self._screens.get(screen_id)
+
+    def _require_screen(self, screen_id: str, revision: int) -> BrowserScreen:
+        current = self.screen(screen_id)
+        if current is None or current.revision != revision:
+            raise ScreenConflictError("This screen changed or was removed. Reload before editing.")
+        return current
+
+    async def _save_screens(self, screens: dict[str, BrowserScreen]) -> None:
+        await asyncio.to_thread(self._store.put_screens, list(screens.values()))
+        self._screens = screens
+        self._hub.events.emit("settings.changed", "Browser screens updated")
+        self._bump()
+
+    async def save_screen(
+        self, body: BrowserAssignment, *, screen_id: str | None = None, revision: int = 0
+    ) -> BrowserScreen:
+        async with self._layout_lock:
+            if screen_id is None:
+                if len(self._screens) >= MAX_BROWSER_SCREENS:
+                    raise SettingsError(f"At most {MAX_BROWSER_SCREENS} browser screens")
+                screen_id = _new_id("br_", set(self._screens))
+            else:
+                self._require_screen(screen_id, revision)
+            board = self._items.get(body.dashboard_id)
+            if board is None:
+                raise SettingsError("Choose an existing dashboard.")
+            screen = BrowserScreen(id=screen_id, revision=revision + 1, **body.model_dump())
+            if screen.resolved(board.dashboard) != screen:
+                raise SettingsError("Choose a page from the published dashboard.")
+            await self._save_screens({**self._screens, screen_id: screen})
+            return screen
+
+    async def remove_screen(self, screen_id: str, revision: int) -> None:
+        async with self._layout_lock:
+            self._require_screen(screen_id, revision)
+            await self._save_screens({k: v for k, v in self._screens.items() if k != screen_id})
 
     def token_info(self, dashboard_id: str) -> DashboardToken | None:
         return self._tokens.get(dashboard_id)
@@ -189,28 +251,43 @@ class DashboardService:
 
     async def publish(self, dashboard_id: str, body: DashboardBody) -> StoredDashboard:
         """Replace the published dashboard (and drop the draft): displays update live."""
-        current = self.get(dashboard_id)
-        self._check_sources(body)
-        dashboard = Dashboard(
-            id=dashboard_id,
-            updated_at=self._hub.clock.now(),
-            revision=current.dashboard.revision + 1,
-            **body.model_dump(),
-        )
-        stored = await self._write(StoredDashboard(dashboard=dashboard))
-        self._bump()
-        return stored
+        async with self._layout_lock:
+            current = self.get(dashboard_id)
+            self._check_sources(body)
+            dashboard = Dashboard(
+                id=dashboard_id,
+                updated_at=self._hub.clock.now(),
+                revision=current.dashboard.revision + 1,
+                **body.model_dump(),
+            )
+            screens = {
+                s.id: s.resolved(dashboard) if s.dashboard_id == dashboard_id else s
+                for s in self._screens.values()
+            }
+            stored = StoredDashboard(dashboard=dashboard)
+            updates = list(screens.values()) if screens != self._screens else None
+            await asyncio.to_thread(self._store.put, stored, updates)
+            self._items[dashboard_id] = stored
+            self._screens = screens
+            self._bump()
+            return stored
 
     async def save_draft(self, dashboard_id: str, body: DashboardBody) -> StoredDashboard:
         """The editor's autosave: kept beside the published dashboard until published."""
-        current = self.get(dashboard_id)
-        self._check_sources(body)
-        stored = current.model_copy(update={"draft": body, "draft_saved_at": self._hub.clock.now()})
-        return await self._write(stored)
+        async with self._layout_lock:
+            current = self.get(dashboard_id)
+            self._check_sources(body)
+            stored = current.model_copy(
+                update={"draft": body, "draft_saved_at": self._hub.clock.now()}
+            )
+            return await self._write(stored)
 
     async def discard_draft(self, dashboard_id: str) -> StoredDashboard:
-        current = self.get(dashboard_id)
-        return await self._write(current.model_copy(update={"draft": None, "draft_saved_at": None}))
+        async with self._layout_lock:
+            current = self.get(dashboard_id)
+            return await self._write(
+                current.model_copy(update={"draft": None, "draft_saved_at": None})
+            )
 
     async def duplicate(self, dashboard_id: str) -> StoredDashboard:
         source = self.get(dashboard_id).dashboard
@@ -224,12 +301,15 @@ class DashboardService:
         return await self.create(body)
 
     async def delete(self, dashboard_id: str) -> None:
-        self.get(dashboard_id)
-        await asyncio.to_thread(self._store.delete, dashboard_id)
-        name = self._items.pop(dashboard_id).dashboard.name
-        self._tokens.pop(dashboard_id, None)
-        self._hub.events.emit("settings.changed", f"Dashboard {name!r} deleted")
-        self._bump()
+        async with self._layout_lock:
+            self.get(dashboard_id)
+            if any(s.dashboard_id == dashboard_id for s in self._screens.values()):
+                raise SettingsError("Reassign or remove linked browser screens in Devices first.")
+            await asyncio.to_thread(self._store.delete, dashboard_id)
+            name = self._items.pop(dashboard_id).dashboard.name
+            self._tokens.pop(dashboard_id, None)
+            self._hub.events.emit("settings.changed", f"Dashboard {name!r} deleted")
+            self._bump()
 
     async def reorder(self, ids: Sequence[str]) -> None:
         if sorted(ids) != sorted(self._items):
@@ -294,16 +374,28 @@ class DashboardService:
     def for_backup(self) -> list[Dashboard]:
         return [s.dashboard for s in self._items.values()]
 
-    async def restore(self, dashboards: Sequence[Dashboard]) -> list[str]:
+    async def restore(
+        self, dashboards: Sequence[Dashboard], screens: Sequence[BrowserScreen] | None = None
+    ) -> list[str]:
         """Replace every dashboard; display links are not restored. Returns notes."""
-        items = [StoredDashboard(dashboard=d) for d in dashboards]
-        await asyncio.to_thread(self._store.replace_all, items)
-        self._items = {s.dashboard.id: s for s in items}
-        self._tokens = {}
-        self._bump()
-        if any(d.access == "private" for d in dashboards):
-            return ["Private dashboards need a new display link for wall screens"]
-        return []
+        async with self._layout_lock:
+            items = [StoredDashboard(dashboard=d) for d in dashboards]
+            by_id = {d.id: d for d in dashboards}
+            previous = self.screens() if screens is None else screens
+            linked = [
+                s.resolved(by_id[s.dashboard_id]) for s in previous if s.dashboard_id in by_id
+            ]
+            await asyncio.to_thread(self._store.replace_all, items, linked)
+            self._screens = {s.id: s for s in linked}
+            self._items = {s.dashboard.id: s for s in items}
+            self._tokens = {}
+            self._bump()
+            notes = []
+            if len(linked) < len(previous):
+                notes.append("Removed browser screens with layouts missing from the backup")
+            if any(d.access == "private" for d in dashboards):
+                notes.append("Private dashboards need a new display link for wall screens")
+            return notes
 
     # -- the system source -----------------------------------------------------------
 

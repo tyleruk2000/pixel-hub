@@ -243,3 +243,28 @@ class StoredDashboard(_Model):
     dashboard: Dashboard
     draft: DashboardBody | None = None
     draft_saved_at: datetime | None = None
+
+
+MAX_BROWSER_SCREENS = 32
+BrowserId = Annotated[str, StringConstraints(pattern=r"^br_[a-z0-9]{6,24}$")]
+
+
+class BrowserAssignment(_Model):
+    """A browser address follows one published dashboard and optionally a stable page id."""
+
+    name: Name
+    group: str = Field(default="", max_length=40)
+    dashboard_id: DashboardId
+    page_id: PageId | None = None
+
+
+class BrowserScreen(BrowserAssignment):
+    id: BrowserId
+    kind: Literal["browser"] = "browser"
+    revision: int = Field(default=1, ge=1)
+
+    def resolved(self, dashboard: Dashboard) -> Self:
+        """A removed start page releases the pin. Reordering pages keeps it."""
+        if self.page_id is None or any(p.id == self.page_id for p in dashboard.pages):
+            return self
+        return self.model_copy(update={"page_id": None, "revision": self.revision + 1})

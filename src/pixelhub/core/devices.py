@@ -56,9 +56,11 @@ from pixelhub.devices.targets import (
     ShowPlaylist,
     StoredTarget,
     TargetSettings,
+    WeeklySchedule,
 )
 from pixelhub.displays import to_panel
 from pixelhub.engine.tasks import cancel_and_wait, spawn
+from pixelhub.scheduler.model import AutomationSettings, reference_errors
 from pixelhub.store import DeviceToken, TargetRecord
 
 if TYPE_CHECKING:
@@ -107,6 +109,10 @@ class ServerIdentity(BaseModel):
 
 class DeviceNotFoundError(LookupError):
     pass
+
+
+class AssignmentConflictError(ValueError):
+    """The screen changed since this editor loaded its assignment."""
 
 
 class PairingCodeError(ValueError):
@@ -512,6 +518,8 @@ class DeviceService:
 
     async def refresh_all(self) -> None:
         for runtime in self._targets.all():
+            if isinstance(runtime.target.assignment, WeeklySchedule):
+                runtime.poke.set()  # a change of time zone also applies to virtual screens
             if runtime.link is not None:
                 await self.refresh_config(runtime)
 
@@ -702,20 +710,39 @@ class DeviceService:
             p.id for p in self._host.automation.playlists
         }:
             error(["assignment", "playlist"], f"no playlist {assignment.playlist!r}")
+        if isinstance(assignment, WeeklySchedule):
+            schedule = AutomationSettings(
+                default=assignment.default,
+                rules=assignment.rules,
+                playlists=self._host.automation.playlists,
+            )
+            errors.extend(
+                reference_errors(
+                    schedule,
+                    set(self._host.engine.registry.apps),
+                    has_location=False,
+                    prefix=["assignment"],
+                )
+            )
         return errors
 
     async def update(
         self,
         target_id: str,
         *,
-        name: str,
-        group: str,
+        name: str | None,
+        group: str | None,
         settings: TargetSettings | None,
         assignment: Assignment | None,
+        expected_assignment: Assignment | None = None,
     ) -> TargetRuntime:
         async with self.configuration_lock:
             runtime = self.runtime(target_id)
             target = runtime.target
+            if expected_assignment is not None and expected_assignment != target.assignment:
+                raise AssignmentConflictError(target_id)
+            name = target.name if name is None else name
+            group = target.group if group is None else group
             settings = settings or target.settings
             assignment = assignment or target.assignment
             if errors := self._check(target, settings, assignment):

@@ -360,22 +360,47 @@ class Engine:
         except (ActionError, ActionUnavailableError, AppStartError) as exc:
             log.info("input action %s/%s refused: %s", runtime.app_id, action.id, exc)
 
-    async def run_action(self, app_id: str, action_id: str, *, source: str = "api") -> AppAction:
+    def shared_runtime(self, app_id: str) -> AppRuntime:
+        """The default instance, also used by displays without an override."""
+        return self._runtimes[self.registry.resolve(app_id).manifest.id]
+
+    async def run_action(
+        self,
+        app_id: str,
+        action_id: str,
+        *,
+        source: str = "api",
+        instance: AppRuntime | None = None,
+        target_id: str | None = None,
+        revision: str | None = None,
+    ) -> AppAction:
         """Run one of the app's declared actions (starting the app meanwhile if nothing
         shows it). Raises ``UnknownActionError``, ``ActionUnavailableError``,
         ``AppStartError`` or the app's ``ActionError``."""
         if self._closed:
             raise EngineClosedError("engine is shut down")
-        app = self.registry.resolve(app_id)
+        runtime = instance or self.shared_runtime(app_id)
+        app = runtime.app
         action = app.manifest.action(action_id)
         if action is None:
             raise UnknownActionError(f"{app.manifest.name} has no action {action_id!r}")
-        await self._runtimes[app.manifest.id].run_action(action, source)
+        run = runtime.run_action(action, source, revision=revision)
+        if target_id is None:
+            await run
+        else:
+            # Accept before yielding, so removal drains this action before deleting storage.
+            # Never hold the devices' configuration lock over arbitrary plugin/network I/O.
+            task = asyncio.create_task(run, name=f"pixelhub-action-{target_id}-{app_id}")
+            self._actions[task] = target_id
+            task.add_done_callback(self._actions.pop)
+            await task
         return action
 
-    def actions(self, app_id: str) -> list[tuple[AppAction, bool]]:
+    def actions(
+        self, app_id: str, *, instance: AppRuntime | None = None
+    ) -> list[tuple[AppAction, bool]]:
         """The app's actions with whether each is offered now (from its ``state()``)."""
-        app = self.registry.resolve(app_id)
+        app = (instance or self.shared_runtime(app_id)).app
         if not app.manifest.actions:
             return []
         try:
@@ -410,8 +435,9 @@ class Engine:
         self._closed = True
         sessions = list(self._sessions.values())
         self._sessions.clear()
-        await asyncio.gather(
-            *(session.stop() for session in sessions), *self._stopping, *self._actions
-        )
+        await asyncio.gather(*(session.stop() for session in sessions), *self._stopping)
+        if self._actions:
+            # The caller handles refusals. Shutdown only waits for the storage flush.
+            await asyncio.wait(tuple(self._actions))
         await self.keep_running(())
         log.info("engine stopped (%d sessions)", len(sessions))

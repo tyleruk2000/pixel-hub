@@ -25,11 +25,14 @@ from pixelhub.dashboards.model import (
     MAX_SOURCE_ID_LENGTH,
     MAX_STACK_CHILDREN,
     MAX_WIDGETS,
+    BrowserAssignment,
+    BrowserId,
+    BrowserScreen,
     Dashboard,
     DashboardBody,
     DashboardId,
 )
-from pixelhub.dashboards.service import DashboardNotFoundError, Grant
+from pixelhub.dashboards.service import DashboardNotFoundError, Grant, ScreenConflictError
 from pixelhub.dashboards.templates import TEMPLATES
 from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
 from pixelhub.engine.tasks import cancel_and_wait
@@ -193,6 +196,55 @@ async def put_order(body: OrderIn, hub: HubDep) -> list[SummaryOut]:
     """The first dashboard is the default (``/display/dashboard``)."""
     await hub.dashboards.reorder(body.ids)
     return list_dashboards(hub)
+
+
+class ScreenOut(BrowserScreen):
+    dashboard_name: str
+    page_name: str
+
+
+class ScreenRevision(BaseModel):
+    revision: int = Field(ge=1)
+
+
+class ScreenEdit(BrowserAssignment):
+    revision: int = Field(ge=1)
+
+
+def _screen_out(hub: Hub, screen: BrowserScreen) -> ScreenOut:
+    board = hub.dashboards.get(screen.dashboard_id).dashboard
+    page = next((p for p in board.pages if p.id == screen.page_id), board.pages[0])
+    return ScreenOut(**screen.model_dump(), dashboard_name=board.name, page_name=page.name)
+
+
+@manage.get("/screens")
+async def browser_screens(hub: HubDep) -> list[ScreenOut]:
+    return [_screen_out(hub, screen) for screen in hub.dashboards.screens()]
+
+
+@manage.post("/screens", status_code=201)
+async def add_browser_screen(body: BrowserAssignment, hub: HubDep) -> ScreenOut:
+    return _screen_out(hub, await hub.dashboards.save_screen(body))
+
+
+@manage.put("/screens/{screen_id}")
+async def edit_browser_screen(screen_id: BrowserId, body: ScreenEdit, hub: HubDep) -> ScreenOut:
+    assignment = BrowserAssignment.model_validate(body.model_dump(exclude={"revision"}))
+    try:
+        screen = await hub.dashboards.save_screen(
+            assignment, screen_id=screen_id, revision=body.revision
+        )
+    except ScreenConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return _screen_out(hub, screen)
+
+
+@manage.delete("/screens/{screen_id}", status_code=204)
+async def remove_browser_screen(screen_id: BrowserId, body: ScreenRevision, hub: HubDep) -> None:
+    try:
+        await hub.dashboards.remove_screen(screen_id, body.revision)
+    except ScreenConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
 
 @manage.get("/{dashboard_id}")
@@ -447,6 +499,8 @@ class _Connection:
     ) -> None:
         self.websocket, self.hub = websocket, hub
         self.dashboard_id, self.token, self.signed_in = dashboard_id, token, signed_in
+        self.screen_id = websocket.query_params.get("id", "")
+        self.start_page: str | None = None
         self.subscriber = Subscriber(public=False)
         self.sources: asyncio.Queue[list[str]] = asyncio.Queue(maxsize=4)
         self.revision = 0
@@ -521,17 +575,36 @@ class _Connection:
                 self.revision = 1
                 await self.websocket.send_json(_hello(self.hub, None, None))
         else:
+            screen = service.screen(self.screen_id)
+            if self.screen_id.startswith("br_") and screen is None:
+                await _close(self.websocket, "screen removed")
+                return False
+            switched = screen is not None and (
+                screen.dashboard_id != self.dashboard_id or screen.page_id != self.start_page
+            )
+            if screen and switched:
+                self.start_page = screen.page_id
+                if self.dashboard_id != screen.dashboard_id:
+                    await service.feeds.unsubscribe(self.subscriber)
+                    self.dashboard_id = screen.dashboard_id
             grant = service.access(self.dashboard_id, signed_in=self.signed_in, token=self.token)
             if grant is None or (self.revision > 0 and grant.public and not self.subscriber.public):
                 await _close(self.websocket, "access revoked")
                 return False
             dashboard = service.get(self.dashboard_id).dashboard
-            if dashboard.revision != self.revision or grant.public != self.subscriber.public:
+            if (
+                switched
+                or dashboard.revision != self.revision
+                or grant.public != self.subscriber.public
+            ):
                 self.revision = dashboard.revision
                 if grant.public != self.subscriber.public:
                     await service.feeds.unsubscribe(self.subscriber)
                     self.subscriber.public = grant.public
-                await self.websocket.send_json(_hello(self.hub, grant, dashboard))
+                hello = _hello(self.hub, grant, dashboard)
+                if screen:
+                    hello["start_page"] = self.start_page
+                await self.websocket.send_json(hello)
                 await service.feeds.set_sources(self.subscriber, dashboard.sources())
         message = _display_message(self.hub)
         if message != self.sent_display:
