@@ -11,10 +11,12 @@ from pixelhub.apps.animations import AnimationsApp
 from pixelhub.apps.aprs import AprsApp
 from pixelhub.apps.clock import ClockApp
 from pixelhub.apps.countdown import CountdownApp
+from pixelhub.apps.energy import EnergyApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.hfconditions import HfConditionsApp
+from pixelhub.apps.infrastructure import InfrastructureApp
 from pixelhub.apps.iracing import IRacingApp
 from pixelhub.apps.markets import MarketsApp
 from pixelhub.apps.meshcore import MeshCoreApp
@@ -29,6 +31,8 @@ from pixelhub.apps.tiles import TilesApp
 from pixelhub.apps.time_progress import TimeProgressApp
 from pixelhub.apps.timers import TimersApp
 from pixelhub.apps.uk_rail import UkRailApp
+from pixelhub.apps.uptime import UptimeApp
+from pixelhub.apps.wake import WakeApp
 from pixelhub.apps.weather import WeatherApp
 from pixelhub.apps.word_clock import WordClockApp
 from pixelhub.apps.world_clocks import WorldClocksApp
@@ -50,6 +54,10 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     FeedApp,
     AIUsageApp,
     MarketsApp,
+    WakeApp,
+    EnergyApp,
+    InfrastructureApp,
+    UptimeApp,
     MetarApp,
     AircraftApp,
     AirportBoardApp,

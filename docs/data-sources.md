@@ -835,3 +835,61 @@ Use a local copy with `--source` for repeat builds. The [public-domain
 terms](https://www.naturalearthdata.com/about/terms-of-use/) and source files
 were checked on 2026-12-18. Display devices and browser maps use the bundled
 data and make no calls to Natural Earth or external tile providers.
+
+## Uptime and infrastructure
+
+These integrations were checked against primary documentation on 2026-12-18.
+The local aggregate collector was exercised on a development host. Tests for
+external services use response fixtures, a mock transport and a mock TCP
+connection. No private deployment, account or live service check was needed.
+
+| Source | Endpoint and access | Limits and terms |
+|---|---|---|
+| HTTP and TCP | A single owner-specified GET URL or TCP host and port. No redirects or login. TCP connects, sends nothing and closes. | One check per minute per target with a six-second timeout. Use only explicitly authorized health endpoints. The host's policy applies. |
+| [Uptime Kuma metrics](https://github.com/louislam/uptime-kuma/wiki/Prometheus-Integration) | GET `/metrics`. The optional [metrics API key](https://github.com/louislam/uptime-kuma/wiki/Prometheus-API-Keys) is a Basic password with empty username over HTTPS. [Metric definitions](https://github.com/louislam/uptime-kuma/blob/master/server/prometheus.js) supply monitor status and response milliseconds. | One check per minute. 1 MiB response limit. Use an authorized deployment and keep metrics private. |
+| [GitHub Actions runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository) | GET `https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=1`, optional branch. Public repositories allow anonymous access. Use a fine-grained token with Actions read permission for selected private repositories. | [REST limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) are typically 60 requests/hour per IP unauthenticated or 5,000/hour per authenticated user, shared with other applications. Every five minutes per repository and branch, at least 65 seconds between app requests. [GitHub API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) apply. |
+| [System totals](https://psutil.readthedocs.io/stable/) | Local CPU, memory, root drive and boot time from psutil. No network, credentials or host identification. | Sampled every 30 seconds. Restricted counters are unavailable. |
+| [Prometheus](https://prometheus.io/docs/prometheus/latest/querying/api/) | GET `/api/v1/query?query=…` on the configured server. Use a read-only query endpoint returning a scalar or one vector sample. | Operator-managed access, quota and usage policy. |
+| [Grafana](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/api-legacy/other/) | GET `/api/health` for database health and version. Follow deployment authentication policy. | Operator-managed, legacy health API. |
+| [Kubernetes](https://kubernetes.io/docs/reference/kubernetes-api/apps/deployment-v1/) | GET `/apis/apps/v1/namespaces/{namespace}/deployments/{name}/status`. Grant only read access to the chosen deployment status. | Cluster authorization, quotas and operator policy apply. |
+| [Proxmox VE node status](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Nodes.pm) | GET `/api2/json/nodes/{node}/status`. Use a token restricted to `Sys.Audit` on that node. CPU is a [ratio](https://github.com/proxmox/pve-common/blob/master/src/PVE/ProcFSTools.pm). | Operator-managed, read-only authorization. |
+| [Docker Engine list response](https://github.com/moby/moby/blob/v27.5.1/api/swagger.yaml) | Use a filtered export of the `GET /v1.47/containers/json` response. No daemon connection. Only `Names` and `State` are needed. | An administrator must authorize the export. Never expose or mount the Docker socket. |
+
+Prometheus, Grafana, Kubernetes, Proxmox and Docker summaries use existing
+[custom sources](custom-sources.md) with deployment-specific access and
+terms. The HTTP JSON source uses GET, optional stored credential headers,
+a 256 KB cap and at least 30 seconds between requests. A webhook or an
+administrator's local JSON export can supply the same response shape offline.
+
+### Energy flow · local meters
+
+[Energy flow](energy.md) reuses the owner's connections. No hosted energy service,
+additional account or public data licence is involved. The owner controls access,
+broker limits and rights to the readings. One shared subscription per sensor or topic.
+
+- [Home Assistant WebSocket](https://developers.home-assistant.io/docs/api/websocket/)
+  at `/api/websocket`, [REST](https://developers.home-assistant.io/docs/api/rest/)
+  fallback at `/api/states/{entity_id}`, long-lived access token from Settings.
+  [Sensor units](https://developers.home-assistant.io/docs/core/entity/sensor/)
+  must describe power or battery percentage. Event-driven updates, 30 s REST fallback.
+- [Victron Venus OS MQTT](https://github.com/victronenergy/dbus-flashmq)
+  uses local broker authentication and `N/<portal>/system/0/` followed by
+  `Dc/Pv/Power`, `Dc/Battery/{Power,Soc}`, `Ac/{Grid,Consumption}/L{1,2,3}/Power`.
+  Read the JSON `value` in W or %. The shared connection publishes the optional
+  `R/<portal>/keepalive` every 30 s. No writes to device settings.
+
+Checked the primary documentation and simulated payloads. Real installation checks
+are tracked in ph-sfh.
+
+### Wake-on-LAN
+
+The [manual control](wake.md) sends one 102-byte UDP broadcast to
+`255.255.255.255:9`. The payload follows the [Microsoft NDIS magic
+packet description](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddndis/ns-ntddndis-_ndis_pm_parameters)
+checked 2026-12-18. Six FF bytes precede sixteen copies of the individual
+adapter address. The broadcast has no authentication or reply. Use it only
+on networks and computers you control. There is no third-party service,
+cloud account, quota or data licence. PixelHub applies its management
+action limits and a ten-second interval per running app instance.
+Simulation never opens a socket. Verification used mocked UDP and
+deterministic rendering. No physical wake-up was attempted.

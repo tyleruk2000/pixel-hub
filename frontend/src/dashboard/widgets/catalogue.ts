@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { DEFAULT_STACK_INTERVAL_S, MAX_STACK_INTERVAL_S, MIN_STACK_INTERVAL_S, SYSTEM_SOURCE, type Options } from "../model";
 import { AnalogClock, DigitalClock, WordClock, WorldClocks } from "./clocks";
 import type { WidgetProps } from "./context";
+import { EnergyFlow } from "./energy";
 import { AppFrame } from "./Frame";
 import { GENERIC_WIDGETS } from "./genericSpecs";
 import { MapWidget } from "./map";
@@ -152,6 +153,18 @@ export const WIDGETS: readonly WidgetSpec[] = [
     fields: [],
     defaults: {},
     component: SunMoon,
+  },
+  {
+    type: "energy.flow",
+    name: "Energy flow",
+    category: "Home and system",
+    description: "Follow solar, battery, grid and house power through a live flow diagram.",
+    binding: { kind: "fixed", app: "energy" },
+    size: { w: 5, h: 4 },
+    min: { w: 3, h: 2 },
+    fields: [],
+    defaults: {},
+    component: EnergyFlow,
   },
   {
     type: "tiles.grid",
