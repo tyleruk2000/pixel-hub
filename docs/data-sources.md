@@ -802,3 +802,20 @@ permission to redistribute events. PixelHub limits responses to 1 MiB and
 refreshes every ten minutes with a minimum five-minute retry delay.
 Verified with synthetic iCalendar fixtures and a guarded mock HTTP transport.
 No private calendars were accessed.
+
+## Markets
+
+Reviewed 2026-12-18. Each screen selects one source. All key names below are
+credentials in **Settings**. Never put an API key in a ticker or display name.
+
+| View | GET request and authentication | Limits, terms and verification |
+|---|---|---|
+| FX | [Frankfurter v2](https://frankfurter.dev/) `https://api.frankfurter.dev/v2/rates?providers=ecb&base=GBP&quotes=EUR,USD`, no key | Daily reference rates. No daily or monthly quota, abuse protection applies. [ECB reuse conditions](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html) require accurate reproduction and source credit. PixelHub credits the European Central Bank via Frankfurter, polls every six hours and rounds display values. Live request verified. |
+| Cryptocurrency | [CoinGecko Demo simple price](https://docs.coingecko.com/demo/reference/simple-price) `https://api.coingecko.com/api/v3/simple/price` with `ids`, `vs_currencies`, `include_24hr_change=true` and `include_last_updated_at=true`. Send `coingecko_demo_key` in `x-cg-demo-api-key`. | [Demo plan](https://www.coingecko.com/en/api/pricing) for testing and exploration, 100 requests/minute and 10,000 credits/month. One request every ten minutes per distinct list and currency, around 4,464 per 31 days. [Powered by CoinGecko](https://www.coingecko.com/en/api). [Licensing and attribution](https://support.coingecko.com/articles/1043089972-what-are-the-differences-between-commercial-and-custom-licenses) apply. No redistribution or commercial use assumed. Verified against primary docs and fixtures, no personal key used. |
+| Stock and index | [Alpha Vantage](https://www.alphavantage.co/documentation/) `https://www.alphavantage.co/query` with `function=GLOBAL_QUOTE` or `function=INDEX_DATA&interval=weekly`, `symbol` and the `alpha_vantage_key` credential as `apikey`. | End-of-day stock quotes, weekly index closes. Index access can require a premium plan. [Standard free allowance](https://www.alphavantage.co/support/) of 25 requests/day shared by all users of a key. One request per symbol every six hours. [Personal, non-commercial use](https://www.alphavantage.co/terms_of_service/) unless separately licensed. Verified live with public IBM and DJI weekly demo queries. |
+| Exchange | [Twelve Data market state](https://twelvedata.com/docs/markets/market-state) `https://api.twelvedata.com/market_state?code=XNYS`, using the `twelve_data_key` credential in [Authorization](https://twelvedata.com/docs/introduction/libraries) as `apikey <key>`. | [Basic plan](https://twelvedata.com/pricing) for personal non-commercial use. 8 credits/minute, 800/day. Each fetch costs one credit. Five-minute polling uses about 288 credits/day per distinct exchange. Do not redistribute. Live response verified with the provider's demo header and XNYS code. Countdowns are estimates from reported durations. |
+
+Repeated screens with identical requests share a fetch. Additional screen
+settings, retries and other applications can use more of each account's quota.
+These are delayed informational views. Check data licensing before displaying
+prices or schedules outside your own private installation.

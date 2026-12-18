@@ -41,7 +41,7 @@ See the [changelog](CHANGELOG.md) for changes and
 | Radio and space | HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
 | Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, Flight Simulator. [iRacing setup](docs/iracing.md) |
-| Data and diagnostics | [AI usage](docs/ai-usage.md), Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
+| Data and diagnostics | [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), Dashboard tiles for custom data, Feed ticker, Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits
 and attribution are recorded in the [data source guide](docs/data-sources.md).

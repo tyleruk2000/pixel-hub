@@ -26,6 +26,7 @@ Windows, an app list and the current hardware status.
 
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.
 - [Air quality](air-quality.md) shows estimated pollutant levels and air quality indices.
+- [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
 - [Word clock and Time progress](time-apps.md) use the local clock and time zone.
 - [Data sources](data-sources.md) records providers, access requirements, terms and attribution.
@@ -38,6 +39,7 @@ Windows, an app list and the current hardware status.
 
 - [Community plugin registry design](plugin-registry.md) covers review, signing and local installation.
 - [Test coverage](test-coverage.md) records the audit, measurements and CI thresholds.
+- [Release packaging](release.md) covers the bundled wheel, reproducible builds and Raspberry Pi installation.
 - [Writing plugins](plugins.md) covers the SDK lifecycle, app actions, storage, MQTT streams and render profiles.
 - [Writing providers](providers.md) covers fetching, simulation, freshness and subscriptions.
 - [Display design language](design-language.md) covers matrix, e-paper and colour layouts.

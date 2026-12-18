@@ -16,6 +16,7 @@ from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.iracing import IRacingApp
+from pixelhub.apps.markets import MarketsApp
 from pixelhub.apps.meshcore import MeshCoreApp
 from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.message import MessageApp
@@ -48,6 +49,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     TilesApp,
     FeedApp,
     AIUsageApp,
+    MarketsApp,
     MetarApp,
     AircraftApp,
     AirportBoardApp,
