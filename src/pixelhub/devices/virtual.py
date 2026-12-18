@@ -385,7 +385,9 @@ class VirtualDevice:
                 result = self.wake()
             except (UnpairedError, ServerChangedError):
                 raise
-            except Exception as exc:  # noqa: BLE001 - network trouble: keep the image, back off
+            except Exception as exc:
+                if cycles is not None and n >= cycles:
+                    raise ConnectionError(f"final wake failed: {exc}") from exc
                 failures += 1
                 interval = int((self.config or {}).get("poll_interval_s", 300))
                 self._note(f"wake failed ({exc}); sleeping")
