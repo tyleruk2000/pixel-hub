@@ -206,7 +206,7 @@ async def _serve(websocket: WebSocket, hub: Hub, request: _Request) -> None:
                     await hub.engine.detach(attachment)
                 attachment = new
             current = target
-            await websocket.send_json(target.hello())
+            await _send_after_accept(websocket, target.hello())
             while target == current:
                 outcome = await _stream_until_change(websocket, display, disconnected, hub, state)
                 if outcome is None:
@@ -252,6 +252,21 @@ async def _stream_until_change(
     return changed.result()
 
 
+async def _send_after_accept(websocket: WebSocket, payload: dict[str, object]) -> None:
+    """wsproto can skip the handshake if the transport closes during accept()."""
+    try:
+        await websocket.send_json(payload)
+    except RuntimeError as exc:
+        # Both callers have already awaited accept(). Only this pre-handshake
+        # rejection of the first write is equivalent to an abandoned socket.
+        if str(exc) != (
+            "Expected ASGI message 'websocket.accept', 'websocket.close' "
+            "or 'websocket.http.response.start' but got 'websocket.send'."
+        ):
+            raise
+        raise WebSocketDisconnect(code=status.WS_1006_ABNORMAL_CLOSURE) from exc
+
+
 async def _drain(websocket: WebSocket) -> None:
     while (await websocket.receive())["type"] != "websocket.disconnect":
         pass
@@ -272,7 +287,7 @@ async def event_stream(websocket: WebSocket, hub: HubDep) -> None:
     disconnected = asyncio.create_task(_drain(websocket))
     try:
         recent = [event.model_dump(mode="json") for event in hub.events.recent()]
-        await websocket.send_json({"type": "snapshot", "events": recent})
+        await _send_after_accept(websocket, {"type": "snapshot", "events": recent})
         while True:
             getter = asyncio.create_task(queue.get())
             await asyncio.wait({getter, disconnected}, return_when=asyncio.FIRST_COMPLETED)

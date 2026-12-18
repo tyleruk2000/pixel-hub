@@ -3,11 +3,13 @@ from __future__ import annotations
 import io
 import json
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
+from pixelhub.api.ws import event_stream
 from pixelhub.apps import BUILTIN_APPS
 from tests.apiclient import hub_of, running, wait_for
 from tests.fakes import FakeClock, SecondsApp
@@ -218,3 +220,28 @@ def test_events_socket_requires_session_and_same_origin(client: TestClient) -> N
     client.cookies.clear()
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws/events"):
         pass
+
+
+@pytest.mark.parametrize("closing", [True, False])
+async def test_event_snapshot_on_abandoned_handshake(closing: bool) -> None:
+    socket = MagicMock(headers={})
+    socket.accept = AsyncMock()
+    socket.receive = AsyncMock(return_value={"type": "websocket.disconnect"})
+    reason = (
+        (
+            "Expected ASGI message 'websocket.accept', 'websocket.close' "
+            "or 'websocket.http.response.start' but got 'websocket.send'."
+        )
+        if closing
+        else "unrelated"
+    )
+    socket.send_json = AsyncMock(side_effect=RuntimeError(reason))
+    hub = MagicMock()
+    with patch("pixelhub.api.ws.is_authenticated", return_value=True):
+        if closing:
+            await event_stream(socket, hub)
+        else:
+            with pytest.raises(RuntimeError, match="unrelated"):
+                await event_stream(socket, hub)
+    socket.accept.assert_awaited_once()
+    hub.events.unsubscribe.assert_called_once_with(hub.events.subscribe.return_value)
