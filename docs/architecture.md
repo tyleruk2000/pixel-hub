@@ -311,6 +311,10 @@ source (checked per integration in Phase 4).
   state. The widget catalogue lives in the frontend; the server validates shape,
   bounds and app ids only. See [dashboards.md](dashboards.md).
 
+- **ADR-20 Community plugin distribution.** The [registry design](plugin-registry.md)
+  separates signed catalogue metadata from explicit, local installation.
+  Server startup and the existing plugin loader remain offline.
+
 ## 5. Data and offline behaviour (Phase 4 design constraints)
 
 Providers own all network access: one HTTPX client, per-provider timeout,

@@ -11,7 +11,9 @@ layouts. [Weather source](../src/pixelhub/apps/weather.py)
 > write files, open network connections and run programs. It is **not**
 > sandboxed. Only install plugins you have written or reviewed yourself.
 
-The plugin API may change before a 1.0 release.
+The plugin API may change before a 1.0 release. See the
+[community registry design](plugin-registry.md) for the proposed distribution
+and review process. Installation is currently manual.
 
 ## The contract
 
