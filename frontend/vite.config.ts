@@ -29,6 +29,13 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.ts"],
+      reporter: ["text", "json-summary"],
+      thresholds: { lines: 30, functions: 22, branches: 27, statements: 30 },
+    },
     // The dashboard theme test reads its stylesheet (?raw) to check every token.
     css: { include: [/dashboard\.css/] },
   },

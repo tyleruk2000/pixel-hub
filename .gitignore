@@ -41,3 +41,9 @@ frontend/blob-report/
 
 # Throwaway data directory for local development (docs/development.md)
 /.dev-data/
+
+# Local test coverage reports
+.coverage
+.coverage.*
+htmlcov/
+frontend/coverage/

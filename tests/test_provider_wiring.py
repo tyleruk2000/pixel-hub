@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from pixelhub.apps import BUILTIN_APPS
 from pixelhub.apps.weather import WeatherApp
 from pixelhub.engine import AppServices, DisplayView, Engine
 from pixelhub.providers import ProviderManager, ProviderState
@@ -120,37 +121,14 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
         listing = client.get("/api/providers").json()
         assert listing["simulate"] is True
         by_id: dict[str, Any] = {p["id"]: p for p in listing["providers"]}
-        assert set(by_id) == {
-            "adsb-lol",
-            "adsb-receiver",
-            "adsbexchange",
-            "opensky",
-            "celestrak",
-            "aprs-is",
-            "aprs-kiss",
-            "meshtastic-mqtt",
-            "meshcore-mqtt",
-            "open-meteo",
-            "aviationweather",
-            "noaa-swpc",
-            "jolpica",
-            "openf1",
-            "openf1-cars",
-            "openf1-live",
-            "sim-bridge",
-            "vatsim",
-            "aerodatabox",
-            "raildata-ldb",
-            "tfl-status",
-            "tfl-arrivals",
-            "mqtt",
-            "homeassistant",
-            "custom-http",
-            "custom-rss",
-            "custom-file",
-            "webhook",
-            "push",
-        }
+        expected = {p for cls in BUILTIN_APPS for p in cls.manifest.required_providers}
+        assert set(by_id) == expected
+        assert len(listing["providers"]) == len(expected)
+        assert by_id["vatsim"]["apps"] == ["flightsim"]
+        for key, provider in by_id.items():
+            assert provider["apps"] == [
+                cls.manifest.id for cls in BUILTIN_APPS if key in cls.manifest.required_providers
+            ]
         assert by_id["aviationweather"] == {
             "id": "aviationweather",
             "mode": "live",

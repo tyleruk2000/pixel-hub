@@ -47,35 +47,7 @@ def test_health_is_trimmed_for_anonymous_callers(client: TestClient) -> None:
     assert full == {
         "status": "ok",
         "version": __version__,
-        "apps": {
-            app: {"status": "ok", "message": None}
-            for app in (
-                "clock",
-                "world_clocks",
-                "countdown",
-                "timers",
-                "message",
-                "sun_moon",
-                "weather",
-                "tiles",
-                "feed",
-                "metar",
-                "aircraft",
-                "airport_board",
-                "hf-conditions",
-                "satellites",
-                "aprs",
-                "meshtastic",
-                "meshcore",
-                "uk_rail",
-                "tfl",
-                "f1",
-                "iracing",
-                "flightsim",
-                "animations",
-                "testpattern",
-            )
-        },
+        "apps": {cls.manifest.id: {"status": "ok", "message": None} for cls in BUILTIN_APPS},
         "problems": [],
         "provider_errors": [],
     }

@@ -23,6 +23,7 @@ Windows, an app list and the current hardware status.
 
 ## Connect data and apps
 
+- [Word clock and Time progress](time-apps.md) use the local clock and time zone.
 - [Data sources](data-sources.md) records providers, access requirements, terms and attribution.
 - [MQTT and Home Assistant](mqtt.md) covers brokers, integration and commands.
 - [Custom data and push keys](custom-sources.md) covers HTTP, RSS, files, webhooks, dashboard tiles and the feed ticker.
@@ -31,6 +32,8 @@ Windows, an app list and the current hardware status.
 
 ## Develop PixelHub
 
+- [Community plugin registry design](plugin-registry.md) covers review, signing and local installation.
+- [Test coverage](test-coverage.md) records the audit, measurements and CI thresholds.
 - [Writing plugins](plugins.md) covers the SDK lifecycle, app actions, storage, MQTT streams and render profiles.
 - [Writing providers](providers.md) covers fetching, simulation, freshness and subscriptions.
 - [Display design language](design-language.md) covers matrix, e-paper and colour layouts.

@@ -22,15 +22,19 @@ from pixelhub.apps.sun_moon import SunMoonApp
 from pixelhub.apps.testpattern import TestPatternApp
 from pixelhub.apps.tfl import TflApp
 from pixelhub.apps.tiles import TilesApp
+from pixelhub.apps.time_progress import TimeProgressApp
 from pixelhub.apps.timers import TimersApp
 from pixelhub.apps.uk_rail import UkRailApp
 from pixelhub.apps.weather import WeatherApp
+from pixelhub.apps.word_clock import WordClockApp
 from pixelhub.apps.world_clocks import WorldClocksApp
 from pixelhub.sdk import AppPlugin
 
 BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     ClockApp,
     WorldClocksApp,
+    WordClockApp,
+    TimeProgressApp,
     CountdownApp,
     TimersApp,
     MessageApp,

@@ -567,3 +567,15 @@ def test_restore_serializes_concurrent_display_app_settings(
         assert isinstance(result, DeviceNotFoundError)
         assert client.get(url).status_code == 404
         assert target_id not in {record.id for record in hub.store.targets()}
+
+
+def test_profile_picker_advertises_creatable_virtual_screens(client: TestClient) -> None:
+    profiles = client.get("/api/targets/profiles").json()
+    by_id = {profile["id"]: profile for profile in profiles}
+    assert len(by_id) == len(profiles)
+    for key in ("eink-792x272", "lcd-800x480", "lcd-800x480-portrait"):
+        profile = by_id[key]
+        created = add_virtual(client, key, profile["label"])
+        assert created["effective"]["render_profile"] == profile["render_profile"]
+        for field in ("native_width", "native_height", "technology"):
+            assert created["capabilities"][field] == profile[field]

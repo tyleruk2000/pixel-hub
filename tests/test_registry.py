@@ -52,6 +52,8 @@ def test_builtins() -> None:
     assert [app.manifest.id for app in registry] == [
         "clock",
         "world_clocks",
+        "word_clock",
+        "time_progress",
         "countdown",
         "timers",
         "message",
@@ -105,32 +107,7 @@ def test_invalid_stored_config_falls_back_to_defaults() -> None:
 def test_reconfigure_and_system_apps() -> None:
     alert = AlertApp(NoConfig())
     registry = build_registry(BUILTIN_APPS, system=[alert])
-    assert [a.manifest.id for a in registry] == [
-        "clock",
-        "world_clocks",
-        "countdown",
-        "timers",
-        "message",
-        "sun_moon",
-        "weather",
-        "tiles",
-        "feed",
-        "metar",
-        "aircraft",
-        "airport_board",
-        "hf-conditions",
-        "satellites",
-        "aprs",
-        "meshtastic",
-        "meshcore",
-        "uk_rail",
-        "tfl",
-        "f1",
-        "iracing",
-        "flightsim",
-        "animations",
-        "testpattern",
-    ]
+    assert [a.manifest.id for a in registry] == [cls.manifest.id for cls in BUILTIN_APPS]
     assert registry.resolve("alert").plugin is alert
     with pytest.raises(UnknownAppError):
         registry.get("alert")

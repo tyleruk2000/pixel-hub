@@ -46,6 +46,7 @@ dev = [
     "paho-mqtt>=2.1",
     "amqtt>=0.12.2",
     "cryptography>=44",
+    "pytest-cov>=7.1.0",
 ]
 
 [build-system]

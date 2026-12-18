@@ -9,7 +9,9 @@ your network. Apps can draw a layout for each kind of screen. Browser
 dashboards combine app data with widgets you arrange in a page designer. Manage
 apps, devices and schedules directly in the web UI.
 
-Try the virtual matrix on a laptop with no dedicated display hardware.
+Choose a screen at the top of the page to preview it and edit its apps and schedule.
+The main display, virtual panels, paired hardware and named browser dashboards
+appear together in [Devices](docs/devices.md).
 
 ![The virtual 128×64 LED matrix showing the clock](docs/images/matrix-clock.png)
 
@@ -34,7 +36,7 @@ See the [changelog](CHANGELOG.md) for changes and
 
 | Category | Apps |
 |---|---|
-| Time and utilities | Clock, World clocks, Countdown, Timers (including Pomodoro), Message board, Sun & moon |
+| Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
 | Weather and aviation | Weather, airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
 | Radio and space | HF conditions, Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals |
@@ -68,7 +70,8 @@ uv run pixelhub run
 ### Windows
 
 Use [Docker](docs/docker.md) or follow the Linux instructions inside WSL.
-Native Windows startup is experimental. To try it from a checkout in PowerShell,
+CI checks native startup and the health endpoint on Windows with Python 3.13.
+To try it from a checkout in PowerShell,
 run each of these commands in the project directory.
 
 ```powershell

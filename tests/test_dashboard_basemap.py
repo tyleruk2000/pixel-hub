@@ -96,3 +96,13 @@ def test_basemap_revalidates_the_selected_representation(anonymous: TestClient) 
         assert cached.content == b""
         for header in ("etag", "vary", "cache-control"):
             assert cached.headers[header] == encoded.headers[header]
+
+
+@pytest.mark.parametrize("face", ["regular", "semibold"])
+def test_dashboard_font_is_public_and_cacheable(anonymous: TestClient, face: str) -> None:
+    response = anonymous.get(f"/api/dashboards/fonts/plex-sans-{face}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "font/ttf"
+    assert response.headers["cache-control"].startswith("public, max-age=")
+    assert response.content.startswith(b"\x00\x01\x00\x00")
+    assert anonymous.get("/api/dashboards/fonts/other").status_code == 422

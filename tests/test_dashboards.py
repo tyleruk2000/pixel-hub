@@ -264,6 +264,10 @@ def test_create_from_template_publish_draft_and_delete(client: TestClient) -> No
     assert draft.json()["draft"]["name"] == "Kitchen wall"
     assert draft.json()["dashboard"]["name"] == "Kitchen"
 
+    removed = client.request("DELETE", f"/api/dashboards/{dashboard_id}/draft", json={})
+    assert removed.json()["draft"] is None
+    assert removed.json()["dashboard"] == detail["dashboard"]
+    assert client.put(f"/api/dashboards/{dashboard_id}/draft", json=edited).is_success
     published = client.put(f"/api/dashboards/{dashboard_id}", json=edited).json()
     assert published["dashboard"]["name"] == "Kitchen wall"
     assert published["dashboard"]["revision"] == 2

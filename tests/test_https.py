@@ -201,6 +201,9 @@ def test_enable_https_and_handshake_with_the_ca(make_boot: Callable[..., BootCon
         ca = client.get("/api/settings/https/ca.crt")
         assert ca.headers["content-type"] == "application/x-x509-ca-cert"
         assert ca.text.startswith("-----BEGIN CERTIFICATE-----")
+        renewed = client.post("/api/settings/https/regenerate", json={"new_ca": False})
+        assert renewed.json()["state"] == "serving"
+        assert client.get("/api/settings/https/ca.crt").content == ca.content
         context = ssl.create_default_context(cadata=ca.text)
         response = httpx.get(f"https://localhost:{port}/api/health", verify=context, timeout=5)
         assert response.status_code == 200

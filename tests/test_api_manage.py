@@ -43,32 +43,7 @@ def frame(client: TestClient, app: str = "clock") -> bytes:
 
 def test_list_and_get_apps(client: TestClient) -> None:
     apps = client.get("/api/apps").json()
-    assert [a["id"] for a in apps] == [
-        "clock",
-        "world_clocks",
-        "countdown",
-        "timers",
-        "message",
-        "sun_moon",
-        "weather",
-        "tiles",
-        "feed",
-        "metar",
-        "aircraft",
-        "airport_board",
-        "hf-conditions",
-        "satellites",
-        "aprs",
-        "meshtastic",
-        "meshcore",
-        "uk_rail",
-        "tfl",
-        "f1",
-        "iracing",
-        "flightsim",
-        "animations",
-        "testpattern",
-    ]
+    assert [a["id"] for a in apps] == [cls.manifest.id for cls in BUILTIN_APPS]
     clock = apps[0]
     assert clock["enabled"] is True
     assert clock["active"] is True
@@ -112,32 +87,12 @@ def test_enable_disable(client: TestClient) -> None:
     refused = client.post("/api/display/active", json={"app": "testpattern"})
     assert refused.status_code == 422
     assert "disabled" in refused.json()["detail"]
-    for app in (
-        "clock",
-        "weather",
-        "tiles",
-        "feed",
-        "metar",
-        "aircraft",
-        "airport_board",
-        "hf-conditions",
-        "satellites",
-        "aprs",
-        "meshtastic",
-        "meshcore",
-        "uk_rail",
-        "tfl",
-        "f1",
-        "iracing",
-        "flightsim",
-        "world_clocks",
-        "countdown",
-        "timers",
-        "message",
-        "sun_moon",
-        "animations",
-    ):
-        client.put(f"/api/apps/{app}/enabled", json={"enabled": False})
+    for cls in BUILTIN_APPS:
+        app = cls.manifest.id
+        if app != "testpattern":
+            assert (
+                client.put(f"/api/apps/{app}/enabled", json={"enabled": False}).status_code == 200
+            )
     assert client.get("/api/display").json()["active_app"] == "clock"  # idle screen, never blank
     assert client.get("/api/automation").json()["status"]["mode"] == "idle"
 

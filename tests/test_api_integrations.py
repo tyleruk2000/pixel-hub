@@ -147,6 +147,11 @@ def test_webhook_end_to_end(client: TestClient) -> None:
     token = saved["new_tokens"]["door"]
     assert saved["sources"]["sources"][0]["token_hash"] == ""  # never sent to the browser
     assert saved["states"][0]["webhook_path"] == "/api/hooks/door"
+    listing = client.get("/api/integrations/sources").json()
+    assert listing["sources"] == saved["sources"]
+    assert listing["new_tokens"] == {}
+    assert token not in str(listing)
+
     # Saving again keeps the token; it is not shown again.
     again = client.put("/api/integrations/sources", json=webhook_sources(stale_after_s=60)).json()
     assert again["new_tokens"] == {}

@@ -10,7 +10,7 @@ import pytest
 
 from pixelhub.integrations.custom.push import PushError, PushIn, normalise, parse_push
 from pixelhub.sdk.push import read_push
-from tests.apiclient import hub_of, running
+from tests.apiclient import complete_setup, hub_of, running
 from tests.fakes import FakeClock
 
 if TYPE_CHECKING:
@@ -250,3 +250,34 @@ def save_key_again(client: TestClient, **extra: Any) -> str:
     assert client.put("/api/integrations/sources", json=body).json()["new_tokens"] == {}
     token: str = client.post("/api/integrations/sources/build/token", json={}).json()["token"]
     return token
+
+
+def test_dashboard_grants_and_return_from_push_takeover(client: TestClient) -> None:
+    token = save_key(client, allow_notify=True)
+    settings = client.get("/api/automation").json()["settings"]
+    trigger = ALERTS | {"source": "push"}
+    assert client.put("/api/automation", json=settings | {"triggers": [trigger]}).is_success
+    created = client.post("/api/dashboards", json={"template": "home", "name": "Office"})
+    url = "/api/dashboards/" + created.json()["dashboard"]["id"]
+    control = client.post(f"{url}/link", json={"control": True}).json()["token"]
+    other = client.post("/api/dashboards", json={"template": "home", "name": "Hall"})
+    other_url = "/api/dashboards/" + other.json()["dashboard"]["id"]
+    watch = client.post(f"{other_url}/link", json={}).json()["token"]
+    assert client.post("/api/display/active", json={"app": "word_clock"}).is_success
+    shown = client.post("/api/notify", json={"title": "Doorbell"}, headers=auth(token))
+    assert shown.json()["outcome"] == "shown"
+    assert client.get("/api/display").json()["active_app"] == "alert"
+    hub = hub_of(client)
+    client.cookies.clear()
+    denied = client.post(
+        f"{other_url}/takeover/dismiss", json={}, headers={"x-dashboard-token": watch}
+    )
+    assert denied.status_code == 403
+    assert hub.alert_content() is not None
+    dismissed = client.post(
+        f"{url}/takeover/dismiss", json={}, headers={"x-dashboard-token": control}
+    )
+    assert dismissed.status_code == 204
+    assert hub.alert_content() is None
+    complete_setup(client)
+    assert client.get("/api/display").json()["active_app"] == "word_clock"
