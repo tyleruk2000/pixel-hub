@@ -4,9 +4,8 @@ Every frame is a function of ``ctx.now`` (quantised to the chosen frame rate), s
 same instant always gives the same picture. The engine calls ``render`` at up to
 20 fps (the manifest's ``frame_interval``); at a lower configured rate a repeated
 frame number just pastes the cached picture, so CPU use follows the chosen rate.
-Measured on the development machine, the costliest scene renders in a few
-milliseconds; a Raspberry Pi Zero 2 W is several times slower (not yet measured):
-choose 5 or 10 fps there.
+Colour screens draw their own scenes at up to 15 fps. Paper holds a static print.
+Raspberry Pi Zero 2 W performance has not been measured. Start with 5 fps there.
 """
 
 from __future__ import annotations
@@ -19,17 +18,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from pixelhub.apps.animations.fields import plasma, rain, starfield
 from pixelhub.apps.animations.life import Life, draw_life
 from pixelhub.apps.animations.motion import bounce, fireworks
+from pixelhub.apps.animations.native import native_frame
+from pixelhub.apps.native import PROFILES, MinutePage, paper_time
 from pixelhub.render.color import scale
 from pixelhub.sdk import (
     RGB,
     AppCategory,
     AppManifest,
-    AppPlugin,
     Canvas,
     ColorValue,
     RenderContext,
+    RenderProfile,
     load_font,
 )
+from pixelhub.sdk.page import apply_burn_in_shift
 
 Scene = Literal["starfield", "plasma", "rain", "bounce", "life", "fireworks"]
 SCENES: tuple[Scene, ...] = ("starfield", "plasma", "rain", "bounce", "life", "fireworks")
@@ -70,8 +72,9 @@ def scene_at(config: AnimationsConfig, timestamp: float) -> Scene:
     return SCENES[int(timestamp // (config.cycle_minutes * 60)) % len(SCENES)]
 
 
-class AnimationsApp(AppPlugin[AnimationsConfig]):
+class AnimationsApp(MinutePage[AnimationsConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="animations",
         name="Animations",
         description="Screensavers: starfield, plasma, glyph rain, bouncing wordmark, Game of "
@@ -89,12 +92,29 @@ class AnimationsApp(AppPlugin[AnimationsConfig]):
     def __init__(self, config: AnimationsConfig) -> None:
         super().__init__(config)
         self._life = Life()
+        self._native_cached: tuple[tuple[object, ...], Image.Image] | None = None
         self._cached: tuple[tuple[int, int, int], Image.Image] | None = None
 
     def state(self) -> dict[str, Any]:
         return {"animation": self.config.animation, "fps": self.config.fps}
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        rate = min(self.config.fps, 15)
+        frame = int(ctx.now.timestamp() * rate)
+        key = (frame, canvas.width, canvas.height, ctx.profile, ctx.preferences, ctx.capabilities)
+        if self._native_cached is not None and self._native_cached[0] == key:
+            canvas.image.paste(self._native_cached[1])
+            return
+        t = frame / rate if ctx.profile is RenderProfile.COLOUR else 0.0
+        scene = scene_at(self.config, t)
+        native_frame(canvas, ctx, self.config, scene, t, life=self._life)
+        self._native_cached = (key, canvas.image.copy())
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         frame = int(ctx.now.timestamp() * self.config.fps)
         key = (frame, canvas.width, canvas.height)
         if self._cached is not None and self._cached[0] == key:

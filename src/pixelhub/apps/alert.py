@@ -14,11 +14,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pixelhub.apps.native import PROFILES, MinutePage, lettering, paper_time
 from pixelhub.render import RGB, Align, BitmapFont, Canvas, load_font
-from pixelhub.sdk import AppManifest, AppPlugin, NoConfig, RenderContext, RenderProfile
+from pixelhub.sdk import AppManifest, NoConfig, RenderContext, RenderProfile
 from pixelhub.sdk.events import PriorityName
 from pixelhub.sdk.hires import Metrics, style_for
-from pixelhub.sdk.page import chip
+from pixelhub.sdk.page import apply_burn_in_shift, chip, draw_page, draw_page_notice
+from pixelhub.sdk.panels import stack
 from pixelhub.sdk.screen import (
     ACCENT,
     ALERT,
@@ -130,8 +132,9 @@ def _no_alert() -> AlertContent | None:
     return None
 
 
-class AlertApp(AppPlugin[NoConfig]):
+class AlertApp(MinutePage[NoConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id=ALERT_APP_ID,
         name="Alert",
         description="Takeover screen for event alerts.",
@@ -163,7 +166,38 @@ class AlertApp(AppPlugin[NoConfig]):
             }
         }
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        alert = self.feed()
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        tone = style.signal(RULES[alert.priority]) if alert else style.muted
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=alert.label if alert else "Alert",
+            context=alert.priority.upper() if alert else "",
+            status=tone,
+            footer="Event alert",
+        )
+        if not alert:
+            draw_page_notice(canvas, style, body, "No active alert")
+            return
+        if alert.detail:
+            body, detail = stack(body, [2.4, 1.0], gap=m.gap)
+            lettering(canvas, style, detail, [alert.detail], limit=m.em * 2, color=style.muted)
+        if style.eink and alert.priority in ("high", "critical"):
+            canvas.rect(body.x, body.y, body.width, body.height, style.text, filled=True)
+            tone = style.background
+        lettering(
+            canvas, style, body.inset(m.gap, m.gap), [alert.title], limit=m.em * 6, color=tone
+        )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         alert = self.feed()
         rule = RULES[alert.priority] if alert else LABEL
         body = draw_frame(

@@ -8,6 +8,7 @@ command, and a display's select (start/pause) and next inputs. The state machine
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -15,25 +16,31 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pixelhub.apps import timer_state as ts
 from pixelhub.apps.hero import Group, draw_hero, draw_word
+from pixelhub.apps.native import PROFILES, MinutePage
 from pixelhub.render.color import AMBER, ICE, scale
 from pixelhub.sdk import (
     RGB,
     ActionError,
+    Align,
     AppAction,
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     ColorValue,
     Preferences,
     Rect,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_frame,
     drop_fields,
     frame_layout,
 )
+from pixelhub.sdk.charts import gauge
+from pixelhub.sdk.hires import Metrics, cap, draw_fitted, style_for
+from pixelhub.sdk.page import apply_burn_in_shift, clock_text, draw_page, next_minute
+from pixelhub.sdk.panels import big_number, stack
 from pixelhub.sdk.screen import CAUTION, FAINT, GOOD, LABEL, STALE, TEXT
 from pixelhub.sdk.widgets import draw_progress
 
@@ -107,8 +114,9 @@ def _mmss(seconds: float) -> str:
     return f"{minutes:02d}:{secs:02d}"
 
 
-class TimersApp(AppPlugin[TimersConfig]):
+class TimersApp(MinutePage[TimersConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id=APP_ID,
         name="Timers",
         description="Kitchen timer and Pomodoro with start, pause, reset and next-phase "
@@ -216,7 +224,99 @@ class TimersApp(AppPlugin[TimersConfig]):
     def state(self) -> dict[str, Any]:
         return dict(self._state)
 
+    def next_change(self, ctx: RenderContext) -> datetime | None:
+        if ctx.profile is not RenderProfile.EINK:
+            return None
+        end = ts.view(self._timer, self._plan, ctx.now).ends_at
+        return min(next_minute(ctx.now), end) if end else next_minute(ctx.now)
+
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        v = ts.view(self._timer, self._plan, ctx.now)
+        pomo = self.config.mode == "pomodoro"
+        title = PHASE_NAMES[v.kind].title() if pomo else self.config.label or "Timer"
+        tone = style.good if v.status in {"finished", "waiting"} else style.accent
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=title,
+            context=STATUS_WORDS[v.status],
+            status=tone,
+            footer=f"Focus · {self._done_in_cycle(v)} / {self._plan.cycles} done"
+            if pomo
+            else "Kitchen timer",
+        )
+        dial, details = stack(body, [1.0, 1.55], vertical=m.tall, gap=m.gap)
+        radius = min(dial.width, dial.height) * 0.43
+        fraction = v.fraction
+        remaining = v.remaining
+        if style.eink:
+            # Anchor the reading to the minute, but recognise a start or phase
+            # transition immediately even when it falls between minute ticks.
+            if v.ends_at:
+                as_of = ctx.now.replace(second=0, microsecond=0)
+                remaining = min(v.length, (v.ends_at - as_of).total_seconds())
+            fraction = 1 - remaining / v.length
+        gauge(
+            canvas,
+            style,
+            dial.x + dial.width / 2,
+            dial.y + dial.height / 2,
+            radius,
+            fraction=fraction,
+            color=tone,
+            sweep=285,
+        )
+        big_number(
+            canvas,
+            style,
+            dial.inset(dial.width // 4),
+            f"{math.floor(fraction * 100 + 1e-9)}%",
+            max_size=m.em * 3,
+            align=Align.CENTER,
+        )
+        reading, caption = stack(details, [1.0, m.em * 2], gap=m.gap)
+        text = ":".join(g.value for g in _clock(v.remaining))
+        if style.eink:
+            text = f"{math.ceil(remaining / 60)} min"
+        if v.status in {"finished", "waiting"}:
+            text = "Done"
+        big_number(
+            canvas,
+            style,
+            reading,
+            text,
+            max_size=m.em * 8,
+            color=style.signal(self.config.color),
+            align=Align.CENTER,
+        )
+        if v.ends_at:
+            hint = f"Ends at {clock_text(v.ends_at, ctx)}"
+        elif v.status == "waiting":
+            hint = "Next · " + PHASE_NAMES[self._plan.kind(v.phase + 1)].title()
+        else:
+            hint = {"finished": "Time is up", "paused": "Paused", "stopped": "Press start"}.get(
+                v.status, ""
+            )
+        draw_fitted(
+            canvas,
+            style,
+            caption.x + caption.width // 2,
+            caption.y + cap(m.em),
+            hint,
+            width=caption.width,
+            size=m.em,
+            color=style.muted,
+            align=Align.CENTER,
+        )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, ctx)
+            apply_burn_in_shift(canvas, ctx)
+            return
         v = ts.view(self._timer, self._plan, ctx.now)
         pomodoro = self.config.mode == "pomodoro"
         compact = frame_layout(canvas.width, canvas.height).compact

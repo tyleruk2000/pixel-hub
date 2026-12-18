@@ -14,13 +14,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from pixelhub.apps.native import PROFILES, MinutePage, paper_time
 from pixelhub.render.color import AMBER
 from pixelhub.sdk import (
     RGB,
     Align,
     AppCategory,
     AppManifest,
-    AppPlugin,
     BitmapFont,
     Canvas,
     Cell,
@@ -29,11 +29,15 @@ from pixelhub.sdk import (
     Preferences,
     Rect,
     RenderContext,
+    RenderProfile,
     TimeZoneName,
     UpdateContext,
     draw_frame,
     load_font,
 )
+from pixelhub.sdk.hires import Metrics, cap, draw_fitted, style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page
+from pixelhub.sdk.panels import big_number, panel, stack
 from pixelhub.sdk.screen import LABEL, TEXT
 from pixelhub.sdk.widgets import draw_page_dots, draw_table, page_index
 
@@ -155,8 +159,9 @@ def format_time(local: datetime, hour_format: int) -> str:
     return f"{local.hour % 12 or 12}:{local:%M}{'A' if local.hour < 12 else 'P'}"  # noqa: PLR2004
 
 
-class WorldClocksApp(AppPlugin[WorldClocksConfig]):
+class WorldClocksApp(MinutePage[WorldClocksConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="world_clocks",
         name="World clocks",
         description="Local time in two to six cities, with day/night and date markers.",
@@ -192,7 +197,66 @@ class WorldClocksApp(AppPlugin[WorldClocksConfig]):
     def state(self) -> dict[str, Any]:
         return dict(self._state)
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        cities = city_times(self.config, ctx.now, ctx.preferences)
+        home = next((city for city in cities if city.home), None)
+        ref = home.local if home else ctx.preferences.localize(ctx.now)
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title="World clocks",
+            context=f"{ref:%a %d %b}",
+            footer=f"Home · {home.label}" if home else "Local dates",
+        )
+        # Each row has the same two anchors, regardless of label length or UTC offset.
+        for i, (city, row) in enumerate(
+            zip(cities, stack(body, [1.0] * len(cities), gap=m.gap), strict=True)
+        ):
+            if i and style.eink:
+                canvas.hline(body.x, row.y - m.gap // 2, body.width, style.border)
+            inner = panel(canvas, style, row)
+            name, time = stack(inner, [1.0, 1.0], gap=m.gap, vertical=False)
+            hour_format = self.config.hour_format or ctx.preferences.hour_format
+            clock = format_time(city.local, hour_format)
+            ink = style.signal(self.config.home_color) if city.home else style.text
+            big_number(canvas, style, time, clock, max_size=m.em * 4, color=ink, align=Align.RIGHT)
+            label = city.label
+            if city.day_offset:
+                label += f"  {city.day_offset:+d}"
+            size = min(m.em * 2, max(m.label_for(style), name.height // 2))
+            show_date = name.height >= 2 * m.em
+            baseline = name.y + (name.height + cap(size) - (m.em if show_date else 0)) // 2
+            draw_fitted(
+                canvas,
+                style,
+                name.x,
+                baseline,
+                label,
+                width=name.width,
+                size=size,
+                weight="semibold",
+                color=ink,
+            )
+            if show_date:
+                draw_fitted(
+                    canvas,
+                    style,
+                    name.x,
+                    baseline + m.em,
+                    f"{city.local:%a %d %b · %Z}",
+                    width=name.width,
+                    size=m.label_for(style),
+                    color=style.muted,
+                )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         cities = city_times(self.config, ctx.now, ctx.preferences)
         hour_format = self.config.hour_format or ctx.preferences.hour_format
         home = next((c for c in cities if c.home), None)

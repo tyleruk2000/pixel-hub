@@ -14,9 +14,9 @@ from pixelhub.apps.weather import WeatherApp, WeatherConfig
 from pixelhub.engine import DisplayView, convert_matrix_image, fallback_canvas
 from pixelhub.engine.views import plan_view
 from pixelhub.render import Canvas
-from pixelhub.sdk import AppManifest, RenderContext, RenderProfile
+from pixelhub.sdk import AppManifest, NoConfig, RenderContext, RenderProfile
 from pixelhub.sdk.testing import AppTester, snapshot
-from tests.fakes import FakeClock, RecordingSink, settle
+from tests.fakes import FakeClock, RecordingSink, StaticApp, settle
 from tests.golden import assert_golden
 from tests.test_data_apps import LONDON, NOW, forecast
 from tests.test_engine import make_engine
@@ -173,7 +173,9 @@ def test_manifest_requires_the_matrix_profile() -> None:
 
 async def test_engine_attach_view_shares_the_matrix_session() -> None:
     clock = FakeClock()
-    engine = make_engine(ClockApp(ClockConfig()), MessageApp(MessageConfig()), clock=clock)
+    engine = make_engine(
+        ClockApp(ClockConfig()), MessageApp(MessageConfig()), StaticApp(NoConfig()), clock=clock
+    )
     paper, matrix = RecordingSink(), RecordingSink()
     first = engine.attach_view("clock", EINK, paper)
     second = engine.attach("clock", 128, 64, matrix)
@@ -181,8 +183,14 @@ async def test_engine_attach_view_shares_the_matrix_session() -> None:
     assert first.key.profile is RenderProfile.EINK
     assert first.key.width == 792
     assert paper.frames[-1].width == 792
+    native = engine.attach_view("message", LCD, RecordingSink())
+    assert (native.key.width, native.key.height, native.key.profile) == (
+        800,
+        480,
+        RenderProfile.COLOUR,
+    )
     fallback_sink = RecordingSink()
-    fallback = engine.attach_view("message", LCD, fallback_sink)
+    fallback = engine.attach_view("static", LCD, fallback_sink)
     await settle()
     assert (fallback.key.width, fallback.key.height, fallback.key.profile) == (
         133,
@@ -190,6 +198,6 @@ async def test_engine_attach_view_shares_the_matrix_session() -> None:
         RenderProfile.MATRIX,
     )
     assert (fallback_sink.frames[-1].width, fallback_sink.frames[-1].height) == (800, 480)
-    for attachment in (first, second, fallback):
+    for attachment in (first, second, native, fallback):
         await engine.detach(attachment)
     await engine.shutdown()

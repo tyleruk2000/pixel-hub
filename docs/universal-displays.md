@@ -23,13 +23,10 @@ Yes, and mostly by generalising what exists rather than adding a second system.
 
 ### Where the brief is adjusted
 
-- **Rendering profiles are the real work.** Today's apps draw 128×64 bitmap
-  screens. An 800×480 LCD or a 792×272 e-paper panel needs different layouts,
-  not a stretched matrix. Each app declares the profiles it supports. Where an
-  app has no layout for a profile, the server falls back to its matrix screen,
-  integer-scaled and centred (thresholded for monochrome) — usable, never
-  claimed as native. Native e-paper and colour layouts are then added app by
-  app, starting with clock and weather.
+- **Rendering profiles.** Built-in apps draw dedicated LED, e-paper and
+  colour layouts. Each app declares its supported profiles. For a plugin
+  missing a profile, the server centres an integer-scaled matrix screen
+  and thresholds it for monochrome displays. See [native layouts](native-layouts.md).
 - **Thin firmware, no LVGL at first.** Rendering stays on the server, so the
   firmware shows frames and returns touch events. LVGL would duplicate UI on
   the device. It is revisited only if local interaction proves too slow.

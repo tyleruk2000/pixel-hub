@@ -88,13 +88,14 @@ a named browser address. See [Dashboards](dashboards.md) for access and sharing.
 
 ### Recommended apps
 
-Apps draw a pixel-exact LED layout. Some also have layouts for e-paper and for
-colour screens (the clock does); those are marked *recommended* for that kind
-of display. Every app still works everywhere: without its own layout, its LED
-layout is drawn at a comfortable size (at least 128×64), scaled up by a whole
-number and centred. On e-paper every lit pixel becomes black ink on a white
-page, so LED art stays readable; monochrome screens can dither instead
-(Settings → Advanced).
+Built-in apps have dedicated LED, e-paper and colour layouts.
+[Native pages](native-layouts.md) adapt the amount of detail and update
+frequency to the screen. Apps with a matching render profile are recommended
+for that kind of display.
+
+For a plugin that supports only LEDs, PixelHub centres its matrix layout at
+an integer scale. E-paper turns lit pixels into black ink on white.
+Monochrome screens can use dithering under **Settings → Advanced**.
 
 ## Pairing a display
 

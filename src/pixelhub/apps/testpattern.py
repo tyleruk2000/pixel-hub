@@ -7,16 +7,22 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from pixelhub.apps.native import PROFILES, MinutePage
 from pixelhub.render.color import BLACK, BLUE, CYAN, GREEN, MAGENTA, RED, WHITE, YELLOW, scale
 from pixelhub.sdk import (
     Align,
     AppCategory,
     AppManifest,
-    AppPlugin,
     Canvas,
     RenderContext,
+    RenderProfile,
     load_font,
 )
+from pixelhub.sdk.hires import Metrics, style_for
+from pixelhub.sdk.page import draw_page
+from pixelhub.sdk.panels import big_number, stack
+from pixelhub.sdk.vector import Pattern as Hatch
+from pixelhub.sdk.vector import Pen
 
 FRAME_INTERVAL = 0.1
 PANEL = 64
@@ -54,8 +60,9 @@ class TestPatternConfig(BaseModel):
     )
 
 
-class TestPatternApp(AppPlugin[TestPatternConfig]):
+class TestPatternApp(MinutePage[TestPatternConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         category=AppCategory.DIAGNOSTICS,
         id="testpattern",
         name="Test pattern",
@@ -78,7 +85,41 @@ class TestPatternApp(AppPlugin[TestPatternConfig]):
         index = int(epoch_seconds // self.config.cycle_seconds) % len(self.config.cycle)
         return self.config.cycle[index]
 
+    def _proof(self, canvas: Canvas, ctx: RenderContext) -> None:
+        # Paper can't show RGB channels or pixel walks. Use a fixed registration
+        # target with single-dot lines, alternating fills and the true dimensions.
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        body = draw_page(
+            canvas, ctx, style, title="Panel test", context="Monochrome", footer="Registration"
+        )
+        canvas.rect(0, 0, canvas.width, canvas.height, style.text)
+        for x in range(0, canvas.width, 8):
+            canvas.vline(x, 0, 5, style.text)
+            canvas.vline(x, canvas.height - 5, 5, style.text)
+        for y in range(0, canvas.height, 8):
+            canvas.hline(0, y, 5, style.text)
+            canvas.hline(canvas.width - 5, y, 5, style.text)
+        label, bands = stack(body, [1.0, 1.4], gap=m.gap)
+        big_number(
+            canvas,
+            style,
+            label,
+            f"{canvas.width} x {canvas.height}",
+            max_size=m.em * 5,
+            align=Align.CENTER,
+        )
+        tests = [Hatch.DOTS, Hatch.GRID, Hatch.DIAGONAL, Hatch.CROSS, Hatch.CHECKER, None]
+        with Pen(canvas, style) as pen:
+            for rect, pattern in zip(
+                stack(bands, [1.0] * len(tests), gap=2, vertical=m.tall), tests, strict=True
+            ):
+                pen.rect(rect, fill=style.text, pattern=pattern)
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is RenderProfile.EINK:
+            self._proof(canvas, ctx)
+            return
         seconds = ctx.now.timestamp()
         pattern = self._current(seconds)
         if pattern is Pattern.BARS:

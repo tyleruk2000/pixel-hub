@@ -189,7 +189,8 @@ Empty states use `draw_page_notice` (a calm sentence, never a blank page) and
 | UK rail | A full station board: departures, the next train with its calling points, the disruption notice |
 | Sun & moon, HF conditions, Satellites, Countdown | One page each |
 
-Other apps keep the integer-scaled matrix fallback.
+The remaining built-in apps also have [native pages](native-layouts.md).
+A plugin that declares only the matrix profile uses the integer-scaled fallback.
 
 ## Track a flight
 

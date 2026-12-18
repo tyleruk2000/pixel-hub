@@ -9,16 +9,18 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
 from pixelhub.apps.tiles_screens import wrap
 from pixelhub.sdk import (
+    Align,
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     DataSubscription,
     Freshness,
     RenderContext,
+    RenderProfile,
     draw_data_notice,
     draw_frame,
     draw_notice,
@@ -26,6 +28,14 @@ from pixelhub.sdk import (
     load_font,
 )
 from pixelhub.sdk.extract import check_expression, compile_expression, display_text
+from pixelhub.sdk.hires import Metrics, style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+)
+from pixelhub.sdk.panels import stack
 from pixelhub.sdk.screen import CAUTION, LABEL, TEXT, Rect, draw_ticker
 from pixelhub.sdk.sources import (
     CUSTOM_FILE,
@@ -94,8 +104,9 @@ def headlines(value: JsonValue, expression: str, limit: int) -> tuple[str, list[
     return "", [text] if text else []
 
 
-class FeedApp(AppPlugin[FeedConfig]):
+class FeedApp(RotatingPage[FeedConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="feed",
         name="Feed ticker",
         description="Headlines from an RSS or Atom feed, or text from your own source, "
@@ -149,7 +160,56 @@ class FeedApp(AppPlugin[FeedConfig]):
         title, items = self._items()
         return {"title": self.config.label or title, "items": items, "mode": self.config.mode}
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        data = Freshness.of(self._feed, ctx.now)
+        snap = self._feed.snapshot if self._feed else None
+        title, items = self._items()
+        index = self.page(ctx, self.config.page_seconds, len(items))
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=self.config.label or title or self.config.source or "Feed",
+            context=f"{index + 1} / {len(items)}" if items else "",
+            data=data,
+            updated=snap.fetched_at if snap else None,
+        )
+        if not self.config.source or self._error:
+            draw_page_notice(
+                canvas,
+                style,
+                body,
+                "No feed",
+                ["Choose a source in Applications" if not self._error else "Source unavailable"],
+            )
+            return
+        if draw_page_data_notice(canvas, style, body, data):
+            return
+        if not items:
+            draw_page_notice(canvas, style, body, "Nothing new")
+            return
+        count = min(len(items), 3 if m.tall else 2)
+        boxes = stack(body, [2.6] + [1.0] * (count - 1), gap=m.gap * 2)
+        for i, box in enumerate(boxes):
+            if i:
+                canvas.hline(box.x, box.y - m.gap, box.width, style.border)
+            lettering(
+                canvas,
+                style,
+                box,
+                [items[(index + i) % len(items)]],
+                limit=m.em * (2 if i else 4),
+                align=Align.LEFT,
+                color=style.muted if i else style.text,
+            )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         if not self.config.source or self._error:
             body = draw_frame(canvas, ctx, title="FEED", rule=CAUTION)
             detail = ["CHOOSE A SOURCE", "IN THE WEB UI"] if not self._error else ["SOURCE MISSING"]

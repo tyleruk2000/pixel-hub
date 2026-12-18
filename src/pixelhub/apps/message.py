@@ -16,19 +16,23 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
 from pixelhub.render.color import AMBER, scale
 from pixelhub.sdk import (
     RGB,
+    Align,
     AppCategory,
     AppManifest,
-    AppPlugin,
     BitmapFont,
     Canvas,
     ColorValue,
     Rect,
     RenderContext,
+    RenderProfile,
     load_font,
 )
+from pixelhub.sdk.hires import Metrics, style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page
 from pixelhub.sdk.widgets import page_index
 
 MAX_PAGES = 4
@@ -149,8 +153,9 @@ def _block_height(font: BitmapFont, sc: int, count: int) -> int:
     return (count - 1) * _pitch(font, sc) + cap_height
 
 
-class MessageApp(AppPlugin[MessageConfig]):
+class MessageApp(RotatingPage[MessageConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="message",
         name="Message board",
         description="Your own messages, as large as they fit, with borders and scrolling.",
@@ -167,7 +172,44 @@ class MessageApp(AppPlugin[MessageConfig]):
     def state(self) -> dict[str, Any]:
         return {"pages": self.config.pages()}
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        pages = self.config.pages()
+        index = self.page(ctx, self.config.page_seconds, len(pages))
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        if style.eink:
+            body = draw_page(
+                canvas,
+                ctx,
+                style,
+                title="Message",
+                context=f"{index + 1} / {len(pages)}" if len(pages) > 1 else "",
+            )
+        else:
+            canvas.fill(style.background)
+            body = Rect(0, 0, canvas.width, canvas.height).inset(m.margin, m.margin)
+        ink = style.signal(self.config.color)
+        _draw_border(
+            canvas,
+            self.config.border,
+            style.signal(self.config.border_color or scale(ink, BORDER_DIM)),
+        )
+        limit = {"auto": body.height, "large": 6 * m.em, "medium": 4 * m.em, "small": 2 * m.em}
+        lettering(
+            canvas,
+            style,
+            body,
+            pages[index],
+            limit=limit[self.config.size],
+            align=Align(self.config.align),
+            color=ink,
+        )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         pages = self.config.pages()
         lines = pages[page_index(ctx.now, self.config.page_seconds, len(pages))]
         color = self.config.color

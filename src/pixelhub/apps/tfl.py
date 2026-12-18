@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps.native import PROFILES, RotatingPage, paper_time
 from pixelhub.apps.tfl_lines import (
     QUIET,
     line_color,
@@ -37,16 +38,17 @@ from pixelhub.providers.tfl import (
     TflLineStatus,
 )
 from pixelhub.sdk import (
+    RGB,
     Align,
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     DataSubscription,
     Freshness,
     Rect,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_data_notice,
     draw_frame,
@@ -54,6 +56,14 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+)
+from pixelhub.sdk.panels import stack
 from pixelhub.sdk.screen import ACCENT, ALERT, BAND, CAUTION, GOOD, LABEL, TEXT, fit_text
 from pixelhub.sdk.widgets import MISSING, draw_page_dots, page_index
 
@@ -202,8 +212,9 @@ def live_arrivals(stop: StopArrivals, now: datetime) -> list[Arrival]:
     return [a for a in stop.arrivals if (a.expected - now).total_seconds() > GONE_SECONDS]
 
 
-class TflApp(AppPlugin[TflConfig]):
+class TflApp(RotatingPage[TflConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="tfl",
         name="TfL status and arrivals",
         description="London: Tube, DLR, Overground and Elizabeth line status with reasons, "
@@ -340,7 +351,143 @@ class TflApp(AppPlugin[TflConfig]):
             pages += [Page("arrivals", i, j, subs) for j in range(subs)]
         return pages
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        capacity = max(1, (canvas.height - 6 * m.em) // (m.em * (5 if m.tall else 2)))
+        pages = self._pages(ctx.now, capacity)
+        if not pages:
+            body = draw_page(canvas, ctx, style, title="Transport for London")
+            draw_page_notice(
+                canvas, style, body, "No routes", ["Turn on line status or add a stop"]
+            )
+            return
+        page = pages[self.page(ctx, self.config.page_seconds, len(pages))]
+        first = page.sub * capacity
+        rows: list[tuple[str, str, RGB, RGB]] = []
+        if page.kind == "status":
+            data = Freshness.of(self._status, ctx.now)
+            snap = self._status.snapshot if self._status else None
+            title = "TfL line status"
+            updated = snap.fetched_at if snap else None
+            entries = status_rows(snap.value, self.config.favourite_lines) if snap else []
+            for item in entries[first : first + capacity]:
+                if item.line is None:
+                    text = "Closed overnight" if item.closed else "Good service"
+                    color = style.muted if item.closed else style.good
+                    rows.append((f"{item.count} lines", text, color, color))
+                    continue
+                line = item.line
+                desc = line.worst.description if line.worst else "--"
+                signal = style.signal(severity_color(_worst(line)))
+                rows.append((line.name, desc, style.signal(line_color(line.id, line.mode)), signal))
+        else:
+            sub = self._stops[page.index]
+            data = Freshness.of(sub, ctx.now)
+            stop = sub.snapshot
+            title = (stop.value.stop_name if stop else None) or self.config.stops[page.index]
+            updated = stop.fetched_at if stop else None
+            arrivals = live_arrivals(stop.value, ctx.now) if stop else []
+            for a in arrivals[first : first + capacity]:
+                tag = line_tag(a.line_id, a.line, a.mode)
+                minutes = minutes_text(a, ctx.now)
+                rows.append(
+                    (
+                        f"{tag}  {a.destination or MISSING}",
+                        minutes,
+                        style.signal(line_color(a.line_id, a.mode)),
+                        style.good if minutes == "DUE" else style.text,
+                    )
+                )
+        context = "Arrivals" if page.kind == "arrivals" else ""
+        if page.of > 1:
+            context = f"{context}  {page.sub + 1} / {page.of}".strip()
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=title,
+            context=context,
+            footer="" if m.tall else "Powered by TfL Open Data",
+            data=data,
+            updated=updated,
+        )
+        if m.tall:
+            body, source = stack(body, [1.0, m.em], gap=m.gap)
+            draw_fitted(
+                canvas,
+                style,
+                source.x,
+                source.bottom,
+                "Powered by TfL Open Data",
+                size=m.label_for(style),
+                width=source.width,
+                color=style.muted,
+            )
+        if draw_page_data_notice(canvas, style, body, data):
+            return
+        if not rows:
+            draw_page_notice(
+                canvas,
+                style,
+                body,
+                "No arrivals predicted" if page.kind == "arrivals" else "No line information",
+            )
+            return
+        self._native_rows(canvas, style, body, rows, arrivals=page.kind == "arrivals")
+
+    @staticmethod
+    def _native_rows(
+        canvas: Canvas,
+        style: Style,
+        body: Rect,
+        rows: list[tuple[str, str, RGB, RGB]],
+        *,
+        arrivals: bool,
+    ) -> None:
+        m = Metrics.of(canvas.width, canvas.height)
+        gap = m.gap // 2
+        for i, (box, row) in enumerate(
+            zip(stack(body, [1.0] * len(rows), gap=gap), rows, strict=True)
+        ):
+            label, text, swatch, tone = row
+            if style.eink and i:
+                canvas.hline(box.x, box.y - gap // 2, box.width, style.border)
+            if not style.eink:
+                canvas.rect(box.x, box.y, box.width, box.height, style.panel, filled=True)
+                canvas.rect(box.x, box.y, max(3, m.em // 4), box.height, swatch, filled=True)
+            inner = box.inset(m.gap)
+            split = [1.0, 1.0] if m.tall or not arrivals else [4.0, 1.0]
+            left, right = stack(inner, split, vertical=m.tall, gap=gap)
+            size = min(left.height * 2 // 3, 2 * m.em)
+            draw_fitted(
+                canvas,
+                style,
+                left.x,
+                left.y + (left.height + cap(size)) // 2,
+                label,
+                width=left.width,
+                size=size,
+                weight="semibold",
+            )
+            draw_fitted(
+                canvas,
+                style,
+                right.right,
+                right.y + (right.height + cap(size)) // 2,
+                text,
+                width=right.width,
+                size=size,
+                align=Align.RIGHT,
+                color=tone,
+                weight="semibold",
+            )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         compact = frame_layout(canvas.width, canvas.height).compact
         height = COMPACT_ROW if compact else ROW
         per_page = max(1, frame_layout(canvas.width, canvas.height).body.height // height)

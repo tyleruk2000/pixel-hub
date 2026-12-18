@@ -13,6 +13,7 @@ from collections import deque
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
 from pixelhub.apps.tiles_model import (
     HISTORY_POINTS,
     Level,
@@ -27,17 +28,22 @@ from pixelhub.sdk import (
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     DataState,
     DataSubscription,
     Freshness,
+    Rect,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_frame,
     draw_notice,
 )
+from pixelhub.sdk.charts import line_chart
 from pixelhub.sdk.extract import MISSING, compile_expression, display_text, numeric
+from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, style_for
+from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_notice
+from pixelhub.sdk.panels import big_number, panel, stack
 from pixelhub.sdk.push import PushReading, read_push
 from pixelhub.sdk.screen import ACCENT, ALERT, CAUTION, GOOD
 from pixelhub.sdk.sources import SOURCE_PROVIDERS
@@ -161,8 +167,9 @@ def _is_on(text: str, on_values: tuple[str, ...]) -> bool:
     return text.strip().lower() in {v.lower() for v in on_values}
 
 
-class TilesApp(AppPlugin[TilesConfig]):
+class TilesApp(RotatingPage[TilesConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="tiles",
         name="Dashboard tiles",
         description="Live values from MQTT, Home Assistant and your own sources: "
@@ -287,7 +294,95 @@ class TilesApp(AppPlugin[TilesConfig]):
 
     # -- pixels --------------------------------------------------------------------------
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        self._tz = ctx.preferences.timezone
+        self._now = ctx.now
+        if not self._pages:
+            body = draw_page(canvas, ctx, style, title="Dashboard tiles")
+            draw_page_notice(canvas, style, body, "No tiles", ["Add tiles in Applications"])
+            return
+        index = self.page(ctx, self.config.page_seconds, len(self._pages))
+        page = self._pages[index]
+        readings = [b.read(ctx.now, self._tz) for b in page]
+        data = Freshness.combine(*(Freshness.of(b.subscription, ctx.now) for b in page))
+        updated = min(
+            (
+                b.subscription.snapshot.fetched_at
+                for b in page
+                if b.subscription and b.subscription.snapshot
+            ),
+            default=None,
+        )
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=self.config.pages[index].title or "Dashboard",
+            context=f"{index + 1} / {len(self._pages)}" if len(self._pages) > 1 else "",
+            data=data,
+            updated=updated,
+        )
+        cols = 1 if m.tall else min(3, len(page))
+        rows = -(-len(page) // cols)
+        for i, band in enumerate(stack(body, [1.0] * rows, gap=m.gap)):
+            batch = readings[i * cols : (i + 1) * cols]
+            cells = stack(band, [1.0] * len(batch), vertical=False, gap=m.gap)
+            for box, reading in zip(cells, batch, strict=True):
+                self._native_tile(canvas, style, box, reading)
+
+    @staticmethod
+    def _native_tile(canvas: Canvas, style: Style, box: Rect, r: Reading) -> None:
+        m = Metrics.of(canvas.width, canvas.height)
+        area = panel(canvas, style, box)
+        tone = style.signal(r.color) if r.color else style.text
+        if r.level != "none":
+            tone = style.tone(r.level)
+        if r.state != DataState.OK:
+            tone = style.muted
+        marker = {
+            DataState.WAITING: "Waiting",
+            DataState.STALE: "Stale",
+            DataState.ERROR: "Error",
+        }.get(r.state, "")
+        if r.state == DataState.OK and r.level in {"caution", "alert"}:
+            marker = r.level.title()
+        label = " · ".join(part for part in (r.label, marker, "SIM" if r.simulated else "") if part)
+        head, body = stack(area, [m.label_for(style), 1.0], gap=m.gap // 2)
+        draw_fitted(
+            canvas,
+            style,
+            head.x,
+            head.y + cap(head.height),
+            label.upper(),
+            width=head.width,
+            size=head.height,
+            weight="semibold",
+            color=tone if marker else style.muted,
+        )
+        if r.kind == "gauge" and r.fraction is not None:
+            body, bar = stack(body, [1.0, max(4, m.gap // 2)], gap=m.gap // 2)
+            canvas.rect(bar.x, bar.y, bar.width, bar.height, style.border)
+            filled = round(bar.width * max(0, min(1, r.fraction)))
+            if filled:
+                canvas.rect(bar.x, bar.y, filled, bar.height, tone, filled=True)
+        elif r.kind == "sparkline" and len(r.history) > 1:
+            body, chart = stack(body, [2.0, 1.0], gap=m.gap // 2)
+            line_chart(canvas, style, chart, r.history)
+        if r.kind == "text":
+            lettering(canvas, style, body, [r.text or "--"], limit=m.em * 2, color=tone)
+        else:
+            value = f"{r.text} {r.unit}".strip() if r.text is not None else "--"
+            big_number(
+                canvas, style, body, value, max_size=m.em * (3 if style.eink else 5), color=tone
+            )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         self._tz = ctx.preferences.timezone
         self._now = ctx.now
         if not self._pages:

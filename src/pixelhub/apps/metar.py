@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
 from pixelhub.providers.aviationweather import (
     ATTRIBUTION,
     ATTRIBUTION_URL,
@@ -34,7 +35,6 @@ from pixelhub.sdk import (
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     Cell,
     Column,
@@ -42,6 +42,7 @@ from pixelhub.sdk import (
     Freshness,
     Rect,
     RenderContext,
+    RenderProfile,
     Row,
     draw_data_notice,
     draw_frame,
@@ -50,6 +51,15 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
+from pixelhub.sdk.hires import Metrics, style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
+)
+from pixelhub.sdk.panels import HCol, grid, stack, value_tile
+from pixelhub.sdk.panels import table as native_table
 from pixelhub.sdk.screen import CAUTION, LABEL, STALE, TEXT, draw_ticker
 from pixelhub.sdk.widgets import MISSING, draw_compass, draw_rows, draw_table, page_index
 
@@ -183,8 +193,9 @@ class _Page:
     of: int = 1
 
 
-class MetarApp(AppPlugin[MetarConfig]):
+class MetarApp(RotatingPage[MetarConfig]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id="metar",
         name="Airport weather",
         description="Decoded METAR and TAF for your airports, with flight categories.",
@@ -297,7 +308,98 @@ class MetarApp(AppPlugin[MetarConfig]):
                 pages.extend(_Page(station, "taf", i, count) for i in range(count))
         return pages
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        m = Metrics.of(canvas.width, canvas.height)
+        if not self.config.stations:
+            body = draw_page(canvas, ctx, style, title="Airport weather")
+            draw_page_notice(
+                canvas, style, body, "Add airports", ["Choose ICAO codes in Applications"]
+            )
+            return
+        data = Freshness.of(self._reports, ctx.now)
+        snap = self._reports.snapshot if self._reports else None
+        reports = snap.value if snap else None
+        pages = self._pages(reports, canvas.height)
+        page = pages[self.page(ctx, self.config.page_seconds, len(pages))]
+        metar = reports.metar(page.station) if reports else None
+        taf = reports.taf(page.station) if reports and page.kind == "taf" else None
+        units = self.config.units or ctx.preferences.units
+        context = ""
+        if taf:
+            context = f"Issued {taf.issued:%d %b %H:%M}Z · {page.sub + 1}/{page.of}"
+        elif metar:
+            age = ctx.now - metar.observed
+            old = "OLD · " if age > OLD_OBSERVATION else ""
+            context = f"{old}{metar.observed:%d %b %H:%M}Z"
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=f"{page.station}  {page.kind.upper()}",
+            context=context,
+            footer="NOAA · Not for flight planning",
+            data=data,
+            updated=snap.fetched_at if snap else None,
+        )
+        if draw_page_data_notice(canvas, style, body, data):
+            return
+        if taf:
+            n = self._taf_rows(canvas.height)
+            periods = taf.periods[page.sub * n : (page.sub + 1) * n]
+            rows = []
+            for p in periods:
+                row = [f"{p.start:%H}-{p.end:%H}", change_text(p)]
+                if not m.tall:
+                    row.extend([visibility_text(p.visibility, units), p.weather or "--"])
+                row.append(p.category.value if p.category else "--")
+                rows.append(row)
+            cols = [HCol(1.0, title="UTC"), HCol(1.2, title="Change")]
+            if not m.tall:
+                cols.extend([HCol(1.2, title="Visibility"), HCol(1.0, title="Wx")])
+            cols.append(HCol(0.9, Align.RIGHT, "Cat"))
+            native_table(
+                canvas, style, body, cols, rows, size=m.em, row_height=(body.height - 2 * m.em) // n
+            )
+            return
+        if not metar:
+            draw_page_notice(canvas, style, body, "No report", ["No recent METAR for this station"])
+            return
+        category = metar.category.value if metar.category else MISSING
+        values = [
+            (
+                "Category · EST" if metar.category and metar.category_indicative else "Category",
+                category,
+            ),
+            (
+                "Wind",
+                wind_text(metar.wind_direction, metar.wind_variable, metar.wind_kt, metar.gust_kt),
+            ),
+            ("Visibility", visibility_text(metar.visibility, units)),
+            ("Cloud", clouds_text(metar)),
+            ("Temp / dew", temps_text(metar)),
+            ("Pressure", qnh_text(metar, units)),
+        ]
+        body, raw = stack(body, [1.0, m.em * (6 if m.tall else 2)], gap=m.gap)
+        boxes = grid(body, 1 if m.tall else 3, 6 if m.tall else 2, gap=m.gap)
+        for i, (box, (label, value)) in enumerate(zip(boxes, values, strict=True)):
+            tone = style.signal(category_color(metar.category)) if not i else style.text
+            value_tile(canvas, style, box, label, value, color=tone)
+        lettering(
+            canvas,
+            style,
+            raw,
+            [metar.raw or MISSING],
+            limit=m.em,
+            align=Align.LEFT,
+            color=style.muted,
+        )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         self._units = self.config.units or ctx.preferences.units
         if not self.config.stations:
             body = draw_frame(canvas, ctx, title="METAR", rule=CAUTION)

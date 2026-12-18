@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from pixelhub.apps.f1 import transport
+from pixelhub.apps.f1 import native, transport
 from pixelhub.apps.f1.config import F1Config, Screen
 from pixelhub.apps.f1.palette import STATUS_RULE, STATUS_TEXT, team_colour
 from pixelhub.apps.f1.race import CARD_SECONDS, RaceMoment, TrackStatus, crossed, moment
@@ -44,6 +44,7 @@ from pixelhub.apps.f1.season_screens import (
     zone_name,
 )
 from pixelhub.apps.f1.track import Outline, outline_for
+from pixelhub.apps.native import PROFILES, RotatingPage, paper_time
 from pixelhub.providers.f1 import jolpica, openf1
 from pixelhub.providers.f1.jolpica import JolpicaSeason, Season
 from pixelhub.providers.f1.openf1 import (
@@ -61,7 +62,6 @@ from pixelhub.sdk import (
     AppCategory,
     AppContext,
     AppManifest,
-    AppPlugin,
     Canvas,
     DataSubscription,
     Freshness,
@@ -69,11 +69,19 @@ from pixelhub.sdk import (
     Preferences,
     Rect,
     RenderContext,
+    RenderProfile,
     UpdateContext,
     draw_data_notice,
     draw_frame,
     draw_notice,
     frame_layout,
+)
+from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.page import (
+    apply_burn_in_shift,
+    draw_page,
+    draw_page_data_notice,
+    draw_page_notice,
 )
 from pixelhub.sdk.screen import ACCENT, CAUTION, LABEL
 from pixelhub.sdk.widgets import page_index
@@ -88,8 +96,9 @@ Page = tuple[Screen, int]
 """A screen name and its page within that screen."""
 
 
-class F1App(AppPlugin[F1Config]):
+class F1App(RotatingPage[F1Config]):
     manifest = AppManifest(
+        profiles=PROFILES,
         id=APP_ID,
         name="Formula 1 (unofficial)",
         description=(
@@ -359,7 +368,130 @@ class F1App(AppPlugin[F1Config]):
 
     # -- rendering -----------------------------------------------------------------------
 
+    def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
+        style = style_for(ctx)
+        problem = (self._live_problem or self._live_error()) if self.config.live_timing else None
+        if problem in ("NO LOGIN", "LOGIN REJECTED"):
+            body = draw_page(canvas, ctx, style, title="F1 live timing", context="Paid service")
+            draw_page_notice(
+                canvas,
+                style,
+                body,
+                problem,
+                ["Check the OpenF1 account in Settings and its subscription."],
+            )
+            return
+        live = self._live_rec(ctx.now)
+        if live or self._tr.state != "stopped":
+            self._native_race(canvas, ctx, live)
+            return
+        data = Freshness.of(self._season, ctx.now)
+        snap = self._season.snapshot if self._season else None
+        if not snap:
+            body = draw_page(canvas, ctx, style, title="F1 season", data=data)
+            draw_page_data_notice(canvas, style, body, data)
+            return
+        season = snap.value
+        pages = self._season_pages(season, ctx.now)
+        if not pages:
+            body = draw_page(
+                canvas, ctx, style, title=f"F1 {season.year}", data=data, updated=snap.fetched_at
+            )
+            draw_page_notice(canvas, style, body, "No scheduled sessions")
+            return
+        screen, page = pages[self.page(ctx, self.config.page_seconds, len(pages))]
+        nxt = next_session(season, ctx.now)
+        title, context, footer = self._season_frame(
+            screen, season, nxt, ctx.preferences, compact=False
+        )
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=title,
+            context=context,
+            footer=footer,
+            data=data,
+            updated=snap.fetched_at,
+        )
+        if nxt and screen in {"countdown", "map", "timetable"}:
+            native.weekend(canvas, ctx, body, nxt, screen)
+        else:
+            limit = self.config.standings_rows
+            if screen == "drivers":
+                rows = driver_rows(season, limit)
+            elif screen == "constructors":
+                rows = constructor_rows(season, limit)
+            elif season.last_result:
+                rows = result_rows(season.last_result)
+            else:
+                rows = []
+            native.standings(canvas, style, body, rows, screen, page=page)
+
+    def _native_race(self, canvas: Canvas, ctx: RenderContext, live: Recording | None) -> None:
+        style = style_for(ctx)
+        sub = self._live if live else self._session
+        data = Freshness.of(sub, ctx.now)
+        board = self._board(ctx.now)
+        if not board:
+            body = draw_page(canvas, ctx, style, title="F1 replay", data=data)
+            draw_page_data_notice(canvas, style, body, data)
+            return
+        rec, t = board
+        speed = 1.0 if live else self._tr.speed
+        now = moment(rec, t, card_window=CARD_SECONDS * speed)
+        outline = outline_for(circuit_key=rec.session.circuit_key)
+        mode = "LIVE" if live else self._mode_label(self._tr)
+        if not live and mode not in {"REPLAY", "PAUSED"}:
+            mode = f"REPLAY {mode}"
+        footer, _ = ticker(now, rec)
+        if not live and (wait := self._tr.starts_in(ctx.now)) > 0:
+            footer = f"Sync delay · data in {wait:.0f}s"
+        elif self._tr.pending:
+            footer = "Starting"
+        body = draw_page(
+            canvas,
+            ctx,
+            style,
+            title=rec.session.meeting_name
+            if style.eink and canvas.width < canvas.height
+            else short_name(rec.session.meeting_name),
+            context=f"{mode} {lap_text(now)}",
+            status=STATUS_RULE[now.status],
+            footer=footer,
+            data=data,
+            updated=sub.snapshot.fetched_at if sub and sub.snapshot else None,
+        )
+        if self.config.cards and now.card is not None:
+            native.race_card(canvas, style, body, now.card.text)
+            return
+        slots = self._race_slots(outline)
+        pages = board_pages(len(now.cars), top=self.config.rows == "top", compact=False)
+        # Keep every leaderboard page reachable even when the circuit interrupts.
+        cycle = slots * max(1, 2 * (pages - 1))
+        pos = self.page(ctx, self.config.page_seconds, len(cycle))
+        if cycle[pos] == "map" and outline:
+            cars = self._cars.snapshot.value if self._cars and self._cars.snapshot else None
+            if cars and cars.session_key != rec.session.session_key:
+                cars = None
+            native.circuit(canvas, style, body, outline, now=now, cars=cars)
+            return
+        index = board_page(cycle[:pos].count("board"), pages)
+        native.leaderboard(
+            canvas,
+            style,
+            body,
+            now,
+            index,
+            to_leader=self.config.gap == "leader",
+            started=now.t >= rec.start,
+        )
+
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if ctx.profile is not RenderProfile.MATRIX:
+            self._native(canvas, paper_time(ctx))
+            apply_burn_in_shift(canvas, ctx)
+            return
         compact = frame_layout(canvas.width, canvas.height).compact
         problem = self._live_problem or self._live_error() if self.config.live_timing else None
         if problem in ("NO LOGIN", "LOGIN REJECTED"):
