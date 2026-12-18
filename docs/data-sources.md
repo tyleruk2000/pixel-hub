@@ -893,3 +893,68 @@ cloud account, quota or data licence. PixelHub applies its management
 action limits and a ten-second interval per running app instance.
 Simulation never opens a socket. Verification used mocked UDP and
 deterministic rendering. No physical wake-up was attempted.
+
+### Hacker News top stories
+
+The [Feed ticker](feeds.md) uses the [official public Firebase v0
+API](https://github.com/HackerNews/API), checked 2026-12-18. No key or
+login is required. GET `https://hacker-news.firebaseio.com/v0/topstories.json`
+returns ranked IDs. GET `https://hacker-news.firebaseio.com/v0/item/{id}.json`
+returns each item. PixelHub keeps only story titles, never visits destination
+URLs, and shares a single snapshot. At most ten item requests follow each
+index request, two at a time, every ten minutes while in use. Responses are
+capped at 32 KiB for the index and 128 KiB per item. A refresh times out
+after 20 seconds. Retries start at one minute and back off.
+
+The API publishes no rate limit. The API repository's MIT licence does
+not relicense submitted content or linked articles. Respect the [Y Combinator
+terms](https://www.ycombinator.com/legal/#tou) and publisher rights. No site
+scraping. Verification used primary documentation, HTTP fixtures and local
+simulation. [OPML](https://2005.opml.org/spec2.html) import uses the local
+file only. The ordinary RSS/Atom source policy applies when using a feed.
+
+### Mountain conditions · summit estimates and Veneto avalanche bulletins
+
+Checked primary documentation and live anonymous requests on 18 December 2026.
+The Python clients validated 72 hourly records and eight English bulletin zones.
+Both providers poll every 30 minutes while subscribed and expire after one hour.
+See [Mountain conditions](mountains.md) for interpretation and safety limits.
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/en/docs).
+  `GET https://api.open-meteo.com/v1/forecast` with latitude, longitude, elevation,
+  `timeformat=unixtime`, `timezone=GMT`, `forecast_days=3` and hourly
+  `temperature_2m,freezing_level_height,wind_speed_10m,wind_gusts_10m,precipitation_probability`.
+  No key. [Free API terms](https://open-meteo.com/en/terms) cover non-commercial
+  use only, under 600 requests/min, 5,000/hour, 10,000/day and 300,000/month per IP.
+  CC BY 4.0. PixelHub converts units, evaluates complete hourly runs and calculates
+  [NWS wind chill](https://www.weather.gov/media/epz/wxcalc/windChill.pdf).
+- [AINEVA open data](https://bollettini-en.aineva.it/more/open-data) for Veneto.
+  `GET https://bollettini.aineva.it/albina_files/latest/IT-34_en_CAAMLv6.json`,
+  English CAAML v6, no key, no published numerical limit found. One shared
+  document for all selected zones. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  PixelHub summarises the maximum of the selected zone's active ratings.
+  Consult the [full bulletin](https://bollettini-en.aineva.it/) before travelling.
+
+## Space
+
+The [Space app](space.md) has three independent, keyless views.
+
+- **Launch Library 2** by [The Space Devs](https://thespacedevs.com/llapi).
+  `GET https://ll.thespacedevs.com/2.3.0/launches/upcoming/?format=json&mode=list&limit=5`.
+  The public tier allows 15 requests per hour without a key. PixelHub shares
+  a ten-minute schedule with a five-minute minimum between attempts.
+  [Terms](https://github.com/TheSpaceDevs/Tutorials/blob/main/faqs/faq_TSD.md)
+  allow using the data and sharing derived work. They discourage forwarding
+  unmodified data and welcome credit. No images or third-party artwork are
+  used. Verified on 2026-12-18 against [the API documentation](https://ll.thespacedevs.com/docs)
+  and five records from the requested development host `lldev.thespacedevs.com`.
+  The development data may be stale. Production launches were not polled for testing.
+- **NOAA SWPC OVATION**. `GET https://services.swpc.noaa.gov/json/ovation_aurora_latest.json`.
+  [Forecast description and grid](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast).
+  One global grid every ten minutes. No key, no published request quota,
+  public-domain US government data credited to NOAA SWPC. Read locally at
+  the nearest degree without sending a location. Checked 65,160 live grid
+  cells and both UTC timestamps on 2026-12-18.
+- **Solar activity** uses the same four NOAA SWPC products documented above
+  for HF conditions, with no extra polling when both apps are active.
+  All four live responses were parsed successfully on 2026-12-18.

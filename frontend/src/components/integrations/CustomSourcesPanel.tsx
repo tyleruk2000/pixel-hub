@@ -8,12 +8,13 @@ import { useNow } from "../../hooks/useNow";
 import { useResource } from "../../hooks/useResource";
 import { MAX_SOURCES, ago, curlExample, isPrivateHost, newSource, pushExample, removeAt, replaceAt, webhookUrl, errorText } from "../../lib/integrations";
 import { Button, CopyField, Field, Loading, Notice, Panel, Select, TextInput } from "../ui";
+import { OpmlImport } from "./OpmlImport";
 import { SwitchRow } from "./common";
 
 const KIND_NAMES: Readonly<Record<SourceKind, string>> = {
-  push: "Push key (a value, notifications, show now)",
-  webhook: "Webhook (others POST to PixelHub)",
-  http: "HTTP JSON (PixelHub fetches a URL)",
+  push: "Push key",
+  webhook: "Webhook",
+  http: "HTTP JSON",
   rss: "RSS or Atom feed",
   file: "Local file",
 };
@@ -155,12 +156,16 @@ function SourcesEditor({
           Add
         </Button>
       </form>
+      <OpmlImport sources={sources} onImport={(added) => {
+        setSources((list) => [...list, ...added]);
+        setMessage({ tone: "ok", text: `Added ${added.length} ${added.length === 1 ? "feed" : "feeds"} to your draft. Save sources to keep them.` });
+      }} />
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={save} busy={busy} disabled={!dirty}>
           Save sources
         </Button>
-        <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setSources(overview.sources.sources); setErrors({}); }}>
+        <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setSources(overview.sources.sources); setErrors({}); setMessage(null); }}>
           Revert
         </Button>
         <span className="ml-auto font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">{dirty ? "Unsaved changes" : "Saved"}</span>
@@ -194,7 +199,7 @@ function SourceCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink">{source.name}</p>
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-faint">
+          <p className="font-mono text-[10.5px] tracking-[0.12em] text-ink-faint">
             {source.kind} · id {source.id}
           </p>
         </div>

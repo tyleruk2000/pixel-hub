@@ -23,7 +23,9 @@ from pixelhub.apps.meshcore import MeshCoreApp
 from pixelhub.apps.meshtastic import MeshtasticApp
 from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
+from pixelhub.apps.mountains import MountainsApp
 from pixelhub.apps.satellites import SatellitesApp
+from pixelhub.apps.space import SpaceApp
 from pixelhub.apps.sun_moon import SunMoonApp
 from pixelhub.apps.testpattern import TestPatternApp
 from pixelhub.apps.tfl import TflApp
@@ -54,6 +56,8 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     FeedApp,
     AIUsageApp,
     MarketsApp,
+    SpaceApp,
+    MountainsApp,
     WakeApp,
     EnergyApp,
     InfrastructureApp,

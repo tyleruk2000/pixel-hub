@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
 from pixelhub.apps.tiles_screens import wrap
+from pixelhub.providers.hacker_news import HackerNews
 from pixelhub.sdk import (
     Align,
     AppCategory,
@@ -54,6 +55,12 @@ SEPARATOR = "   •   "
 class FeedConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    hacker_news: bool = Field(
+        default=False,
+        title="Hacker News",
+        description="Use the public top stories instead of the custom source and expression. "
+        "Up to 10 headlines, refreshed every 10 minutes.",
+    )
     source: str = Field(
         default="",
         max_length=32,
@@ -109,7 +116,7 @@ class FeedApp(RotatingPage[FeedConfig]):
         profiles=PROFILES,
         id="feed",
         name="Feed ticker",
-        description="Headlines from an RSS or Atom feed, or text from your own source, "
+        description="Hacker News, RSS or Atom headlines, or text from your own source, "
         "page by page or as a scrolling ticker.",
         icon="feed",
         icon_art=(
@@ -127,7 +134,7 @@ class FeedApp(RotatingPage[FeedConfig]):
         min_width=64,
         min_height=32,
         frame_interval=0.1,
-        required_providers=(CUSTOM_RSS, CUSTOM_HTTP, CUSTOM_FILE, WEBHOOK),
+        required_providers=(CUSTOM_RSS, CUSTOM_HTTP, CUSTOM_FILE, WEBHOOK, HackerNews.id),
     )
     Config = FeedConfig
 
@@ -138,6 +145,9 @@ class FeedApp(RotatingPage[FeedConfig]):
 
     async def start(self, ctx: AppContext) -> None:
         self._error = None
+        if self.config.hacker_news:
+            self._feed = ctx.subscribe(HackerNews())
+            return
         if not self.config.source:
             return
         try:
@@ -153,12 +163,21 @@ class FeedApp(RotatingPage[FeedConfig]):
     def _items(self) -> tuple[str, list[str]]:
         snapshot = self._feed.snapshot if self._feed is not None else None
         if snapshot is None:
-            return "", []
-        return headlines(snapshot.value, self.config.expression, self.config.max_items)
+            return ("Hacker News" if self.config.hacker_news else ""), []
+        expression = "" if self.config.hacker_news else self.config.expression
+        return headlines(snapshot.value, expression, self.config.max_items)
 
     def state(self) -> dict[str, Any]:
         title, items = self._items()
-        return {"title": self.config.label or title, "items": items, "mode": self.config.mode}
+        snap = self._feed.snapshot if self._feed else None
+        return {
+            "title": self.config.label or title,
+            "items": items,
+            "mode": self.config.mode,
+            "simulated": bool(snap and snap.simulated),
+            "stale": bool(self._feed and self._feed.status().stale),
+            "fetched_at": snap.fetched_at.isoformat() if snap else None,
+        }
 
     def _native(self, canvas: Canvas, ctx: RenderContext) -> None:
         style = style_for(ctx)
@@ -176,7 +195,7 @@ class FeedApp(RotatingPage[FeedConfig]):
             data=data,
             updated=snap.fetched_at if snap else None,
         )
-        if not self.config.source or self._error:
+        if self._feed is None:
             draw_page_notice(
                 canvas,
                 style,
@@ -210,7 +229,7 @@ class FeedApp(RotatingPage[FeedConfig]):
             self._native(canvas, paper_time(ctx))
             apply_burn_in_shift(canvas, ctx)
             return
-        if not self.config.source or self._error:
+        if self._feed is None:
             body = draw_frame(canvas, ctx, title="FEED", rule=CAUTION)
             detail = ["CHOOSE A SOURCE", "IN THE WEB UI"] if not self._error else ["SOURCE MISSING"]
             draw_notice(canvas, body, "NO FEED", detail)

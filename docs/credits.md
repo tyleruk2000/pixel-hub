@@ -68,3 +68,11 @@ the project's licence:
   upright packing), the editor and every widget were written from scratch in
   TypeScript for PixelHub; no PhoneBox code was ported.
 
+
+## Mountain forecasts
+
+[Open-Meteo](https://open-meteo.com/) provides forecast data and
+[AINEVA](https://bollettini-en.aineva.it/more/open-data) provides regional
+avalanche ratings under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+PixelHub converts units, calculates wind chill and summarises active ratings.
+See [data sources](data-sources.md) for terms and update intervals.
