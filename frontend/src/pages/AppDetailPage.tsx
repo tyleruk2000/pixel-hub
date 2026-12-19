@@ -113,7 +113,7 @@ function AppDetail({
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
-    const { config, errors: local } = buildConfig(specs, values);
+    const { config, errors: local } = buildConfig(specs, values, loaded);
     setErrors(local);
     if (Object.keys(local).length) {
       setMessage({ tone: "error", text: "Correct the highlighted fields." });

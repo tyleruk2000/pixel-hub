@@ -124,3 +124,35 @@ test("a selected display stays identifiable while finding apps and opening layou
   await page.goto("/dashboards");
   await expect(page.getByRole("button", { name: /^Aviation/ }).locator("svg path").first()).toBeVisible();
 });
+
+test("transit feed controls follow source and display selection", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.request.put("/api/settings/data", { data: { simulate: true } });
+  await page.goto("/apps/gtfs");
+  const source = page.getByLabel("Source", { exact: true });
+  const stop = page.getByLabel("Stop ID", { exact: true });
+  const url = page.getByLabel("Custom TripUpdates URL", { exact: true });
+  await expect(source.locator("option:checked")).toHaveText("Demo");
+  await expect(stop).toHaveCount(0);
+  await source.selectOption({ label: "Custom" });
+  await url.fill("https://example.invalid/trips.pb");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved and applied.")).toBeVisible();
+  const response = await page.request.post("/api/targets/virtual", { data: { profile: "eink-792x272", name: "Bus stop" } });
+  const id = (await response.json() as { id: string }).id;
+  await page.goto(`/apps/gtfs?screen=${id}`);
+  await expect(page.getByRole("combobox", { name: "Selected screen" })).toHaveValue(id);
+  await expect(url).toHaveValue("https://example.invalid/trips.pb");
+  await source.selectOption({ label: "MassDOT" });
+  await expect(url).toHaveCount(0);
+  await stop.fill("5848");
+  await page.getByRole("button", { name: "Save for this display" }).click();
+  await expect(page.getByText("Saved for this display only.")).toBeVisible();
+  await page.reload();
+  await expect(stop).toHaveValue("5848");
+  await source.selectOption({ label: "Custom" });
+  await expect(url).toHaveValue("https://example.invalid/trips.pb");
+  const shared = await page.request.get("/api/apps/gtfs");
+  expect(await shared.json()).toMatchObject({ config: { source: "Custom", stop_id: "70076" } });
+});

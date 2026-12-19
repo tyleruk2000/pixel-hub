@@ -21,6 +21,8 @@ export interface EnumOption {
 }
 
 export interface FieldSpec {
+  /** Enum choices of the source field for which this input is active. */
+  readonly sources?: readonly string[];
   readonly name: string;
   readonly label: string;
   readonly description: string | undefined;
@@ -141,7 +143,10 @@ export function describeSchema(root: JsonObject): FieldSpec[] {
     if (!isSchema(raw)) return [];
     const { inner, nullable } = unwrapNullable(resolve(raw, root), root);
     const kind = kindOf(inner, root);
+    const sources = inner["x-sources"];
     const spec: FieldSpec = {
+      ...(Array.isArray(sources) && sources.length && sources.every((v) => typeof v === "string")
+        ? { sources: sources.map((v: string) => JSON.stringify(v)) } : {}),
       name,
       label: str(raw.title) ?? str(inner.title) ?? humanise(name),
       description: str(raw.description) ?? str(inner.description),
@@ -255,12 +260,16 @@ export interface BuildResult {
   readonly errors: Readonly<Record<string, string>>;
 }
 
+export function activeField(spec: FieldSpec, values: FormValues): boolean {
+  return !spec.sources || typeof values.source !== "string" || spec.sources.includes(values.source);
+}
+
 /** Collect a config object from form values; `errors` is empty when it can be sent. */
-export function buildConfig(specs: readonly FieldSpec[], values: FormValues): BuildResult {
+export function buildConfig(specs: readonly FieldSpec[], values: FormValues, loaded: FormValues = values): BuildResult {
   const config: Record<string, JsonValue> = {};
   const errors: Record<string, string> = {};
   for (const spec of specs) {
-    const raw = values[spec.name];
+    const raw = (activeField(spec, values) ? values : loaded)[spec.name];
     if (raw === undefined) continue;
     const parsed = parseField(spec, raw);
     if (parsed.ok) config[spec.name] = parsed.value;

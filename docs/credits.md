@@ -11,6 +11,15 @@ What PixelHub draws with, where it came from, and under which licence.
 | World vector basemap (`basemap_110m.bin` 31 KiB, `basemap_50m.bin` 180 KiB) | `src/pixelhub/sdk/data/` | [Natural Earth](https://www.naturalearthdata.com/) 1:110m and 1:50m countries, coastlines, land boundaries, lakes, lake islands and populated places from [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson), retrieved 2026-12-18. `scripts/build_basemap.py` simplifies, quantises and compresses the geometry | [Public domain](https://www.naturalearthdata.com/about/terms-of-use/), checked 2026-12-18 |
 | World land mask (124×46, 62×24) | `src/pixelhub/apps/world_map.py` | Rasterised by PixelHub from Natural Earth 1:50m land polygons | Public domain |
 
+## Transit data and software
+
+The optional Boston departures preset uses data from MassDOT under the
+[developer licence](https://www.mass.gov/doc/developers-license-agreement-11132009/download).
+The [GTFS Realtime Python bindings](https://github.com/MobilityData/gtfs-realtime-bindings)
+use Apache-2.0 and [Protocol Buffers](https://github.com/protocolbuffers/protobuf)
+uses BSD-3-Clause. Both are installed dependencies. The bus icon and
+departure boards are original PixelHub artwork.
+
 ## PixelHub's own artwork
 
 These are drawn in this repository from Pillow primitives and are covered by

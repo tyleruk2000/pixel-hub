@@ -665,6 +665,70 @@ you could reach the platform. With *notify*, each cancelled or delayed (≥ *del
 minutes*) service on the board raises one `rail.cancelled` / `rail.delayed` event
 (dedupe key `rail:<CRS>:<serviceID>:<kind>`). Times are UK local (Europe/London).
 
+## GTFS Realtime transit departures
+
+**Transit departures** is independent of UK rail and TfL. In **Applications →
+Transit departures**, leave **Source** on **Demo** for an offline SIM board.
+Select the screen in the header first to give it a separate stop. Two screens
+can use different platforms while sharing one live download.
+
+- **MassDOT** uses public Boston data. Stop ID `70076` is Park Street toward
+  Alewife. For a bus example, `7922` is Arlington Heights Busway. Use the
+  exact boarding stop ID in `stops.txt`, including leading zeros. A station
+  containing several platforms may have no predictions of its own.
+- **Custom** takes an operator's public HTTPS **TripUpdates** protobuf URL
+  and optionally a matching static GTFS ZIP URL. Use a short provider
+  credit and confirm the operator permits these displays and polling
+  intervals. The feed must be directly accessible, without redirects,
+  authentication, query strings or private network access. Only use
+  public URLs. These settings are included in settings backups.
+- An optional name overrides the timetable name. Without a ZIP, set the
+  agency time zone explicitly. It defaults to UTC. Only explicit stop IDs
+  and absolute departure predictions are usable without a timetable.
+  Route IDs are shown when no route name is known.
+
+### Endpoints, access and terms
+
+| Source | Request | Access and refresh |
+| --- | --- | --- |
+| [MassDOT TripUpdates](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs-realtime.md) | GET `https://cdn.mbta.com/realtime/TripUpdates.pb` | Public, no key. PixelHub requests every 30 seconds while subscribed, up to 4 MiB decoded and 25,000 entities per response. |
+| [MassDOT schedule](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md) | GET `https://cdn.mbta.com/MBTA_GTFS.zip` | Public, no key. Once daily while subscribed per timetable URL and stop, including after an uncached start. Maximum 48 MiB compressed, 300 MiB expanded and 25,000 calls at the stop. |
+
+The linked feed documentation gives no numeric CDN quota. These are
+PixelHub limits. Check the [MassDOT developer licence](https://www.mass.gov/doc/developers-license-agreement-11132009/download)
+before using the preset. Credit MassDOT, preserve the meaning of the data
+and avoid marks, logos and any suggestion of endorsement. The provider
+can change or withdraw the feeds. No transit data is bundled with PixelHub.
+
+### Reading the display
+
+The app reads [GTFS Realtime 2.0](https://gtfs.org/documentation/realtime/reference/)
+full snapshots and matches calls against the
+[static schedule](https://gtfs.org/documentation/schedule/reference/).
+Only individually reported departures are shown. The app does not build a
+complete day timetable, infer downstream delays, or substitute an arrival
+for a departure. The optional schedule supplies route names, destinations,
+the agency time zone, stop sequences and service dates for interpreting
+delays. It supports regular boarding stops and after-midnight service
+times. Frequency-based trips require an absolute prediction.
+
+- **EST** marks a predicted local departure time. **--** means there is no
+  usable prediction. A cancellation can be matched from the timetable
+  even when the operator sends no stop updates. Skipped and cancelled
+  calls never show a boarding time.
+- Predictions clear when the feed is more than two minutes old. A feed
+  clock over two minutes ahead is treated as an error. A stop with no
+  current updates can show no departures even when services are scheduled.
+- **SIM** marks the offline demo and provider simulations. The dashboard
+  state includes stop, time zone, freshness, attribution and individual
+  departures. It omits feed URLs.
+
+Verification on 18 December 2026 used public MassDOT downloads and
+matched a TripUpdates prediction to the static timetable for stop `7922`.
+Both requests succeeded through PixelHub's guarded HTTP transport.
+The two-display sharing test used simulated providers. Screens were
+inspected in software. No physical transit panel was tested.
+
 ## TfL status and arrivals
 
 - `GET https://api.tfl.gov.uk/Line/Mode/tube,dlr,overground,elizabeth-line/Status`

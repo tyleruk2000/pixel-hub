@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JsonObject } from "../api/types";
-import { buildConfig, describeSchema, isDirty, parseField, swatchHex, toFormValues } from "./schemaForm";
+import { activeField, buildConfig, describeSchema, isDirty, parseField, swatchHex, toFormValues } from "./schemaForm";
 
 /** Abridged from the clock and test pattern apps' real Pydantic schemas. */
 const SCHEMA: JsonObject = {
@@ -136,5 +136,24 @@ describe("list fields", () => {
     expect(parseField(stations, "A,B,C,D")).toEqual({ ok: false, error: "At most 3 items." });
     expect(parseField(bands, "17-15,80-40,nonsense")).toEqual({ ok: true, value: ["80-40", "17-15"] });
     expect(parseField(bands, "")).toEqual({ ok: false, error: "Choose at least one." });
+  });
+});
+
+describe("provider settings", () => {
+  const fields = describeSchema({properties: {
+    source: {type: "string", enum: ["Demo", "MassDOT", "Custom"]},
+    stop: {type: "string", "x-sources": ["MassDOT", "Custom"]},
+    url: {type: "string", "x-sources": ["Custom"]},
+  }});
+  const saved = toFormValues(fields, {source:"Custom", stop:"70076", url:"https://example.org/trips"});
+  it("shows only the inputs relevant to this source", () => {
+    const visible = (source: string) => fields.filter((spec) => activeField(spec, {source: JSON.stringify(source)})).map((spec) => spec.name);
+    expect(visible("Demo")).toEqual(["source"]);
+    expect(visible("MassDOT")).toEqual(["source", "stop"]);
+    expect(visible("Custom")).toEqual(["source", "stop", "url"]);
+  });
+  it("keeps saved options instead of sending drafts for hidden fields", () => {
+    const form = {...saved, source: JSON.stringify("MassDOT"), stop:"5848", url:"unfinished"};
+    expect(buildConfig(fields, form, saved).config).toEqual({source:"MassDOT",stop:"5848",url:"https://example.org/trips"});
   });
 });

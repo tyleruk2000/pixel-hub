@@ -4,6 +4,8 @@
 
 ### Added
 
+- Transit departures with an offline demo, public MassDOT predictions and custom GTFS Realtime feeds. Each display can follow its own stop.
+
 - Search in Applications, display shape and selection cues in Devices, illustrated dashboard layouts and a shorter data-source summary.
 - Local music, fitness summaries, radio activity, Forza, infrastructure, uptime, energy, Wake-on-LAN, markets, feeds, mountains and space displays.
 - Experimental LilyGO AMOLED and SSD1306 builds, a local USB installer, offline signed manifest checks and a plugin template.
@@ -26,6 +28,8 @@
 - Plugin SDK support for provider subscriptions, MQTT topic streams, actions and buffered per-app storage.
 
 ### Fixed
+
+- Portrait iRacing displays now keep the full speed and timing labels visible. Missing driver and gap data no longer stop rendering or suggest the driver is leading.
 
 - Waiting and failed feeds keep their update time unknown until data arrives. Shared display notices keep provider exceptions private.
 - Portrait flight details, forecast labels, daylight hours and compact paper readings now have more space. Rail and race setup instructions fit small LED screens.

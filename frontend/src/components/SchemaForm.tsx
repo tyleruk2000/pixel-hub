@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { swatchHex, type FieldSpec, type FormValue, type FormValues } from "../lib/schemaForm";
+import { activeField, swatchHex, type FieldSpec, type FormValue, type FormValues } from "../lib/schemaForm";
 import { timeZones } from "../lib/timezones";
 import { inputClass } from "./styles";
 import { Field, Select, TextInput, Toggle } from "./ui";
@@ -28,8 +28,9 @@ function hintFor(spec: FieldSpec): string | undefined {
 export function SchemaForm({ idPrefix, specs, values, errors, onChange, disabled = false }: SchemaFormProps) {
   const zones = useMemo(() => timeZones(), []);
   // Switches read best as one column of toggles after the inputs.
-  const inputs = specs.filter((spec) => spec.kind !== "boolean");
-  const switches = specs.filter((spec) => spec.kind === "boolean");
+  const active = specs.filter((spec) => activeField(spec, values));
+  const inputs = active.filter((spec) => spec.kind !== "boolean");
+  const switches = active.filter((spec) => spec.kind === "boolean");
   return (
     <div className="flex flex-col gap-5">
       {inputs.length > 0 && <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">{inputs.map(renderField)}</div>}

@@ -17,6 +17,7 @@ from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.fitness import FitnessApp
 from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.forza import ForzaApp
+from pixelhub.apps.gtfs import GtfsApp
 from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.infrastructure import InfrastructureApp
 from pixelhub.apps.iracing import IRacingApp
@@ -80,6 +81,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     MeshCoreApp,
     UkRailApp,
     TflApp,
+    GtfsApp,
     F1App,
     IRacingApp,
     FlightSimApp,

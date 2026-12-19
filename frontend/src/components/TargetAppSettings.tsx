@@ -75,7 +75,7 @@ function ConfigForm({ target, app, saved, message, setMessage, onSaved }: {
   };
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
-    const result = buildConfig(specs, values);
+    const result = buildConfig(specs, values, loaded);
     setErrors(result.errors);
     if (Object.keys(result.errors).length) return;
     setBusy(true);

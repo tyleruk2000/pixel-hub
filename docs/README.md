@@ -39,6 +39,7 @@ Windows, an app list and the current hardware status.
 - [Meshtastic gateway](meshtastic-gateway.md) describes the optional external JSON bridge.
 - [Radio activity](radio-activity.md) covers FT8, WSPR and spot feeds.
 - [Progress rings](progress-rings.md) explains ranges and missing readings on tiles.
+- [Transit departures](data-sources.md#gtfs-realtime-transit-departures) covers MassDOT and custom GTFS stops.
 - [Now playing](music.md) covers local media players and owner-supplied artwork.
 - [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.

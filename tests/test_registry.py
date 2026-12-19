@@ -85,6 +85,7 @@ def test_builtins() -> None:
         "meshcore",
         "uk_rail",
         "tfl",
+        "gtfs",
         "f1",
         "iracing",
         "flightsim",
