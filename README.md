@@ -41,7 +41,7 @@ See the [changelog](CHANGELOG.md) for changes and
 | Radio and space | [Space](docs/space.md), HF conditions, [Radio activity](docs/radio-activity.md), Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals, [GTFS Realtime transit departures](docs/data-sources.md#gtfs-realtime-transit-departures) |
 | Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
-| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [Feeds](docs/feeds.md), Animations, Test pattern |
+| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits
 and attribution are recorded in the [data source guide](docs/data-sources.md).

@@ -5,12 +5,12 @@ name in the header."""
 from __future__ import annotations
 
 import re
+import textwrap
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
-from pixelhub.apps.tiles_screens import wrap
 from pixelhub.providers.hacker_news import HackerNews
 from pixelhub.sdk import (
     Align,
@@ -75,7 +75,7 @@ class FeedConfig(BaseModel):
         description="For non-feed sources: which text to show (e.g. 'message')",
     )
     mode: Literal["paged", "scroll"] = "paged"
-    page_seconds: int = Field(default=8, ge=3, le=120, description="Seconds per headline")
+    page_seconds: int = Field(default=8, ge=3, le=120, description="Seconds per page")
     max_items: int = Field(default=10, ge=1, le=MAX_ITEMS)
 
     @field_validator("source")
@@ -111,11 +111,20 @@ def headlines(value: JsonValue, expression: str, limit: int) -> tuple[str, list[
     return "", [text] if text else []
 
 
+def _matrix_pages(items: list[str], columns: int, rows: int) -> list[list[str]]:
+    """Keep each headline separate, continuing long ones over as many pages as needed."""
+    pages: list[list[str]] = []
+    for item in items:
+        lines = textwrap.wrap(" ".join(item.upper().split()), columns, break_on_hyphens=False)
+        pages.extend(lines[i : i + rows] for i in range(0, len(lines), rows))
+    return pages or [["--"]]
+
+
 class FeedApp(RotatingPage[FeedConfig]):
     manifest = AppManifest(
         profiles=PROFILES,
         id="feed",
-        name="Feed ticker",
+        name="News & feed ticker",
         description="Hacker News, RSS or Atom headlines, or text from your own source, "
         "page by page or as a scrolling ticker.",
         icon="feed",
@@ -245,12 +254,15 @@ class FeedApp(RotatingPage[FeedConfig]):
         if self.config.mode == "scroll":
             self._scroll(canvas, ctx, label, items, data)
             return
-        index = page_index(ctx.now, self.config.page_seconds, len(items))
-        body = draw_frame(canvas, ctx, title=label, context=f"{index + 1}/{len(items)}", data=data)
-        compact = frame_layout(canvas.width, canvas.height).compact
-        font = load_font("4x6" if compact else "5x8")
-        lines = max(1, body.height // (font.line_height + 1))
-        wrapped = wrap(items[index].upper(), font, body.width, lines)
+        layout = frame_layout(canvas.width, canvas.height)
+        font = load_font("4x6" if layout.compact else "5x8")
+        # Both matrix fonts have fixed advances, including fallback glyphs.
+        columns = max(1, layout.body.width // font.text_width("M"))
+        rows = max(1, layout.body.height // (font.line_height + 1))
+        pages = _matrix_pages(items, columns, rows)
+        index = page_index(ctx.now, self.config.page_seconds, len(pages))
+        body = draw_frame(canvas, ctx, title=label, context=f"{index + 1}/{len(pages)}", data=data)
+        wrapped = pages[index]
         y = body.y + max(0, (body.height - len(wrapped) * (font.line_height + 1)) // 2)
         for line in wrapped:
             canvas.text(body.x, y, line, font, TEXT)

@@ -10,6 +10,7 @@ import { Attribution, ProviderList, SimBadge } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
 import { TilesEditor } from "../components/integrations/TilesEditor";
 import { MatrixPreview } from "../components/MatrixPreview";
+import { NewsFeedPicker } from "../components/NewsFeedPicker";
 import { SchemaForm } from "../components/SchemaForm";
 import { Button, Loading, Notice, Panel, StatusTag, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
@@ -216,6 +217,7 @@ function AppDetail({
             <p className="text-sm text-ink-faint">This app has no settings.</p>
           ) : (
             <form onSubmit={save} noValidate className="flex flex-col gap-5">
+              {app.id === "feed" && <NewsFeedPicker values={values} onChange={change} disabled={saving} />}
               <SchemaForm idPrefix={`cfg-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={saving} />
               {message && <Notice tone={message.tone}>{message.text}</Notice>}
               <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t border-hairline bg-panel-900 px-4 py-3 lg:bottom-0">

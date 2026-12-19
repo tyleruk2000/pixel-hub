@@ -4,6 +4,7 @@
 
 ### Added
 
+- News & feed ticker lets each display pick a saved RSS or Atom feed by name. Long headlines continue across LED pages.
 - Transit departures with an offline demo, public MassDOT predictions and custom GTFS Realtime feeds. Each display can follow its own stop.
 
 - Search in Applications, display shape and selection cues in Devices, illustrated dashboard layouts and a shorter data-source summary.

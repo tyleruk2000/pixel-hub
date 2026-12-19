@@ -8,6 +8,7 @@ import { useApi } from "../hooks/useApi";
 import { useResource } from "../hooks/useResource";
 import { buildConfig, describeSchema, isDirty, toFormValues, type FormValue } from "../lib/schemaForm";
 import { SchemaForm } from "./SchemaForm";
+import { NewsFeedPicker } from "./NewsFeedPicker";
 import { Button, Field, Loading, Notice, Panel, Select } from "./ui";
 
 type Message = { tone: "ok" | "error"; text: string } | null;
@@ -67,6 +68,11 @@ function ConfigForm({ target, app, saved, message, setMessage, onSaved }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const dirty = isDirty(loaded, values);
+  const change = (name: string, value: FormValue) => {
+    setValues((current) => ({ ...current, [name]: value }));
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== name)));
+    setMessage(null);
+  };
   useUnsavedChanges(dirty);
   const failed = (error: unknown) => {
     setBusy(false);
@@ -98,7 +104,8 @@ function ConfigForm({ target, app, saved, message, setMessage, onSaved }: {
     <form className="mt-4 flex flex-col gap-4" onSubmit={save}>
       <p className="font-mono text-xs text-amber">{saved.inherited ? "Using shared settings" : `Custom settings for ${target.name}`}</p>
       <p className="text-xs text-ink-faint">{saved.inherited ? "Changes below create a separate configuration for this display when you save." : "These values stay independent of the main display’s defaults. Use shared settings to remove this custom configuration."}</p>
-      {specs.length > 0 ? <SchemaForm idPrefix={`target-${target.id}-${app.id}`} specs={specs} values={values} errors={errors} onChange={(name, value) => { setValues((current) => ({ ...current, [name]: value })); setMessage(null); }} disabled={busy} /> : <p className="text-sm text-ink-faint">This app has no configurable settings.</p>}
+      {app.id === "feed" && <NewsFeedPicker values={values} onChange={change} disabled={busy} />}
+      {specs.length > 0 ? <SchemaForm idPrefix={`target-${target.id}-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={busy} /> : <p className="text-sm text-ink-faint">This app has no configurable settings.</p>}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" busy={busy} disabled={!saved.inherited && !dirty}>Save for this display</Button>

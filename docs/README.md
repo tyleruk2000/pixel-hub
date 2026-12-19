@@ -31,7 +31,7 @@ Windows, an app list and the current hardware status.
 - [Energy](energy.md) covers Home Assistant and Victron readings.
 - [Uptime and infrastructure](infrastructure.md) covers service checks, local metrics and read-only integrations.
 - [Wake-on-LAN](wake.md) describes manual requests and their limits.
-- [Feeds](feeds.md) covers RSS, Atom, OPML and Hacker News.
+- [News & feed ticker](feeds.md) covers RSS, Atom, OPML and Hacker News.
 - [Mountain conditions](mountains.md) covers weather windows and regional warnings.
 - [Space](space.md) covers launches, aurora forecasts and solar activity.
 - [Fitness](fitness.md) covers local activity imports, weekly goals and race countdowns.

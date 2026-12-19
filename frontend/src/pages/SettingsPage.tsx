@@ -22,6 +22,7 @@ export function SettingsPage() {
   const system = useResource<SystemInfo>(() => api.system(), "system", 30000);
   const health = useResource<Health>(() => api.health(), "health", 30000);
   const credentialsFirst = window.location.hash === "#credentials";
+  const sourcesFirst = window.location.hash === "#sources";
 
   useEffect(() => {
     document.title = "Settings · PixelHub";
@@ -33,6 +34,7 @@ export function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           {credentialsFirst && <SecretsPanel />}
+          {sourcesFirst && <CustomSourcesPanel />}
           <Panel title="Location, time & units">
             {general.resource.data ? (
               <GeneralForm initial={general.resource.data} onSaved={general.set} />
@@ -45,7 +47,7 @@ export function SettingsPage() {
           <DataSourcesPanel />
           <MqttPanel />
           <HomeAssistantPanel />
-          <CustomSourcesPanel />
+          {!sourcesFirst && <CustomSourcesPanel />}
           {!credentialsFirst && <SecretsPanel />}
           <BackupPanel onRestored={general.reload} />
         </div>

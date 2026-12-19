@@ -14,6 +14,7 @@ test("a webhook source feeds a dashboard tile", async ({ page }) => {
   await expect(remember).not.toBeChecked();
   await remember.click();
   await sources.getByRole("button", { name: "Save sources" }).click();
+  await expect(sources.getByText("Saved and applied.")).toBeVisible();
   const url = await sources.getByRole("textbox", { name: "E2E meter webhook URL" }).inputValue();
   expect(url).toMatch(/\/api\/hooks\/e2e-meter\?token=/);
 

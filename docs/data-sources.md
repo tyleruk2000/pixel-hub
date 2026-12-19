@@ -26,7 +26,7 @@ relying on them commercially. PixelHub sends a generic `User-Agent`
 | [TfL Unified API](https://api-portal.tfl.gov.uk/) `api.tfl.gov.uk/Line/Mode/{modes}/Status`, `/StopPoint/{id}/Arrivals` | TfL status and arrivals (`tfl-status`, `tfl-arrivals`) | None; optional free `app_key` (`tfl_app_key`, query parameter) | Free | Anonymous **50 requests/min**; with a free key (product "500 Requests per min") 500/min; `429` when over (TfL tech forum) | Transport Data Service terms (OGL v2.0 based): show **"Powered by TfL Open Data"**; OS-derived data: "Contains OS data © Crown copyright and database rights"; do not use TfL logos or imply endorsement | 2026-11-29 (live: recorded responses; terms pages behind a bot check, see below) | Status every 2 min (one request for all modes), arrivals every 30 s per stop; responses carry `cache-control: max-age=30` |
 | Your MQTT broker (or the bundled one) | Dashboard tiles (`mqtt`) | Broker username and password (`mqtt.password`) | Your hardware | Push; the client reconnects with 1–60 s backoff | Your own data | 2026-11-29 (against the bundled amqtt broker; no third-party broker) | See [mqtt.md](mqtt.md). Victron Venus OS topics and keepalive follow the dbus-flashmq README; **no Victron hardware was available** |
 | [Home Assistant](https://developers.home-assistant.io/) WebSocket and REST API on your LAN | Dashboard tiles (`homeassistant`) | Long-lived access token (`homeassistant.token`) | Your hardware | Push (`subscribe_entities`), ping every 30 s; REST polling every 30 s as a fallback | Your own data | 2026-11-29 (protocol from the developer docs; **tested against a fake server only**) | Through the SSRF guard with the explicit LAN opt-in. See [mqtt.md](mqtt.md) |
-| Custom HTTP JSON, RSS/Atom, webhooks, push keys, local files | Dashboard tiles, Feed ticker (`custom-http`, `custom-rss`, `webhook`, `push`, `custom-file`) | Optional header credentials; per-webhook and per-push-key token | Whatever the source charges | Minimum intervals: HTTP 30 s, RSS 5 min, files 5 s; webhooks and push keys burst 10 then 1 per 2 s | Owner's responsibility: check each feed's terms and attribution | 2026-11-29 | See [custom-sources.md](custom-sources.md) |
+| Custom HTTP JSON, RSS/Atom, webhooks, push keys, local files | Dashboard tiles, News & feed ticker (`custom-http`, `custom-rss`, `webhook`, `push`, `custom-file`) | Optional header credentials; per-webhook and per-push-key token | Whatever the source charges | Minimum intervals: HTTP 30 s, RSS 5 min, files 5 s; webhooks and push keys burst 10 then 1 per 2 s | Owner's responsibility: check each feed's terms and attribution | 2026-11-29 | See [custom-sources.md](custom-sources.md) |
 | [APRS-IS](https://www.aprs-is.net/) Tier 2 servers `rotate.aprs2.net:14580` (TCP, user-defined filter port) | APRS (`aprs-is`) | Your callsign as login with passcode **-1** (documented receive-only login; the connection is "unverified" and can never send) | Free, volunteer-run | No published rate; aprs2.net asks clients to use filtered port 14580 and **not** near-full-feed filters. PixelHub: range filter capped at 300 km, reconnect backoff 30 s doubling to 10 min | APRS® is a registered trademark of TAPR; packets are public amateur radio transmissions. Credit APRS-IS | 2026-11-29 (docs only: **TCP to APRS-IS was blocked from the verification environment**; tested against the spec's example packets and fake sockets) | **Receive-only**: one login line, nothing else is ever written. See [radio.md](radio.md#aprs) |
 | Your TNC: Direwolf (or any KISS-over-TCP TNC) on your LAN | APRS (`aprs-kiss`) | None | Your hardware | Push | Your own reception | 2026-11-29 (KISS and AX.25 from their specifications; tested with constructed frames, no TNC available) | Through the SSRF guard with the LAN opt-in; never written to |
 | Your MQTT broker: a Meshtastic gateway's JSON uplink `msh/<region>/2/json/<channel>/<gateway>` | Meshtastic (`meshtastic-mqtt`) | Your broker's credentials (Settings → MQTT) | Your hardware | Push | Your mesh's own traffic; Meshtastic® is a trademark of Meshtastic LLC | 2026-11-29 (topic layout and JSON fields from the firmware source and meshtastic.org; documented-shape fixture, no gateway available) | JSON output must be enabled on the gateway; not on nRF52 builds. Never publishes (no downlink). See [radio.md](radio.md#meshtastic) |
@@ -953,9 +953,23 @@ action limits and a ten-second interval per running app instance.
 Simulation never opens a socket. Verification used mocked UDP and
 deterministic rendering. No physical wake-up was attempted.
 
+### News feeds · RSS and Atom
+
+PixelHub makes an HTTP(S) GET to the feed address saved in Custom sources.
+On 2026-12-18 the guarded reader and news display were checked with live
+[RSS from NASA](https://www.nasa.gov/feed/) and
+[Atom releases from uv](https://github.com/astral-sh/uv/releases.atom).
+Both checks used a single public request without credentials. These test
+URLs are not bundled subscriptions. PixelHub limits each feed to 1 MB
+and 30 entries, with a 15-minute default interval and a five-minute minimum.
+Publisher quotas and permissions vary. Check the applicable
+[NASA usage guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+and [GitHub terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
+before reuse. No third-party stories are bundled with the app.
+
 ### Hacker News top stories
 
-The [Feed ticker](feeds.md) uses the [official public Firebase v0
+The [News & feed ticker](feeds.md) uses the [official public Firebase v0
 API](https://github.com/HackerNews/API), checked 2026-12-18. No key or
 login is required. GET `https://hacker-news.firebaseio.com/v0/topstories.json`
 returns ranked IDs. GET `https://hacker-news.firebaseio.com/v0/item/{id}.json`
@@ -968,8 +982,8 @@ after 20 seconds. Retries start at one minute and back off.
 The API publishes no rate limit. The API repository's MIT licence does
 not relicense submitted content or linked articles. Respect the [Y Combinator
 terms](https://www.ycombinator.com/legal/#tou) and publisher rights. No site
-scraping. Verification used primary documentation, HTTP fixtures and local
-simulation. [OPML](https://2005.opml.org/spec2.html) import uses the local
+scraping. Verification used primary documentation, a live top-stories and
+item fetch on 2026-12-18, HTTP fixtures and local simulation. [OPML](https://2005.opml.org/spec2.html) import uses the local
 file only. The ordinary RSS/Atom source policy applies when using a feed.
 
 ### Mountain conditions · summit estimates and Veneto avalanche bulletins

@@ -19,11 +19,14 @@ const KIND_NAMES: Readonly<Record<SourceKind, string>> = {
   file: "Local file",
 };
 
+type SourceMessage = { tone: "ok" | "error"; text: string } | null;
+
 export function CustomSourcesPanel() {
   const { api } = useApi();
   const { resource, set } = useResource<SourcesOverview>(() => api.sources(), "sources", 15000);
   const data = resource.data;
-  // Tokens are shown once; kept here so they survive the editor re-mounting after a save.
+  // A save remounts the editor with normalized sources. Keep its confirmation and one-time tokens.
+  const [message, setMessage] = useState<SourceMessage>(null);
   const [tokens, setTokens] = useState<Readonly<Record<string, string>>>({});
   return (
     <Panel title="Custom sources" id="sources">
@@ -33,6 +36,8 @@ export function CustomSourcesPanel() {
         <SourcesEditor
           key={JSON.stringify(data.sources)}
           overview={data}
+          message={message}
+          setMessage={setMessage}
           tokens={tokens}
           onTokens={(fresh) => {
             setTokens((current) => ({ ...current, ...fresh }));
@@ -46,11 +51,15 @@ export function CustomSourcesPanel() {
 
 function SourcesEditor({
   overview,
+  message,
+  setMessage,
   tokens,
   onTokens,
   onSaved,
 }: {
   readonly overview: SourcesOverview;
+  readonly message: SourceMessage;
+  readonly setMessage: (message: SourceMessage) => void;
   readonly tokens: Readonly<Record<string, string>>;
   readonly onTokens: (fresh: Readonly<Record<string, string>>) => void;
   readonly onSaved: (next: SourcesOverview) => void;
@@ -60,7 +69,6 @@ function SourcesEditor({
   const [kind, setKind] = useState<SourceKind>("push");
   const [name, setName] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(sources) !== JSON.stringify(overview.sources.sources);
   const saved = new Set(overview.sources.sources.map((s) => s.id));
@@ -107,7 +115,7 @@ function SourcesEditor({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed text-ink-dim">
-        Your own data for tiles and the feed ticker. Mappings use PixelHub&apos;s small extraction language (paths and formatters), never code.
+        Add a feed to choose it by name in News &amp; feed ticker. Dashboard tiles can use any saved source.
       </p>
       {sources.length === 0 ? (
         <p className="text-sm text-ink-faint">No custom sources yet.</p>
@@ -131,6 +139,7 @@ function SourcesEditor({
               }}
               onRemove={() => {
                 setSources((list) => removeAt(list, index));
+                setMessage(null);
               }}
               onRegenerate={() => {
                 regenerate(source.id);
@@ -150,7 +159,7 @@ function SourcesEditor({
           </Select>
         </Field>
         <Field label="Name" htmlFor="source-name">
-          <TextInput id="source-name" value={name} maxLength={40} placeholder="Front door" onChange={(e) => { setName(e.target.value); }} />
+          <TextInput id="source-name" value={name} maxLength={40} placeholder={kind === "rss" ? "Morning news" : "Front door"} onChange={(e) => { setName(e.target.value); }} />
         </Field>
         <Button type="submit" disabled={!name.trim() || sources.length >= MAX_SOURCES}>
           Add

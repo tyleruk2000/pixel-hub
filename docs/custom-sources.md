@@ -1,7 +1,7 @@
 # Custom sources, dashboard tiles and the feed ticker
 
 Your own data, configured in the web UI: **Settings → Custom sources** (including push keys), the
-**Dashboard tiles** app's editor and the **Feed ticker** app. MQTT and Home
+**Dashboard tiles** app's editor and the **News & feed ticker** app. MQTT and Home
 Assistant are in [mqtt.md](mqtt.md).
 
 ## Kinds of source
@@ -262,9 +262,10 @@ the source stops sending data. Simulation never contributes to live history.
 Settings backups exclude both caches. Writes are batched for up to a minute
 and flushed on normal shutdown, so a sudden power loss can lose recent samples.
 
-## Feed ticker
+## News & feed ticker
 
-The **Feed ticker** app shows an RSS/Atom source's headlines one at a time
+The **News & feed ticker** app shows an RSS/Atom source's headlines one at a time
 (*paged*) or as a scrolling line (*scroll*), with the feed's title (or your
-label) in the header. Any other custom source works too: set *Expression* to
+label) in the header. [Choose a saved feed](feeds.md) by name for each display.
+For other custom sources, set *Expression* to
 the text or list to show.

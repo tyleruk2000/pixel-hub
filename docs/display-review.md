@@ -82,3 +82,21 @@ suite to 922. Run the checks without updating the images to catch regressions.
   [wide e-paper](../tests/golden/iracing_restored_792x272_eink.png).
   Saved sessions keep their own timestamp and source. Older records
   without source information retain an unknown origin.
+
+
+## News, transit and racing
+
+The next pass added 19 images, bringing the suite to 941. The
+[catalogue test](../tests/test_app_catalogue.py) starts each of the 41
+built-in apps with offline data, renders both LED sizes, portrait and
+landscape colour and wide e-paper, then checks dashboard state and cleanup.
+
+- **News.** A long headline continues from [page one](../tests/golden/feed_long_first_64x32.png)
+  to [page two](../tests/golden/feed_long_next_64x32.png) on the small matrix.
+  The [larger grid](../tests/golden/feed_long_128x64.png) fits it in one frame.
+- **Transit departures.** Compare the [small matrix](../tests/golden/gtfs_64x32_matrix.png),
+  [wide paper](../tests/golden/gtfs_792x272_eink.png) and
+  [portrait colour](../tests/golden/gtfs_240x536_colour.png) layouts.
+- **iRacing.** The [narrow dash](../tests/golden/iracing_dash_240x536_colour.png)
+  keeps speed and units visible together. The review also covered timing,
+  standings, nearby drivers, fuel and session views.
