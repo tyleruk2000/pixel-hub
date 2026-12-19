@@ -9,7 +9,7 @@ bootloader change or device provisioning is enabled.
 
 1. Use a trusted checkout of the release commit. Install the locked development
    dependencies with `uv sync --locked` before taking the signing workstation
-   offline. Run `uv run --offline --locked pytest -q tests/test_firmware_manifest.py`.
+   offline. Run `uv run --offline --locked pytest -q tests/test_firmware_manifest.py tests/test_partition_check.py`.
    Verify the source revision, firmware version in `firmware/platformio.ini`,
    exact board environment and hardware revision against the approved build.
 2. Use a dedicated **Ed25519** release key under the owner's control. The CLI
@@ -20,7 +20,8 @@ bootloader change or device provisioning is enabled.
    the owner's record before pinning it. No signing key is supplied.
 3. Extract one board's CI artifact into a fresh private staging directory.
    Keep its licences and source references. For each binary compare the CI
-   build identity with the approved commit. The signer records the version
+   build identity with the approved commit. Run the [partition check](#check-the-built-partitions)
+   on that directory before signing. The signer records the version
    and revision supplied by the operator and cannot independently establish
    build provenance or wiring compatibility.
 4. Choose the next unused, increasing release sequence for that board from
@@ -33,6 +34,8 @@ commands after replacing the example paths. The release directory and both
 keys must already exist.
 
 ```sh
+python3 firmware/scripts/partition_check.py /stage/crowpanel-579-epaper
+
 uv run --offline --locked python scripts/firmware_manifest.py sign /stage/crowpanel-579-epaper \
   --board crowpanel-579-epaper --version 0.1.0 --revision "$(git rev-parse HEAD)" \
   --sequence 19 --private-key /offline/pixelhub-release.pem
@@ -83,6 +86,34 @@ separately because esptool can patch its flash mode and digest when merging.
 Other files, including debug symbols, checksums and licences, are outside
 this signature. Use a private, immutable staging area until verification ends.
 
+## Check the built partitions
+
+The USB flasher site builder runs this check for each image it assembles,
+including during `make release-flasher`. For a separate offline check, pass
+one or more build or staging directories named after their PlatformIO
+environments. For example, after building both CrowPanels, run
+
+```sh
+python3 firmware/scripts/partition_check.py \
+  firmware/.pio/build/crowpanel-50-hmi firmware/.pio/build/crowpanel-579-epaper
+```
+
+The checker reads the compiled `partitions.bin` and `firmware.bin` and compares
+them with the bytes at 0x8000 and 0x10000 in `<env>.merged.bin`. It requires
+the current Arduino-ESP32 table format, including its MD5 corruption check
+and erased padding. It rejects overlapping or misaligned partitions and
+partitions outside the build's flash limit. All current layouts reserve
+0x2000 bytes at 0xe000 for OTA data. App offsets must be 64 KiB aligned.
+The actual application must fit every expected slot, including the smaller
+one if they differ. A failure stops assembly. The standalone command exits
+with an error and leaves the files untouched.
+
+The **Secure Boot v2 estimate** rounds the current application up to the
+default 64 KiB flash page and adds one 4 KiB signature sector. A shortfall
+here is advisory for today's USB builds. Recheck the actual signed image and
+bootloader layout before enabling Secure Boot. The checker neither signs
+files nor inspects a device. The manifest commands do not run it implicitly.
+
 ## Conditions for a future OTA rollout
 
 These are implementation and owner validation gates. All boards remain
@@ -90,9 +121,9 @@ These are implementation and owner validation gates. All boards remain
 
 | PlatformIO environments | Current layout | Implication |
 | --- | --- | --- |
-| `crowpanel-50-hmi` | `huge_app.csv`, one app slot | Requires a separately tested migration over USB before any OTA work |
-| `crowpanel-579-epaper`, `matrixportal-s3-hub75` | `default_8MB.csv`, two app slots | Verify actual flash capacity, slot fit and recovery on each revision |
-| `esp32s3-hub75`, `esp32s3-hub75-octal`, `t-display-s3-amoled`, `esp32s3-ssd1306` | `default_16MB.csv`, two app slots | Verify module size, flash mode and display wiring separately |
+| `crowpanel-50-hmi` | `huge_app.csv`, only `ota_0` (0x300000 bytes) | Requires a separately tested migration over USB before any OTA work |
+| `crowpanel-579-epaper`, `matrixportal-s3-hub75` | `default_8MB.csv`, `ota_0` and `ota_1` (0x330000 bytes each) | Verify actual flash capacity, slot fit and recovery on each revision |
+| `esp32s3-hub75`, `esp32s3-hub75-octal`, `t-display-s3-amoled`, `esp32s3-ssd1306` | `default_16MB.csv`, `ota_0` and `ota_1` (0x640000 bytes each) | Verify module size, flash mode and display wiring separately |
 
 - Inspect the actual device partition table and bootloader. Require two
   appropriately sized application slots and a 0x2000-byte OTA data partition.
@@ -120,7 +151,13 @@ These are implementation and owner validation gates. All boards remain
 
 ## Verification boundary
 
-Checked 18 December 2026 against the installed PlatformIO partition CSVs,
+On 19 December 2026 all seven local PlatformIO builds passed the partition
+check. The smallest free space in any app slot was 1,945,664 bytes on
+the single-slot HMI. The binary format was checked against the installed
+Arduino-ESP32 `tools/gen_esp32part.py` and Espressif's
+[partition tables](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/partition-tables.html).
+
+Release references checked on 18 December 2026 include
 the [esptool image format](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/firmware-image-format.html),
 [ESP-IDF app descriptors](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/app_image_format.html),
 [OTA and rollback](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/ota.html),

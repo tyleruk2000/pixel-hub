@@ -2,7 +2,7 @@
 
 Inputs (single sources of truth):
   hardware/catalogue/*.yaml          board names, MCU, display, USB, warnings, env
-  firmware/.pio/build/<env>/<env>.merged.bin   built images (pio run -e <env>)
+  firmware/.pio/build/<env>/        partitions.bin, firmware.bin and <env>.merged.bin
   firmware/platformio.ini            firmware version (PIXELHUB_FIRMWARE_VERSION)
   firmware/web-flasher/              index.html, style.css, app.js
   ESP Web Tools 10.5.2 (npm tarball, sha512-verified)  vendored, served same-origin
@@ -31,6 +31,7 @@ from pathlib import Path
 import yaml
 
 from firmware_notices import collect
+from partition_check import report_build
 
 ROOT = Path(__file__).resolve().parents[2]
 FW = ROOT / "firmware"
@@ -197,6 +198,7 @@ def main() -> int:
         if ft.get("state") in INSTALLABLE and image.exists() and soc in CHIP_FAMILY:
             rel_bin = f"firmware/{env}/{env}.merged.bin"
             if env not in built_envs:
+                report_build(image.parent)
                 (out / "firmware" / env).mkdir(parents=True)
                 shutil.copy2(image, out / rel_bin)
                 sums.append(f"{hashlib.sha256(image.read_bytes()).hexdigest()}  {rel_bin}")
