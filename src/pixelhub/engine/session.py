@@ -15,6 +15,7 @@ from pixelhub.engine.frame import Frame, FrameSink
 from pixelhub.engine.runtime import AppStartError, next_boundary
 from pixelhub.engine.tasks import cancel_and_wait, spawn
 from pixelhub.render import Canvas
+from pixelhub.render.themes import PanelTheme, themed
 from pixelhub.sdk import RenderContext, RenderProfile
 from pixelhub.sdk.manifest import MIN_FRAME_INTERVAL
 
@@ -40,6 +41,7 @@ class SessionKey:
     """Only custom display settings need their own app and render session."""
     show_announcement: bool = True
     """Apply the main scheduler's announcement overlay to this session."""
+    theme: PanelTheme | None = None
 
 
 class RenderSession:
@@ -144,6 +146,13 @@ class RenderSession:
         canvas = Canvas(k.width, k.height)
         try:
             self._runtime.app.plugin.render(canvas, ctx)
+            theme = k.theme or self._env.theme
+            if (
+                theme != "instrument"
+                and k.profile != RenderProfile.EINK
+                and k.app_id not in {"testpattern", "alert"}
+            ):
+                canvas.image.paste(themed(canvas.image, theme))
             if k.show_announcement and self._env.overlay is not None:
                 self._env.overlay(canvas, ctx, k.app_id)
         except Exception as exc:

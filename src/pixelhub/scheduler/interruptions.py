@@ -123,6 +123,11 @@ def matches(trigger: EventTrigger, event: AppEvent) -> bool:
     )
 
 
+def _key(event: AppEvent) -> tuple[str, str]:
+    """Custom keys are chosen independently by each source."""
+    return event.source, event.key
+
+
 class Interruptions:
     def __init__(self) -> None:
         self.current: Interruption | None = None
@@ -130,8 +135,8 @@ class Interruptions:
         """Announced on the current screen; shown at ``starts_at``."""
         self.queue: list[Interruption] = []
         self._fired: dict[str, datetime] = {}
-        self._seen: OrderedDict[str, datetime] = OrderedDict()
-        self._stayed: dict[str, datetime] = {}
+        self._seen: OrderedDict[tuple[str, str], datetime] = OrderedDict()
+        self._stayed: dict[tuple[str, str], datetime] = {}
         """Keys a person chose to stay on, until they would have ended."""
         self.last_end: datetime | None = None
         """When the last takeover ended by itself (the minimum gap counts from here)."""
@@ -150,14 +155,14 @@ class Interruptions:
         trigger = next((t for t in triggers if matches(t, event) and ctx.in_window(t)), None)
         if trigger is None:
             return Submission("unmatched")
-        key = event.key
+        key = _key(event)
         seconds = (
             trigger.max_hold_s
             if trigger.until_clear
             else min(event.hold_s or trigger.hold_s, trigger.max_hold_s)
         )
         hold = timedelta(seconds=seconds)
-        extended = self._extend(key, event, now + hold)
+        extended = self._extend(event, now + hold, ctx)
         last_seen = self._remember(key, now)
         if extended is not None:
             return Submission("extended", trigger.id, extended)
@@ -227,7 +232,7 @@ class Interruptions:
         """End what ``event`` says is over: same key with ``clear``, or an ``ends_kind``."""
 
         def over(item: Interruption) -> bool:
-            if event.clear and item.event.key == event.key:
+            if event.clear and _key(item.event) == _key(event):
                 return True
             return (
                 item.ends_kind == event.kind
@@ -255,7 +260,11 @@ class Interruptions:
             return None
         if ctx.night and trigger.suppress_at_night:
             return "quiet"
-        if last_seen is not None and ctx.now - last_seen <= timedelta(seconds=trigger.debounce_s):
+        if (
+            trigger.debounce_s
+            and last_seen is not None
+            and ctx.now - last_seen <= timedelta(seconds=trigger.debounce_s)
+        ):
             return "debounced"
         fired = self._fired.get(trigger.id)
         if fired is not None and ctx.now - fired < timedelta(seconds=trigger.cooldown_s):
@@ -310,7 +319,7 @@ class Interruptions:
         """Cancel the announced takeover; its repeats are ignored until it would have ended."""
         pending, self.pending = self.pending, None
         if pending is not None:
-            self._stayed[pending.event.key] = pending.cap
+            self._stayed[_key(pending.event)] = pending.cap
         return pending
 
     def go(self) -> Interruption | None:
@@ -334,26 +343,40 @@ class Interruptions:
 
     # -- bookkeeping ---------------------------------------------------------------------
 
-    def _extend(self, key: str, event: AppEvent, until: datetime) -> Interruption | None:
+    def _extend(self, event: AppEvent, until: datetime, ctx: Context) -> Interruption | None:
+        key = _key(event)
+
         def grow(item: Interruption) -> Interruption:
             later = until
             if item.starts_at is not None:  # announced: relevance counts from the switch
                 later = until + timedelta(seconds=item.announce_s)
             return replace(item, event=event, until=min(item.cap, max(item.until, later)))
 
-        if self.current is not None and self.current.event.key == key:
+        if self.current is not None and _key(self.current.event) == key:
             self.current = grow(self.current)
             return self.current
-        if self.pending is not None and self.pending.event.key == key:
+        if self.pending is not None and _key(self.pending.event) == key:
+            if event.critical:
+                self.current = grow(_unannounced(self.pending))
+                self.pending = None
+                return self.current
             self.pending = grow(self.pending)
             return self.pending
         for index, item in enumerate(self.queue):
-            if item.event.key == key:
-                self.queue[index] = grow(item)
-                return self.queue[index]
+            if _key(item.event) == key:
+                updated = grow(item)
+                if updated.priority > item.priority:
+                    # Compare the escalation against what is showing or pending,
+                    # without resetting its original arrival or relevance cap.
+                    self.queue.pop(index)
+                    self._place(updated, ctx)
+                else:
+                    self.queue[index] = updated
+                    self.queue.sort(key=lambda i: (-i.priority, i.arrived))
+                return updated
         return None
 
-    def _remember(self, key: str, now: datetime) -> datetime | None:
+    def _remember(self, key: tuple[str, str], now: datetime) -> datetime | None:
         """Record ``key`` as seen now; returns when it was seen before (if remembered)."""
         previous = self._seen.pop(key, None)
         self._seen[key] = now

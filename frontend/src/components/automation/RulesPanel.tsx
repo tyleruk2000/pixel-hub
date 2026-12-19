@@ -1,9 +1,9 @@
 import { useMemo, useState, type Dispatch } from "react";
-import type { AppInfo, AutomationSettings, ScheduleRule, SchedulerStatus, Weekday } from "../../api/types";
+import type { AppInfo, AutomationSettings, ScheduleRule, SchedulerStatus, SunToday, Weekday } from "../../api/types";
 import { errorIndices, errorsUnder, MAX_RULES, newRule, RAIL_APP, targetLabel, trainRule, type Action } from "../../lib/automation/form";
-import { describeDays, overlapWarnings, planWeek, ruleColour, WEEKEND } from "../../lib/automation/timeline";
+import { describeDays, overlapWarnings, planWeek, ruleColour, sunMinutes, WEEKEND, zonedTime } from "../../lib/automation/timeline";
 import { Button, Field, Panel, TextInput, Toggle } from "../ui";
-import { DayPicker, EditorRow, TargetSelect, TimeField } from "./controls";
+import { DayPicker, EditorRow, SunField, TargetSelect, TimeField } from "./controls";
 import { WeekTimeline } from "./WeekTimeline";
 
 /** The weekly timeline, the rule list in priority order with an inline editor, and the default. */
@@ -16,6 +16,7 @@ export function RulesPanel({
   status,
   independent = false,
   timeZone,
+  sun,
   open,
   onOpen,
 }: {
@@ -27,12 +28,15 @@ export function RulesPanel({
   readonly status: Pick<SchedulerStatus, "mode" | "rule">;
   readonly independent?: boolean;
   readonly timeZone: string;
+  readonly sun: SunToday | null;
   readonly open: number | null;
   readonly onOpen: (index: number | null) => void;
 }) {
   const [day, setDay] = useState<Weekday | null>(null);
-  const plan = useMemo(() => planWeek(settings, apps), [settings, apps]);
-  const warnings = useMemo(() => overlapWarnings(plan.rules), [plan.rules]);
+  const light = useMemo(() => sunMinutes(sun, timeZone), [sun, timeZone]);
+  const conditional = settings.rules.some((rule) => rule.enabled && rule.sun);
+  const plan = useMemo(() => planWeek(settings, apps, light), [settings, apps, light]);
+  const warnings = useMemo(() => overlapWarnings(plan.rules, light), [plan.rules, light]);
   const invalid = errorIndices(errors, "rules");
   const canAdd = settings.rules.length < MAX_RULES;
   const train = trainRule();
@@ -82,6 +86,14 @@ export function RulesPanel({
       </div>
       <div className="border-b border-hairline px-3 pb-4 sm:px-4">
         <WeekTimeline plan={plan} settings={settings} day={day} onDay={setDay} timeZone={timeZone} name={name} onSelect={edit} />
+        {conditional && (
+          <p className="pt-2 text-xs text-ink-dim">
+            {!sun ? "Sun conditions are paused. Add coordinates in Settings → Location."
+              : sun.sunrise && sun.sunset
+                ? `EST · Week preview uses today’s sunrise (${zonedTime(sun.sunrise, timeZone)}) and sunset (${zonedTime(sun.sunset, timeZone)}). The display follows each day’s actual times.`
+                : `EST · Week preview uses today’s polar ${sun.polar ?? "--"}.`}
+          </p>
+        )}
         {settings.night.enabled && settings.night.app && (
           <p className="pt-2 text-xs text-ink-dim">Night mode can show {name(settings.night.app)} during its window.</p>
         )}
@@ -124,6 +136,7 @@ export function RulesPanel({
                       </span>
                       <span className="flex flex-wrap gap-x-2 font-mono text-[10.5px] leading-relaxed text-ink-dim">
                         <span>{describeDays(rule.days)} · {rule.start}–{rule.end}{rule.end <= rule.start ? " (+1 day)" : ""}</span>
+                        {rule.sun && <span>{rule.sun === "day" ? "Daylight" : "After dark"}</span>}
                         <span className="min-w-0 wrap-break-word">→ {targetLabel(rule.target, settings, name)}</span>
                       </span>
                     </>
@@ -149,10 +162,12 @@ export function RulesPanel({
                         setDay((current) => current && days.includes(current) ? current : days[0] ?? null);
                       }} />
                     </div>
-                    <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:max-w-sm">
+                    <div className="grid grid-cols-2 gap-3">
                       <TimeField id={`rule-${index}-start`} label="From" value={rule.start} error={err.start} onChange={(start) => { dispatch({ type: "rule.update", index, patch: { start } }); }} />
                       <TimeField id={`rule-${index}-end`} label="Until" value={rule.end} error={err.end} onChange={(end) => { dispatch({ type: "rule.update", index, patch: { end } }); }} />
                     </div>
+                    <SunField id={`rule-${index}-sun`} value={rule.sun ?? null} hasLocation={!!sun}
+                      onChange={(sun) => { dispatch({ type: "rule.update", index, patch: { sun } }); }} />
                     <p className="text-xs leading-relaxed text-ink-dim sm:col-span-2">
                       {rule.end === rule.start
                         ? "Runs for 24 hours from the start time."

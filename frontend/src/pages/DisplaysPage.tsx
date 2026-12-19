@@ -1,3 +1,4 @@
+import { PanelThemePicker } from "../components/PanelThemePicker";
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
 import type { AppInfo, Automation, DisplaySettings, PanelSettings, Rotation } from "../api/types";
@@ -183,6 +184,7 @@ function GeometryPanel({
   const [rows, setRows] = useState(String(initial.rows));
   const [width, setWidth] = useState(String(settings.width));
   const [height, setHeight] = useState(String(settings.height));
+  const [theme, setTheme] = useState(settings.theme ?? "instrument");
   const [rotation, setRotation] = useState<Rotation>(settings.rotation);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -193,18 +195,18 @@ function GeometryPanel({
       : { width: Number(width), height: Number(height) };
   const invalid = sizeError(size.width, size.height);
   const upright = rotation === 90 || rotation === 270 ? `${size.height}×${size.width}` : `${size.width}×${size.height}`;
-  const unchanged = size.width === settings.width && size.height === settings.height && rotation === settings.rotation;
+  const unchanged = size.width === settings.width && size.height === settings.height && rotation === settings.rotation && theme === (settings.theme ?? "instrument");
   useUnsavedChanges(!unchanged);
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     if (invalid) return;
     setBusy(true);
-    api.putDisplaySettings({ ...settings, width: size.width, height: size.height, rotation }).then(
+    api.putDisplaySettings({ ...settings, width: size.width, height: size.height, rotation, theme }).then(
       (saved) => {
         setBusy(false);
         onSaved(saved);
-        setMessage({ tone: "ok", text: "Applied. Connected displays switched to the new size." });
+        setMessage({ tone: "ok", text: "Display settings applied." });
       },
       (e: unknown) => {
         setBusy(false);
@@ -261,6 +263,7 @@ function GeometryPanel({
             )}
           </>
         )}
+        <PanelThemePicker main value={theme} onChange={(next) => { setTheme(next ?? "instrument"); }} />
         <Field label="Mounting rotation" htmlFor="rotation" hint="Clockwise. Apps always render upright; the panel driver turns the image.">
           <Select id="rotation" value={rotation} onChange={(e) => { setRotation(Number(e.target.value) as Rotation); }}>
             {ROTATIONS.map((r) => <option key={r} value={r}>{r}°</option>)}
@@ -280,7 +283,7 @@ function GeometryPanel({
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
         <div>
           <Button type="submit" variant="primary" busy={busy} disabled={invalid !== null || unchanged}>
-            Apply geometry
+            {theme !== (settings.theme ?? "instrument") ? "Apply display settings" : "Apply geometry"}
           </Button>
         </div>
         {settings.rotation !== 0 && (

@@ -131,6 +131,23 @@ Semantics:
   change nights.
 - **Default.** When no rule applies, the default playlist or app is shown.
 
+### Daylight and darkness
+
+Choose **Sun condition** on a weekly rule or event trigger. **Daylight only**
+runs from sunrise up to sunset. **After dark only** covers the remaining
+hours. **Any light** keeps the full time window. For example, choose 00:00
+to 00:00 and **After dark only** for a quiet clock from sunset to sunrise.
+Put a second rule below it for daytime, or let the default fill the gap.
+The same choices work on independent weekly schedules.
+
+The server uses the same local sun calculation as brightness. It intersects
+each day’s actual solar times with the weekly hours, including overnight
+windows. The **EST** planner uses today’s times for the whole week. Polar
+day and night are supported. A rule with a sun condition pauses without
+coordinates in Settings → Location. The API field `sun` accepts `"day"`,
+`"night"` or `null` (default). For triggers this condition is checked on
+arrival. An active takeover still ends on its own timer or clear event.
+
 ## Events and triggers
 
 Apps raise events with `ctx.emit_event(...)` (see [plugins.md](plugins.md));
@@ -162,6 +179,24 @@ event is only logged. If the app a trigger names cannot be shown (not
 installed, disabled, too large), the alert screen is used instead. Apps that
 an enabled trigger names as its source keep running in the background, so an
 aircraft app can notice an aircraft while the clock is on screen.
+
+### Trigger starters
+
+**Rain starts**, **Upcoming meeting** and **Tile threshold** open editable
+drafts with a five-second countdown. Save and apply when ready. The trigger
+keeps its enabled source running and honours the usual quiet hours. A broader
+trigger higher in the list can win first.
+
+- Enable **Notify rain** in Weather and configure a location. Weather checks
+  the existing Open-Meteo snapshot once a minute. The provider refreshes
+  every 15 minutes. The first valid reading sets a baseline. A change into
+  rain, drizzle or a thunderstorm raises `weather.rain`. A change out of
+  that group raises `weather.dry` and ends a matching takeover early.
+  Stale, failed, simulated and unknown readings cannot start or end an alert.
+- In Agenda, connect a calendar and set **Notify minutes** above zero.
+  The trigger listens for `agenda.starting_soon` on timed events.
+- In Tiles, enable **Raise an event** on the chosen threshold. The starter
+  shows the tile’s alert on the alert screen.
 
 ### Calm takeovers
 
@@ -224,9 +259,11 @@ outcome; app actions run (Start, Pause…) are logged as `app.action`.
 ### The interruption policy
 
 - **Relevance.** An event is relevant for its hold time from when it arrives.
-- **Repeats** (same dedupe key; by default source, kind and title) while it is
+- **Repeats** (same source and dedupe key, by default source, kind and title) while it is
   showing or waiting extend it to now + hold, never beyond *at most* after it
   first arrived, and update its title and detail (an aircraft's altitude).
+  A repeat that becomes critical skips its countdown or queue wait unless
+  an equal or higher priority alert is showing.
 - **Debounce, cooldown, night.** A new event is dropped if a repeat of it
   ended within the debounce window, if its trigger fired within the cooldown,
   or if night mode is on and the trigger stays quiet at night. Critical events

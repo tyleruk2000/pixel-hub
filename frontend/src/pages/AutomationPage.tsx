@@ -115,11 +115,11 @@ function Editor({
       <div className="flex flex-col gap-4 lg:gap-5">
         <WhyStrip status={status} name={name} onChanged={reload} />
         <fieldset disabled={busy} aria-label="Automation settings" className="flex min-w-0 flex-col gap-4 lg:gap-5">
-          <RulesPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} status={status} timeZone={automation.timezone} open={openRule} onOpen={setOpenRule} />
+          <RulesPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} status={status} timeZone={automation.timezone} sun={automation.sun} open={openRule} onOpen={setOpenRule} />
           <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
               <PlaylistsPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} status={status} />
-              <TriggersPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} open={openTrigger} onOpen={setOpenTrigger} />
+              <TriggersPanel hasLocation={!!automation.sun} settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} open={openTrigger} onOpen={setOpenTrigger} />
             </div>
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:gap-5">
               <NightPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} active={status.night} />

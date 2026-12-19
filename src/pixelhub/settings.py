@@ -11,6 +11,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from pixelhub.render.themes import PanelTheme
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 from pixelhub.sdk.types import TimeZoneName
 
@@ -29,6 +30,7 @@ class _Model(BaseModel):
 
 
 class DisplaySettings(_Model):
+    theme: PanelTheme = Field(default="instrument", exclude_if=lambda value: value == "instrument")
     width: int = Field(
         default=128,
         ge=MIN_DISPLAY_SIZE,

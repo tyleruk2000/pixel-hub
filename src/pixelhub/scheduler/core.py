@@ -201,7 +201,7 @@ class Scheduler:
 
     def _schedule_boundary(self, now: datetime) -> datetime | None:
         automation, tz = self._plan.automation, self._tz
-        edges = [next_boundary(automation.rules, now, tz)]
+        edges = [next_boundary(automation.rules, now, tz, self._plan.location)]
         if automation.night.enabled:
             edges.append(next_edge(_night_periods(automation.night, now, tz), now))
         return min((e for e in edges if e is not None), default=None)
@@ -418,7 +418,11 @@ class Scheduler:
         """The first matching rule, else the default, else idle."""
         automation = self._plan.automation
         found = matching_rule(
-            automation.rules, now, self._tz, lambda r: self._usable(r.target) is not None
+            automation.rules,
+            now,
+            self._tz,
+            lambda r: self._usable(r.target) is not None,
+            self._plan.location,
         )
         if found is not None:
             rule, period = found
@@ -467,10 +471,24 @@ class Scheduler:
 
     def _in_window(self, trigger: EventTrigger, now: datetime) -> bool:
         """The trigger's days and hours (local time) contain ``now``."""
-        if not trigger.windowed:
+        if not trigger.windowed and trigger.sun is None:
             return True
         start, end = trigger.active_from or "00:00", trigger.active_until or "00:00"
-        return current(periods(trigger.days, start, end, now, self._tz), now) is not None
+        return (
+            current(
+                periods(
+                    trigger.days,
+                    start,
+                    end,
+                    now,
+                    self._tz,
+                    sun=trigger.sun,
+                    location=self._plan.location,
+                ),
+                now,
+            )
+            is not None
+        )
 
     def _target(self, trigger: EventTrigger, event: AppEvent) -> str:
         if isinstance(trigger.action, ShowAppAction):

@@ -1,3 +1,4 @@
+import { PanelThemePicker } from "../components/PanelThemePicker";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import type { AppInfo, Assignment, Automation, OperatorEvent, DisplayTarget, TargetDiagnostics, TargetSettings } from "../api/types";
 import { TargetAppSettings } from "../components/TargetAppSettings";
@@ -283,6 +284,9 @@ function SettingsForm({
           )}
         </div>
 
+        {caps.colour === "rgb" && caps.technology !== "eink" && (
+          <PanelThemePicker value={settings.theme ?? null} onChange={(theme) => { patch({ theme }); }} />
+        )}
         {caps.brightness_control && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">

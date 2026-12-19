@@ -4,7 +4,9 @@
  * Monday-first indices (0 = Mon). DST is ignored here: this is for drawing.
  */
 
-import type { AppInfo, AutomationSettings, ScheduleRule, Target, Weekday } from "../../api/types";
+import type { AppInfo, AutomationSettings, ScheduleRule, SunToday, Target, Weekday } from "../../api/types";
+
+import type { SunMinutes } from "./brightness";
 
 export const DAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export const DAY_SHORT: Readonly<Record<Weekday, string>> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -75,9 +77,31 @@ export function ruleSpans(rule: Pick<ScheduleRule, "days" | "start" | "end">): S
   return spans;
 }
 
+export function sunMinutes(sun: SunToday | null, timeZone: string): SunMinutes | null {
+  if (!sun) return null;
+  const minute = (iso: string | null) => (iso ? toMinutes(zonedTime(iso, timeZone)) : null);
+  return { sunrise: minute(sun.sunrise), sunset: minute(sun.sunset), polar: sun.polar };
+}
+
+/** The preview estimates each day with today's sun times. The server calculates each date. */
+function activeSpans(rule: ScheduleRule, sun: SunMinutes | null): Span[] {
+  if (!rule.enabled) return [];
+  const spans = ruleSpans(rule);
+  if (!rule.sun) return spans;
+  if (!sun) return [];
+  if (sun.polar) return sun.polar === rule.sun ? spans : [];
+  const { sunrise, sunset } = sun;
+  if (sunrise === null || sunset === null) return [];
+  // In some time zones daylight wraps past midnight.
+  const start = rule.sun === "day" ? sunrise : sunset;
+  const end = rule.sun === "day" ? sunset : sunrise;
+  const light = ruleSpans({ days: DAYS, start: formatMinutes(start), end: formatMinutes(end) });
+  return intersect(spans, light);
+}
+
 /** For each day row, which enabled rule is in effect when (first in the list wins). */
-export function effectiveBlocks(rules: readonly ScheduleRule[]): Block[] {
-  const spans = rules.map((rule) => (rule.enabled ? ruleSpans(rule) : []));
+export function effectiveBlocks(rules: readonly ScheduleRule[], sun: SunMinutes | null = null): Block[] {
+  const spans = rules.map((rule) => activeSpans(rule, sun));
   const blocks: Block[] = [];
   for (let day = 0; day < 7; day++) {
     const edges = new Set<number>([0, DAY_MINUTES]);
@@ -99,12 +123,12 @@ export function effectiveBlocks(rules: readonly ScheduleRule[]): Block[] {
 }
 
 /** A typical week of scheduled content, before pins, night mode or interruptions. */
-export function planWeek(settings: AutomationSettings, apps: readonly Pick<AppInfo, "id" | "enabled" | "renderable">[]): WeekPlan {
+export function planWeek(settings: AutomationSettings, apps: readonly Pick<AppInfo, "id" | "enabled" | "renderable">[], sun: SunMinutes | null = null): WeekPlan {
   const appsAvailable = new Set(apps.filter((app) => app.enabled && app.renderable).map((app) => app.id));
   const playlistsAvailable = new Set(settings.playlists.filter((playlist) => playlist.items.some((item) => appsAvailable.has(item.app))).map((playlist) => playlist.id));
   const usable = (target: Target) => target.kind === "app" ? appsAvailable.has(target.app) : playlistsAvailable.has(target.playlist);
   const rules = settings.rules.map((rule) => rule.enabled && !usable(rule.target) ? { ...rule, enabled: false } : rule);
-  const blocks = effectiveBlocks(rules);
+  const blocks = effectiveBlocks(rules, sun);
   const fallback: WeekPlan["fallback"] = usable(settings.default)
     ? { source: "default", target: settings.default }
     : { source: "idle", target: { kind: "app", app: appsAvailable.values().next().value ?? "clock" } };
@@ -174,17 +198,21 @@ export function describeDays(days: readonly Weekday[]): string {
 }
 
 /** One sentence per overlap, e.g. "Evening is hidden by Night on Mon–Fri 23:00–23:30". */
-export function overlapWarnings(rules: readonly ScheduleRule[]): Map<number, string[]> {
+export function overlapWarnings(rules: readonly ScheduleRule[], sun: SunMinutes | null = null): Map<number, string[]> {
   const warnings = new Map<number, string[]>();
   const add = (index: number, text: string) => {
     warnings.set(index, [...(warnings.get(index) ?? []), text]);
   };
-  const blocks = effectiveBlocks(rules);
+  const blocks = effectiveBlocks(rules, sun);
   const winners = rules.map((_, index) => blocks.filter((block) => block.rule === index));
-  for (const index of hiddenRules(rules, blocks)) add(index, "Never shows: rules above it cover all of its time.");
+  for (const index of hiddenRules(rules, blocks)) {
+    if (!rules.slice(0, index + 1).some((r) => r.enabled && r.sun)) {
+      add(index, "Never shows: rules above it cover all of its time.");
+    }
+  }
   rules.forEach((rule, lower) => {
     if (!rule.enabled) return;
-    const periods = ruleSpans(rule);
+    const periods = activeSpans(rule, sun);
     for (const [higher, won] of winners.slice(0, lower).entries()) {
       const shared = intersect(won, periods);
       if (!shared.length) continue;

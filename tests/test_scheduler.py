@@ -4,15 +4,21 @@ mode, diagnostics, event interruptions and the brightness schedule."""
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from pixelhub.apps.weather import WeatherApp, WeatherConfig
 from pixelhub.engine.tasks import cancel_and_wait
+from pixelhub.providers.openmeteo import SimulatedForecast
 from pixelhub.scheduler import ALERT_APP, AutomationSettings, Pin, Plan, Scheduler
+from pixelhub.scheduler.solar import sun_times
+from pixelhub.sdk import Location, Preferences, UpdateContext
 from pixelhub.sdk.events import AppEvent
+from pixelhub.sdk.testing import AppTester, snapshot
 from tests.fakes import T0, FakeClock, settle
 
 APPS = ("clock", "testpattern", "weather")
@@ -396,3 +402,85 @@ def test_choosing_an_app_drops_non_critical_interruptions() -> None:
     assert scheduler.active == "weather"  # critical stays
     assert scheduler.dismiss() is True
     assert scheduler.dismiss() is False
+
+
+async def test_solar_conditions_wake_and_switch_at_sunset() -> None:
+
+    london = Location("London", 51.5, -0.13)
+    sunset = sun_times(T0.date(), london.latitude, london.longitude).sunset
+    assert sunset
+    rules = [
+        rule("sun", "00:00", "00:00", {"kind": "app", "app": "weather"}, sun="day"),
+        rule("dark", "14:00", "06:00", {"kind": "app", "app": "testpattern"}, sun="night"),
+    ]
+    specs = automation(rules=rules, triggers=[TRIGGER | {"sun": "night"}])
+    scheduler, clock, _ = make(plan(specs, location=london))
+    task = await running(scheduler)
+    try:
+        assert scheduler.active == "weather"
+        assert scheduler.pin_boundary() == sunset
+        assert scheduler.status().reason.until == sunset
+        assert scheduler.submit(event()).outcome == "unmatched"
+        await clock.advance((sunset - T0).total_seconds())
+        assert scheduler.active == "testpattern"
+        assert scheduler.status().rule == "dark"
+        assert scheduler.submit(event()).outcome == "shown"
+        assert scheduler.dismiss()
+        assert scheduler.active == "testpattern"
+        scheduler.set_plan(plan(specs))
+        assert scheduler.active == "clock"
+        assert scheduler.submit(event()).outcome == "unmatched"
+    finally:
+        await cancel_and_wait(task)
+
+
+def test_polar_day_and_night_conditions() -> None:
+
+    rules = [
+        rule("sun", "00:00", "00:00", {"kind": "app", "app": "weather"}, sun="day"),
+    ]
+    specs = automation(rules=rules)
+    winter = plan(specs, location=Location("North", 80, 0))
+    scheduler, _, _ = make(winter)
+    assert scheduler.active == "clock"
+    assert scheduler.status().next_change_at is not None  # check again as days lengthen
+    scheduler.set_plan(plan(specs, location=Location("South", -80, 0)))
+    assert scheduler.active == "weather"
+
+
+async def test_weather_takeover_only_on_live_transitions() -> None:
+
+    trigger = TRIGGER | {"source": "weather", "kind": "weather.rain", "ends_kind": "weather.dry"}
+    scheduler, _, _ = make(plan(automation(triggers=[trigger])))
+    weather = WeatherApp(WeatherConfig(notify_rain=True))
+    tester = AppTester(weather, now=T0, preferences=Preferences(location=Location("Home", 50, 0)))
+
+    def emit(event: AppEvent) -> None:
+        scheduler.submit(event)
+
+    await weather.start(replace(tester.context(), _emit_event=emit, app_id="weather"))
+    forecast = SimulatedForecast(50, 0).sample(T0)
+
+    async def report(code: int | None, *, simulated: bool = False, stale: bool = False) -> None:
+        current = forecast.current.model_copy(update={"code": code})
+        reading = forecast.model_copy(update={"current": current})
+        at = T0 - timedelta(hours=2) if stale else T0
+        tester.subscriptions["open-meteo"].set(snapshot(reading, at, simulated=simulated))
+        await weather.update(UpdateContext(T0, lambda: None, tester.preferences))
+
+    await report(0)
+    await report(61, simulated=True)
+    await report(61, stale=True)
+    await report(None)
+    assert scheduler.active == "clock"
+    await report(61)
+    assert scheduler.active == "weather"
+    await report(0, stale=True)
+    assert scheduler.active == "weather"
+    await report(0)
+    assert scheduler.active == "clock"
+    await report(80)
+    assert scheduler.dismiss()
+    await report(63)
+    assert scheduler.active == "clock"  # no repeats during the same rain spell
+    await tester.stop()

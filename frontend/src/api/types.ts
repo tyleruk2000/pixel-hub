@@ -114,7 +114,10 @@ export interface LogLine {
 
 export type Rotation = 0 | 90 | 180 | 270;
 
+export type PanelTheme = "instrument" | "amber" | "blueprint" | "midnight" | "mint";
+
 export interface DisplaySettings {
+  readonly theme?: PanelTheme;
   readonly width: number;
   readonly height: number;
   readonly brightness: number;
@@ -194,7 +197,10 @@ export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
 export type Target = { readonly kind: "playlist"; readonly playlist: string } | { readonly kind: "app"; readonly app: string };
 
+export type SunCondition = "day" | "night" | null;
+
 export interface ScheduleRule {
+  readonly sun?: SunCondition;
   readonly id: string;
   readonly name: string;
   readonly enabled: boolean;
@@ -210,6 +216,7 @@ export interface ScheduleRule {
 export type TriggerAction = { readonly kind: "app"; readonly app: string | null } | { readonly kind: "alert" };
 
 export interface EventTrigger {
+  readonly sun?: SunCondition;
   readonly id: string;
   readonly name: string;
   readonly enabled: boolean;
@@ -537,6 +544,7 @@ export type Assignment =
   | { readonly kind: "playlist"; readonly playlist: string };
 
 export interface TargetSettings {
+  readonly theme?: PanelTheme | null;
   readonly orientation: Rotation;
   /** Null follows the main display (its schedule and night mode). */
   readonly brightness: number | null;

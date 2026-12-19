@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from functools import lru_cache
 from typing import Literal
 
 SUN_ALTITUDE = -0.833
@@ -90,6 +91,7 @@ def _event(midnight: datetime, latitude: float, longitude: float, sign: int) -> 
     return estimate
 
 
+@lru_cache(maxsize=64)
 def sun_times(day: date, latitude: float, longitude: float) -> SunTimes:
     """Sunrise and sunset for the calendar ``day`` at a place (degrees; east and north +).
 

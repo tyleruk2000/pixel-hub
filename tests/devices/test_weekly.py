@@ -36,6 +36,7 @@ def window(
         "end": end,
         "days": [day],
         "target": target,
+        "sun": None,
     }
 
 
@@ -263,3 +264,24 @@ def test_concurrent_playlist_delete_and_assignment_cannot_leave_a_dangling_refer
         assert isinstance(assignment, ShowPlaylist) == (
             hub.automation.playlist(playlist_id) is not None
         )
+
+
+def test_weekly_solar_rule_on_an_independent_screen(make_boot: Callable[..., BootConfig]) -> None:
+    now = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    clock = FakeClock(now)
+    with running(make_boot(), clock=clock) as client:
+        assert client.portal is not None
+        location = {"latitude": 51.5, "longitude": -0.13}
+        assert client.put(
+            "/api/settings/general", json={"timezone": "UTC", "location": location}
+        ).is_success
+        target = screen(client, "Hall")
+        runtime = hub_of(client).devices.runtime(target)
+        rule = window("day", app("testpattern"), "00:00", "00:00")
+        assign(client, target, weekly(rule | {"sun": "day"}))
+        wait_for(lambda: runtime.app == "testpattern" and runtime.next_switch is not None)
+        assert runtime.next_app == "clock"
+        assert runtime.next_switch
+        assert runtime.next_switch.date() == now.date()
+        client.portal.call(clock.advance, (runtime.next_switch - now).total_seconds())
+        wait_for(lambda: runtime.app == "clock")

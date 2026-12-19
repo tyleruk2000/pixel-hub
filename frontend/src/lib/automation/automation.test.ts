@@ -49,6 +49,22 @@ describe("timeline layout", () => {
     ]);
   });
 
+  it("clips the weekday plan to daylight and lets a later rule fill the dark hours", () => {
+    const solar: ScheduleRule = { ...rule("Day", "00:00", "00:00", ["mon"]), sun: "day" };
+    const night = rule("Other", "00:00", "00:00", ["mon"]);
+    const sun = { sunrise: 420, sunset: 960, polar: null };
+    const apps = [{ id: "clock", enabled: true, renderable: true }];
+    const settings = { ...SETTINGS, rules: [solar, night] };
+    expect(planWeek(settings, apps, sun).days[0]).toEqual([
+      { day: 0, start: 0, end: 420, rule: 1 },
+      { day: 0, start: 420, end: 960, rule: 0 },
+      { day: 0, start: 960, end: 1440, rule: 1 },
+    ]);
+    expect(planWeek(settings, apps, null).days[0]).toEqual([{ day: 0, start: 0, end: 1440, rule: 1 }]);
+    expect(overlapWarnings([solar, { ...night, sun: "night" }], sun).size).toBe(0);
+    expect(planWeek(settings, apps, { ...sun, polar: "day" }).days[0]?.[0]?.rule).toBe(0);
+  });
+
   it("ignores disabled rules", () => {
     expect(effectiveBlocks([rule("Off", "07:00", "08:00", ["mon"], false)])).toEqual([]);
   });

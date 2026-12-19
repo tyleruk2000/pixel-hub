@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from pixelhub.engine.tasks import cancel_and_wait, spawn
+from pixelhub.render.themes import PanelTheme
 from pixelhub.sdk import AppContext, AppStorage, HealthStatus, Preferences, UpdateContext
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ class RenderEnvironment:
 
     brightness: int = 100
     preferences: Preferences = field(default_factory=Preferences)
+    theme: PanelTheme = "instrument"
     overlay: Overlay | None = None
     """Drawn over every app's frame after it renders (the takeover announcement)."""
 

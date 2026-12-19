@@ -1,10 +1,30 @@
 /** Small form controls shared by the automation editors. */
 
 import { useState, type ReactNode } from "react";
-import type { AppInfo, Playlist, Target, Weekday } from "../../api/types";
+import type { AppInfo, Playlist, SunCondition, Target, Weekday } from "../../api/types";
 import { DAYS, DAY_SHORT, WEEKDAYS, WEEKEND } from "../../lib/automation/timeline";
 import { inputClass } from "../styles";
 import { Field, Select } from "../ui";
+
+export function SunField({ id, value, hasLocation, onChange }: {
+  readonly id: string;
+  readonly value: SunCondition;
+  readonly hasLocation: boolean;
+  readonly onChange: (value: SunCondition) => void;
+}) {
+  return (
+    <Field label="Sun condition" htmlFor={id} hint={hasLocation ? "Uses local sunrise and sunset within the selected hours." : "Set coordinates under Settings → Location to use daylight or darkness."}>
+      <Select id={id} value={value ?? ""} onChange={(event) => {
+        const next = event.target.value;
+        onChange(next === "day" || next === "night" ? next : null);
+      }}>
+        <option value="">Any light</option>
+        <option value="day" disabled={!hasLocation}>Daylight only</option>
+        <option value="night" disabled={!hasLocation}>After dark only</option>
+      </Select>
+    </Field>
+  );
+}
 
 export function TimeField({
   id,

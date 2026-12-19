@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from pixelhub.engine import Attachment, Engine, Frame
     from pixelhub.engine.runtime import AppRuntime
     from pixelhub.registry import InstalledApp
+    from pixelhub.scheduler import Scheduler
     from pixelhub.scheduler.model import AutomationSettings, Target
     from pixelhub.sdk import InputAction
     from pixelhub.store import Store
@@ -67,6 +68,7 @@ class Host(Protocol):
     clock: Clock
     events: EventLog
     automation: AutomationSettings
+    scheduler: Scheduler
 
     def configured_app(
         self, app_id: str, raw: dict[str, Any], *, prefix: tuple[str | int, ...] = ...
@@ -107,6 +109,7 @@ def view_for(target: StoredTarget) -> DisplayView:
         paper=caps.technology == "eink",
         dither=target.settings.dither,
         capabilities=caps,
+        theme=target.settings.theme,
     )
 
 
@@ -335,7 +338,13 @@ class TargetService:
             playlist = self._host.automation.playlist(target.playlist)
             return playlist is not None and any(item.app in available for item in playlist.items)
 
-        found = matching_rule(plan.rules, now, tz, lambda rule: usable(rule.target))
+        found = matching_rule(
+            plan.rules,
+            now,
+            tz,
+            lambda rule: usable(rule.target),
+            self._host.scheduler.plan.location,
+        )
         if found:
             return found[0].target, found[0].id
         if usable(plan.default):
@@ -377,9 +386,9 @@ class TargetService:
         target: ShowApp | ShowPlaylist | Target
         boundary = None
         if isinstance(assignment, WeeklySchedule):
-            tz = self._host.timezone()
+            tz = self._host.scheduler.plan.timezone or self._host.timezone()
             target, runtime.schedule_rule = self._scheduled(assignment, now, tz, available)
-            boundary = next_boundary(assignment.rules, now, tz)
+            boundary = next_boundary(assignment.rules, now, tz, self._host.scheduler.plan.location)
         else:
             target = assignment
         current = self._step(target, runtime.rotation, available, now, runtime.app or "")

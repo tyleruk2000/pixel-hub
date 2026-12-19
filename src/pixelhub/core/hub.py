@@ -178,6 +178,7 @@ class Hub:
                 topics=lambda: self.topic_link,
             ),
         )
+        self.engine.set_theme(self.display_settings.theme)
         self.scheduler = Scheduler(
             self._plan(),
             clock=clock,
@@ -449,6 +450,7 @@ class Hub:
         self._check_display(settings, self.panel.settings)
         await self._put("display", settings)
         old, self.display_settings = self.display_settings, settings
+        self.engine.set_theme(settings.theme)
         self._replan()
         self.engine.set_brightness(self.scheduler.brightness)
         self.panel.update(self.panel.settings, self._shown_display())
@@ -809,6 +811,7 @@ class Hub:
         """Refresh live engines after the store commit, under the device configuration lock."""
         self.main_target = backup.main_target
         self.display_settings, self.general = backup.display, backup.general
+        self.engine.set_theme(backup.display.theme)
         self.automation, self.pin = automation, StoredPin()
         for app_id, record in records.items():
             self._enabled[app_id] = record.enabled

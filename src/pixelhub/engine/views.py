@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Literal
 from PIL import Image, ImageChops, ImageOps
 
 from pixelhub.engine.frame import Frame
+from pixelhub.render.themes import PanelTheme
 from pixelhub.sdk import RenderProfile
 
 if TYPE_CHECKING:
@@ -52,6 +53,7 @@ class DisplayView:
     dither: bool = False
     """Ordered dithering instead of a threshold where mono displays convert matrix art."""
     capabilities: DisplayCapabilities | None = None
+    theme: PanelTheme | None = None
 
 
 @dataclass(frozen=True, slots=True)

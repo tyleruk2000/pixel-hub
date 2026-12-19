@@ -8,8 +8,13 @@ async function activeApp(page: import("@playwright/test").Page): Promise<string>
   return ((await (await page.request.get("/api/display")).json()) as { active_app: string }).active_app;
 }
 
-test("a schedule rule, a test event, the takeover and the return", async ({ page }) => {
+test("a schedule rule, a test event, the takeover and the return", async ({ page, consoleErrors }) => {
   await page.goto("/automation");
+  await expect(page.getByRole("heading", { name: "Automation" })).toBeVisible();
+  const general = (await (await page.request.get("/api/settings/general")).json()) as Record<string, unknown>;
+  const location = { name: "London", latitude: 51.5, longitude: -0.13 };
+  expect((await page.request.put("/api/settings/general", { data: { ...general, location } })).ok()).toBe(true);
+  await page.reload();
   await expect(page.getByRole("combobox", { name: "Selected screen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Automation" })).toBeVisible();
   const why = page.getByRole("status", { name: "What the display shows and why" });
@@ -25,15 +30,28 @@ test("a schedule rule, a test event, the takeover and the return", async ({ page
   await page.getByRole("button", { name: "Every day", exact: true }).click();
   await page.getByLabel("From", { exact: true }).first().fill("09:00");
   await page.getByLabel("Until", { exact: true }).first().fill("10:00");
+  await page.getByLabel("Sun condition").selectOption("night");
+  await page.getByRole("button", { name: "Save and apply" }).click();
+  await expect(page.getByText("Saved and applied.")).toBeVisible();
+  await expect(why).toContainText("Default");
+  await page.getByLabel("Sun condition").selectOption("day");
+  await expect(page.getByText(/EST · Week preview/)).toBeVisible();
   await page.getByRole("button", { name: "Save and apply" }).click();
   await expect(page.getByText("Saved and applied.")).toBeVisible();
   await expect(why).toContainText("Schedule: Test hour");
   await expect.poll(() => activeApp(page)).toBe("testpattern");
   await expect(page.getByRole("img", { name: /Weekly schedule: 1 active rules/ })).toBeVisible();
 
+  // A weather trigger starter is only a draft until it is saved.
+  await page.getByRole("button", { name: "Rain starts" }).click();
+  await expect(page.getByLabel("Kind", { exact: true }).first()).toHaveValue("weather.rain");
+  await expect(page.getByLabel("Ends with")).toHaveValue("weather.dry");
+  await page.getByRole("button", { name: "Revert", exact: true }).click();
+
   // A trigger that puts any event on the alert screen.
   await page.getByRole("button", { name: "+ Add trigger" }).click();
   await page.getByLabel("Then show", { exact: true }).selectOption("alert");
+  await page.locator("#tr-0-sun").selectOption("day");
   await page.getByRole("button", { name: "Save and apply" }).click();
   await expect(page.getByText("Saved and applied.")).toBeVisible();
 
@@ -80,4 +98,6 @@ test("a schedule rule, a test event, the takeover and the return", async ({ page
   expect(reset.ok()).toBe(true);
   expect((await page.request.put("/api/integrations/sources", { data: { sources: existing } })).ok()).toBe(true);
   await expect.poll(() => activeApp(page)).toBe("clock");
+  expect((await page.request.put("/api/settings/general", { data: general })).ok()).toBe(true);
+  expect(consoleErrors).toEqual([]);
 });

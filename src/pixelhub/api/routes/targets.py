@@ -231,7 +231,7 @@ def _main_out(hub: Hub) -> TargetOut:
         status="online",
         app=state.app,
         assignment=ScheduleAssignment(),
-        settings=TargetSettings(orientation=d.rotation, brightness=d.brightness),
+        settings=TargetSettings(orientation=d.rotation, brightness=d.brightness, theme=d.theme),
         effective=Effective(
             pixel_format="RGB888",
             compression="none",

@@ -20,6 +20,7 @@ from pixelhub.devices.capabilities import (
     Orientation,
     PixelFormat,
 )
+from pixelhub.render.themes import PanelTheme
 from pixelhub.scheduler.model import MAX_RULES, ScheduleRule, Target
 from pixelhub.sdk.manifest import APP_ID_PATTERN
 
@@ -75,6 +76,7 @@ Assignment = Annotated[
 
 
 class TargetSettings(_Model):
+    theme: PanelTheme | None = None
     orientation: Orientation = Field(
         default=0, description="Clockwise degrees the display is mounted at"
     )

@@ -174,3 +174,39 @@ def test_priorities(value: str | int, number: int, name: str) -> None:
     assert parsed.priority == number
     assert priority_name(parsed.priority) == name
     assert parsed.critical == (name == "critical")
+
+
+def test_repeat_keys_are_local_to_their_source() -> None:
+    box = Interruptions()
+    triggers = [trigger()]
+    a = event("Plane", dedupe_key="123")
+    b = event("Train", dedupe_key="123", source="rail")
+    box.submit(a, triggers, ctx())
+    assert box.submit(b, triggers, ctx(1)).outcome == "queued"
+    assert box.submit(b.model_copy(update={"clear": True}), triggers, ctx(2)).outcome == "cleared"
+    assert titles(box) == ("Plane", [])
+    assert box.submit(b, triggers, ctx(3)).outcome == "queued"
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_escalating_repeat_skips_the_countdown_and_diagnostics(held: bool) -> None:
+    box = Interruptions()
+    triggers = [trigger(announce_s=15)]
+    alert = event("Outage")
+    box.submit(alert, triggers, ctx(held=held))
+    urgent = alert.model_copy(update={"priority": 100})
+    box.submit(urgent, triggers, ctx(1, held=held))
+    assert titles(box) == ("Outage", [])
+    assert box.pending is None
+    assert box.current
+    assert box.current.event.critical
+    assert box.current.until == T0 + timedelta(seconds=31)
+
+
+def test_escalating_repeat_preempts_an_active_takeover() -> None:
+    box = Interruptions()
+    triggers = [trigger()]
+    box.submit(event("First"), triggers, ctx())
+    box.submit(event("Second"), triggers, ctx(1))
+    box.submit(event("Second", priority="high"), triggers, ctx(2))
+    assert titles(box) == ("Second", ["First"])

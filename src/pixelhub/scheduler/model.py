@@ -39,6 +39,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 TimeOfDay = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 """Local wall-clock time ``HH:MM`` in the configured time zone."""
 EventKind = Annotated[str, StringConstraints(pattern=EVENT_KIND_PATTERN, max_length=40)]
+SunCondition = Literal["day", "night"]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 """Index = ``date.weekday()``."""
@@ -94,6 +95,7 @@ class ScheduleRule(_Model):
     start: TimeOfDay
     end: TimeOfDay
     target: Target
+    sun: SunCondition | None = None
 
     @model_validator(mode="after")
     def _distinct_days(self) -> Self:
@@ -140,6 +142,7 @@ class EventTrigger(_Model):
         le=3600,
         description="Repeats of the same event within this window never start a new interruption",
     )
+    sun: SunCondition | None = None
     suppress_at_night: bool = Field(
         default=True, description="Ignore during night mode (critical events always show)"
     )

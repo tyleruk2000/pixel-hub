@@ -2,9 +2,9 @@ import type { Dispatch } from "react";
 import type { AppInfo, AutomationSettings, SunToday } from "../../api/types";
 import { useLinkHandler } from "../../hooks/useLocation";
 import { useNow } from "../../hooks/useNow";
-import { brightnessProfile, type SunMinutes } from "../../lib/automation/brightness";
+import { brightnessProfile } from "../../lib/automation/brightness";
 import { errorsUnder, MAX_POINTS, type Action } from "../../lib/automation/form";
-import { percent, toMinutes, zonedTime, zonedWeekMinute } from "../../lib/automation/timeline";
+import { percent, sunMinutes, zonedTime, zonedWeekMinute } from "../../lib/automation/timeline";
 import { Button, Field, Panel, Select, Toggle } from "../ui";
 import { NumberField, TimeField } from "./controls";
 
@@ -71,12 +71,6 @@ export function NightPanel({
       </div>
     </Panel>
   );
-}
-
-function sunMinutes(sun: SunToday | null, timeZone: string): SunMinutes | null {
-  if (!sun) return null;
-  const minute = (iso: string | null) => (iso ? toMinutes(zonedTime(iso, timeZone)) : null);
-  return { sunrise: minute(sun.sunrise), sunset: minute(sun.sunset), polar: sun.polar };
 }
 
 /** Brightness steps by time of day or around sunrise and sunset, with today's profile. */

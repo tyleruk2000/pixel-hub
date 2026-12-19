@@ -128,7 +128,7 @@ function Editor({ target, assignment, onSaved, automation, apps }: Props & {
       <fieldset disabled={busy} className="min-w-0" aria-label="Screen schedule">
         <RulesPanel independent settings={settings} dispatch={dispatch} apps={choices} name={name} errors={errors}
           status={{ mode: "schedule", rule: dirty ? null : target.schedule_rule ?? null }}
-          timeZone={timezone} open={open} onOpen={setOpen} />
+          timeZone={timezone} sun={automation.sun} open={open} onOpen={setOpen} />
       </fieldset>
       {(dirty || message) && (
         <div className="surface sticky bottom-20 z-20 flex flex-wrap items-center gap-3 rounded-sm border-amber-dim/60 px-4 py-3 shadow-lg lg:bottom-4">

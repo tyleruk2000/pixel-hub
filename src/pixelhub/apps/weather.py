@@ -7,6 +7,7 @@ instead of guessing. Pages rotate every ``page_seconds``.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, tzinfo
 from typing import Any, Literal, Self
@@ -14,7 +15,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pixelhub.apps import weather_hires as hires
-from pixelhub.apps.weather_icons import LARGE, SMALL, condition_text, icon_for
+from pixelhub.apps.weather_icons import LARGE, SMALL, Icon, condition_text, icon_for
 from pixelhub.providers.openmeteo import (
     ATTRIBUTION,
     ATTRIBUTION_URL,
@@ -40,6 +41,7 @@ from pixelhub.sdk import (
     RenderContext,
     RenderProfile,
     Row,
+    UpdateContext,
     draw_data_notice,
     draw_frame,
     draw_notice,
@@ -84,6 +86,11 @@ class WeatherConfig(BaseModel):
     longitude: float | None = Field(default=None, ge=-180, le=180)
     units: Units | None = Field(default=None, description="Empty follows Settings.")
     page_seconds: int = Field(default=8, ge=3, le=300, description="Seconds per page.")
+    notify_rain: bool = Field(
+        default=False,
+        description="Send weather.rain and weather.dry when live conditions change. "
+        "Add a rain trigger in Automation to show it.",
+    )
     show_details: bool = Field(default=True, description="Humidity, pressure, wind and sun.")
     show_hourly: bool = Field(default=True, description="The next 18 hours.")
     show_daily: bool = Field(default=True, description="The next five days.")
@@ -183,6 +190,7 @@ class WeatherApp(AppPlugin[WeatherConfig]):
         min_width=64,
         min_height=32,
         frame_interval=1.0,
+        refresh_interval=60.0,
         profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
         suits=("led_matrix", "browser", "eink", "lcd", "oled", "amoled"),
         required_providers=(OpenMeteoForecast.id,),
@@ -197,14 +205,49 @@ class WeatherApp(AppPlugin[WeatherConfig]):
         self._forecast: DataSubscription[Forecast] | None = None
         self._units: Units = config.units or "metric"
         self._timezone: tzinfo | None = None
+        self._events: AppContext | None = None
+        self._raining: bool | None = None
 
     async def start(self, ctx: AppContext) -> None:
         self._place = _place(self.config, ctx.preferences)
+        self._events = ctx if self.config.notify_rain else None
+        self._units = self.config.units or ctx.preferences.units
+        self._timezone = ctx.preferences.timezone
         if self._place is not None:
             loc = self._place.location
             self._forecast = ctx.subscribe(OpenMeteoForecast(loc.latitude, loc.longitude))
 
+    async def update(self, ctx: UpdateContext) -> None:
+        """Only live transitions matter, including when a trigger keeps us off screen."""
+        if self._events is None or self._forecast is None:
+            return
+        snap = self._forecast.snapshot
+        if (
+            not snap
+            or snap.simulated
+            or snap.is_stale(ctx.now)
+            or self._forecast.status().last_error
+        ):
+            return
+        icon = icon_for(snap.value.current.code)
+        if icon is None:
+            return
+        raining = icon in (Icon.RAIN, Icon.DRIZZLE, Icon.THUNDER)
+        previous, self._raining = self._raining, raining
+        if previous is None or previous == raining:
+            return
+        # Keep alternate locations independent without exposing coordinates in an alert.
+        key = hashlib.sha256(str(self._forecast.key).encode()).hexdigest()[:20]
+        self._events.emit_event(
+            "weather.rain" if raining else "weather.dry",
+            "Rain or storms reported" if raining else "Rain or storms ended",
+            detail=condition_text(snap.value.current.code),
+            dedupe_key=f"weather:{key}",
+        )
+
     async def stop(self) -> None:
+        self._events = None
+        self._raining = None
         if self._forecast is not None:
             self._forecast.close()
             self._forecast = None

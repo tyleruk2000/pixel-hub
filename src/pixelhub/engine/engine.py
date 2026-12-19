@@ -21,6 +21,7 @@ from pixelhub.engine.runtime import (
 from pixelhub.engine.session import RenderSession, SessionKey
 from pixelhub.engine.tasks import spawn
 from pixelhub.engine.views import ConvertingSink, DisplayView, plan_view
+from pixelhub.render.themes import PanelTheme
 from pixelhub.sdk import (
     ActionError,
     AppAction,
@@ -128,6 +129,11 @@ class Engine:
     @property
     def preferences(self) -> Preferences:
         return self._env.preferences
+
+    def set_theme(self, theme: PanelTheme) -> None:
+        if theme != self._env.theme:
+            self._env.theme = theme
+            self._wake_all()
 
     def set_brightness(self, brightness: int) -> None:
         self._env.brightness = brightness
@@ -241,7 +247,14 @@ class Engine:
         self.check(app_id, plan.width, plan.height)
         if plan.convert:
             sink = ConvertingSink(sink, view, plan.scale)
-        key = SessionKey(app_id, plan.width, plan.height, plan.profile, instance, show_announcement)
+        theme = (
+            view.theme
+            if view.tone == "colour" and not view.paper and view.profile != RenderProfile.EINK
+            else "instrument"
+        )
+        key = SessionKey(
+            app_id, plan.width, plan.height, plan.profile, instance, show_announcement, theme
+        )
         return self._attach(key, sink, view.capabilities)
 
     def _attach(
