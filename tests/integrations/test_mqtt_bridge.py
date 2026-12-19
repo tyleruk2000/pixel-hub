@@ -123,8 +123,10 @@ async def test_commands_are_validated_and_rate_limited() -> None:
         observer.publish("pixelhub/main/set/app", "not-installed")
         observer.publish("pixelhub/main/set/brightness", "40")
         observer.publish("pixelhub/main/set/brightness", "140")
-        await eventually(lambda: display.shown == ["tiles"] and len(display.tasks) == 2)
+        # The last rejected command can arrive after the two accepted tasks finish.
+        await eventually(lambda: len(display.tasks) + bridge.rejected == 4)
         await asyncio.gather(*display.tasks)
+        assert display.shown == ["tiles"]
         assert display.brightness == [40]
         assert bridge.rejected == 2
         await asyncio.sleep(3)  # let the bucket refill
