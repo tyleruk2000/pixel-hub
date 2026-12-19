@@ -9,6 +9,7 @@ from PIL import Image
 
 from pixelhub import __version__
 from pixelhub.cli import main
+from pixelhub.config import resolve_boot_config
 from pixelhub.store import AppRecord, Store
 from tests.golden import assert_golden
 
@@ -53,6 +54,16 @@ def test_render_size_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert main(args) == 0
     with Image.open(out) as image:
         assert_golden(image, "clock_64x32", tmp_path)
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
+def test_default_cli_data_stays_in_test_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", platform)
+        data_dir = resolve_boot_config().data_dir
+    assert data_dir.is_relative_to(tmp_path)
 
 
 def test_render_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
