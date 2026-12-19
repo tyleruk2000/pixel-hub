@@ -5,6 +5,7 @@ import { Button, CopyField, Field, Notice, Select, TextInput, Toggle } from "../
 import type { DashboardApi } from "../../dashboard/api";
 import type { DashboardBody, DashboardLink, Page, Theme } from "../../dashboard/model";
 import { DENSITIES, THEMES } from "../../dashboard/themes";
+import { useLinkHandler } from "../../hooks/useLocation";
 import { useScreens } from "../../hooks/useScreens";
 import { AccentPicker } from "./Inspector";
 
@@ -244,6 +245,7 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
   const [problem, setProblem] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState(true);
   const { browsers, selected } = useScreens();
+  const handleLink = useLinkHandler();
   const destinations = (browsers.resource.data ?? []).filter((screen) => screen.dashboard_id === dashboardId);
   const [destinationId, setDestinationId] = useState<string | null>(null);
   const destination = destinations.find((screen) => screen.id === (destinationId ?? selected?.id));
@@ -380,7 +382,8 @@ export function AccessPanel({ dashboardId, body, published, link, api, onChange,
             Kiosk: no header, keep the screen awake
           </label>
           {destination ? (
-            <p className="break-words text-xs text-ink-dim">Starts on {destination.page_name}. Change this in Devices.</p>
+            <p className="break-words text-xs text-ink-dim">Starts on {destination.page_name}.{" "}
+              <a href={`/?screen=${destination.id}`} onClick={handleLink} className="text-amber hover:underline">Manage {destination.name}</a></p>
           ) : <label className="flex items-center gap-2 text-xs text-ink-dim">
             Start page
             <select className="h-8 max-w-44 rounded-xs border border-hairline bg-panel-950 px-2 text-ink" value={published.pages[startPage - 1]?.id ?? ""} onChange={(event) => {

@@ -34,6 +34,15 @@ swipe on touch screens.
    rotate. The preview runs locally. It cannot tell whether another browser is
    connected, or whether someone there has moved to another page.
 
+To apply one layout to a room, give its browser screens the same group name.
+In **Devices → Browser screens**, choose **Assign group**, then select the group,
+published dashboard and start page. Review the list, which includes members hidden
+by search. Only changed assignments are updated. Each screen saves separately.
+If another session changed a screen, PixelHub reports the skipped screen by name.
+Other successful changes remain in place. Review the current list before retrying.
+Choose **Layout** beside a screen to edit its dashboard. The designer’s **Screen
+links** panel takes you back to that screen’s assignment.
+
 You can save up to 32 browser screens. Each screen follows its own assignment.
 Layout edits, timing and app state are shared. A named start page survives page
 reordering. If the page is removed, the screen starts on the first page.
@@ -51,7 +60,8 @@ screens keep their assignments where the restored layouts still exist.
 
 ## Choose a starting layout
 
-Open **Dashboards** and select a template. Each illustration follows the first
+Open **Dashboards** and select a template. For more layouts or a file from
+another user, open the [layout marketplace](marketplace.md). Each illustration follows the first
 page’s widget positions and theme. The symbols are diagrams. Open the screen
 to see its readings. **Blank** starts with one clock.
 
@@ -157,9 +167,16 @@ a widget, and the Pause and Play buttons control automatic rotation.
   column, row, width and height fields (the way to edit on a phone).
 - Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo (100 steps; typing in one
   field is one step), Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicate,
-  Delete removes, Ctrl+A selects all, Escape clears. Shift-click selects several
-  widgets; the inspector then lines them up with the first (left, top, width,
-  height).
+  Delete removes, Ctrl+A selects all, Escape clears.
+- Use **Multi-select** to tap widgets on the canvas or in the phone’s **Widget
+  order** list. Shift-click also works. Drag the selection or use arrow keys to
+  move it together. Align any edge or match width or height to the first widget
+  you selected. Group moves and alignment leave other widgets in place. If the
+  selection would overlap or go off the grid, nothing moves.
+- **Arrange page** offers diagrams for two or three columns, full-width rows
+  or a featured first widget on the left. Each layout fits all the widgets
+  in reading order. An upright edit sets a custom upright layout. **Undo**
+  restores the previous arrangement in one step.
 - The **palette** is grouped by category and searchable; adding places the
   widget at the first free cell (smaller if the page is full).
 - **Smart stacks** have their own child picker in the inspector. Use the child
@@ -172,7 +189,8 @@ a widget, and the Pause and Play buttons control automatic rotation.
 - **Sharing**: private or public, display links (watch only or with buttons),
   and a screen-address builder (kiosk, start page, theme) with copy and "Open on
   this screen".
-- Import and export dashboard files (`{"format": "pixelhub-dashboard",
+- **Retry save** resends a failed draft without requiring another edit.
+- Import and export trusted dashboard backups (`{"format": "pixelhub-dashboard",
   "version": 1, "dashboard": {...}}`) from the list.
 
 ## Access

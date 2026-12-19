@@ -19,6 +19,7 @@ from pixelhub.api.deps import HubDep, csrf_guard, is_authenticated, require_sess
 from pixelhub.core.errors import RateLimitedError
 from pixelhub.dashboards.basemap import basemap_representation, choose_encoding, matches_etag
 from pixelhub.dashboards.feeds import Subscriber
+from pixelhub.dashboards.marketplace import GALLERY, GalleryEntry, LayoutPreset, export_preset
 from pixelhub.dashboards.model import (
     MAX_DASHBOARDS,
     MAX_PAGES,
@@ -245,6 +246,22 @@ async def remove_browser_screen(screen_id: BrowserId, body: ScreenRevision, hub:
         await hub.dashboards.remove_screen(screen_id, body.revision)
     except ScreenConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@manage.get("/marketplace")
+def marketplace() -> tuple[GalleryEntry, ...]:
+    return GALLERY
+
+
+@manage.post("/marketplace/review")
+def review_layout(preset: LayoutPreset) -> DashboardBody:
+    """Preview only. Creation is an explicit, separate POST to /api/dashboards."""
+    return preset.preview()
+
+
+@manage.get("/{dashboard_id}/preset")
+def shared_layout(dashboard_id: DashboardId, hub: HubDep) -> LayoutPreset:
+    return export_preset(_stored(hub, dashboard_id).dashboard)
 
 
 @manage.get("/{dashboard_id}")

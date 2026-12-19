@@ -1,3 +1,5 @@
+import { useMemo, useState } from "react";
+import { arrangePage, type Arrangement } from "../../dashboard/edit";
 import { Button } from "../../components/ui";
 import { gridArea, pageLayout, readingOrder, type Layout } from "../../dashboard/grid";
 import type { Orientation, Page } from "../../dashboard/model";
@@ -110,5 +112,53 @@ export function WidgetOrder({
         })}
       </ol>
     </section>
+  );
+}
+
+const presets: ReadonlyArray<[Arrangement, string]> = [
+  ["columns", "Two columns"], ["grid", "Three columns"], ["rows", "Rows"], ["feature", "Feature left"],
+];
+
+export function ArrangePage({ page, orientation, narrow, onApply }: {
+  readonly page: Page;
+  readonly orientation: Orientation;
+  readonly narrow: boolean;
+  readonly onApply: (next: Page) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const layouts = useMemo(() => open ? presets.filter(([preset]) => preset !== "grid" || page.widgets.length >= 3).map(([preset, label]) => ({
+    preset, label, next: arrangePage(page, preset, orientation, narrow),
+  })) : [], [open, page, orientation, narrow]);
+  return (
+    <>
+      <Button size="sm" aria-expanded={open} onClick={() => { setOpen(!open); }}>Arrange page</Button>
+      {open && (
+        <section aria-label="Arrange page" className="surface order-last mt-1 basis-full rounded-sm p-3">
+          <p className="mb-2 text-xs text-ink-dim">
+            Fit all {page.widgets.length} widgets in reading order. This changes the {orientation === "portrait" ? "upright" : "landscape"} layout. Undo restores it.
+          </p>
+          <div className={layouts.length === 3 ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
+            {layouts.map(({ preset, label, next }) => {
+              const layout = next && pageLayout(next, orientation, narrow);
+              return (
+                <button key={preset} type="button" disabled={!next}
+                  onClick={() => { if (next) { onApply(next); setOpen(false); } }}
+                  className="group rounded-xs border border-hairline p-2 text-xs text-ink-dim hover:border-amber-dim hover:text-amber disabled:opacity-60">
+                  {layout ? (
+                    <span aria-hidden="true" className="mb-1.5 grid h-14"
+                      style={{ gridTemplateColumns: `repeat(${layout.columns}, 1fr)`, gridTemplateRows: `repeat(${layout.rows}, 1fr)` }}>
+                      {[...layout.rects].map(([id, rect]) => (
+                        <span key={id} style={gridArea(rect)} className="bg-panel-700 outline-1 -outline-offset-1 outline-panel-950 first:bg-amber-dim group-hover:first:bg-amber" />
+                      ))}
+                    </span>
+                  ) : <span className="mb-1.5 grid h-14 place-items-center">Needs more rows</span>}
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </>
   );
 }

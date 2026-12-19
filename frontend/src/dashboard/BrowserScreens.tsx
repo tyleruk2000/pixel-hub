@@ -9,7 +9,7 @@ import { useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { dashboardApi } from "./api";
-import type { BrowserScreen, DashboardSummary } from "./model";
+import type { BrowserScreen, Dashboard, DashboardSummary } from "./model";
 
 function useDashboardApi() {
   const { refreshSession } = useApi();
@@ -35,23 +35,29 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
   readonly screens: readonly BrowserScreen[];
   readonly onSelect: (id: string) => void;
 }) {
-  const { id: selectedId } = useScreens();
+  const { id: selectedId, browsers } = useScreens();
+  const onLink = useLinkHandler();
+  const allScreens = browsers.resource.data ?? [];
+  const [groupSnapshot, setGroupSnapshot] = useState<readonly BrowserScreen[] | null>(null);
+  const [failed, setFailed] = useState("");
   const [editor, setEditor] = useState<BrowserScreen | "add" | null>(() => window.location.hash === "#add-browser" ? "add" : null);
   const [saved, setSaved] = useState("");
   const open = (edit: BrowserScreen | "add") => {
     setSaved("");
+    setFailed("");
     setEditor(edit);
   };
   useEffect(() => {
     const show = () => {
-      if (window.location.hash === "#add-browser") setEditor((previous) => previous ?? "add");
+      if (!groupSnapshot && window.location.hash === "#add-browser") setEditor((previous) => previous ?? "add");
     };
     window.addEventListener("hashchange", show);
     return () => { window.removeEventListener("hashchange", show); };
-  }, []);
+  }, [groupSnapshot]);
   const close = () => {
     if (window.location.hash === "#add-browser") window.history.replaceState(null, "", window.location.pathname + window.location.search);
     setEditor(null);
+    setGroupSnapshot(null);
   };
 
   return (
@@ -60,9 +66,27 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
         <p className="min-w-44 flex-1 text-sm text-ink-dim">
           Give a tablet or monitor a permanent address. Change its layout here, even while the page is open.
         </p>
-        {!editor && <Button size="sm" onClick={() => { open("add"); }}>Add browser screen</Button>}
+        {!editor && !groupSnapshot && (
+          <>
+            {allScreens.some((item) => item.group) && (
+              <Button size="sm" onClick={() => {
+                setSaved("");
+                setFailed("");
+                setGroupSnapshot(allScreens);
+              }}>Assign group</Button>
+            )}
+            <Button size="sm" onClick={() => { open("add"); }}>Add browser screen</Button>
+          </>
+        )}
       </div>
       {saved && <div role="status" className="break-words px-4 pb-3 text-sm text-green">{saved}</div>}
+      {failed && <Notice className="break-words" tone="error">{failed}</Notice>}
+      {groupSnapshot && <GroupAssignment screens={groupSnapshot} onCancel={close} onDone={(message, failure) => {
+        close();
+        setSaved(message);
+        setFailed(failure);
+        onChanged();
+      }} />}
       {editor && (
         <div className="border-t border-hairline bg-panel-950/60 p-4">
           <ScreenEditor
@@ -81,7 +105,7 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
           {screens.map((screen) => (
             <li key={screen.id} className={`flex flex-wrap items-center gap-3 border-t border-hairline px-4 py-3 ${screen.id === selectedId ? "ring-1 ring-inset ring-amber-dim" : ""}`}>
               <div className="min-w-0 flex-auto basis-48">
-                <button type="button" aria-label={`Select ${screen.name}`} className="max-w-full break-words text-left font-semibold text-ink hover:text-amber" disabled={!!editor} onClick={() => { onSelect(screen.id); }}>
+                <button type="button" aria-label={`Select ${screen.name}`} className="max-w-full break-words text-left font-semibold text-ink hover:text-amber" disabled={!!editor || !!groupSnapshot} onClick={() => { onSelect(screen.id); }}>
                   {screen.name}
                 </button>
                 <p className="mt-1 break-words text-sm text-ink-dim">
@@ -89,13 +113,101 @@ export function BrowserScreens({ screens, onChanged, onSelect }: Refresh & {
                 </p>
               </div>
               {screen.id === selectedId && <span className="label-engraved text-amber">Selected</span>}
+              <a href={`/dashboards/${screen.dashboard_id}?screen=${screen.id}`} onClick={onLink} className="label-engraved inline-flex h-8 items-center text-ink-dim hover:text-amber">
+                Layout
+              </a>
               <OpenScreen screen={screen} />
-              <Button size="sm" disabled={!!editor} onClick={() => { open(screen); }}>Edit</Button>
+              <Button size="sm" disabled={!!editor || !!groupSnapshot} onClick={() => { open(screen); }}>Edit</Button>
             </li>
           ))}
         </ul>
       )}
     </Panel>
+  );
+}
+
+function LayoutFields({ layouts, layout, board, page, setLayout, setPage }: {
+  readonly layouts: readonly DashboardSummary[];
+  readonly layout: string;
+  readonly board: Dashboard | undefined;
+  readonly page: string;
+  readonly setLayout: (id: string) => void;
+  readonly setPage: (id: string) => void;
+}) {
+  return (
+    <>
+      <Field label="Dashboard layout" htmlFor="browser-layout">
+        <Select id="browser-layout" value={layout} onChange={(e) => { setLayout(e.target.value); setPage(""); }}>
+          {layouts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </Select>
+      </Field>
+      <Field label="Start page" htmlFor="browser-page">
+        <Select id="browser-page" value={page} disabled={!board} onChange={(e) => { setPage(e.target.value); }}>
+          <option value="">First page</option>
+          {board?.pages.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </Select>
+      </Field>
+      <p className="text-xs leading-relaxed text-ink-dim sm:col-span-2">
+        {board?.display.rotate && board.pages.length > 1 && "Pages rotate using the layout’s timing. "}
+        {board?.access === "public" ? "Anyone on your network can open this layout." : "Private layouts still require access. A screen address alone does not grant it."}
+      </p>
+    </>
+  );
+}
+
+/** The list and revisions are captured on open. Polling must never add an unreviewed screen. */
+function GroupAssignment({ screens, onCancel, onDone }: {
+  readonly screens: readonly BrowserScreen[];
+  readonly onCancel: () => void;
+  readonly onDone: (message: string, failure: string) => void;
+}) {
+  const api = useDashboardApi();
+  const { resource: layouts } = useResource(api.list, "layouts");
+  const groups = [...new Set(screens.map((item) => item.group).filter(Boolean))].sort();
+  const [group, setGroup] = useState(groups[0] ?? "");
+  const [layout, setLayout] = useState(screens.find((item) => item.group === group)?.dashboard_id ?? "");
+  const [page, setPage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { resource: detail } = useResource(() => api.get(layout), layout);
+  const members = screens.filter((item) => item.group === group);
+  const changed = members.filter((item) => item.dashboard_id !== layout || (item.page_id ?? "") !== page);
+  const board = detail.data?.dashboard;
+  useUnsavedChanges(busy);
+
+  const apply = async () => {
+    setBusy(true);
+    const failed: string[] = [];
+    for (const item of changed) {
+      try {
+        await api.editScreen(item, { name: item.name, group, dashboard_id: layout, page_id: page || null });
+      } catch {
+        failed.push(item.name);
+      }
+    }
+    const count = changed.length - failed.length;
+    onDone(count ? `Updated ${count} ${count === 1 ? "screen" : "screens"} in ${group}.` : "",
+      failed.length ? `Could not update ${failed.join(", ")}. Review the latest assignments before trying again.` : "");
+  };
+  return (
+    <fieldset disabled={busy} className="grid min-w-0 gap-4 border-t border-hairline bg-panel-950/60 p-4 sm:grid-cols-2">
+      <Field label="Screen group" htmlFor="assignment-group" className="sm:col-span-2">
+        <Select id="assignment-group" value={group} onChange={(event) => { setGroup(event.target.value); }}>
+          {groups.map((name) => <option key={name}>{name}</option>)}
+        </Select>
+      </Field>
+      <p className="break-words text-sm text-ink-dim sm:col-span-2">
+        Includes every browser screen in the group, even if hidden by a search.
+        <span className="mt-1 block text-ink">{members.map((member) => member.name).join(", ")}</span>
+      </p>
+      {layouts.data && <LayoutFields layouts={layouts.data} layout={layout} board={board} page={page} setLayout={setLayout} setPage={setPage} />}
+      {(layouts.error || detail.error) && <Notice tone="error">{layouts.error?.message ?? detail.error?.message}</Notice>}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button variant="primary" disabled={!board || !layouts.data?.some((item) => item.id === layout) || !changed.length} busy={busy} onClick={() => { void apply(); }}>
+          {changed.length ? `Update ${changed.length} ${changed.length === 1 ? "screen" : "screens"}` : "Already assigned"}
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -132,6 +244,7 @@ function ScreenForm({ screen, layouts, onSaved, onCancel }: {
   readonly onCancel: () => void;
 }) {
   const api = useDashboardApi();
+  const { browsers } = useScreens();
   const [name, setName] = useState(screen?.name ?? "");
   const [group, setGroup] = useState(screen?.group ?? "");
   const initial = screen?.dashboard_id ?? layouts[0]?.id ?? "";
@@ -168,23 +281,12 @@ function ScreenForm({ screen, layouts, onSaved, onCancel }: {
           <TextInput id="browser-name" required maxLength={60} value={name} placeholder="Kitchen tablet" onChange={(e) => { setName(e.target.value); }} />
         </Field>
         <Field label="Group (optional)" htmlFor="browser-group">
-          <TextInput id="browser-group" maxLength={40} value={group} placeholder="Downstairs" onChange={(e) => { setGroup(e.target.value); }} />
+          <TextInput id="browser-group" list="browser-groups" maxLength={40} value={group} placeholder="Downstairs" onChange={(e) => { setGroup(e.target.value); }} />
+          <datalist id="browser-groups">
+            {[...new Set(browsers.resource.data?.map((item) => item.group).filter(Boolean))].map((item) => <option key={item}>{item}</option>)}
+          </datalist>
         </Field>
-        <Field label="Dashboard layout" htmlFor="browser-layout">
-          <Select id="browser-layout" value={layout} onChange={(e) => { setLayout(e.target.value); setPage(""); }}>
-            {layouts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Start page" htmlFor="browser-page">
-          <Select id="browser-page" value={page} disabled={!board} onChange={(e) => { setPage(e.target.value); }}>
-            <option value="">First page</option>
-            {board?.pages.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </Select>
-        </Field>
-        <p className="text-xs leading-relaxed text-ink-dim sm:col-span-2">
-          {board?.display.rotate && board.pages.length > 1 && "Pages rotate using the layout’s timing. "}
-          {board?.access === "public" ? "Anyone on your network can open this layout." : "Private layouts still require access. A screen address alone does not grant it."}
-        </p>
+        <LayoutFields layouts={layouts} layout={layout} board={board} page={page} setLayout={setLayout} setPage={setPage} />
         {(error || detail.resource.error) && <Notice tone="error" className="sm:col-span-2">{error || detail.resource.error?.message}</Notice>}
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
           <Button type="submit" variant="primary" busy={busy} disabled={!board || !name.trim() || (!!screen && !dirty)}>{screen ? "Save screen" : "Create screen"}</Button>
@@ -231,7 +333,7 @@ export function BrowserOverview({ screen, onChanged }: Refresh & Selection) {
           {resource.error && <Notice tone="error">{resource.error.message}</Notice>}
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" onClick={() => { setEditing(screen); setMessage(""); }} disabled={!!editing}>Edit screen</Button>
-            <a href={`/dashboards/${screen.dashboard_id}`} onClick={link} className="label-engraved text-amber hover:underline">Edit layout</a>
+            <a href={`/dashboards/${screen.dashboard_id}?screen=${screen.id}`} onClick={link} className="label-engraved text-amber hover:underline">Edit layout</a>
           </div>
           <p className="mt-4 text-xs leading-relaxed text-ink-faint">Editing this screen changes its assignment. Publishing the layout updates every screen that uses it.</p>
         </Panel>

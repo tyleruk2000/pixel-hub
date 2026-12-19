@@ -32,13 +32,13 @@ export function Inspector(props: InspectorProps) {
   if (widgets.length > 1) {
     return (
       <div className="grid gap-3">
-        <p className="text-sm text-ink-dim">{widgets.length} widgets selected. Line them up with the first one you picked.</p>
+        <p className="text-sm text-ink-dim">{widgets.length} widgets selected. Drag them together or line them up with the first widget you picked.</p>
         <div className="grid grid-cols-2 gap-2">
-          {(["left", "top", "width", "height"] as const).map((how) => (
+          {(["left", "right", "top", "bottom", "width", "height"] as const).map((how) => (
             <Button key={how} size="sm" onClick={() => {
               props.onAlign(how);
             }}>
-              {{ left: "Align left", top: "Align top", width: "Same width", height: "Same height" }[how]}
+              {{ left: "Align left", right: "Align right", top: "Align top", bottom: "Align bottom", width: "Same width", height: "Same height" }[how]}
             </Button>
           ))}
         </div>

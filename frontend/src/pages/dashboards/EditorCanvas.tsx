@@ -5,7 +5,7 @@
 
 import { useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clockParts, hourText } from "../../dashboard/adapters";
-import { findPage, placeWidget } from "../../dashboard/edit";
+import { findPage, moveSelection, placeWidget } from "../../dashboard/edit";
 import { clampRect, gridArea, NARROW_PX, pageLayout, sameRect } from "../../dashboard/grid";
 import type { DashboardBody, Orientation, Rect } from "../../dashboard/model";
 import { PageGrid } from "../../dashboard/runtime/PageGrid";
@@ -19,6 +19,7 @@ import { PALETTE_WIDGET_TYPE } from "./Palette";
 
 interface Drag {
   readonly id: string;
+  readonly group: boolean;
   readonly mode: "move" | "resize";
   readonly pointer: number;
   readonly startX: number;
@@ -38,6 +39,7 @@ export interface EditorCanvasProps {
   readonly screen: Screen;
   readonly snapshot: StreamSnapshot;
   readonly env: WidgetEnv;
+  readonly multi: boolean;
   readonly selection: ReadonlySet<string>;
   readonly onSelect: (ids: string[], additive: boolean) => void;
   readonly onCommit: (body: DashboardBody, label: string) => void;
@@ -49,10 +51,11 @@ function describe(rect: Rect): string {
   return `column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} by ${rect.h}`;
 }
 
-export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, onSelect, onCommit, onPaletteDrop, maxHeight }: EditorCanvasProps) {
+export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, multi, onSelect, onCommit, onPaletteDrop, maxHeight }: EditorCanvasProps) {
   const [box, available] = useSize();
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropCell, setDropCell] = useState<Rect | null>(null);
+  const moved = useRef(false);
   const dragRef = useRef<Drag | null>(null);
   const now = useNow(10_000);
   const shown = drag?.preview ?? body;
@@ -71,15 +74,19 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
   const begin = (event: ReactPointerEvent<HTMLElement>, id: string, mode: Drag["mode"]) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+    moved.current = false;
     const grid = event.currentTarget.closest(".dash-grid");
     const origin = layout.rects.get(id);
     if (!grid || !origin) return;
     const rect = grid.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (!selection.has(id) || event.shiftKey) onSelect([id], event.shiftKey);
+    const additive = multi || event.shiftKey || event.ctrlKey || event.metaKey;
+    const group = mode === "move" && selection.size > 1 && selection.has(id);
+    if (!group && !additive) onSelect([id], false);
     update({
       id,
       mode,
+      group,
       pointer: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -98,6 +105,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
     const dx = Math.round((event.clientX - current.startX) / current.pitchX);
     const dy = Math.round((event.clientY - current.startY) / current.pitchY);
     if (!current.moved && dx === 0 && dy === 0) return;
+    moved.current = true;
     const o = current.origin;
     const spec = widgetSpec(page.widgets.find((w) => w.id === current.id)?.type ?? "");
     const minW = Math.min(spec?.min.w ?? 1, layout.columns);
@@ -107,7 +115,9 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
         ? { ...o, x: o.x + dx, y: o.y + dy }
         : { ...o, w: Math.max(minW, Math.min(layout.columns - o.x, o.w + dx)), h: Math.max(minH, o.h + dy) };
     if (target.x === current.ghost.x && target.y === current.ghost.y && target.w === current.ghost.w && target.h === current.ghost.h && current.moved) return;
-    const preview = placeWidget(body, pageId, current.id, target, orientation, narrow, current.mode === "move" ? "drag" : "exact");
+    const preview = current.group
+      ? moveSelection(body, pageId, selection, dx, dy, orientation, narrow)
+      : placeWidget(body, pageId, current.id, target, orientation, narrow, current.mode === "move" ? "drag" : "exact");
     update({ ...current, moved: true, ghost: target, preview });
   };
 
@@ -128,7 +138,9 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
     event.preventDefault();
     const [dx, dy] = step;
     const target = event.shiftKey ? { ...origin, w: Math.max(1, origin.w + dx), h: Math.max(1, origin.h + dy) } : { ...origin, x: origin.x + dx, y: origin.y + dy };
-    const next = placeWidget(body, pageId, id, target, orientation, narrow);
+    const next = !event.shiftKey && selection.size > 1 && selection.has(id)
+      ? moveSelection(body, pageId, selection, dx, dy, orientation, narrow)
+      : placeWidget(body, pageId, id, target, orientation, narrow);
     if (next && next !== body) onCommit(next, event.shiftKey ? "Resize" : "Move");
   };
 
@@ -219,7 +231,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                         if (!rect) return null;
                         const spec = widgetSpec(widget.type);
                         const name = widget.title ?? spec?.name ?? widget.type;
-                        const dragging = drag?.id === widget.id;
+                        const dragging = drag?.id === widget.id || (drag?.group && selection.has(widget.id));
                         return (
                           <button
                             key={`h-${widget.id}`}
@@ -239,7 +251,8 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                             onPointerUp={end}
                             onPointerCancel={end}
                             onClick={(event) => {
-                              if (!dragging) onSelect([widget.id], event.shiftKey || event.metaKey || event.ctrlKey);
+                              const additive = multi || event.shiftKey || event.metaKey || event.ctrlKey;
+                              if (event.detail === 0 || (!moved.current && (additive || selection.size > 1))) onSelect([widget.id], additive);
                             }}
                             onKeyDown={(event) => {
                               nudge(event, widget.id);

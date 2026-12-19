@@ -34,7 +34,7 @@ function fits(rect: Rect, taken: readonly Rect[], columns: number, rows: number)
     !taken.some((other) => overlaps(rect, other));
 }
 
-function validLayout(layout: Layout, columns: number, rows: number): boolean {
+export function validLayout(layout: Layout, columns: number, rows: number): boolean {
   const taken: Rect[] = [];
   for (const rect of layout.values()) {
     if (!fits(rect, taken, columns, rows)) return false;

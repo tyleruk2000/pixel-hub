@@ -37,7 +37,7 @@ import type { WidgetEnv } from "../dashboard/widgets/context";
 import { useApi } from "../hooks/useApi";
 import { navigate } from "../hooks/useLocation";
 import { EditorCanvas } from "./dashboards/EditorCanvas";
-import { PageOverview, WidgetOrder } from "./dashboards/EditorNavigation";
+import { ArrangePage, PageOverview, WidgetOrder } from "./dashboards/EditorNavigation";
 import { Inspector, type AppChoice } from "./dashboards/Inspector";
 import { Palette } from "./dashboards/Palette";
 import { AccessPanel, DisplayPanel, LookPanel, PagePanel } from "./dashboards/SettingsPanels";
@@ -164,12 +164,13 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>(DEFAULT_SCREEN);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [multi, setMulti] = useState(false);
   const [tab, setTab] = useState<"add" | "widget">("add");
   const [save, setSave] = useState<SaveState>(same(body, published) ? "published" : "saved");
   const [writeAction, setWriteAction] = useState<WriteAction | null>(null);
   const [draft, setDraft] = useState<DraftRevision>({ published, saved: initialSaved });
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(draftNote);
+  const [notice, setNotice] = useState(draftNote ? { text: draftNote, body } : null);
   const [rowsProblem, setRowsProblem] = useState<string | null>(null);
   const clipboard = useRef<Widget[]>([]);
   const overviewButton = useRef<HTMLButtonElement>(null);
@@ -296,7 +297,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
           past: h.past.map(canonical),
           future: h.future.map(canonical),
         } : h);
-        setNotice("Published. Screens showing this dashboard have it now.");
+        setNotice({ text: "Published. Screens showing this dashboard have it now.", body: next });
       } else {
         setHistory((h) => h?.present === body ? start(next) : h);
         setNotice(null);
@@ -349,6 +350,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   };
 
   const selected = page ? page.widgets.filter((w) => selection.has(w.id)) : [];
+  const currentSelection = selected.length === selection.size ? selection : new Set(selected.map((w) => w.id));
   const deleteSelected = () => {
     if (!page || selected.length === 0) return;
     commit(removeWidgets(body, page.id, selection));
@@ -401,8 +403,9 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
         }
       } else if (mod && key === "a") {
         event.preventDefault();
-        setSelection(new Set(page.widgets.map((w) => w.id)));
+        select(page.widgets.map((w) => w.id), false);
       } else if (event.key === "Escape") {
+        setMulti(false);
         setSelection(new Set());
       }
     };
@@ -415,7 +418,9 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   if (!page) return null;
   const rects = editLayout(page, orientation, narrow);
   const columns = orientation === "landscape" ? 12 : 6;
-  const saveStatus = writeAction ? "saving" : save;
+  const saveStatus = writeAction ? "saving"
+    : save === "unsaved" && draft.saved && same(body, draft.saved) ? (same(body, published) ? "published" : "saved")
+    : save;
   const saveText = {
     saved: "Draft saved",
     unsaved: "Unsaved edits",
@@ -425,6 +430,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   }[saveStatus];
 
   const changePage = (id: string) => {
+    setMulti(false);
     setPageId(id);
     setSelection(new Set());
     setRowsProblem(null);
@@ -455,14 +461,20 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
           Publish
         </Button>
       </PageHeader>
-      {notice && (
-        <Notice tone={notice.startsWith("Published") ? "ok" : "info"} className="mb-3">
-          {notice}
+      {notice && notice.body === body && (
+        <Notice tone={notice.text.startsWith("Published") ? "ok" : "info"} className="mb-3">
+          {notice.text}
         </Notice>
       )}
       {problem && (
         <Notice tone="error" className="mb-3">
           {problem}
+          {draft.failed === body && !writeAction && (
+            <Button size="sm" className="ml-2" onClick={() => {
+              setProblem(null);
+              recordRevision({ published, saved: null });
+            }}>Retry save</Button>
+          )}
         </Notice>
       )}
 
@@ -591,12 +603,26 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
+          {page.widgets.length > 1 && (
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <ArrangePage page={page} orientation={orientation} narrow={narrow}
+                onApply={(next) => { commit(updatePage(body, page.id, () => next)); }} />
+              <Button size="sm" variant={multi ? "primary" : "default"} aria-pressed={multi}
+                onClick={() => { setMulti(!multi); }}>Multi-select</Button>
+              <Button size="sm" variant="ghost" onClick={() => { select(page.widgets.map((widget) => widget.id), false); }}>Select all</Button>
+              {selected.length > 0 && <Button size="sm" variant="ghost" onClick={() => {
+                setMulti(false);
+                select([], false);
+              }}>Clear selection</Button>}
+              {multi && <p className="basis-full text-xs text-ink-dim">Tap a widget to add it to the selection or remove it.</p>}
+            </div>
+          )}
           <WidgetOrder
             page={page}
             rects={rects}
             selection={selection}
             onChoose={(id) => {
-              select([id], false);
+              select([id], multi);
             }}
             onMove={(id, direction) => {
               const next = reorderWidget(body, page.id, id, direction, orientation, narrow);
@@ -611,7 +637,8 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             screen={screen}
             snapshot={snapshot}
             env={env}
-            selection={selection}
+            selection={currentSelection}
+            multi={multi}
             onSelect={select}
             onCommit={(next) => {
               commit(next);
@@ -664,9 +691,9 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
                 onDuplicate={duplicateSelected}
                 onDelete={deleteSelected}
                 onAlign={(how: Alignment) => {
-                  const next = alignWidgets(body, page.id, [...selection], how, orientation);
+                  const next = alignWidgets(body, page.id, [...currentSelection], how, orientation, narrow);
                   if (next) commit(next);
-                  else setProblem("Those widgets do not fit lined up like that.");
+                  else setProblem("That alignment overlaps another widget or goes off the page. Move the widgets apart first.");
                 }}
               />
             )}

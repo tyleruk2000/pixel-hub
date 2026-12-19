@@ -1,6 +1,6 @@
 /** Editing operations on a dashboard body. Pure: each returns a new body (or null if refused). */
 
-import { autoPortrait, clampRect, freeSpot, moveInReadingOrder, pageLayout, placeWithFallback, placeWithPush, portraitSize, sameRect, type Layout } from "./grid";
+import { autoPortrait, clampRect, freeSpot, moveInReadingOrder, pageLayout, placeWithFallback, placeWithPush, portraitSize, readingOrder, sameRect, validLayout, type Layout } from "./grid";
 import { COLUMNS, MAX_PAGES, MAX_PORTRAIT_ROWS, MAX_ROWS, MAX_WIDGETS, MIN_ROWS, type DashboardBody, type Orientation, type Page, type Rect, type Widget } from "./model";
 
 function uniqueId(prefix: string, taken: ReadonlySet<string>): string {
@@ -152,7 +152,7 @@ export function removeWidgets(body: DashboardBody, pageId: string, ids: Readonly
   return replacePage(body, pageId, (p) => ({ ...p, widgets: p.widgets.filter((w) => !ids.has(w.id)) }));
 }
 
-/** Copies of widgets placed at free spots; returns the new ids (some may not fit). */
+/** Paste a whole selection or leave the original page intact. */
 export function pasteWidgets(body: DashboardBody, pageId: string, widgets: readonly Widget[]): { body: DashboardBody; ids: string[] } {
   let next = body;
   const ids: string[] = [];
@@ -164,7 +164,7 @@ export function pasteWidgets(body: DashboardBody, pageId: string, widgets: reado
       size: { w: widget.landscape.w, h: widget.landscape.h },
       title: widget.title ?? null,
     });
-    if ("error" in result) break;
+    if ("error" in result) return { body, ids: [] };
     next = updateWidget(result.body, pageId, result.id, (w) => ({
       ...widget,
       id: w.id,
@@ -176,31 +176,68 @@ export function pasteWidgets(body: DashboardBody, pageId: string, widgets: reado
   return { body: next, ids };
 }
 
-export type Alignment = "left" | "top" | "width" | "height";
+export type Alignment = "left" | "right" | "top" | "bottom" | "width" | "height";
 
-/** Line up several widgets with the first one selected (each move pushes as usual). */
-export function alignWidgets(body: DashboardBody, pageId: string, ids: readonly string[], how: Alignment, orientation: Orientation): DashboardBody | null {
+/** Compute all proposed changes against the original grid, never pushing the anchor or bystanders. */
+function transformSelection(
+  body: DashboardBody, pageId: string, ids: ReadonlySet<string>, orientation: Orientation, narrow: boolean,
+  transform: (rect: Rect, anchor: Rect) => Rect,
+): DashboardBody | null {
   const page = findPage(body, pageId);
-  const [first, ...rest] = ids;
-  if (!page || first === undefined) return null;
-  let next: DashboardBody | null = body;
-  for (const id of rest) {
-    if (next === null) return null;
-    const current = findPage(next, pageId);
-    if (!current) return null;
-    const layout = editLayout(current, orientation);
-    const anchor = layout.get(first);
-    const rect = layout.get(id);
-    if (!anchor || !rect) continue;
-    const target = {
-      left: { ...rect, x: anchor.x },
-      top: { ...rect, y: anchor.y },
-      width: { ...rect, w: anchor.w },
-      height: { ...rect, h: anchor.h },
-    }[how];
-    next = placeWidget(next, pageId, id, target, orientation);
+  if (!page) return null;
+  const { columns, rects } = pageLayout(page, orientation, narrow);
+  const anchor = rects.get([...ids][0] ?? "");
+  if (!anchor) return null;
+  let changed = false;
+  for (const id of ids) {
+    const rect = rects.get(id);
+    if (!rect) return null;
+    const next = transform(rect, anchor);
+    if (!sameRect(next, rect)) changed = true;
+    rects.set(id, next);
   }
-  return next;
+  if (!changed) return body;
+  if (!validLayout(rects, columns, orientation === "portrait" ? MAX_PORTRAIT_ROWS : page.rows)) return null;
+  return replacePage(body, pageId, () => withLayout(page, orientation, rects));
+}
+
+export function moveSelection(body: DashboardBody, pageId: string, ids: ReadonlySet<string>, dx: number, dy: number, orientation: Orientation, narrow = false) {
+  return transformSelection(body, pageId, ids, orientation, narrow, (rect) => ({ ...rect, x: rect.x + dx, y: rect.y + dy }));
+}
+
+export function alignWidgets(body: DashboardBody, pageId: string, ids: readonly string[], how: Alignment, orientation: Orientation, narrow = false) {
+  return transformSelection(body, pageId, new Set(ids), orientation, narrow, (rect, anchor) => ({
+    left: { ...rect, x: anchor.x },
+    right: { ...rect, x: anchor.x + anchor.w - rect.w },
+    top: { ...rect, y: anchor.y },
+    bottom: { ...rect, y: anchor.y + anchor.h - rect.h },
+    width: { ...rect, w: anchor.w },
+    height: { ...rect, h: anchor.h },
+  })[how]);
+}
+
+export type Arrangement = "columns" | "rows" | "feature" | "grid";
+
+/** Fill a page in reading order. Round shared boundaries so no cells are lost to division. */
+export function arrangePage(page: Page, preset: Arrangement, orientation: Orientation, narrow = false): Page | null {
+  const { rects, columns, rows } = pageLayout(page, orientation, narrow);
+  const ids = readingOrder(rects);
+  const layout = new Map<string, Rect>();
+  const first = preset === "feature" ? ids.shift() : undefined;
+  const left = first ? columns * 2 / 3 : 0;
+  const across = preset === "columns" ? 2 : preset === "grid" ? 3 : 1;
+  const bands = Math.ceil(ids.length / across);
+  const height = orientation === "portrait" ? Math.min(MAX_PORTRAIT_ROWS, Math.max(rows, bands * 3)) : rows;
+  if (bands > height || !bands) return null;
+  if (first) layout.set(first, { x: 0, y: 0, w: left, h: height });
+  ids.forEach((id, i) => {
+    const band = Math.floor(i / across);
+    const count = Math.min(across, ids.length - band * across);
+    const x = left + (i % across) * (columns - left) / count;
+    const y = Math.round(band * height / bands);
+    layout.set(id, { x, y, w: (columns - left) / count, h: Math.round((band + 1) * height / bands) - y });
+  });
+  return withLayout(page, orientation, layout);
 }
 
 export function addPage(body: DashboardBody, name: string): { body: DashboardBody; id: string } | null {

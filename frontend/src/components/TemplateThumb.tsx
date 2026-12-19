@@ -1,4 +1,4 @@
-import type { DashboardBody } from "../dashboard/model";
+import type { LayoutPreset } from "../dashboard/model";
 
 // Small, static diagrams of the first page. No provider requests or sample readings.
 const palettes = {
@@ -8,17 +8,17 @@ const palettes = {
   amber: ["#100c06", "#261b0b", "#ffe0a1", "#ffac20"],
 } as const;
 
-export function TemplateThumb({ body }: { readonly body: DashboardBody }) {
+export function TemplateThumb({ body }: { readonly body: Pick<LayoutPreset, "theme" | "pages"> }) {
   const page = body.pages[0];
   if (!page) return null;
   const [base, panel, ink, accent] = palettes[body.theme];
   return (
     <svg viewBox={`0 0 120 ${page.rows * 10}`} aria-hidden="true" className="w-full rounded-xs" style={{ background: base }}>
-      {page.widgets.map(({ id, type, landscape: box }) => {
+      {page.widgets.map(({ type, landscape: box }) => {
         const w = box.w * 10 - 1.8;
         const h = box.h * 10 - 1.8;
         return (
-          <g key={id} transform={`translate(${box.x * 10 + 0.9} ${box.y * 10 + 0.9})`}>
+          <g key={`${box.x}-${box.y}`} transform={`translate(${box.x * 10 + 0.9} ${box.y * 10 + 0.9})`}>
             <rect width={w} height={h} rx="1" fill={panel} stroke={ink} strokeOpacity=".2" strokeWidth=".4" />
             <svg x="2" y="2" width={w - 4} height={h - 4} viewBox="0 0 60 36" color={ink} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
               <SymbolFor type={type} accent={accent} />
@@ -32,6 +32,17 @@ export function TemplateThumb({ body }: { readonly body: DashboardBody }) {
 
 function SymbolFor({ type, accent }: { readonly type: string; readonly accent: string }) {
   switch (type) {
+    case "clock.analog":
+      return <>
+        <circle cx="30" cy="18" r="16" opacity=".45" />
+        <path d="M30 3v3m15 12h-3M30 33v-3M15 18h3" />
+        <path d="M22 13l8 5 9-9" stroke={accent} strokeWidth="2.5" />
+      </>;
+    case "clock.word":
+      return <>{Array.from({ length: 56 }, (_, i) => (
+        <rect key={i} x={4 + (i % 8) * 7} y={2 + Math.floor(i / 8) * 5} width="4" height="2.5" stroke="none"
+          fill={i < 5 || (i > 25 && i < 31) || i > 51 ? accent : "currentColor"} opacity={i < 5 || (i > 25 && i < 31) || i > 51 ? 1 : .24} />
+      ))}</>;
     case "clock.digital":
       return <>
         <path d="M4 5h14m2 0h6M4 31h52" opacity=".4" />

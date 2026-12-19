@@ -164,3 +164,20 @@ export interface BrowserScreen extends BrowserAssignment {
   readonly dashboard_name: string;
   readonly page_name: string;
 }
+
+/** Only published layouts received from the local hub may be drawn before review. */
+export interface LayoutPreset {
+  readonly format: "pixelhub-layout";
+  readonly version: 1;
+  readonly theme: Theme;
+  readonly pages: readonly {
+    readonly rows: number;
+    readonly widgets: readonly Pick<Widget, "type" | "landscape" | "portrait">[];
+  }[];
+}
+
+export interface GalleryEntry {
+  readonly name: string;
+  readonly description: string;
+  readonly preset: LayoutPreset;
+}

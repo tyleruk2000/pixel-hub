@@ -1,7 +1,7 @@
 /** Management endpoints for dashboards. */
 
 import type { ApiClient } from "../api/client";
-import type { BrowserAssignment, BrowserScreen, DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, LinkCreated } from "./model";
+import type { BrowserAssignment, BrowserScreen, DashboardBody, DashboardDetail, DashboardSummary, DashboardTemplate, GalleryEntry, LayoutPreset, LinkCreated } from "./model";
 
 const enc = encodeURIComponent;
 
@@ -14,6 +14,9 @@ export function dashboardApi(client: ApiClient) {
     removeScreen: (screen: BrowserScreen) =>
       client.request<undefined>("DELETE", `/api/dashboards/screens/${enc(screen.id)}`, { revision: screen.revision }),
     list: () => client.get<DashboardSummary[]>("/api/dashboards"),
+    gallery: () => client.get<GalleryEntry[]>("/api/dashboards/marketplace"),
+    review: (preset: unknown) => client.request<DashboardBody>("POST", "/api/dashboards/marketplace/review", preset),
+    preset: (id: string) => client.get<LayoutPreset>(`/api/dashboards/${enc(id)}/preset`),
     templates: () => client.get<DashboardTemplate[]>("/api/dashboards/templates"),
     get: (id: string) => client.get<DashboardDetail>(`/api/dashboards/${enc(id)}`),
     fromTemplate: (template: string, name?: string) =>

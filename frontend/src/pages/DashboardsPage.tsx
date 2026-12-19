@@ -1,7 +1,7 @@
 import { TemplateThumb } from "../components/TemplateThumb";
 /** Dashboards: the list, templates to start from, import and export. */
 
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { Button, Loading, Notice, PageHeader, Panel } from "../components/ui";
 import { dashboardApi } from "../dashboard/api";
@@ -11,6 +11,8 @@ import { useApi } from "../hooks/useApi";
 import { navigate, useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
 import { ApiClient } from "../api/client";
+
+const Marketplace = lazy(() => import("./dashboards/Marketplace"));
 
 function message(error: unknown): string {
   return error instanceof ApiError || error instanceof Error ? error.message : String(error);
@@ -31,7 +33,8 @@ function parseImport(text: string): DashboardBody {
   const parsed: unknown = JSON.parse(text);
   const candidate = typeof parsed === "object" && parsed !== null && "dashboard" in parsed ? parsed.dashboard : parsed;
   if (typeof candidate !== "object" || candidate === null || !("pages" in candidate)) throw new Error("That file is not a PixelHub dashboard.");
-  return bodyOf(candidate as DashboardBody);
+  if (typeof parsed === "object" && parsed && "format" in parsed && parsed.format === "pixelhub-layout") throw new Error("Review shared layouts in Marketplace.");
+  return { ...bodyOf(candidate as DashboardBody), access: "private", public_control: false };
 }
 
 export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) {
@@ -40,6 +43,7 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
   const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: refreshSession })), [refreshSession]);
   const list = useResource(api.list, "dashboards");
   const templates = useResource(api.templates, "templates");
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -74,6 +78,7 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
   return (
     <>
       <PageHeader kicker="Browser screens" title="Dashboards">
+        <Button aria-expanded={galleryOpen} onClick={() => { setGalleryOpen(!galleryOpen); }}>Marketplace</Button>
         <input
           ref={file}
           type="file"
@@ -90,7 +95,7 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
           }}
         />
         <Button onClick={() => file.current?.click()} busy={busy === "import"}>
-          Import
+          Import backup
         </Button>
         <Button variant="primary" onClick={() => {
           templatePicker.current?.scrollIntoView({ block: "start" });
@@ -116,6 +121,9 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
         </Notice>
       )}
       <div className="grid gap-5">
+        {galleryOpen && <Suspense fallback={<Loading label="Opening marketplace" />}>
+          <Marketplace api={api} dashboards={dashboards} onClose={() => { setGalleryOpen(false); }} />
+        </Suspense>}
         <Panel title="Your dashboards" bodyClassName="p-0">
           {list.resource.status === "loading" && (
             <div className="px-4">
@@ -187,7 +195,7 @@ export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) 
                           download(item.name, bodyOf(detail.dashboard));
                         }));
                       }}>
-                        Export
+                        Export backup
                       </Button>
                       <Button size="sm" variant="danger" busy={busy === `del-${item.id}`} onClick={() => {
                         if (window.confirm(`Delete “${item.name}”? Screens showing it lose it.`)) act(`del-${item.id}`, () => api.remove(item.id));

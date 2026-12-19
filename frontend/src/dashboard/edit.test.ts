@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPage, addWidget, alignWidgets, duplicatePage, pasteWidgets, placeWidget, removePage, reorderWidget, setRows } from "./edit";
+import { addPage, addWidget, alignWidgets, arrangePage, duplicatePage, moveSelection, pasteWidgets, placeWidget, removePage, reorderWidget, setRows } from "./edit";
 import { overlaps, pageLayout, readingOrder } from "./grid";
 import { sourcesOf, type DashboardBody, type Widget } from "./model";
 
@@ -141,5 +141,45 @@ describe("editing", () => {
     const low = must(placeWidget(body, "p1", "w2", { x: 4, y: 4, w: 4, h: 2 }, "landscape"));
     expect(setRows(low, "p1", 5)).toBeNull();
     expect(setRows(body, "p1", 8)?.pages[0]?.rows).toBe(8);
+  });
+});
+
+describe("group layout", () => {
+  const page = must(body.pages[0]);
+  const ids = new Set(["w1", "w2"]);
+  it("moves the entire group or nothing, leaving other widgets alone", () => {
+    const blocked = { ...body, pages: [{ ...page, widgets: [...page.widgets, w("w3", 4, 3, 4, 2)] }] };
+    expect(moveSelection(blocked, "p1", ids, 0, 2, "landscape")).toBeNull();
+    expect(moveSelection(body, "p1", ids, -1, 0, "landscape")).toBeNull();
+    expect(moveSelection(body, "p1", ids, 1, 2, "landscape")?.pages[0]?.widgets.map((item) => item.landscape)).toEqual([
+      { x: 1, y: 2, w: 4, h: 2 }, { x: 5, y: 2, w: 4, h: 2 },
+    ]);
+    expect(moveSelection(body, "p1", ids, 0, 1, "portrait", true)?.pages[0]?.widgets.map((item) => item.portrait)).toEqual([
+      { x: 0, y: 1, w: 6, h: 3 }, { x: 0, y: 4, w: 6, h: 3 },
+    ]);
+  });
+  it("keeps the first selection fixed and refuses impossible alignment", () => {
+    expect(alignWidgets(body, "p1", ["w1", "w2"], "left", "landscape")).toBeNull();
+    expect(alignWidgets(body, "p1", ["w1", "w2"], "top", "portrait", true)).toBeNull();
+    const moved = must(placeWidget(body, "p1", "w2", { x: 2, y: 3, w: 2, h: 1 }, "landscape"));
+    expect(alignWidgets(moved, "p1", ["w2", "w1"], "right", "landscape")).toBe(moved);
+    expect(alignWidgets(moved, "p1", ["w1", "w2"], "left", "landscape")?.pages[0]?.widgets[1]?.landscape.x).toBe(0);
+  });
+  it("never pastes a partial selection", () => {
+    const dense = { ...body, pages: [{ ...page, rows: 2 }] };
+    expect(pasteWidgets(dense, "p1", page.widgets)).toEqual({ body: dense, ids: [] });
+  });
+  it("fills the page in reading order without replacing widget data", () => {
+    const mixed = { ...page, widgets: [w("w3", 0, 3, 3, 2), ...page.widgets] };
+    const next = must(arrangePage(mixed, "columns", "landscape"));
+    expect(next.widgets.map((item) => item.landscape)).toEqual([
+      { x: 0, y: 3, w: 12, h: 3 }, { x: 0, y: 0, w: 6, h: 3 }, { x: 6, y: 0, w: 6, h: 3 },
+    ]);
+    expect(arrangePage(mixed, "feature", "landscape")?.widgets[1]?.landscape).toEqual({ x: 0, y: 0, w: 8, h: 6 });
+    const upright = must(arrangePage(mixed, "columns", "portrait", true));
+    expect(upright.portrait).toBe("custom");
+    expect(upright.widgets.map((item) => item.landscape)).toEqual(mixed.widgets.map((item) => item.landscape));
+    expect(upright.widgets[1]?.portrait?.w).toBe(3);
+    expect(arrangePage({ ...mixed, rows: 2 }, "rows", "landscape")).toBeNull();
   });
 });

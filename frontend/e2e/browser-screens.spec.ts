@@ -43,6 +43,9 @@ test("two browser screens can share a layout and be reassigned independently", a
   const assigned = editor.getByRole("textbox", { name: "Screen address" });
   await expect(assigned).toHaveValue(new URL(`${address ?? ""}?kiosk=1`, page.url()).href);
   await expect(editor.getByLabel("Start page", { exact: true })).toHaveCount(0);
+  await editor.getByRole("link", { name: "Manage Kitchen browser" }).click();
+  await expect(editor.getByRole("heading", { name: "Kitchen browser", exact: true })).toBeVisible();
+  await expect(editor.getByRole("link", { name: "Edit layout" })).toHaveAttribute("href", /[?]screen=br_/);
   await editor.close();
   const wall = await page.context().newPage();
   await wall.goto(address ?? "");
@@ -65,4 +68,43 @@ test("two browser screens can share a layout and be reassigned independently", a
     const removed = await page.request.delete(`/api/dashboards/${id}`, { data: {} });
     expect(removed.status()).toBe(204);
   }
+});
+
+test("assigns a dashboard to a whole browser group and reports conflicts without overwriting", async ({ page }, testInfo) => {
+  await page.goto("/devices");
+  await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
+  const layout = async (name: string) => {
+    const response = await page.request.post("/api/dashboards", { data: { template: "blank", name } });
+    expect(response.status()).toBe(201);
+    return ((await response.json()) as { dashboard: { id: string } }).dashboard.id;
+  };
+  const before = await layout("Initial layout");
+  const after = await layout("Shared layout");
+  const path = "/api/dashboards/screens";
+  for (const name of ["Desk tablet", "Office monitor", "Outside"]) {
+    const response = await page.request.post(path, { data: { name, dashboard_id: before, group: name === "Outside" ? "Garden" : "Office" } });
+    expect(response.status()).toBe(201);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const inventory = page.locator("#add-browser");
+  await page.getByLabel("Find a display").fill("Desk tablet");
+  await inventory.getByRole("button", { name: "Assign group" }).click();
+  await inventory.getByLabel("Screen group").selectOption("Office");
+  await inventory.getByLabel("Dashboard layout").selectOption(after);
+  await expect(inventory.getByText(/Office monitor/)).toBeVisible();
+  await inventory.getByRole("button", { name: "Update 2 screens" }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("group.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const getScreens = async () => (await (await page.request.get(path)).json()) as { id: string; name: string; dashboard_id: string; revision: number }[];
+  const monitor = (await getScreens()).find((item) => item.name === "Office monitor");
+  if (!monitor) throw new Error("Missing screen");
+  const edited = await page.request.put(`${path}/${monitor.id}`, { data: { name: "Renamed monitor", group: "Office", dashboard_id: before, revision: monitor.revision } });
+  expect(edited.ok()).toBe(true);
+  await inventory.getByRole("button", { name: "Update 2 screens" }).click();
+  await expect(inventory.getByText(/Could not update Office monitor/)).toBeVisible();
+  const result = await getScreens();
+  expect(result.find((s) => s.name === "Desk tablet")?.dashboard_id).toBe(after);
+  expect(result.find((s) => s.name === "Renamed monitor")?.dashboard_id).toBe(before);
+  expect(result.find((s) => s.name === "Outside")?.dashboard_id).toBe(before);
 });

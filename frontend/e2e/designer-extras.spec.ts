@@ -204,3 +204,76 @@ test("creates a dashboard and finds rotation and a separate browser screen addre
   await expect(page.getByRole("link", { name: "Open screen for Kitchen and hall" })).toHaveAttribute("href", /\/display\/dashboard\//);
   expect(consoleErrors).toEqual([]);
 });
+
+test("Shift-click selects two widgets and a drag moves them as a unit", async ({ page, consoleErrors }) => {
+  await openDesigner(page, "Group editing");
+  await page.getByRole("button", { name: "Add Note", exact: true }).click();
+  const clock = page.locator(".ed-box").first();
+  await clock.click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("tab", { name: "2 selected" })).toBeVisible({ timeout: 2000 });
+  const bounds = await clock.boundingBox();
+  if (!bounds) throw new Error("Missing clock");
+  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x, point.y + bounds.height, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.ed-box[aria-pressed="true"]')).toHaveCount(2);
+  await expect(clock).not.toHaveAccessibleName(/row 1,/);
+  await expect(page.locator(".ed-box").last()).not.toHaveAccessibleName(/row 1,/);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator('.ed-box[aria-label*="row 1,"]')).toHaveCount(2);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("undo before autosave reports the published state", async ({ page, consoleErrors }) => {
+  await openDesigner(page, "Quick undo");
+  await page.getByRole("button", { name: "Add page" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Unsaved edits" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Published" })).toBeVisible({ timeout: 2000 });
+  expect(consoleErrors).toEqual([]);
+});
+
+test("touch controls arrange and align a page, then publish the result", async ({ page, consoleErrors }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = await openDesigner(page, "Phone layout tools");
+  await page.getByRole("button", { name: "Add Note", exact: true }).click();
+  await page.getByRole("button", { name: "Multi-select" }).click();
+  await page.getByRole("region", { name: "Widget order" }).getByRole("button", { name: "Digital clock", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "2 selected" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Same height" }).click();
+  await expect(page.locator(".ed-box").first()).toHaveAccessibleName(/4 by 2/);
+  await page.getByRole("button", { name: "Arrange page" }).click();
+  await page.screenshot({ path: testInfo.outputPath("phone-layouts.png"), fullPage: true });
+  await page.getByRole("button", { name: "Feature left" }).click();
+  await expect(page.locator(".ed-box").first()).toHaveAccessibleName(/8 by 8/);
+  await expect(page.locator(".ed-box").last()).toHaveAccessibleName(/column 9, row 1, 4 by 8/);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".ed-box").first()).toHaveAccessibleName(/4 by 2/);
+  await page.getByRole("button", { name: "Redo" }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published. Screens showing this dashboard have it now.")).toBeVisible();
+  const detail = await page.request.get(`/api/dashboards/${id}`);
+  expect(await detail.json()).toMatchObject({ dashboard: { pages: [{ widgets: [
+    { landscape: { x: 0, w: 8, h: 8 } }, { landscape: { x: 8, w: 4, h: 8 } },
+  ] }] } });
+  await page.getByRole("button", { name: "Arrange page" }).click();
+  await page.screenshot({ path: testInfo.outputPath("desktop-layouts.png") });
+  await page.getByRole("button", { name: "Rotate pages" }).click();
+  await expect(page.getByText("Published. Screens showing this dashboard have it now.")).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("a failed autosave can be retried without editing again", async ({ page }) => {
+  const id = await openDesigner(page, "Retry a draft");
+  const draft = `/api/dashboards/${id}/draft`;
+  await page.route(draft, async (route) => { await route.abort(); }, { times: 1 });
+  await page.getByRole("button", { name: "Add page" }).click();
+  await page.getByRole("button", { name: "Retry save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible();
+  const detail = await page.request.get(`/api/dashboards/${id}`);
+  expect(await detail.json()).toMatchObject({ draft: { pages: [{ id: "p1" }, { id: "p2" }] } });
+});
