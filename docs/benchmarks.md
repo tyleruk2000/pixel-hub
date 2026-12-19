@@ -3,7 +3,11 @@
 `scripts/benchmark.py` measures a PixelHub install and prints a Markdown
 report: start-up time to the first frame, memory (RSS), idle CPU, and the time
 each built-in app's `render()` takes per frame. Data providers use their
-simulated sources unless `--live` is given.
+simulated sources unless `--live` is given. A simulated run is marked `SIM`.
+Only completed renders count. An incomplete row gives the number of samples
+collected and requested. Without samples the three timings show `--`.
+A degraded app can still render a setup screen, so check its configuration
+before comparing that timing with a populated display.
 
 ```bash
 uv run python scripts/benchmark.py                          # in a checkout

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import os
 import platform
 import socket
@@ -72,9 +73,9 @@ class Startup:
 class RenderTiming:
     app: str
     count: int
-    median_ms: float
-    p95_ms: float
-    max_ms: float
+    median_ms: float | None
+    p95_ms: float | None
+    max_ms: float | None
     note: str = ""
 
 
@@ -167,10 +168,8 @@ def _timed(render: Callable[..., None], durations: list[float]) -> Callable[...,
     @wraps(render)
     def wrapper(*args: Any, **kwargs: Any) -> None:  # noqa: ANN401 - passes through
         start = time.perf_counter()
-        try:
-            render(*args, **kwargs)
-        finally:
-            durations.append(time.perf_counter() - start)
+        render(*args, **kwargs)
+        durations.append(time.perf_counter() - start)
 
     return wrapper
 
@@ -198,13 +197,21 @@ async def _time_app(
             finally:
                 plugin.render = original  # type: ignore[method-assign]
     except (TimeoutError, EngineClosedError) as exc:
-        return RenderTiming(app_id, 0, 0, 0, 0, f"did not render: {exc!r}")
+        return _summarize(app_id, durations, renders, f"did not render: {type(exc).__name__}")
     health = engine.health(app_id)
-    note = "" if health.status == "ok" else f"health {health.status}: {health.message or ''}"
+    note = "" if health.status == "ok" else f"health {health.status}"
+    return _summarize(app_id, durations, renders, note)
+
+
+def _summarize(app_id: str, durations: list[float], requested: int, note: str) -> RenderTiming:
     ms = sorted(d * 1000 for d in durations)
-    p95 = ms[min(len(ms) - 1, round(0.95 * (len(ms) - 1)))] if ms else 0.0
-    median = statistics.median(ms) if ms else 0.0
-    return RenderTiming(app_id, len(ms), median, p95, max(ms, default=0.0), note.strip())
+    if len(ms) < requested:
+        partial = f"incomplete ({len(ms)}/{requested})"
+        note = f"{partial}, {note}" if note else partial
+    if not ms:
+        return RenderTiming(app_id, 0, None, None, None, note)
+    p95 = ms[round(0.95 * (len(ms) - 1))]
+    return RenderTiming(app_id, len(ms), statistics.median(ms), p95, ms[-1], note)
 
 
 async def measure_renders(size: tuple[int, int], renders: int, *, live: bool) -> list[RenderTiming]:
@@ -239,7 +246,7 @@ def report(
 ) -> str:
     lines = [
         f"Machine: {machine()}",
-        f"Data: {'live providers' if live else 'simulated providers'}",
+        f"Data: {'live providers' if live else 'SIM (simulated providers)'}",
         "",
         "| Measure | Value |",
         "|---|---|",
@@ -257,9 +264,13 @@ def report(
         "| App | Frames | Median | p95 | Max | Note |",
         "|---|---|---|---|---|---|",
     ]
+
+    def duration(value: float | None) -> str:
+        return "--" if value is None else f"{value:.2f} ms"
+
     lines += [
-        f"| {t.app} | {t.count} | {t.median_ms:.2f} ms | {t.p95_ms:.2f} ms | "
-        f"{t.max_ms:.2f} ms | {t.note} |"
+        f"| {t.app} | {t.count} | {duration(t.median_ms)} | {duration(t.p95_ms)} | "
+        f"{duration(t.max_ms)} | {t.note} |"
         for t in timings
     ]
     return "\n".join(lines) + "\n"
@@ -273,6 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--height", type=int, default=64)
     parser.add_argument("--live", action="store_true", help="fetch real data (network)")
     args = parser.parse_args(argv)
+    if not math.isfinite(args.idle_seconds) or args.idle_seconds <= 0:
+        parser.error("--idle-seconds must be finite and positive")
+    if min(args.width, args.height, args.renders) <= 0:
+        parser.error("--width, --height and --renders must be positive")
     size = (args.width, args.height)
     startup = measure_startup(args.idle_seconds, live=args.live)
     timings = asyncio.run(measure_renders(size, args.renders, live=args.live))

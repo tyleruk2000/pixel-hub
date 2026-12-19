@@ -27,6 +27,10 @@
 
 ### Fixed
 
+- Waiting and failed feeds keep their update time unknown until data arrives. Shared display notices keep provider exceptions private.
+- Portrait flight details, forecast labels, daylight hours and compact paper readings now have more space. Rail and race setup instructions fit small LED screens.
+- The USB installer checks image sizes and partition tables before packaging. Benchmarks distinguish missing timings from measured samples.
+
 - Mobile dashboard navigation, clipped forecasts and clocks, UTC offsets across midnight and aircraft headings.
 - Overlapping radio labels and world clock dates, simulated iRacing flags and restored race results.
 - Backup exclusions and release notices for the web UI, firmware and Windows bridge.
