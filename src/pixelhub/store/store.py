@@ -176,6 +176,17 @@ class Store:
                 position = int(row[0])
             return _upsert_target(conn, target, position)
 
+    def update_targets(self, targets: Sequence[TargetRecord]) -> None:
+        """Replace existing documents together without moving or recreating a display."""
+        with self._locked() as conn:
+            for target in targets:
+                row = conn.execute(
+                    "SELECT position FROM targets WHERE id = ?", (target.id,)
+                ).fetchone()
+                if row is None:
+                    raise StoreError("Display removed during update")
+                _upsert_target(conn, target, int(row[0]))
+
     def delete_target(self, target_id: str) -> bool:
         """Delete a target and its device token."""
         with self._locked() as conn:

@@ -802,6 +802,54 @@ class DeviceService:
         self._host.events.emit("settings.changed", f"Display {name} settings saved")
         return runtime
 
+    async def set_panorama(
+        self, panels: list[tuple[str, Assignment]], options: dict[str, Any]
+    ) -> None:
+        """Check the whole selection before committing the left-to-right panel order."""
+        if (
+            len(panels) not in range(2, 5)
+            or len({key for key, _ in panels}) != len(panels)
+            or any(key == "main" for key, _ in panels)
+        ):
+            raise SettingsError("Choose two to four different independent displays.")
+        app = "living_city"
+        async with self.configuration_lock:
+            updates: list[StoredTarget] = []
+            geometry = None
+            for index, (key, expected) in enumerate(panels, 1):
+                runtime = self.runtime(key)
+                target, view = runtime.target, runtime.view
+                if target.assignment != expected:
+                    raise AssignmentConflictError(key)
+                size = (view.width, view.height, view.profile)
+                if view.paper or view.tone != "colour" or geometry not in (None, size):
+                    raise SettingsError(
+                        "Choose matching colour displays of the same size and type."
+                    )
+                if app not in self._targets.available(runtime):
+                    raise SettingsError("Enable Living city for these displays first.")
+                geometry = size
+                configured = self._host.configured_app(
+                    app, {**options, "panel": index, "panels": len(panels)}
+                )
+                config = configured.plugin.config.model_dump(mode="json")
+                updates.append(
+                    target.model_copy(
+                        update={
+                            "assignment": ShowApp(app=app),
+                            "app_configs": {**target.app_configs, app: config},
+                        }
+                    )
+                )
+            records = [TargetRecord(t.id, t.model_dump(mode="json")) for t in updates]
+            await asyncio.to_thread(self._host.store.update_targets, records)
+            runtimes = [self._targets.replace(t) for t in updates]
+            for runtime in runtimes:
+                await self._refresh_config(runtime)
+        self._host.events.emit(
+            "settings.changed", f"Living city panorama saved on {len(panels)} displays", app=app
+        )
+
     async def set_app_config(self, target_id: str, app_id: str, raw: dict[str, Any] | None) -> None:
         """Persist a complete config, or resume inheritance; other displays keep their instances."""
         async with self.configuration_lock:

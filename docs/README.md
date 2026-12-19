@@ -25,6 +25,9 @@ Windows, an app list and the current hardware status.
 
 ## Connect data and apps
 
+- [Layout marketplace](marketplace.md) explains offline sharing, private copies and safe imports.
+- [Gaming, PC telemetry and Media centre](entertainment.md) covers Steam, host metrics, Plex, Jellyfin and push data.
+- [Household](household.md) covers shopping, bins and budget tracking.
 - [Living city](living-city.md) explains the three scenes, panoramic displays and themes.
 - [Weather radar, marine radar and live sports](radars-sports.md) covers live data and local sources.
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { AppInfo, Automation, Discovery, DisplayProfile, PendingDevice, DisplayTarget } from "../api/types";
 import { PanelButton } from "../components/panel";
 import { DeviceLamp, SignalBars } from "../components/devices";
@@ -14,12 +14,15 @@ import { FlasherPanel } from "../components/FlasherPanel";
 import { assignmentLabel, emulatorPath, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
 import { formatAge } from "../lib/format";
 
+const PanoramaBuilder = lazy(() => import("../components/PanoramaBuilder"));
+
 export function DevicesPage() {
   const { api } = useApi();
   const { targets, browsers } = useScreens();
   const pending = useResource<PendingDevice[]>(() => api.pendingDevices(), "pending", 3000);
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
+  const [panorama, setPanorama] = useState(false);
   const [kind, setKind] = useState<DisplayTarget["kind"] | "all" | "browser">("all");
   const [query, setQuery] = useState("");
   const all = targets.resource.data ?? [];
@@ -38,6 +41,7 @@ export function DevicesPage() {
   return (
     <>
       <PageHeader kicker="Output" title="Devices">
+        <Button size="sm" aria-expanded={panorama} disabled={panorama} onClick={() => { setPanorama(true); }}>Build panorama</Button>
         <a href="#add-browser" onClick={() => { setKind("all"); setQuery(""); }} className="text-sm text-amber hover:underline">Add browser screen</a>
         <a
           id="add-virtual-trigger"
@@ -57,6 +61,11 @@ export function DevicesPage() {
         Physical and virtual displays can follow the <a href="/automation?screen=main" className="text-amber hover:underline">main schedule</a> or run their own apps, playlists and weekly rules. Browser screens open a dashboard page.
         <a href="/displays" className="ml-1 text-amber hover:underline">Main output settings</a> control the shared matrix.
       </p>
+      {panorama && (
+        <Suspense fallback={<Loading label="Opening panorama builder" />}>
+          <PanoramaBuilder appName={appName} playlistName={playlistName} onClose={() => { setPanorama(false); }} />
+        </Suspense>
+      )}
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div role="group" aria-label="Display types" className="flex flex-wrap gap-1">
           {(["all", "main", "device", "virtual", "browser"] as const).map((value) => (

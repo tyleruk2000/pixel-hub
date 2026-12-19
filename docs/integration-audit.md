@@ -44,3 +44,16 @@ disposable keys and verified payloads, board identity and sequence numbers.
 They establish offline verification only. Device-side enforcement, production
 key custody, physical recovery, panel behavior and power-loss testing remain
 open under ph-8gb and the [hardware checks](owner-verification.md).
+
+## Coordination and sharing
+
+- Tested multi-selection, dragging, alignment, capacity limits, undo, redo
+  and publication feedback. A Shift-click previously toggled selection twice.
+- Verified that imported dashboard copies start private with public actions
+  off. Layout exchange strips private content. Group assignment reports partial
+  failures so an operator can revisit the affected browser screens.
+- Checked a two-panel city in Devices with an unrelated virtual display.
+  The API tests cover persistence, stale assignment conflicts, mismatched
+  display rejection and rollback if a display is missing during the write.
+- Scoped takeover keys to the originating source. Critical escalations
+  now interrupt rather than waiting behind their original countdown.

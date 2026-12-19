@@ -28,6 +28,7 @@ from pixelhub.devices.protocol import Command
 from pixelhub.devices.targets import (
     MAIN_TARGET,
     Assignment,
+    TargetId,
     TargetSettings,
 )
 from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
@@ -127,6 +128,19 @@ class TargetIn(_In):
     """Ignored for the main display (its size, rotation and brightness are Display settings)."""
     assignment: Assignment | None = None
     expected_assignment: Assignment | None = None
+
+
+class PanoramaPanel(_In):
+    id: TargetId
+    expected_assignment: Assignment
+
+
+class PanoramaIn(_In):
+    panels: list[PanoramaPanel] = Field(min_length=2, max_length=4)
+    scene: Literal["skyline", "harbour", "summit"] = "skyline"
+    clock: bool = True
+    weather: bool = True
+    aircraft: bool = False
 
 
 class VirtualIn(_In):
@@ -358,6 +372,20 @@ def profiles() -> list[ProfileOut]:
 async def add_virtual(body: VirtualIn, hub: HubDep) -> TargetOut:
     runtime = await hub.devices.create_virtual(body.profile, body.name)
     return target_out(hub, runtime.id)
+
+
+@router.post("/targets/panorama")
+async def panorama(body: PanoramaIn, hub: HubDep) -> list[TargetOut]:
+    try:
+        await hub.devices.set_panorama(
+            [(panel.id, panel.expected_assignment) for panel in body.panels],
+            body.model_dump(exclude={"panels"}),
+        )
+    except AssignmentConflictError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "An assignment changed. Reload to review your displays."
+        ) from exc
+    return [target_out(hub, panel.id) for panel in body.panels]
 
 
 @router.get("/targets/{target_id}")

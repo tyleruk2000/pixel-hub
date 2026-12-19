@@ -25,6 +25,15 @@ requests. The clock follows the hub time zone.
 
 ## One picture across several panels
 
+For the quickest setup open **Devices → Build panorama**. Add two to four
+matching virtual or paired colour screens, arrange them left to right and
+choose a scene. Review what each screen currently shows before saving.
+The hub replaces the selected assignments and their Living city settings
+together. A changed assignment cancels the save. Other apps, groups and
+the main display keep their settings. Matching themes give the best join.
+
+### Manual setup
+
 Use two to four equal-size screens on the same hub, all running Living city.
 Under **App settings for this display**, use the same scene, input choices
 and panel count for each screen. Set **Panel** to 1 on the left, 2 on its

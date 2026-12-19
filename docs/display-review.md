@@ -100,3 +100,14 @@ landscape colour and wide e-paper, then checks dashboard state and cleanup.
 - **iRacing.** The [narrow dash](../tests/golden/iracing_dash_240x536_colour.png)
   keeps speed and units visible together. The review also covered timing,
   standings, nearby drivers, fuel and session views.
+
+## City, radars, sport and home
+
+The 49-app pass covers 245 catalogue renders at five display sizes. The
+reference suite now contains 1,010 PNGs. The 69 additions include all three
+city scenes and all three Household pages. Compare [Skyline](../tests/golden/city_skyline_800x480.png),
+[Harbour](../tests/golden/city_harbour_128x64.png) and
+[Summit](../tests/golden/city_summit_792x272.png). Reflections now pick up
+the actual skyline. City animation is disabled on paper. The theme selector
+was reviewed at phone and desktop widths. Physical colour accuracy and
+cross-device frame skew still need hardware verification.

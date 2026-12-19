@@ -125,3 +125,14 @@ site (ph-2cx.5). A plugin generated from
 the template was discovered and rendered a frame. The release checks use
 committed source and a clean installation. No registry, device or public
 site was updated.
+
+## Rendering under steady input
+
+A local software comparison with 30 long headlines over 300 frames measured
+0.52 ms per 64×32 frame before pagination caching and 0.07 ms after. At
+128×64 the same test went from 0.55 to 0.15 ms. Feed changes and layout
+changes invalidate the prepared pages. Living city caches static backgrounds
+and reuses each panorama across matching crops. Solar calculations follow
+the minute and aircraft selection follows the input snapshot. The measured
+render cost was about 0.21 ms at 128×64 and 1 ms at 800×480 on the development
+machine. Panel transfer, hardware refresh and network time are excluded.

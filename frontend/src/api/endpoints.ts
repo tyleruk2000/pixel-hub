@@ -7,6 +7,7 @@ import { simBridgeEndpoints } from "./simbridge";
 import type {
   ActionResult,
   AppInfo,
+  Assignment,
   BackupContents,
   HttpsStatus,
   NetworkInfo,
@@ -44,6 +45,14 @@ import type {
   TargetActions,
   TargetAppConfig,
 } from "./types";
+
+export interface Panorama {
+  readonly panels: readonly { readonly id: string; readonly expected_assignment: Assignment }[];
+  readonly scene: "skyline" | "harbour" | "summit";
+  readonly clock: boolean;
+  readonly weather: boolean;
+  readonly aircraft: boolean;
+}
 
 const enc = encodeURIComponent;
 
@@ -114,6 +123,7 @@ export function endpoints(client: ApiClient) {
     targetActions: (id: string, app: string) => client.get<TargetActions>(`/api/targets/${enc(id)}/apps/${enc(app)}/actions`),
     runTargetAction: (id: string, app: string, action: string, revision: string, inherited: boolean) =>
       client.request<TargetActions>("POST", `/api/targets/${enc(id)}/apps/${enc(app)}/actions/${enc(action)}`, { revision, inherited }),
+    applyPanorama: (body: Panorama) => client.request<DisplayTarget[]>("POST", "/api/targets/panorama", body),
     targets: () => client.get<DisplayTarget[]>("/api/targets"),
     targetAppConfig: (id: string, app: string) => client.get<TargetAppConfig>(`/api/targets/${enc(id)}/apps/${enc(app)}/config`),
     putTargetAppConfig: (id: string, app: string, config: JsonObject) =>

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Gaming, PC telemetry, Media centre and Household displays with per-screen settings.
+- A local layout marketplace, group assignments for browser screens, multi-widget editing and a panorama builder for matching colour displays.
 - Living city with panoramic scenes, configurable display palettes, sun-aware scheduling and rain alerts.
 - Weather radar, marine radar and live sports with local or public data options.
 
