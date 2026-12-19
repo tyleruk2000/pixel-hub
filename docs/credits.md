@@ -96,3 +96,19 @@ See [data sources](data-sources.md) for terms and update intervals.
   The [Adafruit reference driver](https://github.com/adafruit/Adafruit_SSD1306)
   was consulted for panel settings. Neither board links a third-party graphics
   driver. Both use the Arduino core and ESP-IDF listed in [firmware licensing](../firmware/LICENSING.md).
+
+## City, radar, scores and entertainment
+
+Skyline, Harbour and Summit use original PixelHub pixel art. Optional
+conditions come from [Open-Meteo](https://open-meteo.com/) and aircraft
+reports from [adsb.lol](https://www.adsb.lol/).
+
+Weather radar data by [RainViewer](https://www.rainviewer.com/), for personal
+or educational use. Sports results from [OpenLigaDB](https://www.openligadb.de/)
+are available under [ODbL 1.0](https://www.openligadb.de/lizenz). Simulated
+previews use generated test data. [Radar and sports](radars-sports.md) covers
+the source limits and attribution.
+
+Steam data is supplied by Valve via the [Steam Web API](https://steamcommunity.com/dev/apiterms).
+PixelHub is independent of Valve. [Entertainment setup](entertainment.md)
+covers privacy, service terms and authorised use of Plex and Jellyfin.

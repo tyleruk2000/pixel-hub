@@ -6,9 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from pixelhub.devices.virtual import VirtualDevice
 from pixelhub.store import TargetRecord
 from pixelhub.store.database import StoreError
 from tests.apiclient import hub_of, running
+from tests.devicekit import caps, device_http
 from tests.devices.test_targets import add_virtual
 
 if TYPE_CHECKING:
@@ -57,3 +59,28 @@ def test_panorama(make_boot: Callable[..., BootConfig]) -> None:
                 "weather": False,
                 "aircraft": False,
             }
+
+
+def test_panorama_checks_pairing_at_save(make_boot: Callable[..., BootConfig]) -> None:
+    with running(make_boot()) as client, device_http(client) as transport:
+        first = add_virtual(client, "led-128x64")
+        device = VirtualDevice(transport, caps("led-128x64"), sleep=lambda _: None)
+        registration = device.register()
+        second = client.post(
+            "/api/devices/approve", json={"code": registration["code"], "name": "Right"}
+        ).json()
+        url = "/api/targets/panorama"
+        panels = [{"id": p["id"], "expected_assignment": p["assignment"]} for p in (first, second)]
+        store = hub_of(client).store
+        before = store.targets()
+        assert client.post(url, json={"panels": panels}).status_code == 422
+        assert store.targets() == before
+        assert device.poll_pairing(registration)
+        result = client.post(url, json={"panels": panels})
+        assert result.status_code == 200, result.text
+        for panel in panels:
+            panel["expected_assignment"] = {"kind": "app", "app": "living_city"}
+        assert client.post(f"/api/targets/{second['id']}/revoke", json={}).status_code == 200
+        before = store.targets()
+        assert client.post(url, json={"panels": panels, "scene": "summit"}).status_code == 422
+        assert store.targets() == before

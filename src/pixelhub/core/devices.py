@@ -819,6 +819,10 @@ class DeviceService:
             for index, (key, expected) in enumerate(panels, 1):
                 runtime = self.runtime(key)
                 target, view = runtime.target, runtime.view
+                if target.kind == "device" and (
+                    self.token_info(key) is None or self.awaiting_collection(key)
+                ):
+                    raise SettingsError("Finish pairing all displays before saving a panorama.")
                 if target.assignment != expected:
                     raise AssignmentConflictError(key)
                 size = (view.width, view.height, view.profile)

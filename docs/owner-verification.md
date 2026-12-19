@@ -155,3 +155,20 @@ settings when finished. Provider settings may affect several screens.
   to pursue written display-specific permission for Spotify or Last.fm
   covering attribution, links and artwork. Keep direct integrations
   unavailable while permission and a compliant display design are unresolved.
+- **ph-62m · [Gaming and Media centre](entertainment.md).** On a trusted
+  hub, use the listed credential names. Check a Steam game and its
+  achievements, playback and pause on Plex and Jellyfin, and recent additions
+  for the selected Jellyfin user. Stop playback and check expiry. Remove
+  temporary credentials and keep personal activity out of reports.
+- **ph-2yz · [Marine radar](radars-sports.md#marine-radar).** Use the local
+  AIS-catcher v1 source with a known receiver location. Compare range, bearing
+  and speed to fresh reports. Disconnect the source and verify the plot clears
+  on expiry. Never rely on this display for navigation.
+
+## Physical panorama
+
+**ph-3yk · [Living city](living-city.md).** Use two matching colour displays
+on one hub with the same theme. In **Devices → Build panorama** choose Skyline
+and arrange them left to right. Review existing assignments before saving.
+Watch a train cross the join. Record frame rates and any visible time offset.
+Reconnect one panel to check it rejoins at the current point in the scene.
