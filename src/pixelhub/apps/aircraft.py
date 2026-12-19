@@ -609,7 +609,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             if not draw_data_notice(canvas, body, data) and data.age is not None:
                 detail = [f"LAST UPDATE {format_age(data.age)} AGO"]
                 if data.error:
-                    detail.append(data.error.upper())
+                    detail.append(data.failure_label.upper())
                 draw_notice(canvas, body, "NO FRESH DATA", detail, color=CAUTION)
             return
         view, _ = seen

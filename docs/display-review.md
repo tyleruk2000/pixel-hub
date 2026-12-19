@@ -1,6 +1,6 @@
 # Native display review
 
-The December 2026 review compared 620 representative reference images from
+The first pass in December 2026 compared 620 representative reference images from
 the display catalogue, including Space and Radio Activity. Contact sheets
 made density and alignment differences visible across apps. The review used
 nearest-neighbour enlargement for the LED grids, then checked the changed
@@ -14,6 +14,48 @@ not establish viewing distance, glare, refresh timing or contrast on hardware.
 | 792×272 | 89 | Wide pages, one-bit maps and separation between readings |
 | 800×480 | 88 | Visual hierarchy and use of space |
 | 240×536 | 68 | Narrow portrait layouts and line breaks |
+
+## Complete catalogue pass
+
+The follow-up covered the remaining **296** images, including five new examples
+in the original size groups and 291 outside the initial selection. Together
+the two passes cover all **916** files in `tests/golden` at `9bcec6f`.
+The comparison included setup, waiting, error, stale and simulated states.
+
+| Reference dimensions | Files at review start |
+| --- | ---: |
+| 128×64 and 64×32 LED | 291 + 206 |
+| 64×64, 192×64, 128×32 and 32×16 | 3 + 1 + 1 + 1 |
+| 792×272 and 272×792 | 115 + 59 |
+| 800×480, 480×800 and 240×536 | 111 + 30 + 73 |
+| 128×296 and 296×128 | 13 + 9 |
+| 960×720 and 200×100 | 2 + 1 |
+
+To repeat the review, run `make check` from the repository root, then group
+the PNGs in [tests/golden](../tests/golden) by their actual dimensions.
+Compare related views side by side. Enlarge LED grids by an integer factor
+with smoothing off. Inspect small paper images at native size as well.
+This pass changed 73 existing images and added six examples, bringing the
+suite to 922. Run the checks without updating the images to catch regressions.
+
+- On [small LED grids](../tests/golden/f1_replay_waiting_64x32.png) a beacon
+  indicates the first update is pending. A triangle marks a failed fetch.
+  A short status replaces provider exception text. Compare the
+  [compact paper](../tests/golden/notice_error_128x296.png) and
+  [colour](../tests/golden/notice_error_240x536.png) versions. Until a
+  reading arrives, the update time stays unknown.
+- [Rail setup](../tests/golden/uk_rail_nokey_64x32.png) and
+  [race login](../tests/golden/f1_live_rejected_64x32.png) now fit a
+  complete instruction below the heading.
+- [Flight identity and ETA](../tests/golden/track_air_colour_240x536.png)
+  have separate space from time and status badges. The
+  [forecast](../tests/golden/hires_weather_eink_272x792.png) places
+  readings above the curve. [Sun and Moon](../tests/golden/hires_sun_moon_colour_240x536.png)
+  uses two rows for local times and day length.
+- On compact paper, [Fitness](../tests/golden/fitness_128x296_eink_0.png)
+  and [Mountains](../tests/golden/mountains_296x128_eink_0.png) reserve room
+  for values before fitting the labels. Check the smallest type, row spacing
+  and one-bit contrast on the target panel.
 
 ## Changes worth checking on a panel
 

@@ -383,9 +383,13 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             apply_burn_in_shift(canvas, ctx)
 
     def _render_matrix(self, canvas: Canvas, ctx: RenderContext) -> None:
+        compact = frame_layout(canvas.width, canvas.height).compact
         if self._problem is not None:
             body = draw_frame(canvas, ctx, title="NATIONAL RAIL", rule=CAUTION)
-            draw_notice(canvas, body, self._problem[0], self._problem[1])
+            message, detail = self._problem
+            if compact:
+                detail = ["OPEN SETTINGS" if message == "NO KEY" else "APP SETTINGS"]
+            draw_notice(canvas, body, message, detail)
             return
         pages = self._pages(ctx.now)
         page = pages[page_index(ctx.now, self.config.page_seconds, len(pages))]
@@ -395,7 +399,8 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         clock = ctx.now.astimezone(UK).strftime("%H:%M")
         if _key_rejected(data.error):
             body = draw_frame(canvas, ctx, title=crs, context=clock, rule=ALERT)
-            draw_notice(canvas, body, "KEY REJECTED", ["RDM_LDB_API_KEY", "CHECK KEY AND BASE URL"])
+            detail = ["CHECK KEY/URL"] if compact else ["RDM_LDB_API_KEY", "CHECK KEY AND BASE URL"]
+            draw_notice(canvas, body, "KEY REJECTED", detail)
             return
         snap = sub.snapshot
         if snap is None:
@@ -404,7 +409,6 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             return
         board = snap.value
         services = self.services(board, ctx.now)
-        compact = frame_layout(canvas.width, canvas.height).compact
         c = self.config
         if page.kind == "message":
             title = "NOTICE" if compact else f"{board_title(board)} NOTICE"

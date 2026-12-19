@@ -53,6 +53,10 @@ frame.
   weather, next event) and says plainly why there is nothing else
   (`SKY IS CLEAR`).
 - Never invent data. Missing values render as `--`.
+- Use the beacon for a pending first reading and the warning triangle for
+  a failed fetch. Keep the words when space is tight. Never display a raw
+  provider exception. On both colour and paper, leave the update time
+  unknown until the first successful reading.
 - Rotation should follow context (time of day, event phase), not loop blindly.
 
 ## Gaps in existing products that PixelHub addresses
@@ -118,10 +122,11 @@ for a display model.
   sooner: positions are taken per minute, numbers are rounded (`quantise`,
   altitudes to 100 ft, speeds to 10 kt, distances to 0.5 km), countdowns round
   up to whole minutes. A frame that has not changed is not sent again.
-- **Every page says how old it is.** Paper keeps its last image when the server
-  has gone, so the footer always reads `Updated 14:05` (the data's fetch time,
-  or the time the page was computed), and stale data adds an inverse
-  `STALE 2H` block.
+- **Show when the page was updated.** Paper keeps its last image when the server
+  has gone. The footer shows the fetch or calculation time (`Updated 14:05`)
+  and marks stale data with an inverse `STALE 2H` block. For a waiting or
+  failed feed with no successful fetch, show `Updated --` or just `--` if
+  space is tight. A retry must never advance the displayed fetch time.
 
 ## Colour: the instrument panel
 

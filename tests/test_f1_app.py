@@ -197,6 +197,7 @@ async def test_replay_top_five_to_leader_paused(tmp_path: Path) -> None:
 async def test_replay_loading_and_failed(tmp_path: Path) -> None:
     tester = await started(F1Config(), {"jolpica": season(), "openf1": None}, actions=PLAY)
     assert_golden(tester.render(128, 64).image, "f1_replay_waiting_128x64", tmp_path)
+    assert_golden(tester.render(64, 32).image, "f1_replay_waiting_64x32", tmp_path)
     tester = await started(
         F1Config(), {"jolpica": season(), "openf1": OSError("no route")}, actions=PLAY
     )
@@ -217,6 +218,7 @@ async def test_live_without_login_says_what_is_needed(tmp_path: Path) -> None:
     tester = await started(F1Config(live_timing=True), {"jolpica": season()})
     assert "openf1-live" not in tester.subscriptions
     assert_golden(tester.render(128, 64).image, "f1_live_nologin_128x64", tmp_path)
+    assert_golden(tester.render(64, 32).image, "f1_live_nologin_64x32", tmp_path)
     plugin = tester.app
     assert plugin.health().status == "degraded"
     assert plugin.state()["live_timing"]["requires_paid_subscription"] is True

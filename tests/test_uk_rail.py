@@ -307,6 +307,7 @@ def _http_error(status: int) -> httpx.HTTPStatusError:
         ("nokey", UkRailConfig(stations=["KGX"]), {}, {}, (128, 64)),
         ("nokey", UkRailConfig(stations=["KGX"]), {}, {}, (64, 32)),
         ("nostations", UkRailConfig(), {}, KEY, (128, 64)),
+        ("nostations", UkRailConfig(), {}, KEY, (64, 32)),
         (
             "rejected",
             UkRailConfig(stations=["KGX"]),

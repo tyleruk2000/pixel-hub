@@ -236,7 +236,8 @@ def draw_hours(canvas: Canvas, style: Style, rect: Rect, wx: Wx) -> None:
         x = round(scale.x(i))
         align = Align.LEFT if i == 0 else Align.CENTER
         if p.temperature_c is not None:
-            y = round(scale.y(p.temperature_c)) - m.gap // 2
+            # A fixed row above the plot stays clear of steep climbs and falls.
+            y = rect.y + cap(label)
             draw_text(
                 canvas,
                 style,

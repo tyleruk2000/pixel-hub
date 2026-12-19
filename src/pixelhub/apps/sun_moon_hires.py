@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 from pixelhub.apps.astronomy import MoonNow, SunDay, solar_elevation
 from pixelhub.render import Align
-from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, draw_label, draw_text
+from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, draw_label, draw_text, width_of
 from pixelhub.sdk.icons import IconName, draw_icon, moon_outline
 from pixelhub.sdk.page import clock_text, section_label
-from pixelhub.sdk.panels import panel, stack
+from pixelhub.sdk.panels import grid, panel, stack
 from pixelhub.sdk.screen import Rect
 from pixelhub.sdk.vector import Pattern, Pen, mix
 
@@ -112,6 +112,11 @@ def _sun(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
         ),
     ]
     facts_h = cap(label) + m.gap // 2 + cap(m.em)
+    # Two rows on narrow panels leave room for the duration and 12-hour clocks.
+    two_rows = m.tall and rect.width < 4 * (width_of("12 h 00 min", m.em) + m.gap)
+    columns = 2 if two_rows else 4
+    if two_rows:
+        facts_h = 2 * facts_h + m.gap
     chart, times_row, facts_row = stack(rect, [1.0, row_h, facts_h], gap=m.gap * 2)
     _curve(canvas, style, chart, sky)
     cells = stack(times_row, [1.0, 1.0], gap=m.gap, vertical=False)
@@ -121,8 +126,10 @@ def _sun(canvas: Canvas, style: Style, rect: Rect, sky: SkyToday) -> None:
         x = cell.x + icon + m.gap
         draw_label(canvas, style, x, cell.y + cap(label), name, size=label)
         base = cell.y + cap(label) + m.gap // 2 + cap(big)
-        draw_text(canvas, style, x, base, value, size=big, weight="semibold")
-    cells = stack(facts_row, [1.0] * 4, gap=m.gap, vertical=False)
+        draw_fitted(
+            canvas, style, x, base, value, width=cell.right - x, size=big, weight="semibold"
+        )
+    cells = grid(facts_row, columns, 4 // columns, gap=m.gap)
     for (name, value), cell in zip(facts, cells, strict=True):
         draw_label(canvas, style, cell.x, cell.y + cap(label), name, size=label)
         draw_fitted(canvas, style, cell.x, cell.bottom, value, width=cell.width, size=m.em)

@@ -454,7 +454,7 @@ def _footer(readings: list[Reading], data: Freshness, now: datetime, tz: Any) ->
     if alerts:
         return f"ALERT {' '.join(alerts)}"
     if data.error:
-        return data.error.upper()
+        return data.failure_label.upper()
     if data.age is None:
         return ""
     when = (now - data.age).astimezone(tz) if tz is not None else (now - data.age).astimezone()

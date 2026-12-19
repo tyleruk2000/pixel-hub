@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pixelhub.render import RGB, Align, BitmapFont, Canvas, load_font
+from pixelhub.render import RGB, Align, Bitmap, BitmapFont, Canvas, load_font
 from pixelhub.sdk.data import DataState, Freshness, format_age
 
 if TYPE_CHECKING:
@@ -283,13 +283,62 @@ def draw_notice(
         y += small.line_height + 1
 
 
+_BEACON = Bitmap.from_rows(
+    [
+        "..#.......#..",
+        ".#..#...#..#.",
+        "#..#.....#..#",
+        "#.#...#...#.#",
+        "#.#..###..#.#",
+        "#.#...#...#.#",
+        "#..#..#..#..#",
+        ".#..#.#.#..#.",
+        "..#..#.#..#..",
+        ".....#.#.....",
+        "....#...#....",
+        "....#####....",
+        "...#.....#...",
+    ]
+)
+_WARNING = Bitmap.from_rows(
+    [
+        "......#......",
+        ".....#.#.....",
+        ".....#.#.....",
+        "....#...#....",
+        "....#.#.#....",
+        "...#..#..#...",
+        "...#..#..#...",
+        "..#...#...#..",
+        "..#...#...#..",
+        ".#.........#.",
+        ".#....#....#.",
+        "#...........#",
+        "#############",
+    ]
+)
+
+
 def draw_data_notice(canvas: Canvas, rect: Rect, data: Freshness) -> bool:
     """If there is no data, say why in ``rect`` and return True; else draw nothing."""
     if data.has_data:
         return False
-    if data.state is DataState.ERROR:
-        detail = [data.error.upper()] if data.error else []
-        draw_notice(canvas, rect, "NO DATA", [*detail, "RETRYING"], color=CAUTION)
+    failed = data.state is DataState.ERROR
+    icon = _WARNING if failed else _BEACON
+    # Reserve enough room for both lines at the smallest grid size.
+    scale = min(2, rect.height // (icon.height + 4), rect.width // 60)
+    if scale:
+        side = icon.width * scale
+        gap = 3 * scale
+        y = rect.y + (rect.height - side) // 2
+        canvas.blit(icon, rect.x + scale, y, CAUTION if failed else ACCENT, scale)
+        offset = side + gap
+        rect = Rect(rect.x + offset, rect.y, rect.width - offset, rect.height)
+    if failed:
+        title = data.failure_label.upper()
+        if load_font("4x6").text_width(title) > rect.width:
+            title = "NO DATA"
+        draw_notice(canvas, rect, title, ["RETRYING"], color=CAUTION)
     else:
-        draw_notice(canvas, rect, "WAITING", ["FOR DATA"], color=LABEL)
+        draw_notice(canvas, rect, "WAITING", ["FOR DATA"])
     return True

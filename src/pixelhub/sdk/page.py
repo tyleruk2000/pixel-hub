@@ -3,9 +3,9 @@
 ``draw_page`` draws the header (title, context), the status rule, the footer and
 the freshness markers in either style and returns the body rectangle:
 
-* **paper**: white page, black title, a solid rule, and a footer that always says
-  when the data was updated (``Updated 14:05``): an e-paper panel keeps showing
-  its last image after the server has gone, so every page carries its own age.
+* **paper**: white page, black title, a solid rule, and a footer that says
+  when the data was updated (``Updated 14:05``, or ``Updated --`` before the first
+  reading). An e-paper panel keeps showing its last image after the server has gone.
   Stale data turns the stamp into an inverse ``STALE`` block; simulated data adds
   an outlined ``SIM`` box.
 * **colour**: true black, a short accent bar under the title and a hairline rule;
@@ -36,6 +36,7 @@ from pixelhub.sdk.hires import (
     wrap,
 )
 from pixelhub.sdk.screen import Rect
+from pixelhub.sdk.vector import Pen
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -77,15 +78,17 @@ def page_layout(
     return PageLayout(Rect(m.margin, top, inner, header_h), body, foot, size, below)
 
 
-def clock_text(at: datetime, ctx: RenderContext) -> str:
-    """``at`` as the owner reads times: ``14:05`` or ``2:05 pm``, in their zone."""
+def clock_text(at: datetime | None, ctx: RenderContext) -> str:
+    """Owner-local time (``14:05`` or ``2:05 pm``), or ``--`` for a missing reading."""
+    if at is None:
+        return "--"
     local = ctx.preferences.localize(at)
     if ctx.preferences.hour_format == 12:  # noqa: PLR2004
         return f"{local.hour % 12 or 12}:{local.minute:02d} {'am' if local.hour < 12 else 'pm'}"  # noqa: PLR2004
     return f"{local:%H:%M}"
 
 
-def updated_text(at: datetime, ctx: RenderContext) -> str:
+def updated_text(at: datetime | None, ctx: RenderContext) -> str:
     return f"Updated {clock_text(at, ctx)}"
 
 
@@ -103,8 +106,9 @@ def draw_page(
 ) -> Rect:
     """Fill the page, draw the furniture and return the body rectangle.
 
-    ``updated`` is when the shown data was fetched (default: now, for computed
-    pages). ``status`` colours the rule on colour screens (default accent).
+    ``updated`` is when the shown data was fetched. It defaults to now for computed
+    pages. A waiting or failed feed without a timestamp shows ``--``.
+    ``status`` colours the rule on colour screens (default accent).
     """
     canvas.fill(style.background)
     layout = page_layout(canvas.width, canvas.height, title=title, context=context)
@@ -146,7 +150,9 @@ def draw_page(
     _rule(canvas, style, rule_y, m, status if state is DataState.OK else style.faint)
     foot = layout.footer
     if foot is not None:
-        extra = _footer(canvas, ctx, style, foot, footer, data=data, updated=updated or ctx.now)
+        if updated is None and (data is None or data.has_data):
+            updated = ctx.now
+        extra = _footer(canvas, ctx, style, foot, footer, data=data, updated=updated)
         if extra:
             return replace(layout.body, height=max(1, layout.body.height - extra))
     return layout.body
@@ -168,7 +174,7 @@ def _footer(
     text: str,
     *,
     data: Freshness | None,
-    updated: datetime,
+    updated: datetime | None,
 ) -> int:
     """Return any extra row reserved above the badges on narrow displays."""
     m = Metrics.of(canvas.width, canvas.height)
@@ -259,6 +265,31 @@ def chip(
     return left
 
 
+def _signal(canvas: Canvas, style: Style, area: Rect, state: DataState) -> None:
+    """Draw the matrix beacon or warning sign with strokes scaled to the panel."""
+    x = area.x + area.width / 2
+    y = area.y + area.height / 2
+    r = area.width * 0.44
+    stroke = max(1, r * 0.11)
+    with Pen(canvas, style, area) as pen:
+        if state is DataState.ERROR:
+            ink = style.caution
+            apex = (x, y - r)
+            pen.line([apex, (x + r, y + 0.8 * r), (x - r, y + 0.8 * r), apex], ink, stroke)
+            pen.line([(x, y - r * 0.28), (x, y + r * 0.14)], ink, stroke * 1.2)
+            pen.dot(x, y + r * 0.47, stroke * 0.8, ink)
+        else:
+            cy = y - r * 0.23
+            for radius in (r, r * 0.61):
+                for angle in (90, 270):
+                    pen.arc(x, cy, radius, angle - 46, angle + 46, color=style.accent, width=stroke)
+            pen.line([(x - r * 0.4, y + r), (x, cy), (x + r * 0.4, y + r)], style.accent, stroke)
+            pen.line(
+                [(x - r * 0.3, y + r * 0.72), (x + r * 0.3, y + r * 0.72)], style.accent, stroke
+            )
+            pen.dot(x, cy, r * 0.19, style.text)
+
+
 def draw_page_notice(
     canvas: Canvas,
     style: Style,
@@ -267,6 +298,7 @@ def draw_page_notice(
     detail: Sequence[str] = (),
     *,
     tone: RGB | None = None,
+    signal: DataState | None = None,
 ) -> None:
     """A calm centred message for empty states (``Set location``, ``Waiting for data``)."""
     m = Metrics.of(canvas.width, canvas.height)
@@ -276,8 +308,14 @@ def draw_page_notice(
     room = max(0, (rect.height - cap(size) - m.gap) // (small + m.gap // 2))
     lines = lines[:room]
     block = cap(size) + sum(small + m.gap // 2 for _ in lines) + (m.gap if lines else 0)
-    y = rect.y + (rect.height - block) // 2 + cap(size)
     cx = rect.x + rect.width // 2
+    side = min(4 * m.em, rect.width, rect.height - block - 3 * m.gap)
+    if signal is not None and side >= 2 * m.em:
+        gap = side + m.gap
+        top = rect.y + (rect.height - block - gap) // 2
+        _signal(canvas, style, Rect(cx - side // 2, top, side, side), signal)
+        rect = Rect(rect.x, rect.y + gap, rect.width, rect.height - gap)
+    y = rect.y + (rect.height - block) // 2 + cap(size)
     draw_fitted(
         canvas,
         style,
@@ -301,12 +339,17 @@ def draw_page_data_notice(canvas: Canvas, style: Style, rect: Rect, data: Freshn
     if data.has_data:
         return False
     if data.state is DataState.ERROR:
-        detail = [data.error] if data.error else []
-        draw_page_notice(canvas, style, rect, "No data", [*detail, "Retrying"], tone=style.caution)
-    else:
         draw_page_notice(
-            canvas, style, rect, "Waiting for data", ["The first update is on its way"]
+            canvas,
+            style,
+            rect,
+            data.failure_label,
+            ["Retrying"],
+            tone=style.caution,
+            signal=data.state,
         )
+    else:
+        draw_page_notice(canvas, style, rect, "Waiting for data", signal=data.state)
     return True
 
 

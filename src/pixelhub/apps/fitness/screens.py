@@ -6,9 +6,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from pixelhub.apps.fitness.model import FitnessConfig, Week
+from pixelhub.apps.native import paper_pair
 from pixelhub.render import Align, Canvas, load_font
 from pixelhub.sdk import DataState, Freshness, RenderContext, RenderProfile
-from pixelhub.sdk.hires import Style, cap, draw_fitted, style_for
+from pixelhub.sdk.hires import EINK_MIN_TEXT, Style, cap, draw_fitted, style_for
 from pixelhub.sdk.page import apply_burn_in_shift, draw_page
 from pixelhub.sdk.panels import stack
 from pixelhub.sdk.screen import ACCENT, FAINT, GOOD, LABEL, TEXT, Rect, draw_frame, fit_text
@@ -125,7 +126,7 @@ def _week(canvas: Canvas, style: Style, rect: Rect, ctx: RenderContext, w: Week)
     top, middle, lower = stack(rect, [1.0, 2.0, 1.0])
     x = rect.x + rect.width // 2
     size = max(7, min(middle.height, rect.width // 3))
-    tag = max(7, min(top.height * 2 // 3, rect.width // 10))
+    tag = max(EINK_MIN_TEXT if style.eink else 7, min(top.height * 2 // 3, rect.width // 10))
     draw_fitted(
         canvas,
         style,
@@ -168,34 +169,38 @@ def _details(
     for row, (label, value, pct) in zip(rect.rows(len(entries)), entries, strict=True):
         tag = max(7, min(round(row.height * 0.50), rect.width // 14))
         size = max(7, min(round(row.height * 0.63), rect.width // 10))
-        y = row.y + round(row.height * 0.44)
-        draw_fitted(
-            canvas,
-            style,
-            row.x,
-            y + cap(tag) // 2,
-            label,
-            width=round(row.width * 0.45),
-            min_size=7,
-            size=tag,
-            color=style.muted,
-            weight="semibold",
-        )
-        draw_fitted(
-            canvas,
-            style,
-            row.right,
-            y + cap(size) // 2,
-            value,
-            width=round(row.width * 0.52),
-            min_size=7,
-            size=size,
-            align=Align.RIGHT,
-            weight="semibold",
-            color=style.good if pct is not None else style.text,
-        )
+        height = max(3, row.height // 8) if pct is not None else 1
+        if style.eink and tag < EINK_MIN_TEXT:
+            area = Rect(row.x, row.y, row.width, row.height - height)
+            paper_pair(canvas, style, area, label, value)
+        else:
+            y = row.y + round(row.height * 0.44)
+            draw_fitted(
+                canvas,
+                style,
+                row.x,
+                y + cap(tag) // 2,
+                label,
+                width=round(row.width * 0.45),
+                min_size=7,
+                size=tag,
+                color=style.muted,
+                weight="semibold",
+            )
+            draw_fitted(
+                canvas,
+                style,
+                row.right,
+                y + cap(size) // 2,
+                value,
+                width=round(row.width * 0.52),
+                min_size=7,
+                size=size,
+                align=Align.RIGHT,
+                weight="semibold",
+                color=style.good if pct is not None else style.text,
+            )
         if pct is not None:
-            height = max(3, row.height // 8)
             _progress(
                 canvas,
                 Rect(row.x, row.bottom - height, row.width, height),
@@ -236,7 +241,8 @@ def draw(canvas: Canvas, ctx: RenderContext, c: FitnessConfig, w: Week) -> None:
     if c.goal_km:
         rows.append(("GOAL", _distance(c.goal_km, ctx), w.goal_percent))
     if c.goal_minutes:
-        rows.append(("TIME GOAL", _time(c.goal_minutes * 60), w.time_percent))
+        label = "TIME" if style.eink and info.width < EINK_MIN_TEXT * 9 else "TIME GOAL"
+        rows.append((label, _time(c.goal_minutes * 60), w.time_percent))
     room = max(1, info.height // MIN_DETAIL_ROW - len(rows) - int(w.race_days is not None))
     rows.extend(
         (item.sport.upper() + " " + item.day[5:], _distance(item.distance_km, ctx), None)

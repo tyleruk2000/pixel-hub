@@ -2,7 +2,7 @@
 
 The server draws each built-in app at the display's own size. A colour panel
 uses a dark background and scalable type. A monochrome e-paper panel uses
-black ink on white, with an update time at the bottom. LED matrices keep
+black ink on white, usually with an update time at the bottom. LED matrices keep
 their own pixel art.
 
 ## What changes between displays
@@ -22,15 +22,37 @@ their own pixel art.
 
 When a colour page has several items, **Next** and **Previous** step through
 them. Automatic rotation continues from that selection. On e-paper the page
-stays put. Apps request the next minute boundary for the update stamp.
+stays put. Apps can request a wake when the next reading or minute is due.
 The panel's own refresh limit still applies, so a short timer can finish before
 a sleeping screen wakes up.
 
 A **SIM** label marks simulated feeds. A **STALE** label shows that a source
-has stopped updating. An unavailable value appears as `--`. The update time
-is the source's fetch time where available, or the time the page was computed.
+has stopped updating. An unavailable value appears as `--`. Colour and paper pages
+show the last successful fetch time, or the calculation time for a computed
+page. When a feed is waiting or has failed before its first reading, the
+shared footer shows `Updated --` (just `--` when space is tight).
+Retrying alone leaves that stamp unchanged.
 For airport weather, the observation or forecast issue time appears separately
 in UTC. These pages are for information only and are unsuitable for flight planning.
+
+## Checking e-paper refreshes
+
+In a software check, Weather rendered at 792×272 every five minutes from
+00:00 through 00:55 UTC. The device protocol encoded each page as MONO1.
+The table counts distinct frame IDs across those 12 checks.
+
+| Weather input | Previous footer | Current footer |
+|---|---:|---:|
+| Waiting for the first reading | 12 | 1 |
+| Same error before any reading | 12 | 1 |
+| One successful fetch held for the hour | 1 | 1 |
+| Identical readings fetched successfully every five minutes | 12 | 12 |
+
+Only the time digits changed between successive successful fetches. The
+server can answer an unchanged frame request with HTTP 304. A sleeping
+device can still wake to check. Actual flashes and ghosting depend on the
+panel. Follow the [CrowPanel checks](owner-verification.md) before changing
+how often successful fetches update the visible time.
 
 See [Devices](devices.md) for display selection and [Design language](design-language.md)
 for the shared layout rules. Third-party apps that declare only a matrix profile

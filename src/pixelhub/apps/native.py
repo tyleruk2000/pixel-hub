@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, TypeVar
 from pydantic import BaseModel
 
 from pixelhub.sdk import Align, AppPlugin, RenderProfile
-from pixelhub.sdk.hires import cap, draw_text, ellipsize, width_of, wrap
+from pixelhub.sdk.hires import EINK_MIN_TEXT, cap, draw_fitted, draw_text, ellipsize, width_of, wrap
 from pixelhub.sdk.page import next_minute
 from pixelhub.sdk.widgets import page_index
 
@@ -99,3 +99,36 @@ def lettering(
             canvas, style, x, baseline, line, size=size, weight="semibold", align=align, color=color
         )
         baseline += pitch
+
+
+def paper_pair(canvas: Canvas, style: Style, rect: Rect, label: str, value: str) -> None:
+    """Reserve space for a complete reading before fitting its label on compact paper."""
+    size = EINK_MIN_TEXT
+    height = cap(size)
+    room = rect.width - width_of(value, size, "semibold") - 4
+    top = bottom = rect.y + (rect.height + height) // 2
+    if width_of(label, size, "semibold") > room and rect.height >= 2 * height + 4:
+        room = rect.width
+        top, bottom = rect.y + height + 1, rect.bottom - 2
+    draw_fitted(
+        canvas,
+        style,
+        rect.x,
+        top,
+        label,
+        width=room,
+        size=size,
+        weight="semibold",
+        color=style.muted,
+    )
+    draw_fitted(
+        canvas,
+        style,
+        rect.right,
+        bottom,
+        value,
+        width=rect.width,
+        size=size,
+        weight="semibold",
+        align=Align.RIGHT,
+    )

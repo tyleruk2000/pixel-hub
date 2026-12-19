@@ -42,6 +42,20 @@ class Freshness:
     def has_data(self) -> bool:
         return self.state <= DataState.STALE
 
+    @property
+    def failure_label(self) -> str:
+        """Public wording for known provider failures. Never echo exception text."""
+        error = self.error or ""
+        if error.startswith(("request timed out", "TimeoutError:")):
+            return "Timed out"
+        if error.startswith(("ConnectError:", "ConnectionError:")):
+            return "No connection"
+        if error.startswith(("HTTP 401 ", "HTTP 403 ")):
+            return "Access denied"
+        if error.startswith("HTTP 429 "):
+            return "Rate limited"
+        return "No data"
+
     @classmethod
     def of(cls, subscription: DataSubscription[Any] | None, now: datetime) -> Freshness:
         if subscription is None:

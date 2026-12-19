@@ -501,6 +501,8 @@ class F1App(RotatingPage[F1Config]):
                 if problem == "NO LOGIN"
                 else ["CHECK OPENF1 LOGIN", "PAID SUBSCRIPTION NEEDED"]
             )
+            if compact:
+                detail = ["OPEN SETTINGS" if problem == "NO LOGIN" else "CHECK SETTINGS"]
             draw_notice(canvas, body, problem, detail, color=CAUTION)
             return
         if self._live_rec(ctx.now) is not None or self._tr.state != "stopped":
@@ -516,9 +518,13 @@ class F1App(RotatingPage[F1Config]):
         data = Freshness.of(sub, ctx.now)
         board = self._board(ctx.now)
         if board is None:
-            body = draw_frame(
-                canvas, ctx, title="F1 REPLAY", context=self._tr.state.upper(), data=data
+            state = self._tr.state
+            context = (
+                {"playing": "PLAY", "paused": "PAUSE", "stopped": "STOP"}[state]
+                if compact
+                else state.upper()
             )
+            body = draw_frame(canvas, ctx, title="F1 REPLAY", context=context, data=data)
             draw_data_notice(canvas, body, data)
             return
         rec, t = board

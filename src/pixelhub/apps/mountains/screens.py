@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 from PIL import ImageDraw
 
 from pixelhub.apps.mountains.model import KM_PER_MILE, MountainsConfig, View
+from pixelhub.apps.native import paper_pair
 from pixelhub.render import Align, Canvas, load_font
 from pixelhub.sdk import DataState, Freshness, RenderContext, RenderProfile
-from pixelhub.sdk.hires import Style, cap, draw_fitted, style_for
+from pixelhub.sdk.hires import EINK_MIN_TEXT, Metrics, Style, cap, draw_fitted, ellipsize, style_for
 from pixelhub.sdk.page import apply_burn_in_shift, draw_page, draw_page_notice
+from pixelhub.sdk.panels import stack
 from pixelhub.sdk.screen import (
     ACCENT,
     CAUTION,
@@ -185,7 +187,7 @@ def _hero(canvas: Canvas, style: Style, rect: Rect, r: Readings) -> None:
         x,
         rect.bottom - rect.height // 18,
         "CHILL EST  " + r.chill,
-        size=max(6, rect.height // 7),
+        size=max(EINK_MIN_TEXT if style.eink else 6, rect.height // 7),
         width=rect.width,
         align=Align.CENTER,
         color=style.muted,
@@ -195,32 +197,58 @@ def _hero(canvas: Canvas, style: Style, rect: Rect, r: Readings) -> None:
 def _row(canvas: Canvas, style: Style, rect: Rect, label: str, value: str, *, ink: RGB) -> None:
     size = max(7, min(round(rect.height * 0.62), rect.width // 10))
     tag = max(7, min(round(size * 0.85), rect.width // 14))
-    y = rect.y + rect.height // 2
-    draw_fitted(
-        canvas,
-        style,
-        rect.x,
-        y + cap(tag) // 2,
-        label,
-        width=rect.width * 42 // 100,
-        size=tag,
-        min_size=6,
-        weight="semibold",
-        color=ink,
-    )
-    draw_fitted(
-        canvas,
-        style,
-        rect.right,
-        y + cap(size) // 2,
-        value,
-        width=rect.width * 56 // 100,
-        size=size,
-        min_size=6,
-        weight="semibold",
-        align=Align.RIGHT,
-    )
+    if style.eink and tag < EINK_MIN_TEXT:
+        area = Rect(rect.x, rect.y, rect.width, rect.height - 1)
+        paper_pair(canvas, style, area, label, value)
+    else:
+        y = rect.y + rect.height // 2
+        draw_fitted(
+            canvas,
+            style,
+            rect.x,
+            y + cap(tag) // 2,
+            label,
+            width=rect.width * 42 // 100,
+            size=tag,
+            min_size=6,
+            weight="semibold",
+            color=ink,
+        )
+        draw_fitted(
+            canvas,
+            style,
+            rect.right,
+            y + cap(size) // 2,
+            value,
+            width=rect.width * 56 // 100,
+            size=size,
+            min_size=6,
+            weight="semibold",
+            align=Align.RIGHT,
+        )
     canvas.hline(rect.x, rect.bottom - 1, rect.width, style.border)
+
+
+def _readings(
+    r: Readings, zone: str, *, narrow: bool, compact: bool, small: bool
+) -> list[tuple[str, str]]:
+    """On short paper pages the header already identifies the avalanche zone."""
+    rows = [
+        ("WIND", r.wind),
+        ("GUST", r.gust),
+        ("FREEZE" if compact else "FREEZING", r.freezing),
+        ("PRECIP", r.precip),
+        ("WX" if compact and small else "WX MATCH", r.window),
+    ]
+    if zone != "off":
+        label = "AV MAX " if narrow else "AVALANCHE MAX "
+        if compact and small:
+            rows.extend([("AV MAX", r.level), ("UNTIL", r.until)])
+        else:
+            rows.extend([(label + r.level, zone), ("VALID TO", r.until)])
+    if small:
+        rows.insert(0, ("AIR/CHILL" if compact else "AIR / CHILL", f"{r.temperature} / {r.chill}"))
+    return rows
 
 
 def _native(
@@ -230,13 +258,23 @@ def _native(
     narrow = canvas.width < NARROW
     small = canvas.height < SMALL_HEIGHT
     zone = c.avalanche_zone
+    compact = narrow and style.eink and min(canvas.width, canvas.height) < SMALL_HEIGHT
     title = ("SIM " if narrow and view.simulated else "") + "EST " + c.name
+    context = "" if narrow else r.altitude
+    if compact and small and zone != "off":
+        # Keep the full bulletin zone beside the summit even with a long name.
+        m = Metrics.of(canvas.width, canvas.height)
+        title = ellipsize(title, m.title, (canvas.width - 2 * m.margin) * 2 // 3, "semibold")
+        context = zone
+    elif compact and not small:
+        title = "SIM EST" if view.simulated else "EST"
+        context = c.name
     body = draw_page(
         canvas,
         ctx,
         style,
         title=title,
-        context="" if narrow else r.altitude,
+        context=context,
         footer="" if narrow else ("Open-Meteo.com · AINEVA" if zone != "off" else "Open-Meteo.com"),
         data=Freshness(
             DataState.OK if view.updated else DataState.WAITING,
@@ -249,18 +287,8 @@ def _native(
             canvas, style, body, "Set summit", ["Enter coordinates and elevation in Apps."]
         )
         return
-    rows = [
-        ("WIND", r.wind),
-        ("GUST", r.gust),
-        ("FREEZING", r.freezing),
-        ("PRECIP", r.precip),
-        ("WX MATCH", r.window),
-    ]
-    if zone != "off":
-        label = "AV MAX " if narrow else "AVALANCHE MAX "
-        rows.extend([(label + r.level, zone), ("VALID TO", r.until)])
+    rows = _readings(r, zone, narrow=narrow, compact=compact, small=small)
     if small:
-        rows.insert(0, ("AIR / CHILL", f"{r.temperature} / {r.chill}"))
         columns = body.columns([body.width // 2 - 4, 0], gap=8)
         boxes = [box for col in columns for box in col.rows((len(rows) + 1) // 2)]
     else:
@@ -271,7 +299,11 @@ def _native(
         else:
             hero, info = body.columns([body.width * 34 // 100, 0], gap=body.width // 18)
         _hero(canvas, style, hero, r)
-        boxes = info.rows(len(rows))
+        if compact:
+            # Give the long bulletin and time values their own line.
+            boxes = stack(info, [1.0] * 4 + [1.6] * (len(rows) - 4))
+        else:
+            boxes = info.rows(len(rows))
     for rect, (label, value) in zip(boxes, rows, strict=False):
         _row(
             canvas,

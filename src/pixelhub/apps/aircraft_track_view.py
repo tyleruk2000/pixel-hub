@@ -31,6 +31,7 @@ from pixelhub.sdk.hires import (
     draw_fitted,
     draw_text,
     fit_size,
+    weight_for,
     width_of,
     wrap,
 )
@@ -196,6 +197,15 @@ def swatch(st: Status) -> RGB | None:
 # -- the page -------------------------------------------------------------------------------------
 
 
+def _identity_rows(identity: str, size: int, width: int) -> list[str]:
+    """Keep related fields intact when the timestamp needs its own row."""
+    fields = identity.split(" · ")
+    if width_of(identity, size, "semibold") <= width:
+        return [identity]
+    split = min(2, len(fields) - 1)
+    return [" · ".join(fields[:split]), " · ".join(fields[split:])] if split else [identity]
+
+
 def draw(
     canvas: Canvas,
     style: Style,
@@ -212,29 +222,50 @@ def draw(
     label = m.label_for(style) if paper else m.small
     x0, x1 = m.margin, canvas.width - m.margin
     y = m.margin + cap(label)
-    right = _stamp(canvas, style, ctx, st, data, fetched_at, (x1, y), label)
-    draw_fitted(
-        canvas,
-        style,
-        x0,
-        y,
-        identity_line(st).upper(),
-        width=right - x0 - m.gap * 2,
-        size=label,
-        color=style.muted,
-        weight="semibold",
-    )
+    identity = identity_line(st).upper()
+    if m.tall:
+        for line in _identity_rows(identity, label, x1 - x0):
+            draw_fitted(
+                canvas,
+                style,
+                x0,
+                y,
+                line,
+                width=x1 - x0,
+                size=label,
+                color=style.muted,
+                weight="semibold",
+            )
+            y += cap(label) + m.gap
+        _, y = _stamp(canvas, style, ctx, st, data, fetched_at, (x1, y), label)
+    else:
+        right, y = _stamp(canvas, style, ctx, st, data, fetched_at, (x1, y), label)
+        draw_fitted(
+            canvas,
+            style,
+            x0,
+            y,
+            identity,
+            width=right - x0 - m.gap * 2,
+            size=label,
+            color=style.muted,
+            weight="semibold",
+        )
     text, estimate = headline(st, ctx, paper=paper)
     est_w = width_of("EST", label, "semibold") + m.gap * 2 if estimate else 0
     wanted = round(m.em * (2.0 if not m.tall else 1.9))
     lines = [text]
     big = fit_size(text, x1 - x0 - est_w, max_size=wanted, min_size=m.em, weight="semibold")
     if m.tall and big < wanted * 0.8:  # narrow: two lines at a larger size
-        big = wanted
-        lines = wrap(text, big, x1 - x0 - est_w, "semibold")[:2]
+        # Fit the complete sentence. Cropping a third line can lose the ETA.
+        width = x1 - x0 - est_w
         big = min(
-            fit_size(line, x1 - x0 - est_w, max_size=wanted, weight="semibold") for line in lines
+            fit_size(word, width, max_size=wanted, weight="semibold") for word in text.split()
         )
+        lines = wrap(text, big, width, "semibold")
+        while len(lines) > 2 and big > m.em:  # noqa: PLR2004
+            big -= 1
+            lines = wrap(text, big, width, "semibold")
     for line in lines:
         y += m.gap + cap(big)
         used = draw_text(canvas, style, x0, y, line, size=big, weight="semibold")
@@ -293,7 +324,7 @@ def _stamp(  # noqa: PLR0917
     fetched_at: datetime | None,
     at: tuple[int, int],
     size: int,
-) -> int:
+) -> tuple[int, int]:
     """Right of the header: when last seen and updated (clock times on paper); stale/sim chips."""
     right, y = at
     m = Metrics.of(canvas.width, canvas.height)
@@ -320,10 +351,20 @@ def _stamp(  # noqa: PLR0917
             if style.eink
             else f"Seen {format_age(ctx.now - st.seen_at).lower()} ago"
         )
-    parts.append(updated_text(fetched_at or ctx.now, ctx))
+    parts.append(updated_text(fetched_at, ctx))
     text = " · ".join(parts)
+    if (
+        m.tall
+        and len(parts) > 1
+        and width_of(text, size, weight_for(style, size, "regular")) > right - m.margin
+    ):
+        draw_text(
+            canvas, style, right, y, parts[0], size=size, color=style.muted, align=Align.RIGHT
+        )
+        y += cap(size) + m.gap
+        right, text = at[0], parts[-1]
     w = draw_text(canvas, style, right, y, text, size=size, color=style.muted, align=Align.RIGHT)
-    return right - w
+    return right - w, y
 
 
 def view_for(st: Status, rect: Rect, pad: float) -> tuple[EquirectView, list[tuple[float, float]]]:
@@ -508,7 +549,14 @@ def _footer(
     canvas.hline(rect.x, rect.y, rect.width, style.text if style.eink else style.border)
     y = rect.y + m.gap + cap(size)
     if tall:
-        for i, line in enumerate([*left, *right]):
+        lines = [*left, *right]
+        if m.tall:
+            # Use the space below a height-limited map for full-size readings.
+            expanded = [part for line in lines for part in line.split(" · ")]
+            if len(expanded) * (cap(m.title) + m.gap) + m.gap <= rect.height:
+                size, lines = m.title, expanded
+                y = rect.y + m.gap + cap(size)
+        for i, line in enumerate(lines):
             draw_fitted(
                 canvas,
                 style,
@@ -518,6 +566,7 @@ def _footer(
                 width=rect.width,
                 size=size,
                 color=style.text if i == 0 else style.muted,
+                weight="semibold" if m.tall and style.eink and i == 0 else "regular",
             )
             y += cap(size) + m.gap
         return
