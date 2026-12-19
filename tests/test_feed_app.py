@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from pydantic import JsonValue, ValidationError
@@ -98,3 +99,17 @@ def test_matrix_pages_preserve_long_words_and_separate_stories() -> None:
         "".join(line for page in pages for line in page).replace(" ", "")
         == "".join(items).replace(" ", "").upper()
     )
+
+
+async def test_shared_feed_wraps_once_per_geometry_and_invalidates() -> None:
+    tester = await started(FeedConfig(source="news"), FEED)
+    with patch("pixelhub.apps.feed._matrix_pages", wraps=_matrix_pages) as wrapping:
+        for _ in range(4):
+            tester.render(64, 32)
+            tester.render(128, 64)
+        assert wrapping.call_count == 2
+        tester.set("custom:news", {"items": [{"title": "B" * 100_000}]})
+        tester.render(64, 32)
+        assert wrapping.call_count == 3
+        assert len(tester.app.state()["items"][0]) <= 256
+    await tester.stop()

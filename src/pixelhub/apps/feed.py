@@ -49,6 +49,8 @@ from pixelhub.sdk.sources import (
 from pixelhub.sdk.widgets import page_index
 
 MAX_ITEMS = 30
+MAX_TEXT = 256
+MAX_LAYOUTS = 8
 SEPARATOR = "   •   "
 
 
@@ -101,8 +103,12 @@ def headlines(value: JsonValue, expression: str, limit: int) -> tuple[str, list[
             for item in raw_items:
                 headline = item.get("title") if isinstance(item, dict) else None
                 if isinstance(headline, str) and headline:
-                    items.append(headline)
-            return (title if isinstance(title, str) else ""), items[:limit]
+                    items.append(
+                        headline if len(headline) <= MAX_TEXT else headline[: MAX_TEXT - 1] + "…"
+                    )
+                    if len(items) == limit:
+                        break
+            return (title[:MAX_TEXT] if isinstance(title, str) else ""), items
     result = compile_expression(expression).apply(value)
     if isinstance(result, list):
         texts = [t for t in (display_text(r) for r in result) if t]
@@ -151,6 +157,8 @@ class FeedApp(RotatingPage[FeedConfig]):
         super().__init__(config)
         self._feed: DataSubscription[JsonValue] | None = None
         self._error: str | None = None
+        self._layouts: dict[tuple[int, int], list[list[str]]] = {}
+        self._wrapped_items: tuple[str, ...] = ()
 
     async def start(self, ctx: AppContext) -> None:
         self._error = None
@@ -165,6 +173,8 @@ class FeedApp(RotatingPage[FeedConfig]):
             self._error = str(exc)
 
     async def stop(self) -> None:
+        self._layouts.clear()
+        self._wrapped_items = ()
         if self._feed is not None:
             self._feed.close()
             self._feed = None
@@ -259,7 +269,19 @@ class FeedApp(RotatingPage[FeedConfig]):
         # Both matrix fonts have fixed advances, including fallback glyphs.
         columns = max(1, layout.body.width // font.text_width("M"))
         rows = max(1, layout.body.height // (font.line_height + 1))
-        pages = _matrix_pages(items, columns, rows)
+        # Configured displays can share this instance. Keep private text local
+        # to the app and discard every layout as soon as headlines change.
+        current = tuple(items)
+        if current != self._wrapped_items:
+            self._layouts.clear()
+            self._wrapped_items = current
+        layout_key = (columns, rows)
+        pages = self._layouts.get(layout_key)
+        if pages is None:
+            if len(self._layouts) >= MAX_LAYOUTS:
+                self._layouts.pop(next(iter(self._layouts)))
+            pages = _matrix_pages(items, columns, rows)
+            self._layouts[layout_key] = pages
         index = page_index(ctx.now, self.config.page_seconds, len(pages))
         body = draw_frame(canvas, ctx, title=label, context=f"{index + 1}/{len(pages)}", data=data)
         wrapped = pages[index]

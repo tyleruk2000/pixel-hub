@@ -4,6 +4,9 @@
 
 ### Added
 
+- Living city with panoramic scenes, configurable display palettes, sun-aware scheduling and rain alerts.
+- Weather radar, marine radar and live sports with local or public data options.
+
 - News & feed ticker lets each display pick a saved RSS or Atom feed by name. Long headlines continue across LED pages.
 - Transit departures with an offline demo, public MassDOT predictions and custom GTFS Realtime feeds. Each display can follow its own stop.
 

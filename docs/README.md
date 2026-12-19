@@ -25,6 +25,9 @@ Windows, an app list and the current hardware status.
 
 ## Connect data and apps
 
+- [Living city](living-city.md) explains the three scenes, panoramic displays and themes.
+- [Weather radar, marine radar and live sports](radars-sports.md) covers live data and local sources.
+
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.
 - [Air quality](air-quality.md) shows estimated pollutant levels and air quality indices.
 - [Aircraft](aircraft.md) explains flight tracking, estimates and map labels.

@@ -37,11 +37,11 @@ See the [changelog](CHANGELOG.md) for changes and
 | Category | Apps |
 |---|---|
 | Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
-| Weather and aviation | Weather, [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
+| Weather and aviation | Weather, [Weather radar and Marine radar](docs/radars-sports.md), [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
 | Radio and space | [Space](docs/space.md), HF conditions, [Radio activity](docs/radio-activity.md), Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
 | Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals, [GTFS Realtime transit departures](docs/data-sources.md#gtfs-realtime-transit-departures) |
-| Sport and simulation | Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
-| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), Animations, Test pattern |
+| Sport and simulation | [Live sports](docs/radars-sports.md), Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
+| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), [Living city](docs/living-city.md), Animations, Test pattern |
 
 Data apps can use simulated data for previews. Source requirements, limits
 and attribution are recorded in the [data source guide](docs/data-sources.md).

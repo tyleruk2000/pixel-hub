@@ -1,0 +1,53 @@
+# Living city
+
+Select a screen and open **Applications → Living city**. Choose **Skyline**
+for a night train on a river bridge, **Harbour** for a sailboat below the
+peaks or **Summit** for a lakeside town. **Clock** adds local time. Save
+the app settings and choose **Show now**, or add it to a rotation.
+
+The buildings and landscape are original illustrations. The configured
+location seeds the skyline and sets the solar elevation. The sky changes
+from night through twilight to day, and the lit portion of the moon follows
+the lunar phase. Positions are decorative. Without coordinates, daytime
+runs from 07:00 to 18:00 local time and the app makes no weather or flight
+requests. The clock follows the hub time zone.
+
+- **Weather** shares the Weather app's Open-Meteo forecast for the hub
+  location. Rain, drizzle, storms, snow, fog and clouds affect the scene.
+- **Aircraft** is off by default. Turn it on to query adsb.lol around your
+  location. A jet marks recent airborne traffic within 10 km. It indicates
+  presence, not direction or a flight track. Reports more than a minute old
+  at collection are excluded when age is known. The icon expires four minutes
+  after collection.
+- **SIM** marks simulated inputs. **STALE** marks expired snapshots.
+  Expired conditions stop affecting the drawing. See the [provider
+  guide](data-sources.md) for service limits, attribution and terms.
+
+## One picture across several panels
+
+Use two to four equal-size screens on the same hub, all running Living city.
+Under **App settings for this display**, use the same scene, input choices
+and panel count for each screen. Set **Panel** to 1 on the left, 2 on its
+right and so on. Save each screen. Use 1 for both fields to return to a
+standalone picture.
+
+The hub draws one continuous panorama and crops it by position. The animation
+uses eight frames per second aligned to the hub clock, so a screen joining
+late starts at the same point in the animation. The clock is on the first
+panel. Source badges remain visible on each panel. Different transport
+latencies and frame-rate caps can cause a visible delay between devices.
+No hardware timing lock is assumed. E-paper holds an ink illustration with
+no motion and a minute-resolution clock.
+
+## Display themes
+
+Under **Main display → Matrix geometry**, choose a **Display theme** and
+apply the settings. This is the default for RGB panels. In **Devices** open
+a screen, choose a palette under **Display theme** and save settings to
+override that default. **Follow main theme** restores inheritance.
+
+Instrument uses the artwork's original colours. Amber terminal, Blueprint,
+Midnight and Green phosphor tint neutral lettering and shading while keeping
+saturated signal colours distinct. E-paper and monochrome screens keep their
+native contrast. Test patterns bypass colour grading. Browser dashboards
+have their own typography, colours and density under the dashboard designer.

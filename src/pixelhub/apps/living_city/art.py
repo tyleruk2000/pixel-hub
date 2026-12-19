@@ -1,0 +1,366 @@
+"""River lights. Original pixel landscapes on a common, wall-clock animation timeline."""
+
+# ruff: noqa: PLR2004, S311  # Pixel geometry and reproducible decorative noise.
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from functools import lru_cache
+from random import Random
+
+from PIL import Image, ImageDraw
+
+from pixelhub.sdk import RGB
+
+
+@dataclass(frozen=True)
+class Paint:
+    zenith: RGB
+    haze: RGB
+    far: RGB
+    wall: RGB
+    shade: RGB
+    trim: RGB
+    lamp: RGB
+    neon: RGB
+    sign: RGB
+
+
+NIGHT = Paint(
+    (6, 6, 31),
+    (153, 55, 151),
+    (72, 42, 121),
+    (32, 32, 82),
+    (8, 12, 37),
+    (43, 79, 148),
+    (255, 187, 82),
+    (37, 233, 245),
+    (255, 51, 126),
+)
+DUSK = Paint(
+    (35, 26, 108),
+    (255, 141, 86),
+    (165, 64, 118),
+    (71, 43, 107),
+    (23, 21, 63),
+    (166, 67, 141),
+    (255, 220, 116),
+    (89, 222, 243),
+    (255, 90, 119),
+)
+DAY = Paint(
+    (20, 94, 161),
+    (255, 226, 176),
+    (95, 141, 167),
+    (42, 87, 120),
+    (15, 44, 74),
+    (114, 183, 199),
+    (255, 219, 128),
+    (162, 241, 233),
+    (246, 89, 66),
+)
+INK: RGB = (0, 0, 0)
+WHITE: RGB = (255, 255, 255)
+PAPER = Paint(WHITE, WHITE, WHITE, INK, INK, WHITE, WHITE, WHITE, WHITE)
+PAINT = {"night": NIGHT, "twilight": DUSK, "day": DAY}
+
+
+def mix(a: RGB, b: RGB, n: float) -> RGB:
+    return (
+        round(a[0] + (b[0] - a[0]) * n),
+        round(a[1] + (b[1] - a[1]) * n),
+        round(a[2] + (b[2] - a[2]) * n),
+    )
+
+
+@dataclass(frozen=True)
+class Scene:
+    width: int
+    height: int
+    phase: str
+    moon: int
+    district: str
+    paper: bool
+    overcast: bool
+    seed: int
+
+    @property
+    def shore(self) -> int:
+        return self.height * 4 // 5
+
+    @property
+    def paint(self) -> Paint:
+        return PAPER if self.paper else PAINT[self.phase]
+
+
+def sky(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
+    w, h, p = s.width, s.height, s.paint
+    for y in range(s.shore):
+        t = (y // max(1, h // 44) * max(1, h // 44) / s.shore) ** 1.45
+        d.line((0, y, w, y), fill=mix(p.zenith, p.haze, t))
+    if s.phase != "day" and not s.paper:
+        for _ in range(w * h // 550):
+            x, y = rng.randrange(w), rng.randrange(max(1, h // 2))
+            col = rng.choice((p.trim, p.far, (184, 184, 250)))
+            d.point((x, y), fill=col)
+            if rng.randrange(18) == 0:
+                d.line((x - 1, y, x + 1, y), fill=p.trim)
+                d.line((x, y - 1, x, y + 1), fill=p.trim)
+                d.point((x, y), fill=WHITE)
+    disc(d, s)
+    # Clouds are drawn as offset, hard-edged ribbons lit from below.
+    for _ in range(w // 8 if s.overcast else max(2, w // 32)):
+        x, y = rng.randrange(w), rng.randint(h // 10, h // 2)
+        n = rng.randint(2, max(3, h // 12))
+        shade = mix(p.haze, p.zenith, 0.65 if s.overcast else 0.41)
+        for _ in range(4):
+            d.line((x - n, y, x + n, y), fill=shade, width=max(1, n // 4))
+            y += max(1, n // 5)
+            x += rng.randint(-n, n)
+        d.line((x - n, y, x + n * 2, y), fill=p.haze if not s.paper else INK)
+
+
+def disc(d: ImageDraw.ImageDraw, s: Scene) -> None:
+    w, h, p = s.width, s.height, s.paint
+    r = max(2, min(h // 10, w // 9))
+    x, y = w * 67 // 100, h * (26 if s.phase == "night" else 34) // 100
+    night = s.phase == "night"
+    light = INK if s.paper else (232, 240, 255) if night else (255, 239, 161)
+    if not s.paper:
+        for k in range(6, 0, -1):
+            radius = r + k * max(1, r // 7)
+            for dy in range(-radius, radius + 1):
+                dx = math.isqrt(radius * radius - dy * dy)
+                bg = mix(p.zenith, p.haze, (max(0, y + dy) / s.shore) ** 1.45)
+                d.line((x - dx, y + dy, x + dx, y + dy), fill=mix(bg, light, (7 - k) * 0.034))
+    for dy in range(-r, r + 1):
+        dx = math.isqrt(r * r - dy * dy)
+        if night:
+            span = round(dx * math.cos(math.radians(s.moon)))
+            left, right = (span, dx) if s.moon < 180 else (-dx, -span)
+            if left >= right:
+                continue
+        else:
+            left, right = -dx, dx
+        if s.phase == "twilight" and dy > 0 and dy % 4 == 0:
+            continue
+        d.line((x + left, y + dy, x + right, y + dy), fill=light)
+
+
+def peaks(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
+    w, h, p = s.width, s.height, s.paint
+    for layer in range(3):
+        y = h * (40 + 13 * layer) // 100
+        col = (p.far, p.trim, p.wall)[layer]
+        for x in range(0, w + h // 2, max(6, h // 3)):
+            top = y - rng.randint(0, h // 5)
+            base = top + h // 3
+            d.polygon(
+                [
+                    (x - h // 2, base),
+                    (x, top),
+                    (x + h // 2, base),
+                    (x + h // 2, h),
+                    (x - h // 2, h),
+                ],
+                fill=col,
+                outline=INK if s.paper else None,
+            )
+            d.polygon(
+                [(x, top), (x + h // 2, base), (x + h // 6, base), (x + h // 12, top + h // 8)],
+                fill=p.shade if layer else p.wall,
+            )
+            d.polygon(
+                [
+                    (x, top),
+                    (x - h // 8, top + h // 12),
+                    (x - h // 22, top + h // 17),
+                    (x, top + h // 12),
+                    (x + h // 30, top + h // 24),
+                    (x + h // 11, top + h // 16),
+                ],
+                fill=WHITE if not s.paper else INK,
+            )
+
+
+def towers(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
+    w, h, p = s.width, s.height, s.paint
+    for layer in range(3):
+        x = 0
+        while x < w:
+            size = rng.randint(max(3, h // 24), max(5, h // 8)) + layer
+            depth = (25, 39, 19)[layer] if s.district == "skyline" else (12, 19, 10)[layer]
+            top = s.shore - rng.randint(max(2, h * depth // 245), max(4, h * depth // 100))
+            if layer == 1 and s.district == "skyline" and x < w * 0.42 and x + size >= w * 0.27:
+                top = max(h // 5, top - h // 5)
+            wall = (p.far, p.wall, p.shade)[layer]
+            d.rectangle((x, top, x + size, s.shore), fill=wall, outline=INK if s.paper else None)
+            d.rectangle((x + 1, top - 1, x + size // 2, top), fill=wall)
+            if layer:
+                d.rectangle((x + size * 2 // 3, top, x + size, s.shore), fill=p.shade)
+                d.line((x, top, x, s.shore), fill=p.trim)
+                colour = rng.choice((p.lamp, p.neon, p.sign, p.trim))
+                if rng.randrange(3) == 0:
+                    d.line((x, top, x + size // 2, top), fill=colour)
+                    d.line(
+                        (x + size - 1, top, x + size - 1, top + (s.shore - top) // 2), fill=colour
+                    )
+                stride = max(2, h // 55)
+                for y in range(top + 2, s.shore - 1, stride):
+                    for u in range(x + 2, x + size - 1, stride):
+                        if rng.randrange(5) < 2:
+                            d.line(
+                                (u, y, u + max(0, stride - 3), y),
+                                fill=rng.choice((colour, p.trim, p.lamp)),
+                            )
+            x += size + 1
+
+
+def spire(d: ImageDraw.ImageDraw, s: Scene) -> None:
+    h, p = s.height, s.paint
+    x = s.width // 4
+    unit = max(1, min(h // 26, s.width // 25))
+    y = h // 6
+    d.line((x, y, x, s.shore), fill=p.shade, width=max(1, unit // 2))
+    d.point((x, y), fill=p.sign if not s.paper else INK)
+    for i in range(1, 5):
+        a = x - i * unit // 2
+        b = x + i * unit // 2
+        y += unit * (3 if i == 1 else 1)
+        d.rectangle((a, y, b, s.shore), fill=p.shade)
+        d.line((a, y, b, y), fill=p.neon)
+        d.line((a, y, a, s.shore), fill=p.trim)
+    for u in (-unit, 0, unit):
+        d.line((x + u, y + 1, x + u, s.shore - 1), fill=p.neon if u else p.sign)
+    for v in range(y + unit, s.shore, max(3, unit)):
+        d.line((a + 1, v, b - 1, v), fill=p.wall)
+    if s.width > 90:
+        # Observation deck, twin rings and needle on the opposite bank.
+        x = s.width * 87 // 100
+        y = h // 3
+        d.line((x, h // 5, x, s.shore), fill=p.shade, width=max(1, unit // 2))
+        for sign in [-1, 1]:
+            d.line((x, y, x + sign * unit, s.shore), fill=p.shade, width=max(1, unit // 2))
+        for _ in range(2):
+            d.rectangle((x - unit * 2, y, x + unit * 2, y + unit), fill=p.shade)
+            d.line((x - unit * 2, y, x + unit * 2, y), fill=p.sign)
+            d.line((x - unit, y + unit, x + unit, y + unit), fill=p.lamp)
+            y += unit * 2
+
+
+def bridge(d: ImageDraw.ImageDraw, s: Scene) -> None:
+    w, h, p = s.width, s.height, s.paint
+    y = s.shore - h // 16
+    span = max(6, w * 3 // 10)
+    x = w * 11 // 20
+    rise = max(3, h // 6)
+    for dx in range(-span, span + 1):
+        a = y - 1 - round((1 - (dx / span) ** 2) * rise)
+        d.line((x + dx, a, x + dx, a + max(1, h // 65)), fill=p.shade)
+        d.point((x + dx, a), fill=p.sign)
+        if dx % max(3, h // 25) == 0:
+            d.line((x + dx, a + 1, x + dx, y), fill=p.trim)
+    d.rectangle((0, y, w, y + max(1, h // 40)), fill=p.shade)
+    d.line((0, y, w, y), fill=p.trim)
+    for u in range(0, w, max(6, h // 6)):
+        d.rectangle((u, y + 1, u + max(1, h // 30), s.shore), fill=p.shade)
+        d.point((u, y), fill=p.lamp)
+
+
+@lru_cache(maxsize=8)
+def backdrop(s: Scene) -> Image.Image:
+    rng = Random(s.seed)
+    img = Image.new("RGB", (s.width, s.height))
+    d = ImageDraw.Draw(img)
+    sky(d, s, Random(s.seed))
+    if s.district != "skyline":
+        peaks(d, s, rng)
+    towers(d, s, rng)
+    if s.district == "skyline":
+        spire(d, s)
+    if s.district == "summit":
+        for x in range(0, s.width, 3):
+            y = s.shore - rng.randint(2, s.height // 6)
+            for _ in range(3):
+                dx = max(1, (s.shore - y) // 5)
+                d.polygon([(x, y), (x - dx, y + dx * 2), (x + dx, y + dx * 2)], fill=s.paint.shade)
+                y += dx
+    else:
+        bridge(d, s)
+    p = s.paint
+    for y in range(s.shore, s.height):
+        d.line(
+            (0, y, s.width, y),
+            fill=mix(p.wall, p.shade, (y - s.shore) / (s.height - s.shore))
+            if not s.paper
+            else WHITE,
+        )
+    # Reflect the actual buildings in staggered bands. Dark troughs separate the ripples.
+    depth = s.height - s.shore
+    reflected = img.crop((0, 0, s.width, s.shore)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    reflected = reflected.resize((s.width, depth), Image.Resampling.NEAREST)
+    for dy in range(0, depth, 2 if s.paper else 1):
+        wobble = max(1, dy // 5)
+        row = reflected.crop((0, dy, s.width, dy + 1))
+        if not s.paper:
+            strength = (0.56 if dy % 2 == 0 else 0.2) * (1 - dy / depth)
+            row = Image.blend(Image.new("RGB", row.size, p.shade), row, strength)
+        img.paste(row, (rng.randint(-wobble, wobble), s.shore + dy))
+    for _ in range(s.width // 4):
+        x = rng.randrange(s.width)
+        length = rng.randint(1, max(2, s.height // 18))
+        tint = rng.choice((p.lamp, p.neon, p.sign, p.trim))
+        for y in range(s.shore, min(s.height, s.shore + length * 4), 2):
+            dx = rng.randint(-2, 2)
+            width = rng.randrange(max(1, length - (y - s.shore) // 4))
+            colour = INK if s.paper else mix(tint, p.shade, (y - s.shore) / (length * 4))
+            d.line((x + dx, y, x + dx + width, y), fill=colour)
+    return img
+
+
+# Shared by neighbouring panorama segments and repeated e-paper frames.
+@lru_cache(maxsize=4)
+def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
+    img = backdrop(s).copy()
+    d = ImageDraw.Draw(img)
+    w, h, p = s.width, s.height, s.paint
+    if s.district == "skyline":
+        u = max(1, h // 46)
+        front = tick % (w + 35 * u)
+        y = s.shore - h // 16 - 1
+        for car in range(4):
+            x = front - car * 9 * u
+            d.rectangle((x - 8 * u, y - 2 * u, x, y), fill=p.shade)
+            d.line((x - 8 * u, y - 2 * u, x, y - 2 * u), fill=p.sign)
+            for i in range(4):
+                d.line((x - (i * 2 + 1) * u, y - u, x - i * 2 * u - 1, y - u), fill=p.lamp)
+        d.point((front, y), fill=WHITE)
+    elif s.district == "harbour":
+        x = (tick // 3) % (w + 20) - 10
+        y = s.shore + h // 11
+        u = max(2, h // 16)
+        d.polygon([(x, y), (x, y - u * 2), (x + u, y)], fill=p.lamp)
+        d.polygon([(x - 1, y), (x - 1, y - u), (x - u, y)], fill=p.neon)
+        d.line((x - u, y + 1, x + u, y + 1), fill=p.shade, width=2)
+    if flight:
+        x = (tick + w // 2) % (w + 18) - 9
+        y = max(9, h // 6)
+        for j, line in enumerate(("..#.....", "#..#....", "########", "...#....", "..#.....")):
+            for i, dot in enumerate(line):
+                if dot == "#":
+                    d.point((x + i, y + j), fill=INK if s.paper or s.phase == "day" else WHITE)
+    if not s.paper:
+        for i in range(w // 3):
+            x = (i * 41 + tick // 3) % w
+            y = s.shore + (i * 13 + tick // 7) % (h - s.shore)
+            d.line((x, y, x + i % 4, y), fill=p.wall if i % 4 else p.trim)
+    if precip:
+        for i in range(w * h // 140):
+            snow = precip == "snow"
+            x = (i * 79 - tick // 3 + (i * i % 37)) % w
+            y = (i * 43 + tick * (1 if snow else 3 + i % 3)) % h
+            d.line(
+                (x, y, x if snow else x - 1, y if snow else y + 2),
+                fill=INK if s.paper else WHITE if snow else (142, 174, 216),
+            )
+    return img

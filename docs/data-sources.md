@@ -1149,3 +1149,23 @@ and remain outside the PixelHub distribution. Confirm permission for all
 forwarded readings. Checked the official documentation and licence notices
 2026-12-18. The proposed JSON boundary passed a synthetic consumer test.
 No external gateway is bundled or live-tested.
+
+## Living city and new live boards
+
+[Living city](living-city.md) uses the existing Open-Meteo forecast and,
+when enabled, the adsb.lol point endpoint documented above. No new
+credentials are required. The traffic query uses the Aircraft app's default
+metric radius of 25 km and four-minute interval. Matching subscriptions
+share requests. The scene only draws a jet for recent local traffic within
+10 km. Other moving elements are artwork. The location is sent only to
+enabled live sources. Weather and aircraft use their existing simulation
+providers. No commercial rights are implied.
+
+| Display | Origin and access | Policy and verification |
+| --- | --- | --- |
+| Weather radar | [RainViewer](https://www.rainviewer.com/api/weather-maps-api.html) public GET at `https://api.rainviewer.com/public/weather-maps.json`, radar and coverage PNGs from `https://tilecache.rainviewer.com`. No key. | Personal and educational use only. Credit RainViewer. Ten-minute polling while active, cached coverage. Verified a live London composite and mask. |
+| Marine radar | Owner-controlled AIS-catcher `/api/v1/vessels?view=brief` or a local JSON file or webhook. No PixelHub vendor account. | Use authorised receivers only. Custom HTTP minimum 30 seconds. Check local redistribution rights. Tested with fixtures using the documented schema. |
+| Live sports | [OpenLigaDB](https://www.openligadb.de/nutzungsbedingungen) GET at `https://api.openligadb.de/getmatchdata/{league}` and `/getlastchangedate/{league}/{season}/{group}`. No key. Also accepts a custom scoreboard. | ODbL 1.0. Community scores can lag. At least 61 seconds between checks during play and up to six hours between checks otherwise. Live Bundesliga round verified. |
+
+See [Radar and sports](radars-sports.md) for the exact tile formats, usage
+limits, attribution, supported score formats and setup instructions.
