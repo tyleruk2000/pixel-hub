@@ -300,15 +300,13 @@ def standings(
         entries.sort(key=lambda c: c.class_position or 999)
     else:
         entries.sort(key=lambda c: c.position)
-    leaders: dict[int, float] = {}
-    for c in entries:
-        cid = drivers[c.car_idx].class_id if c.car_idx in drivers else 0
-        if cid not in leaders and c.f2_time_s is not None:
-            leaders[cid] = c.f2_time_s
+    leaders: dict[int, float | None] = {}
     rows = []
     for c in entries:
         cid = drivers[c.car_idx].class_id if c.car_idx in drivers else 0
-        gap = c.f2_time_s - leaders[cid] if c.f2_time_s is not None and cid in leaders else None
+        # A missing leader time cannot be replaced with the next car's time.
+        leader = leaders.setdefault(cid, c.f2_time_s)
+        gap = c.f2_time_s - leader if c.f2_time_s is not None and leader is not None else None
         rows.append(
             _row(
                 c.car_idx,
@@ -338,7 +336,7 @@ def relative(
         return []
     player = session.player_car_idx
     me = next((c for c in cars.cars if c.car_idx == player), None)
-    if me is None or me.est_time_s is None:
+    if me is None or me.est_time_s is None or me.track_surface == -1:
         return []
     lap_s = (tel.lap_best_s if tel else None) or me.best_lap_s or _typical_lap(cars)
     if not lap_s:

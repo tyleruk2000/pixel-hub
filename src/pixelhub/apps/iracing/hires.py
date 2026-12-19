@@ -16,7 +16,17 @@ from pixelhub.apps.iracing.model import (
 from pixelhub.render import Align
 from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, draw_text, fit_size, width_of
 from pixelhub.sdk.page import draw_page, draw_page_notice
-from pixelhub.sdk.panels import Emphasis, HCell, HCol, grid, panel, stack, table, value_tile
+from pixelhub.sdk.panels import (
+    Emphasis,
+    HCell,
+    HCol,
+    big_number,
+    grid,
+    panel,
+    stack,
+    table,
+    value_tile,
+)
 from pixelhub.sdk.screen import Rect
 from pixelhub.sdk.vector import Pen, mix
 from pixelhub.sdk.widgets import page_index
@@ -49,8 +59,8 @@ def dash(canvas: Canvas, ctx: RenderContext, view: View, style: Style) -> None:
     w, h = canvas.width, canvas.height
     canvas.fill(style.background)
     m = Metrics.of(w, h)
-    margin = max(6, round(h * 0.025))
-    strip_h = round(h * 0.1)
+    margin = max(6, round(min(w, h) * 0.025))
+    strip_h = round(min(w, h) * 0.1)
     lit = _shift_lights(canvas, ctx, view, style, Rect(margin, margin, w - 2 * margin, strip_h))
     bar = _rpm_bar(
         canvas,
@@ -161,11 +171,16 @@ def _flag_strip(canvas: Canvas, view: View, style: Style, margin: int) -> Rect:
 
 
 def _dash_body(canvas: Canvas, view: View, style: Style, body: Rect) -> None:
-    """Left tiles, the gear and speed, right tiles."""
+    """On portrait screens put gear and speed above both telemetry columns."""
     m = Metrics.of(canvas.width, canvas.height)
     tel = view.tel
-    left, centre, right = stack(body, [0.29, 0.42, 0.29], gap=m.gap, vertical=False)
-    _gear_panel(canvas, style, centre, view)
+    if m.tall:
+        top, bottom = stack(body, [1.0, 2.0], gap=m.gap)
+        _portrait_gear(canvas, style, top, view, m)
+        left, right = stack(bottom, [1.0, 1.0], gap=m.gap, vertical=False)
+    else:
+        left, centre, right = stack(body, [0.29, 0.42, 0.29], gap=m.gap, vertical=False)
+        _gear_panel(canvas, style, centre, view)
     pos = tel.class_position or tel.position
     overall = f"Overall {tel.position}" if tel.position and tel.position != pos else None
     short = body.height < SHORT_BODY  # a wide, low strip: two tiles a side
@@ -206,6 +221,29 @@ def _dash_body(canvas: Canvas, view: View, style: Style, body: Rect) -> None:
             view.incidents_text,
             color=style.caution if (tel.incidents or 0) > 0 else None,
         )
+
+
+def _portrait_gear(canvas: Canvas, style: Style, rect: Rect, view: View, m: Metrics) -> None:
+    gear, speed = stack(rect, [0.36, 0.64], gap=m.gap, vertical=False)
+    lights = view.lights
+    shift = lights is not None and lights.shift_now(view.tel.rpm)
+    big_number(
+        canvas,
+        style,
+        panel(canvas, style, gear, title="Gear"),
+        _gear(view.tel.gear),
+        max_size=rect.height,
+        color=RED if shift else style.text,
+        align=Align.CENTER,
+    )
+    big_number(
+        canvas,
+        style,
+        panel(canvas, style, speed, title=view.units.speed_label),
+        str(view.units.speed(view.tel.speed_mps)),
+        max_size=rect.height,
+        align=Align.CENTER,
+    )
 
 
 def _gear_panel(canvas: Canvas, style: Style, rect: Rect, view: View) -> None:
@@ -278,7 +316,7 @@ def timing(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: F
     body = _page(canvas, ctx, style, view, title="Timing", data=data)
     tel = view.tel
     m = Metrics.of(canvas.width, canvas.height)
-    cells = grid(body, 3, 2, gap=m.gap)
+    cells = grid(body, 1, 6, gap=m.gap) if m.tall else grid(body, 3, 2, gap=m.gap)
     for rect, (label, value, colour) in zip(
         cells,
         (
@@ -324,20 +362,28 @@ def cars(
         draw_page_notice(canvas, style, body, "No cars yet", ["Waiting for standings"])
         return
     m = Metrics.of(canvas.width, canvas.height)
+    room = body.height - cap(m.small) - m.gap
     size = m.em
-    row_h = round(size * 1.75)
-    per_page = max(1, (body.height - cap(m.small) - m.gap) // row_h)
+    row_h = round(m.em * 1.75)
+    if m.tall:
+        # Fit two lines per car, leaving extra space in short relative lists.
+        row_h = max(m.em, min(m.em * 2, room // (2 * len(rows))))
+        size = min(m.em, max(m.small, row_h * 4 // 5))
+    car_h = row_h * 2 if m.tall else row_h
+    per_page = max(1, room // car_h)
     pages = max(1, -(-len(rows) // per_page))
     page = 0 if relative_gaps else page_index(ctx.now, page_seconds, pages)
     shown = rows[page * per_page : (page + 1) * per_page]
-    columns = [
-        HCol(round(size * 2.2), Align.RIGHT, "Pos"),
-        HCol(round(size * 2.6), Align.RIGHT, "No."),
-        HCol(1.0, Align.LEFT, "Driver"),
-        HCol(round(size * 7.5), Align.LEFT, "Licence"),
-        HCol(round(size * 3.2), Align.LEFT, "Pit"),
-        HCol(round(size * 4.4), Align.RIGHT, "Gap" if relative_gaps else "Behind"),
-    ]
+    pos_width = round(m.em * (2.6 if m.tall else 2.2))
+    columns = [HCol(pos_width, Align.RIGHT, "Pos")]
+    if not m.tall:
+        columns.append(HCol(round(size * 2.6), Align.RIGHT, "No."))
+    columns.append(HCol(1.0, Align.LEFT, "Driver"))
+    if not m.tall:
+        columns.append(HCol(round(size * 7.5), Align.LEFT, "Licence"))
+        columns.append(HCol(round(size * 3.2), Align.LEFT, "Pit"))
+    gap_label = "Gap EST" if m.tall else "Gap"
+    columns.append(HCol(round(m.em * 4.4), Align.RIGHT, gap_label if relative_gaps else "Behind"))
     cells = []
     for row in shown:
         emphasis: Emphasis = (
@@ -350,30 +396,32 @@ def cars(
         gap = (
             ""
             if row.is_player and relative_gaps
-            else (gap_text(row.gap_s) if relative_gaps or row.gap_s else "Leader")
+            else ("Leader" if not relative_gaps and row.gap_s == 0 else gap_text(row.gap_s))
         )
-        licence = " ".join(x for x in (row.licence, f"{row.irating}" if row.irating else "") if x)
-        cells.append(
-            [
-                HCell(str(row.class_position or row.position)),
-                HCell(row.number, "muted"),
-                HCell(row.name, emphasis),
-                HCell(licence or None, "muted"),
-                HCell("PIT", "caution") if row.in_pit else HCell(""),
-                HCell(gap, emphasis),
-            ]
-        )
+        separator = " · " if m.tall else " "
+        licence = separator.join(x for x in (row.licence, str(row.irating or "")) if x)
+        position = HCell(str(row.class_position or row.position or "--"))
+        driver = HCell(row.name or None, emphasis)
+        rating = HCell(licence or None, "muted")
+        pit = HCell("PIT", "caution") if row.in_pit else HCell("")
+        interval = HCell(gap, emphasis)
+        if m.tall:
+            cells.append([position, driver, interval])
+            cells.append([HCell(f"#{row.number}" if row.number else None, "muted"), rating, pit])
+        else:
+            cells.append([position, HCell(row.number, "muted"), driver, rating, pit, interval])
     table(canvas, style, body, columns, cells, size=size, row_height=row_h)
     if not style.eink:
-        _class_bars(canvas, body, shown, size=size, row_h=row_h, m=m)
+        _class_bars(canvas, body, shown, pos_width=pos_width, row_h=car_h, m=m)
 
 
 def _class_bars(
-    canvas: Canvas, body: Rect, rows: list[CarRow], *, size: int, row_h: int, m: Metrics
+    canvas: Canvas, body: Rect, rows: list[CarRow], *, pos_width: int, row_h: int, m: Metrics
 ) -> None:
     """A class colour bar beside each car number, as iRacing's own boxes show it."""
-    y = body.y + cap(m.small) + max(4, m.gap // 2) + max(4, m.gap // 2) // 2
-    x = body.x + round(size * 2.2) + max(4, m.gap // 2) * 2
+    pad = max(4, m.gap // 2)
+    y = body.y + cap(m.small) + pad + pad // 2
+    x = body.x + pos_width + (pad - 2 if m.tall else pad * 2)
     for row in rows:
         if row.class_colour:
             canvas.rect(x, y + 4, 4, row_h - 8, row.class_colour, filled=True)
@@ -385,7 +433,8 @@ def fuel(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: Fre
     plan, units, tel = view.plan, view.units, view.tel
     m = Metrics.of(canvas.width, canvas.height)
     top, bottom = stack(body, [1.0, 1.0], gap=m.gap)
-    tiles = stack(top, [1.0, 1.0, 1.0, 1.0], gap=m.gap, vertical=False)
+    columns = 2 if m.tall else 4
+    tiles = grid(top, columns, 4 // columns, gap=m.gap)
     unit = units.fuel_label
     low = plan.laps_left is not None and plan.laps_left < 2  # noqa: PLR2004
     value_tile(canvas, style, tiles[0], "Fuel", units.fuel_text(plan.fuel_l), unit=unit)
@@ -396,7 +445,7 @@ def fuel(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: Fre
         "Per lap EST",
         units.fuel_text(plan.per_lap_l, 2),
         unit=unit,
-        sub=f"{plan.measured_laps} laps measured",
+        sub=f"{plan.measured_laps} lap{'s' if plan.measured_laps != 1 else ''} measured",
     )
     value_tile(
         canvas,
@@ -426,7 +475,7 @@ def fuel(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: Fre
             ["iRacing measures wear and temperatures in the pit stall"],
         )
         return
-    corners = grid(bottom, 4, 1, gap=m.gap)
+    corners = grid(bottom, columns, 4 // columns, gap=m.gap)
     for rect, (label, corner) in zip(
         corners,
         (
@@ -455,7 +504,7 @@ def session(canvas: Canvas, ctx: RenderContext, view: View, style: Style, data: 
     s, tel = view.session, view.tel
     me = next((d for d in s.drivers if d.is_player), None) if s else None
     m = Metrics.of(canvas.width, canvas.height)
-    cells = grid(body, 3, 2, gap=m.gap)
+    cells = grid(body, 1, 6, gap=m.gap) if m.tall else grid(body, 3, 2, gap=m.gap)
     air = tel.air_temp_c if tel.air_temp_c is not None else (s.weather_temp_c if s else None)
     track = tel.track_temp_c if tel.track_temp_c is not None else (s.track_temp_c if s else None)
     sof = strength_of_field(s)

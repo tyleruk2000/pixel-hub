@@ -20,9 +20,15 @@ from pixelhub.apps.iracing.model import (
     lap_time,
     relative,
     short_name,
+    standings,
 )
 from pixelhub.integrations.simbridge.feed import SIM_BRIDGE
-from pixelhub.integrations.simbridge.protocol import IRacingSession, IRacingTelemetry
+from pixelhub.integrations.simbridge.protocol import (
+    IRacingCar,
+    IRacingSession,
+    IRacingStandings,
+    IRacingTelemetry,
+)
 from pixelhub.sdk import Preferences, RenderProfile, UpdateContext
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
@@ -219,6 +225,19 @@ def test_shift_lights_and_formatting() -> None:
     assert ShiftLights.of(IRacingSession()) is None
     assert (lap_time(83.8), lap_time(41.35), lap_time(None)) == ("1:23.800", "41.350", None)
     assert short_name("Sam Carter") == "S. Carter"
+
+
+def test_relative_when_player_has_left_the_track() -> None:
+    me = IRacingCar(car_idx=0, est_time_s=3, best_lap_s=90, track_surface=-1)
+    session = IRacingSession(player_car_idx=me.car_idx)
+    assert relative(session, IRacingStandings(cars=(me,)), None) == []
+
+
+def test_missing_leader_time_does_not_promote_the_next_car() -> None:
+    leader = IRacingCar(car_idx=1, position=1)
+    second = IRacingCar(car_idx=2, position=2, f2_time_s=7.3)
+    cars = IRacingStandings(cars=(leader, second))
+    assert [row.gap_s for row in standings(None, cars, class_only=False)] == [None, None]
 
 
 def test_relative_wraps_around_the_lap() -> None:
