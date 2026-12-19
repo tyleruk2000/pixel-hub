@@ -1169,3 +1169,16 @@ providers. No commercial rights are implied.
 
 See [Radar and sports](radars-sports.md) for the exact tile formats, usage
 limits, attribution, supported score formats and setup instructions.
+
+## Gaming and media
+
+| Service | Requests and access | Limits and terms |
+|---|---|---|
+| [Steam Web API](https://partner.steamgames.com/doc/webapi_overview) | HTTPS GET on `api.steampowered.com` at `/ISteamUser/GetPlayerSummaries/v2`, `/IPlayerService/GetRecentlyPlayedGames/v1` and optionally `/ISteamUserStats/GetPlayerAchievements/v1`. User key via `x-webapi-key`, player ID and up to 99 explicitly chosen profiles. | At most three requests per five-minute refresh before retries. [Valve terms](https://steamcommunity.com/dev/apiterms) specify 100,000 requests per day. Use your own key and permission from each participant. |
+| [Plex](https://developer.plex.tv/pms/) | HTTPS GET `/status/sessions` on your server, with `X-Plex-Token` and a client identifier. | Every 30 seconds. No universal quota documented. [Plex terms](https://www.plex.tv/about/privacy-legal/plex-terms-of-service/) apply. |
+| [Jellyfin](https://github.com/jellyfin/jellyfin/tree/master/Jellyfin.Api/Controllers) | HTTPS GET `/Sessions` or `/Items/Latest` on your server using MediaBrowser authorization. | Sessions every 30 seconds or recent additions every five minutes. No universal quota documented. Follow server access rules and get consent before displaying shared activity. |
+
+These integrations were checked against primary documentation and offline
+responses. [Entertainment setup](entertainment.md) covers permissions, expiry,
+local PC readings and optional push data. Living city reuses the Open-Meteo and
+adsb.lol sources above. Household stores manually entered data locally.

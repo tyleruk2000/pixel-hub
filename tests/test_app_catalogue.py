@@ -47,6 +47,7 @@ CONFIGS: dict[str, dict[str, Any]] = {
     "fitness": {"simulate": True},
     "mountains": {"simulate": True},
     "marine_radar": {"simulate": True},
+    "household": {"shopping_list": "Milk, Bread, Apples, Tea"},
     "sports": {"simulate": True},
     "metar": {"stations": ["EGLL"]},
     "aprs": {"callsign": "N0CALL"},

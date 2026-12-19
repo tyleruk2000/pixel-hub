@@ -64,6 +64,15 @@ export function SettingsPage() {
   );
 }
 
+const entertainmentCredentials = [
+  ["steam_api_key", "Steam Web API key"],
+  ["steam_player_id", "Your 17-digit Steam ID"],
+  ["steam_friends", "Optional comma-separated Steam IDs"],
+  ["plex_connection", "Plex · https://server/base|TOKEN"],
+  ["jellyfin_connection", "Jellyfin · https://server/base|TOKEN"],
+  ["jellyfin_user_id", "Jellyfin user ID for recent additions"],
+] as const;
+
 function SecretsPanel() {
   const { api } = useApi();
   const { resource, reload } = useResource<Secret[]>(() => api.secrets(), "secrets");
@@ -148,9 +157,13 @@ function SecretsPanel() {
       </div>
       <form onSubmit={save} noValidate className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start">
         <Field label="Name" htmlFor="secret-name" error={errors.name}>
-          <TextInput id="secret-name" placeholder="Credential name" value={name} spellCheck={false} autoCapitalize="off" invalid={Boolean(errors.name)} onChange={(e) => { setName(e.target.value); }} />
+          <datalist id="credential-names">
+            {entertainmentCredentials.map(([id, description]) => <option key={id} value={id}>{description}</option>)}
+          </datalist>
+          <TextInput id="secret-name" list="credential-names" placeholder="Credential name" value={name} spellCheck={false} autoCapitalize="off" invalid={Boolean(errors.name)} onChange={(e) => { setName(e.target.value); }} />
         </Field>
-        <Field label="Value" htmlFor="secret-value" error={errors.value}>
+        <Field label="Value" htmlFor="secret-value" error={errors.value}
+          hint={entertainmentCredentials.find(([id]) => id === name)?.[1]}>
           <TextInput id="secret-value" type="password" autoComplete="off" value={value} invalid={Boolean(errors.value)} onChange={(e) => { setValue(e.target.value); }} />
         </Field>
         <Button type="submit" variant="primary" busy={busy} className="sm:mt-[1.4rem]">

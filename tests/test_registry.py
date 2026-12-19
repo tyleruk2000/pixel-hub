@@ -94,6 +94,10 @@ def test_builtins() -> None:
         "weather_radar",
         "marine_radar",
         "sports",
+        "gaming",
+        "pc_telemetry",
+        "media_centre",
+        "household",
         "testpattern",
     ]
     assert all(app.source == BUILTIN_SOURCE for app in registry)

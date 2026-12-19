@@ -12,6 +12,7 @@ from pixelhub.apps.aprs import AprsApp
 from pixelhub.apps.clock import ClockApp
 from pixelhub.apps.countdown import CountdownApp
 from pixelhub.apps.energy import EnergyApp
+from pixelhub.apps.entertainment import GamingApp, MediaCentreApp, PcTelemetryApp
 from pixelhub.apps.f1 import F1App
 from pixelhub.apps.feed import FeedApp
 from pixelhub.apps.fitness import FitnessApp
@@ -19,6 +20,7 @@ from pixelhub.apps.flightsim import FlightSimApp
 from pixelhub.apps.forza import ForzaApp
 from pixelhub.apps.gtfs import GtfsApp
 from pixelhub.apps.hfconditions import HfConditionsApp
+from pixelhub.apps.household import HouseholdApp
 from pixelhub.apps.infrastructure import InfrastructureApp
 from pixelhub.apps.iracing import IRacingApp
 from pixelhub.apps.living_city import LivingCityApp
@@ -94,5 +96,9 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     WeatherRadarApp,
     MarineRadarApp,
     SportsApp,
+    GamingApp,
+    PcTelemetryApp,
+    MediaCentreApp,
+    HouseholdApp,
     TestPatternApp,
 )
