@@ -1,9 +1,12 @@
 import { useMemo, useState, type Dispatch } from "react";
 import type { AppInfo, AutomationSettings, ScheduleRule, SchedulerStatus, SunToday, Weekday } from "../../api/types";
 import { errorIndices, errorsUnder, MAX_RULES, newRule, RAIL_APP, targetLabel, trainRule, type Action } from "../../lib/automation/form";
-import { describeDays, overlapWarnings, planWeek, ruleColour, sunMinutes, WEEKEND, zonedTime } from "../../lib/automation/timeline";
+import { describeDays, previewWarnings, ruleColour, DAYS, WEEKEND } from "../../lib/automation/timeline";
 import { Button, Field, Panel, TextInput, Toggle } from "../ui";
 import { DayPicker, EditorRow, SunField, TargetSelect, TimeField } from "./controls";
+import { useSchedulePreview } from "../../hooks/useSchedulePreview";
+import { RuleDates } from "./RuleDates";
+import { RulePresets } from "./RulePresets";
 import { WeekTimeline } from "./WeekTimeline";
 
 /** The weekly timeline, the rule list in priority order with an inline editor, and the default. */
@@ -14,7 +17,7 @@ export function RulesPanel({
   name,
   errors,
   status,
-  independent = false,
+  screen = "main",
   timeZone,
   sun,
   open,
@@ -26,17 +29,18 @@ export function RulesPanel({
   readonly name: (app: string) => string;
   readonly errors: Readonly<Record<string, string>>;
   readonly status: Pick<SchedulerStatus, "mode" | "rule">;
-  readonly independent?: boolean;
+  readonly screen?: string;
   readonly timeZone: string;
   readonly sun: SunToday | null;
   readonly open: number | null;
   readonly onOpen: (index: number | null) => void;
 }) {
   const [day, setDay] = useState<Weekday | null>(null);
-  const light = useMemo(() => sunMinutes(sun, timeZone), [sun, timeZone]);
+  const [week, setWeek] = useState(0);
+  const independent = screen !== "main";
+  const { plan, error } = useSchedulePreview(settings, screen, week);
   const conditional = settings.rules.some((rule) => rule.enabled && rule.sun);
-  const plan = useMemo(() => planWeek(settings, apps, light), [settings, apps, light]);
-  const warnings = useMemo(() => overlapWarnings(plan.rules, light), [plan.rules, light]);
+  const warnings = useMemo(() => previewWarnings(plan, settings.rules), [plan, settings.rules]);
   const invalid = errorIndices(errors, "rules");
   const canAdd = settings.rules.length < MAX_RULES;
   const train = trainRule();
@@ -57,7 +61,7 @@ export function RulesPanel({
     edit(settings.rules.length);
   };
 
-  const basicRule = () => ({ ...newRule(settings, apps[0]?.id ?? "clock"), target: plan.fallback.target });
+  const basicRule = () => ({ ...newRule(settings, apps[0]?.id ?? "clock"), target: plan?.fallback ?? settings.default });
 
   return (
     <Panel title={independent ? "Weekly schedule" : "Main display schedule"} id="schedule" className="scroll-mt-20" bodyClassName="p-0">
@@ -83,20 +87,18 @@ export function RulesPanel({
         <Button size="sm" disabled={!canAdd} onClick={() => { add({ ...basicRule(), name: "Weekend", days: WEEKEND, start: "10:00", end: "12:00" }); }}>
           Weekend rule
         </Button>
+        <Button size="sm" disabled={!canAdd} onClick={() => { add({ ...basicRule(), name: "Evening clock", days: DAYS, start: "18:00", end: "23:00", target: { kind: "app", app: "clock" }, sun: sun ? "night" : null }); }}>
+          Evening clock
+        </Button>
       </div>
+      <RulePresets settings={settings} name={name} add={add} remove={independent ? null : index => { dispatch({ type: "preset.remove", index }); }} />
       <div className="border-b border-hairline px-3 pb-4 sm:px-4">
-        <WeekTimeline plan={plan} settings={settings} day={day} onDay={setDay} timeZone={timeZone} name={name} onSelect={edit} />
-        {conditional && (
-          <p className="pt-2 text-xs text-ink-dim">
-            {!sun ? "Sun conditions are paused. Add coordinates in Settings → Location."
-              : sun.sunrise && sun.sunset
-                ? `EST · Week preview uses today’s sunrise (${zonedTime(sun.sunrise, timeZone)}) and sunset (${zonedTime(sun.sunset, timeZone)}). The display follows each day’s actual times.`
-                : `EST · Week preview uses today’s polar ${sun.polar ?? "--"}.`}
-          </p>
-        )}
-        {settings.night.enabled && settings.night.app && (
-          <p className="pt-2 text-xs text-ink-dim">Night mode can show {name(settings.night.app)} during its window.</p>
-        )}
+        <WeekTimeline plan={plan} settings={settings} day={day} onDay={setDay} timeZone={timeZone} name={name} onSelect={edit}
+          error={error} week={week} onWeek={next => { setWeek(next); if (next === 0) setDay(null); }} />
+        <p className="pt-2 text-xs leading-relaxed text-ink-dim">
+          EST · Week preview includes draft changes and shows playlists as a whole. {independent ? "This screen uses its own weekly rules after saving." : "Pins, events and diagnostics can temporarily take over."}
+          {conditional && (sun ? " Sun conditions use each day’s local sunrise and sunset." : " Sun conditions are paused. Add coordinates in Settings → Location.")}
+        </p>
       </div>
       {settings.rules.length === 0 ? (
         <p className="px-4 py-4 text-sm text-ink-dim">No scheduled rules. Add one to choose when an app or playlist plays.</p>
@@ -111,7 +113,7 @@ export function RulesPanel({
               const err = errorsUnder(errors, `rules.${index}.`);
               const ruleWarnings = warnings.get(index) ?? [];
               const live = status.mode === "schedule" && status.rule === rule.id;
-              const skipped = rule.enabled && !plan.rules[index]?.enabled;
+              const skipped = rule.enabled && plan?.unavailable.includes(index);
               return (
                 <EditorRow
                   key={rule.id}
@@ -136,6 +138,7 @@ export function RulesPanel({
                       </span>
                       <span className="flex flex-wrap gap-x-2 font-mono text-[10.5px] leading-relaxed text-ink-dim">
                         <span>{describeDays(rule.days)} · {rule.start}–{rule.end}{rule.end <= rule.start ? " (+1 day)" : ""}</span>
+                        {(rule.start_date || rule.end_date) && <span>{rule.start_date || "Any date"} – {rule.end_date || "Ongoing"}</span>}
                         {rule.sun && <span>{rule.sun === "day" ? "Daylight" : "After dark"}</span>}
                         <span className="min-w-0 wrap-break-word">→ {targetLabel(rule.target, settings, name)}</span>
                       </span>
@@ -175,6 +178,8 @@ export function RulesPanel({
                           ? "Ends the next day. The selected days are when it starts."
                           : `Times are in ${timeZone}.`}
                     </p>
+                    <RuleDates rule={rule} index={index} errors={err}
+                      onChange={patch => { dispatch({ type: "rule.update", index, patch }); }} />
                     {skipped && (
                       <p className="border-l-2 border-amber bg-panel-950 px-2.5 py-1.5 text-xs text-amber sm:col-span-2">
                         {rule.target.kind === "playlist" ? "Add an enabled app that fits this display to this playlist to use the rule." : "This rule needs an enabled app that fits this display."}
@@ -189,6 +194,9 @@ export function RulesPanel({
                   </div>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <Toggle checked={rule.enabled} label={`Rule ${rule.name}`} onChange={(enabled) => { dispatch({ type: "rule.update", index, patch: { enabled } }); }} />
+                    <Button size="sm" disabled={!canAdd} onClick={() => { add({ ...rule, name: `${rule.name.slice(0, 33)} copy` }); }}>Duplicate</Button>
+                    {!independent && <Button size="sm" disabled={!rule.name.trim() || !plan || (settings.presets?.length ?? 0) >= MAX_RULES}
+                      onClick={() => { dispatch({ type: "preset.add", rule }); }}>Save as preset</Button>}
                     <span className="flex-1" />
                     <Button size="sm" aria-label={`Raise ${rule.name}`} disabled={index === 0} onClick={() => { dispatch({ type: "rule.move", index, delta: -1 }); onOpen(index - 1); }}>
                       ↑ Higher
@@ -214,7 +222,7 @@ export function RulesPanel({
           playlists={settings.playlists}
           apps={apps}
           error={errors["default.playlist"] ?? errors["default.app"]}
-          hint={plan.fallback.source === "idle" ? `The selected default is unavailable. The display will use ${targetLabel(plan.fallback.target, settings, name)} between rules.` : undefined}
+          hint={plan?.idle ? `The selected default is unavailable. The display will use ${targetLabel(plan.fallback, settings, name)} between rules.` : undefined}
           className="w-full sm:max-w-sm"
           onChange={(target) => { dispatch({ type: "default", target }); }}
         />

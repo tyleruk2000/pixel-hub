@@ -333,10 +333,7 @@ class TargetService:
         """Use the same local periods and first-usable priority as the main scheduler."""
 
         def usable(target: Target) -> bool:
-            if isinstance(target, AppTarget):
-                return target.app in available
-            playlist = self._host.automation.playlist(target.playlist)
-            return playlist is not None and any(item.app in available for item in playlist.items)
+            return self._host.automation.usable(target, available) is not None
 
         found = matching_rule(
             plan.rules,

@@ -94,6 +94,8 @@ def _periods(
     *,
     sun: SunCondition | None,
     location: Location | None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> tuple[Period, ...]:
     # The timetable only changes once a day. Share immutable windows across
     # playlist ticks, event announcements and displays using the same plan.
@@ -104,6 +106,8 @@ def _periods(
     out = []
     for offset in range(-1, LOOKAHEAD_DAYS + 1):
         day = today + timedelta(days=offset)
+        if (start_date and day < start_date) or (end_date and day > end_date):
+            continue
         if WEEKDAYS[day.weekday()] not in days:
             continue
         end_day = day if last > first else day + timedelta(days=1)
@@ -124,7 +128,20 @@ def _periods(
 def rule_periods(
     rule: ScheduleRule, around: datetime, tz: tzinfo, location: Location | None = None
 ) -> tuple[Period, ...]:
-    return periods(rule.days, rule.start, rule.end, around, tz, sun=rule.sun, location=location)
+    today = local_date(around, tz)
+    # Start the search at a future first date so a sleeping display can wake for it.
+    anchor = max(today, rule.start_date) if rule.start_date else today
+    return _periods(
+        rule.days,
+        rule.start,
+        rule.end,
+        anchor,
+        tz,
+        sun=rule.sun,
+        location=location if rule.sun else None,
+        start_date=rule.start_date,
+        end_date=rule.end_date,
+    )
 
 
 def night_periods(night: NightMode, around: datetime, tz: tzinfo) -> tuple[Period, ...]:
@@ -165,6 +182,11 @@ def next_boundary(
     edges = [next_edge(rule_periods(r, now, tz, location), now) for r in rules if r.enabled]
     # In polar seasons a condition may never match within the lookahead.
     # Re-evaluate tomorrow instead of sleeping until someone changes settings.
-    if location and not any(edges) and any(r.enabled and r.sun for r in rules):
-        return at_local(local_date(now, tz) + timedelta(days=1), 0, tz)
+    today = local_date(now, tz)
+    if (
+        location
+        and not any(edges)
+        and any(r.enabled and r.sun and (r.end_date is None or r.end_date > today) for r in rules)
+    ):
+        return at_local(today + timedelta(days=1), 0, tz)
     return min((e for e in edges if e is not None), default=None)

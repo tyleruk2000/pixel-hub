@@ -34,9 +34,10 @@ describe("ApiClient", () => {
     expect(calls[0]?.init.body).toBeUndefined();
   });
 
-  it("does not send a content type on reads", async () => {
+  it("bypasses the browser cache and omits content type on reads", async () => {
     const { calls, fetch } = recorder(respond(200, []));
     await new ApiClient({ fetch }).get("/api/apps");
+    expect(calls[0]?.init.cache).toBe("no-store");
     expect((calls[0]?.init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
   });
 

@@ -5,16 +5,16 @@ import { Wordmark } from "../components/Wordmark";
 export function SetupLayout({ kicker, title, children }: { readonly kicker: string; readonly title: string; readonly children: ReactNode }) {
   return (
     <div className="graticule flex min-h-full flex-col">
-      <header className="flex h-14 items-center border-b border-hairline bg-panel-900 px-4 sm:px-6">
+      <header className="flex h-12 items-center sm:h-14 border-b border-hairline bg-panel-900 px-4 sm:px-6">
         <Wordmark />
       </header>
-      <main className="flex flex-1 items-start justify-center px-4 py-8 sm:items-center sm:py-12">
-        <div className="surface w-full max-w-md rounded-sm">
-          <div className="border-b border-hairline px-5 py-4">
+      <main className="flex flex-1 items-start justify-center px-3 py-3 sm:items-center sm:py-6">
+        <div className="surface min-w-0 w-full max-w-md rounded-sm">
+          <div className="border-b border-hairline px-4 py-3 sm:px-5 sm:py-4">
             <p className="label-engraved text-amber-dim">{kicker}</p>
             <h1 className="mt-2 text-xl font-semibold tracking-tight text-ink">{title}</h1>
           </div>
-          <div className="px-5 py-5">{children}</div>
+          <div className="p-4 sm:p-5">{children}</div>
         </div>
       </main>
     </div>

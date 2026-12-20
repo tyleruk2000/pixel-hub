@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { DisplayTarget } from "../api/types";
+import { TargetQuickControls } from "../components/QuickControls";
 import { DevicePreview } from "../components/DevicePreview";
 import { DeviceLamp } from "../components/devices";
 import { TargetAppActions } from "../components/TargetAppActions";
@@ -52,13 +53,14 @@ export function TargetOverview({ target }: { readonly target: DisplayTarget }) {
             </div>
           </dl>
         </Panel>
+        <TargetQuickControls target={target} apps={apps.data} automation={automation.data} />
         {app && <Panel title={app.manifest.name} aside={<a className="text-sm text-amber hover:underline" href={`/apps/${app.id}`} onClick={onLink}>App settings →</a>}>
           <p className="text-sm text-ink-dim">{app.manifest.description}</p>
           <TargetAppActions key={app.id} target={target} app={app} />
         </Panel>}
       </div>
       <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
-        {following || plan.kind === "weekly" ? <ScheduleSummary title={following ? "Following main" : "Weekly schedule"} automation={schedule} apps={choices} error={automation.error?.message ?? apps.error?.message} />
+        {following || plan.kind === "weekly" ? <ScheduleSummary screen={following ? "main" : target.id} title={following ? "Following main" : "Weekly schedule"} automation={schedule} apps={choices} error={automation.error?.message ?? apps.error?.message} />
           : <Panel title="Content">
             <p className="text-sm text-ink-dim">{plan.kind === "app" ? "This display stays on one app." : "This display rotates through its own playlist."}</p>
             <a href="/automation" onClick={onLink} className="mt-3 inline-block text-sm text-amber hover:underline">Plan a weekly schedule →</a>

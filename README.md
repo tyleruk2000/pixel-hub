@@ -53,6 +53,12 @@ sunrise, sunset and weather interruptions.
 Data apps can use simulated data for previews. Source requirements, limits
 and attribution are recorded in the [data source guide](docs/data-sources.md).
 
+**Overview** offers quick controls for the selected screen. See [mobile setup](docs/mobile.md)
+for installation, location and optional morning and evening schedules. Open the
+[weekly planner](docs/automation.md#weekly-planner) for date ranges, shared rule
+presets and a preview of which rule takes priority. The [layout marketplace](docs/marketplace.md)
+works offline and can also load public collections on request.
+
 ## Quick start (no hardware)
 
 To run PixelHub in Docker on a NAS or home server, see the [Docker guide](docs/docker.md).

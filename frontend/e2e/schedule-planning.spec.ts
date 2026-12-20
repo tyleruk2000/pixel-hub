@@ -47,6 +47,9 @@ test("plan weekday trains and a weekend rotation from Overview", async ({ page, 
     await schedule.getByLabel("Shows", { exact: true }).selectOption({ label: "▸ Weekend rotation" });
     await expect(schedule.getByRole("button", { name: "Weekend", exact: true })).toHaveAttribute("aria-pressed", "true");
 
+    await schedule.getByLabel("First date (optional)").fill("2026-11-28");
+    await schedule.getByLabel("Last date (optional)").fill("2026-11-29");
+    await schedule.getByRole("button", { name: "Save as preset" }).click();
     await page.setViewportSize({ width: 390, height: 844 });
     await days.getByRole("button", { name: "Saturday", exact: true }).click();
     const saturday = schedule.getByRole("list", { name: "Saturday schedule" });
@@ -55,6 +58,15 @@ test("plan weekday trains and a weekend rotation from Overview", async ({ page, 
     await expect(saturday).not.toContainText("Morning trains");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+    await schedule.getByRole("button", { name: "Previous week" }).click();
+    await expect(saturday).toContainText("Default");
+    await expect(saturday).not.toContainText("Weekend rotation");
+    await schedule.getByRole("button", { name: "Today" }).click();
+    await expect(saturday).toContainText("Weekend rotation");
+    await schedule.getByRole("button", { name: "Next week" }).click();
+    await expect(saturday).toContainText("Default");
+    await expect(saturday).not.toContainText("Weekend rotation");
+
     // The instance is frozen at 09:41 Saturday. Neither rule changes what other specs see.
     saveAttempted = true;
     await page.getByRole("button", { name: "Save and apply" }).click();
@@ -62,6 +74,7 @@ test("plan weekday trains and a weekend rotation from Overview", async ({ page, 
     const saved = await readAutomation();
     const weekend = saved.playlists.find((p) => p.name === "Weekend rotation");
     expect(weekend?.items).toEqual([{ app: "clock", duration_s: 45 }, { app: "testpattern", duration_s: null }]);
+    expect(saved.presets).toMatchObject([{ name: "Weekend mornings", start_date: "2026-11-28", end_date: "2026-11-29" }]);
     expect(saved.rules).toMatchObject([
       { name: "Morning trains", days: ["mon", "tue", "wed", "thu", "fri"], start: "09:00", end: "10:00", target: { kind: "app", app: "uk_rail" } },
       { name: "Weekend mornings", days: ["sat", "sun"], start: "10:00", end: "12:00", target: { kind: "playlist", playlist: weekend?.id } },
@@ -72,6 +85,10 @@ test("plan weekday trains and a weekend rotation from Overview", async ({ page, 
     await expect(monday).toContainText("Morning trains");
     await days.getByRole("button", { name: "Saturday", exact: true }).click();
     await expect(saturday).toContainText("Weekend mornings");
+    await schedule.getByRole("button", { name: "Use preset" }).click();
+    await expect(schedule.getByLabel("First date (optional)")).toHaveValue("2026-11-28");
+    await expect(schedule).toContainText("Other content covers this rule all week.");
+    await page.getByRole("button", { name: "Revert", exact: true }).click();
     await page.getByRole("link", { name: "Overview", exact: true }).first().click();
     await expect(overviewSchedule).toContainText("Morning trains");
     await expect(overviewSchedule).toContainText("Weekend mornings");

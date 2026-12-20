@@ -32,6 +32,8 @@ export type Action =
   | { readonly type: "playlist.update"; readonly index: number; readonly patch: Partial<Omit<Playlist, "id">> }
   | { readonly type: "playlist.remove"; readonly index: number }
   | { readonly type: "default"; readonly target: Target }
+  | { readonly type: "preset.add"; readonly rule: ScheduleRule }
+  | { readonly type: "preset.remove"; readonly index: number }
   | { readonly type: "rule.add"; readonly rule: Omit<ScheduleRule, "id"> }
   | { readonly type: "rule.update"; readonly index: number; readonly patch: Partial<Omit<ScheduleRule, "id">> }
   | { readonly type: "rule.move"; readonly index: number; readonly delta: -1 | 1 }
@@ -78,6 +80,9 @@ function patchAt<T>(items: readonly T[], index: number, patch: Partial<T>): read
 /** What refers to a playlist (rule names, and "Default"); it cannot be deleted while used. */
 export function playlistUsers(settings: AutomationSettings, id: string): string[] {
   const users = settings.rules.filter((r) => r.target.kind === "playlist" && r.target.playlist === id).map((r) => r.name);
+  for (const preset of settings.presets ?? []) {
+    if (preset.target.kind === "playlist" && preset.target.playlist === id) users.push(`Preset · ${preset.name}`);
+  }
   if (settings.default.kind === "playlist" && settings.default.playlist === id) users.unshift("Default");
   return users;
 }
@@ -100,6 +105,14 @@ export function reduce(settings: AutomationSettings, action: Action): Automation
     }
     case "default":
       return { ...settings, default: action.target };
+    case "preset.add": {
+      const presets = settings.presets ?? [];
+      if (presets.length >= MAX_RULES) return settings;
+      const id = uniqueId(action.rule.name, presets.map((rule) => rule.id));
+      return { ...settings, presets: [...presets, { ...action.rule, id }] };
+    }
+    case "preset.remove":
+      return { ...settings, presets: settings.presets?.filter((_, i) => i !== action.index) ?? [] };
     case "rule.add": {
       if (settings.rules.length >= MAX_RULES) return settings;
       const id = uniqueId(action.rule.name, settings.rules.map((r) => r.id));

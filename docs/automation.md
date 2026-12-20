@@ -68,16 +68,45 @@ Version 1 backups are converted the same way on restore.
 
 ## Weekly planner
 
-Overview links directly to **Manage schedule**. The week view and selected-day
-agenda show scheduled windows and the default content between them, in the
-server’s configured time zone. The planner accounts for overnight rules, disabled
-apps and overlaps. Pins, event interruptions and night mode may temporarily take
-precedence; the status strip explains what is showing now.
+Choose **Manage schedule** on Overview. The **EST** preview uses the server
+clock and configured time zone. Use the arrows to inspect earlier or later
+weeks and **Today** to return. Select a weekday for a list of start and end
+times, apps or playlists, and the reason each one wins. Select a rule in
+the list to edit it. Hatching marks the default content or, when that is
+unavailable, the first playable app. On days the clocks change, bar widths
+represent elapsed time and the agenda gives local wall times.
 
-**Morning trains** starts a draft for Monday–Friday, 09:00–10:00. **Weekend rule**
-starts a Saturday/Sunday draft. Choose an app or a playlist and **Save and apply**.
-Creating a draft does not change the displays. Playlists set how long each app
-stays visible.
+The preview includes unsaved changes and the main display’s night-mode app.
+It projects the current settings onto the selected dates, so past weeks
+are estimates too. Playlists appear as a single block. Live pins, diagnostic
+screens and interruptions can change playback temporarily. The status strip
+explains what is on screen now.
+
+**Morning trains** starts a weekday draft for 09:00–10:00. **Weekend rule**
+starts a Saturday/Sunday draft. **Evening clock** runs from 18:00 to 23:00,
+limited to after dark when a location is set. Choose an app or a playlist
+and **Save and apply**. Creating a draft leaves the displays unchanged.
+
+### Reuse a rule
+
+**Duplicate** copies an open rule into the current draft. To share it, open
+a rule on the main display and choose **Save as preset**, then **Save and
+apply**. Select it under **Shared presets** on any weekly schedule and choose
+**Use preset**. This creates an independent copy at the bottom of the rule
+list. Check the dates, selected days, content and priority before saving.
+**Remove preset** on the main display removes only the template after you
+save. Playlists referenced by a preset remain shared. Remove those presets
+before deleting a playlist.
+
+The management endpoint `POST /api/automation/preview` takes a draft
+`settings` object, a `screen` ID (default `main`) and a `week` offset from
+−52 to 52 (default 0). It returns seven dated rows in Monday-first order.
+Each block has local `start` and `end` labels, elapsed `offset` and `duration`
+in minutes, its target, source and zero-based winning and overridden rule
+indices. The preview never writes settings or advances a playlist. Independent
+displays use the saved shared playlists. Automation settings hold up to 50
+`presets`, each with the same fields as a schedule rule. Omitting `presets`
+on a settings update preserves the library. Send an empty list to clear it.
 
 ![Hallway schedule with weekday rail departures and weekend weather](images/weekly-schedule.png)
 
@@ -116,9 +145,13 @@ rotates, or one app), plus an on/off switch. Examples:
 Semantics:
 
 - **Order is priority.** The first enabled rule whose period contains now wins;
-  the timeline shows the winner for every minute of the week and the editor
-  warns about overlaps ("Overlaps “Night” (Mon 06:30–07:00); “Night” wins
-  there") and rules that can never show.
+  the editor flags overlaps in the week being previewed and explains which
+  rule or night-mode app takes priority.
+- **First date and last date.** Optional local dates limit when a rule can
+  start. Both endpoints are inclusive. Select the same date twice for a
+  single day and include its weekday. An overnight rule on the last day
+  can finish the next morning. The API fields `start_date` and `end_date`
+  accept YYYY-MM-DD or null. Weekday, time and sun conditions still apply.
 - **Overnight ranges.** An *until* at or before *from* ends the next day. The
   days are the days a period *starts* on: "Fri 23:00–06:30" covers Friday night
   into Saturday morning, not Saturday night. *From* equal to *until* means 24 hours.
@@ -142,8 +175,8 @@ The same choices work on independent weekly schedules.
 
 The server uses the same local sun calculation as brightness. It intersects
 each day’s actual solar times with the weekly hours, including overnight
-windows. The **EST** planner uses today’s times for the whole week. Polar
-day and night are supported. A rule with a sun condition pauses without
+windows. The planner also uses each date’s own solar times, including
+polar day and night. A rule with a sun condition pauses without
 coordinates in Settings → Location. The API field `sun` accepts `"day"`,
 `"night"` or `null` (default). For triggers this condition is checked on
 arrival. An active takeover still ends on its own timer or clear event.

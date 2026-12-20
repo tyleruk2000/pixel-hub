@@ -97,3 +97,56 @@ test("catalogue groups apps, and simulated data is labelled everywhere", async (
 
   // This server is disposable. Leave SIM on for the parallel previews and fixture credentials.
 });
+
+test("guided setup saves a daily plan from the chosen apps", async ({ page, consoleErrors }) => {
+  // Replay the first-run gate after the plain Finish path on the same disposable hub.
+  await page.route("**/api/session", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { authenticated: true, setup_required: true } });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /choose starter apps/i }).click();
+  const morning = page.getByLabel("Morning app");
+  await expect(morning).toBeVisible();
+  await expect(morning.locator('option[value="sun_moon"]')).toHaveCount(0);
+  await morning.selectOption("word_clock");
+  const before = (await (await page.request.get("/api/automation")).json() as { settings: unknown }).settings;
+  try {
+    await page.getByRole("button", { name: "Apply schedule" }).click();
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    const plan = page.getByRole("region", { name: "Main display schedule" });
+    await expect(plan).toContainText("Word clock");
+    const updated = (await (await page.request.get("/api/automation")).json()) as { settings: { rules: unknown[] } };
+    expect(updated.settings.rules).toMatchObject([
+      { start: "06:00", end: "10:00", target: { kind: "app", app: "word_clock" } },
+      { start: "18:00", end: "22:00" },
+    ]);
+    // A second setup session must not replace an existing schedule.
+    await page.reload();
+    await page.getByRole("button", { name: /choose starter apps/i }).click();
+    await expect(page.getByText(/already a schedule/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Apply schedule" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Skip schedule" }).click();
+    await expect(plan).toContainText("Word clock");
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    expect((await page.request.put("/api/automation", { data: before })).ok()).toBe(true);
+  }
+});
+
+test("main quick brightness changes only the level", async ({ page, consoleErrors }) => {
+  await page.goto("/");
+  const controls = page.getByRole("region", { name: "Quick controls" });
+  await expect(controls).toBeVisible();
+  const read = async () => (await page.request.get("/api/display/settings")).json() as Promise<Record<string, unknown>>;
+  const before = await read();
+  try {
+    await controls.getByRole("button", { name: "75%" }).click();
+    await expect.poll(read).toEqual({ ...before, brightness: 75 });
+    await expect(controls.getByRole("button", { name: "75%" })).toHaveAttribute("aria-pressed", "true");
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    expect((await page.request.put("/api/display/settings", { data: before })).ok()).toBe(true);
+  }
+});

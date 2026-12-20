@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+### Reliability
+
+- Replacing a credential clears dependent provider caches, including rejected rail keys.
+- Native e-paper sessions skip redundant rendering when a page reports its next change.
+- A repeatable accelerated day checks independent display schedules, frame updates and cleanup.
+
 ### Added
+
+- A dated weekly preview, shared schedule presets and optional first-run morning and evening rules.
+- Installable mobile controls for the selected display. Management still needs a connection to the hub.
+- An opt-in online layout catalogue alongside the offline gallery and private file exchange.
+- London and Tokyo pixel scenes with seasonal detail, clock-tower time and weather-driven lightning.
+- Clearer Wake-on-LAN and Uptime artwork, including unknown and stale states.
 
 - Gaming, PC telemetry, Media centre and Household displays with per-screen settings.
 - A local layout marketplace, group assignments for browser screens, multi-widget editing and a panorama builder for matching colour displays.

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo } from "../api/types";
 import { AppActions } from "../components/AppActions";
 import { DataLine, SimBadge } from "../components/DataStatus";
 import { EventList } from "../components/EventList";
+import { InstallHelp } from "../components/InstallHelp";
+import { QuickBrightness } from "../components/QuickControls";
 import { MatrixPreview } from "../components/MatrixPreview";
 import { WhyStrip } from "../components/automation/WhyStrip";
 import { NavIcon } from "../components/icons";
@@ -14,7 +16,8 @@ import { useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
 import { targetLabel } from "../lib/automation/form";
 import { appName } from "../lib/automation/status";
-import { describeDays, planWeek, ruleColour } from "../lib/automation/timeline";
+import { useSchedulePreview } from "../hooks/useSchedulePreview";
+import { describeDays, ruleColour } from "../lib/automation/timeline";
 import { formatBytes, formatDuration } from "../lib/format";
 
 const MODE_TEXT = {
@@ -60,7 +63,7 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader kicker="Status" title="Overview" />
+      <PageHeader kicker="Status" title="Overview"><InstallHelp /></PageHeader>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           <Panel title="Main display" bodyClassName="p-0" aside={<ModeTag automation={automation.resource.data} />}>
@@ -77,10 +80,9 @@ export function OverviewPage() {
               </div>
             )}
           </Panel>
+          <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onBrightness={reloadAutomation}
+            onSwitched={(a) => { automation.set(a); reloadApps(); }} />
           <ScheduleSummary automation={automation.resource.data} apps={apps.resource.data} error={automation.resource.error?.message ?? apps.resource.error?.message} />
-          <Panel title="Show now" bodyClassName="p-3">
-            <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onSwitched={(a) => { automation.set(a); reloadApps(); }} />
-          </Panel>
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <SystemPanel system={system.resource.data} error={system.resource.error?.message} clients={clients.resource.data} />
@@ -110,13 +112,13 @@ function ModeTag({ automation }: { readonly automation: Automation | null }) {
   return <span className={`truncate font-mono text-[10.5px] uppercase tracking-[0.14em] ${colour}`}>{MODE_TEXT[mode]}</span>;
 }
 
-export function ScheduleSummary({ automation, apps, error, title = "Main display schedule" }: { readonly title?: string; readonly automation: Automation | null; readonly apps: AppInfo[] | null; readonly error: string | undefined }) {
+export function ScheduleSummary({ automation, apps, error, screen = "main", title = "Main display schedule" }: { readonly screen?: string; readonly title?: string; readonly automation: Automation | null; readonly apps: AppInfo[] | null; readonly error: string | undefined }) {
   const onLink = useLinkHandler();
   const settings = automation?.settings;
-  const plan = useMemo(() => settings && apps ? planWeek(settings, apps) : null, [settings, apps]);
+  const { plan, error: previewError } = useSchedulePreview(settings, screen);
   const names = new Map((apps ?? []).map((app) => [app.id, app]));
   const name = (id: string) => appName(names, id);
-  const shown = new Set(plan?.days.flatMap((day) => day.map((block) => block.rule)));
+  const shown = new Set(plan?.days.flatMap((day) => day.blocks.map((block) => block.rule)));
   const highlights = settings?.rules.flatMap((rule, index) => shown.has(index) ? [{ rule, index }] : []) ?? [];
 
   return (
@@ -144,16 +146,16 @@ export function ScheduleSummary({ automation, apps, error, title = "Main display
             </ul>
           ) : (
             <p className="px-4 py-3 text-sm leading-relaxed text-ink-dim">
-              {settings.rules.length ? "No rules can play with the current settings." : "No scheduled rules. Set time windows for apps or rotating playlists."}
+              {settings.rules.length ? "No rules take effect this week." : "No scheduled rules. Set time windows for apps or rotating playlists."}
             </p>
           )}
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-hairline px-4 py-2 text-xs text-ink-dim">
-            <span className="min-w-0 wrap-break-word">Between rules · <span className="text-ink">{targetLabel(plan.fallback.target, settings, name)}</span></span>
+            <span className="min-w-0 wrap-break-word">Between rules · <span className="text-ink">{targetLabel(plan.fallback, settings, name)}</span></span>
             <span className="font-mono text-[10.5px]">{automation.timezone}</span>
           </div>
         </>
       ) : (
-        <div className="px-4">{error ? <Notice tone="error" className="my-3">{error}</Notice> : <Loading label="Reading schedule" />}</div>
+        <div className="px-4">{error || previewError ? <Notice tone="error" className="my-3">{error ?? previewError}</Notice> : <Loading label="Reading schedule" />}</div>
       )}
     </Panel>
   );
@@ -163,18 +165,23 @@ function QuickSwitch({
   apps,
   automation,
   onSwitched,
+  onBrightness,
 }: {
   readonly apps: AppInfo[] | null;
   readonly automation: Automation | null;
+  readonly onBrightness: () => void;
   readonly onSwitched: (automation: Automation) => void;
 }) {
   const { api } = useApi();
   const onLink = useLinkHandler();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!apps) return <Loading />;
+  const [expanded, setExpanded] = useState(false);
+  if (!apps || !automation) return <Loading label="Reading controls" />;
   const choices = apps.filter((a) => a.enabled && a.renderable);
-  const pinned = automation?.status.mode === "pin";
+  const pinned = automation.status.mode === "pin";
+  const favourites = ["clock", "living_city", "weather", "timers"];
+  const featured = choices.filter((app) => app.active || favourites.includes(app.id));
 
   const show = (id: string) => {
     setPending(id);
@@ -182,7 +189,7 @@ function QuickSwitch({
     api
       .selectApp(id)
       .then((status) => {
-        if (automation) onSwitched({ ...automation, status });
+        onSwitched({ ...automation, status });
       })
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : String(e));
@@ -193,7 +200,12 @@ function QuickSwitch({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <Panel id="quick-controls" title="Quick controls" bodyClassName="p-3" aside={
+      choices.length > featured.length && featured.length > 0 &&
+        <button type="button" className="-my-2 min-h-11 text-sm text-amber" aria-expanded={expanded}
+          onClick={() => { setExpanded(!expanded); }}>{expanded ? "Show fewer" : `All apps (${choices.length})`}</button>
+    }>
+      <QuickBrightness automation={automation} onSaved={onBrightness} />
       {choices.length === 0 ? (
         <Notice>
           No app is enabled; the display shows the idle clock.{" "}
@@ -202,8 +214,8 @@ function QuickSwitch({
           </a>
         </Notice>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {choices.map((app) => (
+        <div role="group" aria-label="Show now" className={`grid grid-cols-2 gap-2 ${expanded ? "sm:grid-cols-3" : ""}`}>
+          {(expanded || !featured.length ? choices : featured).map((app) => (
             <button
               key={app.id}
               type="button"
@@ -223,11 +235,11 @@ function QuickSwitch({
           ))}
         </div>
       )}
-      <p className="text-xs leading-relaxed text-ink-faint">
+      <p className="mt-2 text-xs leading-relaxed text-ink-faint">
         {pinned ? "Pinned until the next schedule change, or until you resume the schedule." : "Choosing an app pins it until the next schedule change."}
       </p>
       {error && <Notice tone="error">{error}</Notice>}
-    </div>
+    </Panel>
   );
 }
 

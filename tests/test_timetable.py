@@ -147,3 +147,14 @@ def test_rule_validation(fields: dict[str, Any]) -> None:
     base["target"] = {"kind": "app", "app": "clock"}
     with pytest.raises(ValidationError):
         ScheduleRule.model_validate(base | fields)
+
+
+def test_dates_limit_local_start_day_even_beyond_lookahead() -> None:
+    rule = make_rule("23:00", "04:00", ("fri",), start_date="2027-01-01", end_date="2027-01-01")
+    now = at("2026-11-28 10:00", NEW_YORK)
+    assert next_boundary([rule], now, NEW_YORK) == at("2027-01-01 23:00", NEW_YORK)
+    assert not active(rule, at("2026-12-25 23:00", NEW_YORK), NEW_YORK)
+    assert active(rule, at("2027-01-02 03:59", NEW_YORK), NEW_YORK)
+    assert next_boundary([rule], at("2027-01-02 04:00", NEW_YORK), NEW_YORK) is None
+    with pytest.raises(ValidationError):
+        make_rule("10:00", "12:00", start_date="2027-02-02", end_date="2027-02-01")

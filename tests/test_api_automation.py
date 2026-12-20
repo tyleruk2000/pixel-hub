@@ -253,3 +253,66 @@ def test_builtin_aircraft_app_takes_over_and_hands_back(
                 break
         assert client.get("/api/automation").json()["status"]["queued"] == []
         assert client.get("/api/display").json()["active_app"] == "clock"
+
+
+def test_preview_draft_priority_night_and_fallback(client: TestClient) -> None:
+    assert client.put("/api/settings/general", json={"timezone": "Asia/Tokyo"}).is_success
+    clock = {"kind": "app", "app": "clock"}
+    empty = {"kind": "playlist", "playlist": "default"}
+    first = {
+        "id": "one",
+        "name": "One",
+        "start": "00:00",
+        "end": "08:00",
+        "days": ["sun"],
+        "target": clock,
+    }
+    settings = client.get("/api/automation").json()["settings"]
+    draft = settings | {
+        "default": empty,
+        "rules": [
+            first | {"id": "empty", "target": empty},
+            first,
+            first | {"id": "two", "start": "07:00", "end": "09:00"},
+        ],
+        "night": {"enabled": True, "app": "testpattern", "start": "23:00", "end": "06:00"},
+    }
+    response = client.post("/api/automation/preview", json={"settings": draft})
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert plan["today"] == "2026-11-29"
+    assert plan["unavailable"] == [0]
+    sunday = plan["days"][6]
+    assert sunday["date"] == plan["today"]
+    blocks = sunday["blocks"]
+    assert [(b["start"], b["source"], b["rule"]) for b in blocks] == [
+        ("00:00", "night", None),
+        ("06:00", "rule", 1),
+        ("07:00", "rule", 1),
+        ("08:00", "rule", 2),
+        ("09:00", "idle", None),
+        ("23:00", "night", None),
+    ]
+    assert blocks[2]["overrides"] == [2]
+    assert blocks[4]["target"] == clock
+    assert client.get("/api/automation").json()["settings"] == settings
+    screen = client.post("/api/targets/virtual", json={"profile": "led-128x64"}).json()["id"]
+    independent = client.post("/api/automation/preview", json={"settings": draft, "screen": screen})
+    assert independent.json()["days"][6]["blocks"][0]["rule"] == 1
+
+
+def test_saved_presets_are_validated_and_inactive(client: TestClient) -> None:
+    preset = {
+        "id": "p",
+        "name": "P",
+        "start": "00:00",
+        "end": "00:00",
+        "target": {"kind": "app", "app": "testpattern"},
+    }
+    result = put(client, presets=[preset])
+    assert result["status"]["active"] == "clock"
+    assert client.get("/api/automation").json()["settings"]["presets"][0]["name"] == "P"
+    assert client.put("/api/automation", json={"rules": []}).is_success
+    assert client.get("/api/automation").json()["settings"]["presets"][0]["name"] == "P"
+    invalid = preset | {"target": {"kind": "playlist", "playlist": "missing"}}
+    assert client.put("/api/automation", json={"presets": [invalid]}).status_code == 422

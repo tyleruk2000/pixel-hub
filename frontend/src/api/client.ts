@@ -101,7 +101,7 @@ export class ApiClient {
 
   async request<T>(method: Method, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
-    const init: RequestInit = { method, credentials: "same-origin", headers };
+    const init: RequestInit = { method, credentials: "same-origin", cache: "no-store", headers };
     if (method !== "GET") {
       headers["Content-Type"] = "application/json";
       if (body !== undefined) init.body = JSON.stringify(body);

@@ -37,6 +37,8 @@ def window(
         "days": [day],
         "target": target,
         "sun": None,
+        "start_date": None,
+        "end_date": None,
     }
 
 

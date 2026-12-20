@@ -7,6 +7,8 @@ Cross-references (a rule naming a playlist, an item naming an app) are checked b
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from datetime import date
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
@@ -95,10 +97,14 @@ class ScheduleRule(_Model):
     start: TimeOfDay
     end: TimeOfDay
     target: Target
+    start_date: date | None = Field(default=None, le=date(9998, 12, 31))
+    end_date: date | None = None
     sun: SunCondition | None = None
 
     @model_validator(mode="after")
     def _distinct_days(self) -> Self:
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("Last date must be on or after the first date")
         if len(set(self.days)) != len(self.days):
             raise ValueError("each day may appear once")
         return self
@@ -263,10 +269,21 @@ class AutomationSettings(_Model):
     )
     rules: tuple[ScheduleRule, ...] = Field(default=(), max_length=MAX_RULES)
     """In priority order: the first enabled rule whose period contains now wins."""
+    presets: tuple[ScheduleRule, ...] = Field(default=(), max_length=MAX_RULES)
+    """Reusable copies. Only rules participate in playback."""
     triggers: tuple[EventTrigger, ...] = Field(default=(), max_length=MAX_TRIGGERS)
     takeovers: TakeoverSettings = Field(default_factory=TakeoverSettings)
     night: NightMode = Field(default_factory=NightMode)
     brightness: BrightnessSchedule = Field(default_factory=BrightnessSchedule)
+
+    def usable(self, target: Target, available: Collection[str]) -> Playlist | str | None:
+        """Resolve playable content identically for main, independent displays and drafts."""
+        if isinstance(target, AppTarget):
+            return target.app if target.app in available else None
+        playlist = self.playlist(target.playlist)
+        if playlist is None or not any(i.app in available for i in playlist.items):
+            return None
+        return playlist
 
     def playlist(self, playlist_id: str) -> Playlist | None:
         return next((p for p in self.playlists if p.id == playlist_id), None)
@@ -301,6 +318,7 @@ def reference_errors(
     for section, ids in (
         ("playlists", [p.id for p in settings.playlists]),
         ("rules", [r.id for r in settings.rules]),
+        ("presets", [r.id for r in settings.presets]),
         ("triggers", [t.id for t in settings.triggers]),
     ):
         for index, item_id in enumerate(ids):
@@ -324,6 +342,8 @@ def reference_errors(
     target(settings.default, ["default"])
     for r, rule in enumerate(settings.rules):
         target(rule.target, ["rules", r, "target"])
+    for r, rule in enumerate(settings.presets):
+        target(rule.target, ["presets", r, "target"])
     for t, trigger in enumerate(settings.triggers):  # sources may be integrations: not checked
         if isinstance(trigger.action, ShowAppAction):
             app(trigger.action.app, ["triggers", t, "action", "app"])

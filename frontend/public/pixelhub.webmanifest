@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "PixelHub",
+  "short_name": "PixelHub",
+  "description": "See your displays, change apps and adjust brightness on your local hub.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#060708",
+  "background_color": "#060708",
+  "icons": [
+    { "src": "/pixelhub-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pixelhub-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/pixelhub-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "All screens", "url": "/devices" },
+    { "name": "Main schedule", "url": "/automation?screen=main" }
+  ]
+}

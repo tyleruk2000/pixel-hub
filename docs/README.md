@@ -5,6 +5,7 @@ Windows, an app list and the current hardware status.
 
 ## Set up and manage PixelHub
 
+- [Mobile setup](mobile.md) covers the starter schedule, phone installation and quick controls.
 - [Configuration](configuration.md) covers first-run setup, the data directory, credentials, and backup and restore.
 - [Docker](docker.md) covers container setup on a home server or NAS.
 - [Raspberry Pi](raspberry-pi.md) covers the native installer, systemd and HUB75 output.
@@ -25,10 +26,10 @@ Windows, an app list and the current hardware status.
 
 ## Connect data and apps
 
-- [Layout marketplace](marketplace.md) explains offline sharing, private copies and safe imports.
+- [Layout marketplace](marketplace.md) covers online collections, offline sharing and private copies.
 - [Gaming, PC telemetry and Media centre](entertainment.md) covers Steam, host metrics, Plex, Jellyfin and push data.
 - [Household](household.md) covers shopping, bins and budget tracking.
-- [Living city](living-city.md) explains the three scenes, panoramic displays and themes.
+- [Living city](living-city.md) explains the five scenes, panoramic displays and themes.
 - [Weather radar, marine radar and live sports](radars-sports.md) covers live data and local sources.
 
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.

@@ -37,11 +37,13 @@ function coordinate(text: string, limit: number, label: string): { value: number
 export function GeneralForm({
   initial,
   onSaved,
+  onChooseApps,
   submitLabel = "Save",
   secondary,
 }: {
   readonly initial: GeneralSettings;
   readonly onSaved: (settings: GeneralSettings) => void;
+  readonly onChooseApps?: (settings: GeneralSettings) => void;
   readonly submitLabel?: string;
   readonly secondary?: React.ReactNode;
 }) {
@@ -88,6 +90,7 @@ export function GeneralForm({
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
+    const chooseApps = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "apps";
     const lat = coordinate(draft.latitude, 90, "Latitude");
     const lon = coordinate(draft.longitude, 180, "Longitude");
     const local: Record<string, string> = {};
@@ -107,7 +110,8 @@ export function GeneralForm({
       (saved) => {
         setBusy(false);
         setMessage({ tone: "ok", text: "Saved." });
-        onSaved(saved);
+        if (chooseApps && onChooseApps) onChooseApps(saved);
+        else onSaved(saved);
       },
       (error: unknown) => {
         setBusy(false);
@@ -121,8 +125,8 @@ export function GeneralForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Place name" htmlFor="loc-name" hint="Shown by apps, e.g. London." error={errors["location.name"]} className="sm:col-span-2">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <Field label="Place name" htmlFor="loc-name" hint={onChooseApps ? undefined : "Shown by apps, e.g. London."} error={errors["location.name"]} className="col-span-2">
           <TextInput id="loc-name" value={draft.name} maxLength={80} autoComplete="address-level2" onChange={(e) => { update({ name: e.target.value }); }} />
         </Field>
         <Field label="Latitude" htmlFor="loc-lat" error={errors["location.latitude"]}>
@@ -131,12 +135,12 @@ export function GeneralForm({
         <Field label="Longitude" htmlFor="loc-lon" error={errors["location.longitude"]}>
           <TextInput id="loc-lon" inputMode="decimal" placeholder="-0.1276" value={draft.longitude} invalid={Boolean(errors["location.longitude"])} onChange={(e) => { update({ longitude: e.target.value }); }} />
         </Field>
-        <div className="sm:col-span-2">
+        <div className="col-span-2">
           <Button onClick={locate} busy={locating} size="sm">
             Use my browser location
           </Button>
         </div>
-        <Field label="Time zone" htmlFor="tz" error={errors.timezone} hint={browserZone ? `This browser: ${browserZone}` : undefined} className="sm:col-span-2">
+        <Field label="Time zone" htmlFor="tz" error={errors.timezone} hint={browserZone ? `This browser: ${browserZone}` : undefined} className="col-span-2">
           <div className="flex gap-1">
             <Select id="tz" value={draft.timezone} onChange={(e) => { update({ timezone: e.target.value }); }}>
               <option value="">Host's local zone</option>
@@ -158,13 +162,13 @@ export function GeneralForm({
             )}
           </div>
         </Field>
-        <Field label="Units" htmlFor="units">
+        <Field label="Units" htmlFor="units" className={onChooseApps ? "" : "col-span-2 sm:col-span-1"}>
           <Select id="units" value={draft.units} onChange={(e) => { update({ units: e.target.value === "imperial" ? "imperial" : "metric" }); }}>
-            <option value="metric">Metric (°C, km/h)</option>
-            <option value="imperial">Imperial (°F, mph)</option>
+            <option value="metric">Metric (°C{!onChooseApps && ", km/h"})</option>
+            <option value="imperial">Imperial (°F{!onChooseApps && ", mph"})</option>
           </Select>
         </Field>
-        <Field label="Clock" htmlFor="hours">
+        <Field label="Clock" htmlFor="hours" className={onChooseApps ? "" : "col-span-2 sm:col-span-1"}>
           <Select id="hours" value={draft.hourFormat} onChange={(e) => { update({ hourFormat: e.target.value }); }}>
             <option value="24">24-hour</option>
             <option value="12">12-hour</option>
@@ -172,12 +176,15 @@ export function GeneralForm({
         </Field>
       </div>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="primary" busy={busy}>
+      <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
+        {onChooseApps && <Button type="submit" value="apps" variant="primary" className="w-full" busy={busy}>
+          Save &amp; choose starter apps
+        </Button>}
+        <Button type="submit" variant={onChooseApps ? "default" : "primary"} busy={busy}>
           {submitLabel}
         </Button>
         {secondary}
-      </div>
+      </fieldset>
     </form>
   );
 }

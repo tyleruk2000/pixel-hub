@@ -391,14 +391,7 @@ class Scheduler:
         return pin.until if pin is not None and pin.until is not None and pin.until > now else None
 
     def _usable(self, target: PlaylistTarget | AppTarget) -> Playlist | str | None:
-        """The app or playlist a target shows, or None if nothing in it is available."""
-        available = self._plan.available
-        if isinstance(target, AppTarget):
-            return target.app if target.app in available else None
-        playlist = self._plan.automation.playlist(target.playlist)
-        if playlist is None or not any(i.app in available for i in playlist.items):
-            return None
-        return playlist
+        return self._plan.automation.usable(target, self._plan.available)
 
     def _base(self, now: datetime) -> _Base:
         return self._held(now) or self._scheduled(now)

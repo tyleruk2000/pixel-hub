@@ -11,6 +11,7 @@ from typing import Literal
 from zoneinfo import TZPATH
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.schemas import (
@@ -26,7 +27,9 @@ from pixelhub.api.schemas import (
 )
 from pixelhub.core.hub import Hub
 from pixelhub.scheduler import AutomationSettings, Interruption, localtime
+from pixelhub.scheduler.preview import Preview, preview
 from pixelhub.sdk.events import priority_name
+from pixelhub.settings import IDLE_APP
 
 router = APIRouter(
     prefix="/api",
@@ -125,9 +128,41 @@ def automation(hub: HubDep) -> AutomationOut:
     return automation_out(hub)
 
 
+class PreviewRequest(BaseModel):
+    settings: AutomationSettings
+    screen: str = "main"
+    week: int = Field(default=0, ge=-52, le=52)
+
+
+@router.post("/automation/preview")
+def preview_automation(body: PreviewRequest, hub: HubDep) -> Preview:
+    """Preview a draft without affecting saved settings or advancing playlist playback."""
+    plan = hub.scheduler.plan
+    settings = body.settings
+    available = plan.available
+    if body.screen != "main":
+        playable = hub.targets.available(hub.devices.runtime(body.screen))
+        available = tuple(app for app in hub.registry.apps if app in playable)
+        settings = AutomationSettings(
+            default=settings.default, rules=settings.rules, playlists=hub.automation.playlists
+        )
+    return preview(
+        settings,
+        hub.clock.now(),
+        plan.timezone or hub.timezone(),
+        plan.location,
+        available,
+        idle_app=IDLE_APP,
+        week=body.week,
+    )
+
+
 @router.put("/automation")
 async def put_automation(body: AutomationSettings, hub: HubDep) -> AutomationOut:
     """Replace the automation settings; validated (ids must point somewhere) and applied live."""
+    # Clients predating presets may submit a full document without the library.
+    if "presets" not in body.model_fields_set:
+        body = body.model_copy(update={"presets": hub.automation.presets})
     await hub.set_automation(body)
     return automation_out(hub)
 

@@ -38,7 +38,9 @@ export function WhyStrip({
 
   // The server switches on its own; fetch the new state shortly after a due change.
   useEffect(() => {
-    if (due === null) return;
+    // A dated rule can be months away, beyond the browser timer range.
+    // Regular status polling still covers those distant boundaries.
+    if (due === null || due - Date.now() > 2_147_480_000) return;
     const id = window.setTimeout(onChanged, Math.max(0, due - Date.now()) + 600);
     return () => {
       window.clearTimeout(id);

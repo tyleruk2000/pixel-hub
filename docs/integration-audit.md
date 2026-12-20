@@ -57,3 +57,23 @@ open under ph-8gb and the [hardware checks](owner-verification.md).
   display rejection and rollback if a display is missing during the write.
 - Scoped takeover keys to the originating source. Critical escalations
   now interrupt rather than waiting behind their original countdown.
+
+## Restart, recovery and weekly plans
+
+- Reproduced a stale missing-key notice and a cached rejected rail key.
+  With two Wandsworth Town render sizes, the regression test covers a missing
+  key, HTTP 401, replacement, simulated disconnection, stale data, recovery
+  and deletion. Credential changes retire provider entries that depended on
+  those credential names. Unrelated cached data remains available.
+- Disconnected a virtual LED before its frame acknowledgement, then reconnected
+  and reopened the same hub database. Each connection received a keyframe.
+  The pairing and Living city assignment survived.
+- Exercised date-limited presets on an independent screen, priority explanations
+  and draft previews. The server tests cover daylight saving transitions.
+- Checked guided setup, existing-schedule protection, device-specific brightness
+  and home-screen install metadata in Chromium. Real phone installation remains
+  unverified. See [mobile setup](mobile.md).
+- Loaded all four online dashboard presets in a disposable hub and created a
+  private Morning platform copy. No screen assignment, link or public control
+  was added. The offline tests cover failure and retry, persistence, forgotten
+  addresses and refusal of invalid catalogues.

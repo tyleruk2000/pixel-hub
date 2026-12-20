@@ -126,7 +126,7 @@ function Editor({ target, assignment, onSaved, automation, apps }: Props & {
         </div>
       )}
       <fieldset disabled={busy} className="min-w-0" aria-label="Screen schedule">
-        <RulesPanel independent settings={settings} dispatch={dispatch} apps={choices} name={name} errors={errors}
+        <RulesPanel screen={target.id} settings={settings} dispatch={dispatch} apps={choices} name={name} errors={errors}
           status={{ mode: "schedule", rule: dirty ? null : target.schedule_rule ?? null }}
           timeZone={timezone} sun={automation.sun} open={open} onOpen={setOpen} />
       </fieldset>

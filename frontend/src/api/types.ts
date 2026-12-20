@@ -200,6 +200,8 @@ export type Target = { readonly kind: "playlist"; readonly playlist: string } | 
 export type SunCondition = "day" | "night" | null;
 
 export interface ScheduleRule {
+  readonly start_date?: string | null;
+  readonly end_date?: string | null;
   readonly sun?: SunCondition;
   readonly id: string;
   readonly name: string;
@@ -270,6 +272,7 @@ export interface BrightnessSchedule {
 }
 
 export interface AutomationSettings {
+  readonly presets?: readonly ScheduleRule[];
   readonly playlists: readonly Playlist[];
   readonly default: Target;
   readonly rules: readonly ScheduleRule[];

@@ -2,6 +2,7 @@
 
 import type { BrowserScreen } from "../dashboard/model";
 import { ApiClient } from "./client";
+import type { PreviewRequest, WeekPreview } from "./schedule";
 import { integrationEndpoints } from "./integrations";
 import { simBridgeEndpoints } from "./simbridge";
 import type {
@@ -48,7 +49,7 @@ import type {
 
 export interface Panorama {
   readonly panels: readonly { readonly id: string; readonly expected_assignment: Assignment }[];
-  readonly scene: "skyline" | "harbour" | "summit";
+  readonly scene: "skyline" | "harbour" | "summit" | "london" | "tokyo";
   readonly clock: boolean;
   readonly weather: boolean;
   readonly aircraft: boolean;
@@ -85,6 +86,7 @@ export function endpoints(client: ApiClient) {
     panelStatus: () => client.get<PanelStatus>("/api/display/panel/status"),
     restart: () => client.request<{ restarting: true }>("POST", "/api/system/restart", {}),
 
+    previewSchedule: (request: PreviewRequest) => client.request<WeekPreview>("POST", "/api/automation/preview", request),
     automation: () => client.get<Automation>("/api/automation"),
     putAutomation: (settings: AutomationSettings) => client.request<Automation>("PUT", "/api/automation", settings),
     sendEvent: (event: EventInput) => client.request<EventResult>("POST", "/api/events", event),
