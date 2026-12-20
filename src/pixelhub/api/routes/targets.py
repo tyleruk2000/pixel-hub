@@ -18,7 +18,7 @@ from pixelhub.apps.living_city.render import animate
 from pixelhub.core.devices import AssignmentConflictError, DeviceNotFoundError, PairingCodeError
 from pixelhub.core.errors import RateLimitedError, SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
-from pixelhub.devices.capabilities import DisplayCapabilities, Technology
+from pixelhub.devices.capabilities import Button, DisplayCapabilities, Technology
 from pixelhub.devices.discovery import DiscoverySettings, DiscoveryStatus
 from pixelhub.devices.encode import quantise
 from pixelhub.devices.profiles import (
@@ -30,6 +30,7 @@ from pixelhub.devices.profiles import (
 from pixelhub.devices.protocol import Command
 from pixelhub.devices.targets import (
     MAIN_TARGET,
+    SWIPES,
     Assignment,
     TargetId,
     TargetSettings,
@@ -174,7 +175,8 @@ class TestPatternIn(_In):
 class OperatorEvent(_In):
     """Input from the emulator, in upright coordinates of the display's logical canvas."""
 
-    kind: Literal["tap", "long_press", "swipe", "action"]
+    kind: Literal["tap", "long_press", "swipe", "action", "button"]
+    button: Button | None = None
     x: int | None = Field(default=None, ge=0, le=4095)
     y: int | None = Field(default=None, ge=0, le=4095)
     direction: Literal["left", "right", "up", "down"] | None = None
@@ -576,17 +578,19 @@ async def operator_input(target_id: str, body: OperatorInput, hub: HubDep) -> di
     if target_id == MAIN_TARGET:
         raise HTTPException(status.HTTP_409_CONFLICT, "the main display takes no input")
     runtime = hub.devices.runtime(target_id)
+    settings = runtime.target.settings
+    if not settings.accept_input:
+        return {"results": []}
     results = []
     for event in body.events:
-        action: InputAction | None = None
-        if event.kind == "tap":
-            action = "select"
-        elif event.kind == "long_press":
-            action = "back"
-        elif event.kind == "swipe" and event.direction in ("left", "right"):
-            action = "next" if event.direction == "left" else "previous"
-        elif event.kind == "action":
+        if event.kind == "action":
             action = event.name
+        elif event.kind == "swipe":
+            action = settings.input_action(SWIPES.get(event.direction or ""))
+        elif event.kind == "button":
+            action = settings.input_action(event.button)
+        else:
+            action = settings.input_action(event.kind)
         if action is not None:
             results.append(hub.targets.act(runtime, action, event.x, event.y).text)
     return {"results": results}

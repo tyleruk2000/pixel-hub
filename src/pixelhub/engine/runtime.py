@@ -76,6 +76,7 @@ class AppServices:
     """Each app's persistent key/value store (``ctx.storage``); memory only without."""
     cache: Callable[[str], AppCache] | None = None
     """Each app's cache directory (``ctx.cache``)."""
+    media: Callable[[str], bytes | None] | None = None
     topics: Callable[[], TopicLink | None] | None = None
     """The shared MQTT connection for ``ctx.watch_topics`` (``sdk.topics``)."""
 
@@ -220,6 +221,7 @@ class AppRuntime:
             self._services.events,
             self.app_id,
             storage=self.storage,
+            media=self._services.media if self.app_id == "pixel_studio" else None,
             cache=cache(self._storage_id) if cache is not None else None,
             source=source,
             _topic_link=self._services.topics or _no_topic_link,

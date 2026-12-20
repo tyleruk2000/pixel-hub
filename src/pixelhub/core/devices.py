@@ -50,6 +50,7 @@ from pixelhub.devices.protocol import (
 )
 from pixelhub.devices.targets import (
     MAX_TARGETS,
+    SWIPES,
     Assignment,
     FollowMain,
     ShowApp,
@@ -89,16 +90,6 @@ NEXT_POLL_MARGIN_S = 1
 FULL_REFRESH_EVERY = 20
 CONTROL_QUEUE = 16
 DST_SEARCH_DAYS = 400
-
-BUTTON_ACTIONS: dict[str, InputAction] = {
-    "up": "previous",
-    "left": "previous",
-    "down": "next",
-    "right": "next",
-    "confirm": "select",
-    "back": "back",
-    "menu": "home",
-}
 
 
 class ServerIdentity(BaseModel):
@@ -653,24 +644,32 @@ class DeviceService:
         """§9.2: a device event as a named action, in upright coordinates."""
         caps, orientation = runtime.capabilities, runtime.target.settings.orientation
         size = (caps.native_width, caps.native_height)
-        action: Action | None = None
+        settings = runtime.target.settings
+        x: int | None = None
+        y: int | None = None
         if isinstance(event, Tap | LongPress):
-            if event.x < size[0] and event.y < size[1]:
-                x, y = upright(event.x, event.y, *size, orientation)
-                action = ("select" if isinstance(event, Tap) else "back", x, y)
+            if event.x >= size[0] or event.y >= size[1]:
+                return None
+            x, y = upright(event.x, event.y, *size, orientation)
+            action = settings.input_action(event.kind)
         elif isinstance(event, Swipe):
             sx, sy = upright(event.x, event.y, *size, orientation)
             ex, ey = upright(event.x_end, event.y_end, *size, orientation)
-            if abs(ex - sx) > abs(ey - sy):  # vertical swipes have no meaning yet
-                action = ("next" if ex < sx else "previous", None, None)
-        elif isinstance(event, ButtonPress):
-            mapped = BUTTON_ACTIONS.get(event.button)
-            if event.action == "press" and mapped is not None:
-                action = (mapped, None, None)
+            if (sx, sy) == (ex, ey):
+                return None
+            if abs(ex - sx) >= abs(ey - sy):
+                direction = "left" if ex < sx else "right"
+            else:
+                direction = "up" if ey < sy else "down"
+            action = settings.input_action(SWIPES[direction])
+        elif isinstance(event, ButtonPress) and event.action == "press":
+            action = settings.input_action(event.button)
         elif isinstance(event, NamedAction):
-            action = (event.name, None, None)
-        # Raw touch phases need raw_touch, which v1 configs never ask for.
-        return action
+            action = event.name
+        else:
+            # Raw touch phases need raw_touch, which v1 configs never ask for.
+            return None
+        return (action, x, y) if action is not None else None
 
     # -- commands (§10) ------------------------------------------------------------------
 
@@ -802,6 +801,59 @@ class DeviceService:
         self._host.events.emit("settings.changed", f"Display {name} settings saved")
         return runtime
 
+    async def set_group(
+        self,
+        group: str | None,
+        expected: dict[str, tuple[Assignment, int | None]],
+        assignment: Assignment | None,
+        brightness: int | Literal["keep", "main"],
+    ) -> None:
+        """Apply a reviewed room or whole-house change to independent targets together."""
+        async with self.configuration_lock:
+            members = [
+                runtime
+                for runtime in self._targets.all()
+                if group is None or runtime.target.group == group
+            ]
+            if not members or {runtime.id for runtime in members} != expected.keys():
+                raise AssignmentConflictError("membership")
+            updates = []
+            for runtime in members:
+                target = runtime.target
+                if expected[target.id] != (target.assignment, target.settings.brightness):
+                    raise AssignmentConflictError(target.id)
+                if target.kind == "device" and (
+                    self.token_info(target.id) is None or self.awaiting_collection(target.id)
+                ):
+                    raise SettingsError(f"Finish pairing {target.name} before applying changes.")
+                if isinstance(
+                    assignment, ShowApp
+                ) and assignment.app not in self._targets.available(runtime):
+                    raise SettingsError(f"Enable {assignment.app} for {target.name} first.")
+                settings = target.settings
+                if brightness != "keep" and runtime.capabilities.brightness_control:
+                    settings = settings.model_copy(
+                        update={"brightness": None if brightness == "main" else brightness}
+                    )
+                content = assignment or target.assignment
+                if errors := self._check(target, settings, content):
+                    raise ConfigInvalidError(errors)
+                updated = target.model_copy(update={"assignment": content, "settings": settings})
+                if updated != target:
+                    updates.append(updated)
+            if not updates:
+                return
+            await self._save_together(updates)
+        self._host.events.emit("settings.changed", f"Group updated on {len(updates)} displays")
+
+    async def _save_together(self, updates: list[StoredTarget]) -> None:
+        """Publish only after the complete selection has committed under configuration_lock."""
+        records = [TargetRecord(t.id, t.model_dump(mode="json")) for t in updates]
+        await asyncio.to_thread(self._host.store.update_targets, records)
+        runtimes = [self._targets.replace(t) for t in updates]
+        for runtime in runtimes:
+            await self._refresh_config(runtime)
+
     async def set_panorama(
         self, panels: list[tuple[str, Assignment]], options: dict[str, Any]
     ) -> None:
@@ -845,11 +897,7 @@ class DeviceService:
                         }
                     )
                 )
-            records = [TargetRecord(t.id, t.model_dump(mode="json")) for t in updates]
-            await asyncio.to_thread(self._host.store.update_targets, records)
-            runtimes = [self._targets.replace(t) for t in updates]
-            for runtime in runtimes:
-                await self._refresh_config(runtime)
+            await self._save_together(updates)
         self._host.events.emit(
             "settings.changed", f"Living city panorama saved on {len(panels)} displays", app=app
         )

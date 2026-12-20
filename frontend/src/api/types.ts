@@ -558,6 +558,7 @@ export interface TargetSettings {
   readonly transport: "auto" | "pull" | "push";
   readonly dither: boolean;
   readonly accept_input: boolean;
+  readonly input_bindings?: Readonly<Record<string, InputBinding>>;
 }
 
 export interface TargetActions {
@@ -672,12 +673,15 @@ export interface TargetDiagnostics {
 
 export type DeviceCommand = "set_brightness" | "restart" | "identify" | "refetch_config";
 
+export type InputBinding = "next" | "previous" | "select" | "back" | "home" | "refresh" | "ignore";
+
 export interface OperatorEvent {
-  readonly kind: "tap" | "long_press" | "swipe" | "action";
+  readonly kind: "tap" | "long_press" | "swipe" | "action" | "button";
+  readonly button?: string;
   readonly x?: number;
   readonly y?: number;
   readonly direction?: "left" | "right" | "up" | "down";
-  readonly name?: "next" | "previous" | "select" | "back" | "home" | "refresh";
+  readonly name?: Exclude<InputBinding, "ignore">;
 }
 
 export interface Discovery {

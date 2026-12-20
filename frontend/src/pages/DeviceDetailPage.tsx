@@ -2,6 +2,7 @@ import { PanelThemePicker } from "../components/PanelThemePicker";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import type { AppInfo, Assignment, Automation, OperatorEvent, DisplayTarget, TargetDiagnostics, TargetSettings } from "../api/types";
 import { TargetAppSettings } from "../components/TargetAppSettings";
+import { InputControls, PreviewControls } from "../components/InputControls";
 import { DevicePreview } from "../components/DevicePreview";
 import { DeviceLamp } from "../components/devices";
 import { MatrixPreview } from "../components/MatrixPreview";
@@ -26,6 +27,7 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
   const data = selected?.kind === "browser" ? undefined : selected;
+  const [lastInput, setLastInput] = useState<{ id: string; text: string } | null>(null);
   const [settingsMessage, setSettingsMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -37,7 +39,11 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
   }
 
   const sendGesture = (event: OperatorEvent) => {
-    api.targetInput(targetId, [event]).catch(() => undefined);
+    if (data.id !== targetId) return;
+    api.targetInput(targetId, [event]).then(
+      ({ results }) => { setLastInput({ id: data.id, text: results.join(", ") || "Ignored" }); },
+      () => { setLastInput({ id: data.id, text: "Input could not be sent" }); },
+    );
   };
 
   return (
@@ -74,8 +80,8 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
               <DevicePreview
                 target={data.id}
                 label={data.name}
-                options={data.capabilities.touch ? { onGesture: sendGesture } : {}}
-                footer={data.capabilities.touch ? <span className="text-amber">Touch the screen to send input</span> : undefined}
+                options={data.capabilities.touch && data.settings.accept_input ? { onGesture: sendGesture } : {}}
+                footer={<PreviewControls target={data} send={sendGesture} result={lastInput?.id === data.id ? lastInput.text : ""} />}
               />
             )}
           </Panel>
@@ -262,7 +268,7 @@ function SettingsForm({
               : assignment.kind === "main"
               ? "Shows whatever the main display's schedule shows, drawn for this display."
               : assignment.kind === "playlist"
-                ? "Steps through the playlist on its own; swiping left or right on a touch screen moves along."
+                ? "Steps through the playlist automatically. Next and Previous skip between items."
                 : "Recommended apps have a layout made for this kind of display; others show their LED layout scaled up."}
           </p>
         </div>
@@ -317,6 +323,7 @@ function SettingsForm({
           </div>
         )}
 
+        <InputControls capabilities={caps} settings={settings} patch={patch} />
         <details className="border-t border-hairline pt-3">
           <summary className="cursor-pointer font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Advanced</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -344,12 +351,6 @@ function SettingsForm({
               <label className="flex items-center gap-2 text-sm text-ink-dim">
                 <Toggle checked={settings.dither} label="Dither LED layouts" onChange={(next) => { patch({ dither: next }); }} />
                 Dither scaled LED layouts
-              </label>
-            )}
-            {(caps.touch || caps.buttons.length > 0) && (
-              <label className="flex items-center gap-2 text-sm text-ink-dim">
-                <Toggle checked={settings.accept_input} label="Pass input to apps" onChange={(next) => { patch({ accept_input: next }); }} />
-                Pass touch and buttons to apps
               </label>
             )}
           </div>

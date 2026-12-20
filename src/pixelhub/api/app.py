@@ -17,6 +17,7 @@ from pixelhub.api.routes import (
     apps,
     automation,
     dashboards,
+    fleet,
     hooks,
     integrations,
     manage,
@@ -28,6 +29,7 @@ from pixelhub.api.routes import (
     session,
     settings,
     simbridge,
+    studio,
     targets,
 )
 from pixelhub.apps import BUILTIN_APPS
@@ -128,6 +130,8 @@ def create_app(
         push.router,
         simbridge.router,
         bridge.router,
+        fleet.router,
+        studio.router,
         targets.router,
         device.router,
         dashboards.manage,

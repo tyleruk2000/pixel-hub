@@ -9,7 +9,7 @@ from random import Random
 from PIL import Image, ImageDraw
 
 from pixelhub.apps.living_city.alpine import _colours
-from pixelhub.apps.living_city.art import INK, WHITE, Scene, mix
+from pixelhub.apps.living_city.art import INK, WHITE, Scene, mix, ridge_face
 from pixelhub.sdk import RGB
 
 Draw = ImageDraw.ImageDraw
@@ -464,8 +464,11 @@ def _arctic(d: Draw, s: Scene, rng: Random) -> None:
     for x0 in range(0, w + n, n):
         x = x0 + rng.randrange(n)
         y = rng.randint(h // 3, h // 2)
-        d.polygon([(x - n * 2, base), (x - n // 2, y + n // 2), (x, y), (x + n, base)], fill=peak)
-        d.polygon(
+        ridge_face(
+            d, [(x - n * 2, base), (x - n // 2, y + n // 2), (x, y), (x + n, base)], fill=peak
+        )
+        ridge_face(
+            d,
             [
                 (x, y),
                 (x - n // 2, y + n // 2),

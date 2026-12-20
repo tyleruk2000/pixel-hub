@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import type { FormValue } from "../lib/schemaForm";
+import { artworkUrl } from "../lib/artwork";
+import { ArtPreview } from "./ArtStudio";
+import type { FormValue, FormValues } from "../lib/schemaForm";
 import { scenes, type CityScene } from "../lib/city";
 import { Field, Select } from "./ui";
 
@@ -20,8 +22,8 @@ export function ScenePreview({ scene, count = 1 }: { readonly scene: CityScene; 
   );
 }
 
-export function ScenePicker({ value, onChange, disabled, error }: {
-  readonly value: FormValue | undefined;
+export function ScenePicker({ values, onChange, disabled, error }: {
+  readonly values: FormValues;
   readonly onChange: (name: string, value: FormValue) => void;
   readonly disabled: boolean;
   readonly error: string | undefined;
@@ -29,7 +31,7 @@ export function ScenePicker({ value, onChange, disabled, error }: {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const ids = Object.keys(scenes) as CityScene[];
-  const selected = ids.find(id => JSON.stringify(id) === value) ?? "skyline";
+  const selected = ids.find(id => JSON.stringify(id) === values.scene) ?? "skyline";
   const choose = (id: string) => {
     onChange("scene", JSON.stringify(id));
     if (open) toggle.current?.focus();
@@ -38,7 +40,7 @@ export function ScenePicker({ value, onChange, disabled, error }: {
   return (
     <div>
       <div className="grid items-center gap-3 sm:grid-cols-2">
-        <ScenePreview scene={selected} />
+        <ArtPreview title={scenes[selected]+" illustration"} url={artworkUrl("/api/studio/worlds/"+selected, values, ["lighting","layer","atmosphere"])} />
         <div className="flex min-w-0 flex-col gap-2">
           <Field label="Scene" htmlFor="living-scene" error={error}>
             <Select id="living-scene" value={selected} disabled={disabled} onChange={e => { choose(e.target.value); }}>
@@ -52,7 +54,7 @@ export function ScenePicker({ value, onChange, disabled, error }: {
           </button>
         </div>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-ink-faint">Sample lighting · Your display follows local time. E-paper uses a still illustration.</p>
+      <p className="mt-2 text-xs leading-relaxed text-ink-faint">Local lighting follows your time zone. Samples use fixed lighting. E-paper holds a still image.</p>
       {open && (
         <div role="group" aria-label="Scene gallery" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {ids.map(id => (

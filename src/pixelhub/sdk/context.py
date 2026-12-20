@@ -195,6 +195,7 @@ class AppContext:
     """Why the context was made: ``start``, or for ``on_action`` where the action came
     from (``api``, ``mqtt``, ``input``)."""
     _topic_link: Callable[[], TopicLink | None] = field(default=_no_topics, repr=False)
+    media: Callable[[str], bytes | None] | None = None
     _track: Callable[[Closable], None] = field(default=_untracked, repr=False)
 
     def __post_init__(self) -> None:

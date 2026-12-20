@@ -8,7 +8,7 @@ from random import Random
 
 from PIL import Image, ImageChops, ImageDraw
 
-from pixelhub.apps.living_city.art import INK, WHITE, Scene, mix
+from pixelhub.apps.living_city.art import INK, WHITE, Scene, mix, ridge_face
 from pixelhub.sdk import RGB
 
 
@@ -87,7 +87,11 @@ def _peak(d: ImageDraw.ImageDraw, s: Scene, x: int, y: int, n: int, *, colours: 
     span = min(n, round(s.width * 0.65))
 
     def facet(col: RGB, *path: tuple[int, int]) -> None:
-        d.polygon([(x + round(u * span / 100), y + round(v * n / 100)) for u, v in path], fill=col)
+        points = [(x + round(u * span / 100), y + round(v * n / 100)) for u, v in path]
+        if s.district == "railway":
+            ridge_face(d, points, col)
+        else:
+            d.polygon(points, fill=col)
 
     left = (
         (-125, 88),

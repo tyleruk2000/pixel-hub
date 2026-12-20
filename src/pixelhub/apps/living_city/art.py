@@ -467,3 +467,30 @@ def shoreline(d: ImageDraw.ImageDraw, s: Scene, tick: int) -> None:
             y = s.shore + (i * 13 + tick // 7) % (h - s.shore)
             d.line((x, y, x + i % 4, y), fill=p.wall if i % 4 else p.trim)
     trees(d, s)
+
+
+def ridge_face(d: ImageDraw.ImageDraw, points: list[tuple[int, int]], fill: RGB) -> None:
+    """Rasterise mountain facets crossing the left border with integer intersections.
+
+    Near x=0 Pillow's clipping can round differently on CPUs with fused multiply-add.
+    Only the handful of shapes touching the edge need the scanline path.
+    """
+    if min(x for x, _ in points) >= 0:
+        d.polygon(points, fill=fill)
+        return
+    if max(x for x, _ in points) < 0:
+        return
+    rows: dict[int, list[int]] = {}
+    for start, end in zip(points, [*points[1:], points[0]], strict=True):
+        x, y = start
+        u, v = end
+        if y > v:
+            x, y, u, v = u, v, x, y
+        for row in range(y, v):
+            column = x + ((row - y) * (u - x) + (v - y) // 2) // (v - y)
+            rows.setdefault(row, []).append(column)
+    for y, xs in rows.items():
+        xs.sort()
+        for x, u in zip(xs[::2], xs[1::2], strict=True):
+            d.line((x, y, u, y), fill=fill)
+    d.line([*points, points[0]], fill=fill)

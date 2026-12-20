@@ -29,6 +29,7 @@ from pixelhub.core.devices import DeviceService
 from pixelhub.core.errors import ConfigInvalidError, RateLimitedError, SettingsError
 from pixelhub.core.events import EventLog, Level
 from pixelhub.core.https import HttpsService
+from pixelhub.core.media import Library
 from pixelhub.core.network import NetworkService
 from pixelhub.core.panel import PanelService
 from pixelhub.core.system import SystemMonitor, primary_address
@@ -162,6 +163,7 @@ class Hub:
         self.clients = DisplayClients()
         self.system = SystemMonitor(boot.data_dir)
         self.app_data = AppData(store, boot.data_dir, clock.now)
+        self.library = Library(store, clock.now)
         self.engine = Engine(
             registry,
             clock=clock,
@@ -176,6 +178,7 @@ class Hub:
                 storage=self.app_data.storage,
                 cache=self.app_data.cache,
                 topics=lambda: self.topic_link,
+                media=self.library.files.get,
             ),
         )
         self.engine.set_theme(self.display_settings.theme)

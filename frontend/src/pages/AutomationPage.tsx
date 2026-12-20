@@ -6,6 +6,7 @@ import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { ApiError } from "../api/client";
 import type { AppInfo, Automation, AutomationSettings, DisplaySettings } from "../api/types";
 import { BrightnessPanel, NightPanel } from "../components/automation/LightPanels";
+import { Briefing } from "../components/Briefing";
 import { PlaylistsPanel } from "../components/automation/PlaylistsPanel";
 import { RulesPanel } from "../components/automation/RulesPanel";
 import { TestEventPanel } from "../components/automation/TestEventPanel";
@@ -118,6 +119,7 @@ function Editor({
           <RulesPanel settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} status={status} timeZone={automation.timezone} sun={automation.sun} open={openRule} onOpen={setOpenRule} />
           <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
             <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
+              <Briefing settings={settings} apps={apps} onChange={setDraft} hasLocation={!!automation.sun} />
               <PlaylistsPanel settings={settings} dispatch={dispatch} apps={apps} errors={errors} status={status} />
               <TriggersPanel hasLocation={!!automation.sun} settings={settings} dispatch={dispatch} apps={apps} name={name} errors={errors} open={openTrigger} onOpen={setOpenTrigger} />
             </div>

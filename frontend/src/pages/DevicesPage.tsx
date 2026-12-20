@@ -15,6 +15,8 @@ import { assignmentLabel, emulatorPath, codeComplete, formatCode, groupTargets, 
 import { formatAge } from "../lib/format";
 
 const PanoramaBuilder = lazy(() => import("../components/PanoramaBuilder"));
+const Fleet = lazy(() => import("../components/Fleet"));
+const tools = ["Floor plan", "Display groups", "Screen Doctor"] as const;
 
 type DisplayFilter = DisplayTarget["kind"] | "all" | "browser";
 const displayTypes = [
@@ -32,6 +34,7 @@ export function DevicesPage() {
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
   const [panorama, setPanorama] = useState(false);
+  const [tool, setTool] = useState<(typeof tools)[number] | null>(null);
   const [kind, setKind] = useState<DisplayFilter>("all");
   const [query, setQuery] = useState("");
   const all = targets.resource.data ?? [];
@@ -90,6 +93,20 @@ export function DevicesPage() {
         <a href="/automation?screen=main" className="inline-flex min-h-10 items-center text-amber hover:underline">Main schedule</a>
         <a href="/displays" className="inline-flex min-h-10 items-center text-amber hover:underline">Main output settings</a>
       </div>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Display tools">
+        {tools.map((name) => (
+          <PanelButton key={name} pressed={name === tool} className="min-h-10" onClick={() => {
+            if (!tool || confirmDiscard()) setTool(name === tool ? null : name);
+          }}>{name}</PanelButton>
+        ))}
+      </div>
+      {tool && (
+        <Suspense fallback={<Loading label="Opening display tools" />}>
+          <Fleet key={tool} tool={tool} apps={apps.resource.data ?? []}
+            playlists={automation.resource.data?.settings.playlists ?? []}
+            onClose={() => { if (confirmDiscard()) setTool(null); }} />
+        </Suspense>
+      )}
       {panorama && (
         <Suspense fallback={<Loading label="Opening panorama builder" />}>
           <PanoramaBuilder appName={appName} playlistName={playlistName} onClose={() => { setPanorama(false); }} />

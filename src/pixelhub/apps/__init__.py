@@ -32,6 +32,9 @@ from pixelhub.apps.message import MessageApp
 from pixelhub.apps.metar import MetarApp
 from pixelhub.apps.mountains import MountainsApp
 from pixelhub.apps.music import MusicApp
+from pixelhub.apps.newspaper import NewspaperApp
+from pixelhub.apps.pets import AquariumApp, PetsApp
+from pixelhub.apps.pixel_studio import PixelStudioApp
 from pixelhub.apps.radio_activity import RadioActivityApp
 from pixelhub.apps.satellites import SatellitesApp
 from pixelhub.apps.space import SpaceApp
@@ -44,6 +47,7 @@ from pixelhub.apps.time_progress import TimeProgressApp
 from pixelhub.apps.timers import TimersApp
 from pixelhub.apps.uk_rail import UkRailApp
 from pixelhub.apps.uptime import UptimeApp
+from pixelhub.apps.valley import ValleyApp
 from pixelhub.apps.wake import WakeApp
 from pixelhub.apps.weather import WeatherApp
 from pixelhub.apps.weather_radar import WeatherRadarApp
@@ -93,6 +97,11 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     FlightSimApp,
     AnimationsApp,
     LivingCityApp,
+    PetsApp,
+    AquariumApp,
+    PixelStudioApp,
+    ValleyApp,
+    NewspaperApp,
     WeatherRadarApp,
     MarineRadarApp,
     SportsApp,
