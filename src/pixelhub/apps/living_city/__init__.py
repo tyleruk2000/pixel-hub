@@ -10,7 +10,8 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pixelhub.apps.astronomy import elongation, solar_elevation
-from pixelhub.apps.living_city.art import Scene, animate
+from pixelhub.apps.living_city.art import Scene
+from pixelhub.apps.living_city.render import animate
 from pixelhub.apps.native import PROFILES, MinutePage, paper_time
 from pixelhub.apps.weather_icons import Icon, icon_for
 from pixelhub.providers.adsb import ADSB_LOL_ATTRIBUTION, AdsbLolTraffic, Traffic
@@ -34,7 +35,23 @@ CLOCK_DAY_START, CLOCK_DAY_END = 7, 18
 DAY_ANGLE, NIGHT_ANGLE = 4, -7
 TRAFFIC_WINDOW_S, MAX_SEEN_S, PASSING_KM = 240, 60, 10
 COMPACT_HEIGHT = 32
-CityScene = Literal["skyline", "harbour", "summit", "london", "tokyo"]
+CityScene = Literal[
+    "skyline",
+    "harbour",
+    "summit",
+    "london",
+    "tokyo",
+    "alley",
+    "skyport",
+    "highway",
+    "alpenglow",
+    "aurora",
+    "falls",
+    "canyon",
+    "dunes",
+    "lighthouse",
+    "observatory",
+]
 SEASONS = ("winter", "spring", "summer", "autumn")
 
 
@@ -47,7 +64,7 @@ class CityConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scene: CityScene = Field(
         default="skyline",
-        description="Seasonal scenery follows the hub's local date and hemisphere.",
+        description="Light follows local time. Illustrations use sample lighting.",
     )
     clock: bool = Field(default=True, description="Local time on the leftmost panel.")
     weather: bool = Field(
@@ -76,9 +93,9 @@ class LivingCityApp(MinutePage[CityConfig]):
     manifest = AppManifest(
         id="living_city",
         name="Living city",
-        version="1.1.0",
+        version="1.2.0",
         author="PixelHub",
-        description="Animated London, neon Tokyo, skyline, harbour or mountain lake. "
+        description="15 scenes from neon streets to alpine lakes, dunes and rocky shores. "
         "Local sunlight, moon phases, weather and optional overflights. Span up to four displays.",
         profiles=PROFILES,
         min_width=64,
@@ -227,6 +244,15 @@ class LivingCityApp(MinutePage[CityConfig]):
         scale = max(1, min(w // 112, h // 58))
         time = clock_text(now, ctx).upper() if c.clock and c.panel == 1 else ""
         if time:
+            if c.scene not in ("skyline", "harbour", "summit", "london", "tokyo"):
+                canvas.rect(
+                    0,
+                    0,
+                    (font.text_width(time) + 4) * scale,
+                    (font.line_height + 2) * scale,
+                    (255, 255, 255) if paper else (8, 9, 29),
+                    filled=True,
+                )
             canvas.text(
                 2 * scale + 1,
                 scale + 1,

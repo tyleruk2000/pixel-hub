@@ -85,3 +85,20 @@ def test_panorama_checks_pairing_at_save(make_boot: Callable[..., BootConfig]) -
         before = store.targets()
         assert client.post(url, json={"panels": panels, "scene": "summit"}).status_code == 422
         assert store.targets() == before
+
+
+def test_scene_preview_is_bounded_and_does_not_assign_any_panels(
+    make_boot: Callable[..., BootConfig],
+) -> None:
+    with running(make_boot()) as client:
+        store = hub_of(client).store
+        before = store.targets()
+        url = "/api/targets/panorama/preview/"
+        for name in ["alley", "aurora", "dunes", "lighthouse"]:
+            result = client.get(url + name + "?panels=3")
+            assert result.headers["content-type"] == "image/png"
+            assert result.content.startswith(b"\x89PNG")
+            assert result.content != client.get(url + name).content
+        assert client.get(url + "skyport?panels=5").status_code == 422
+        assert client.get(url + "unknown").status_code == 422
+        assert store.targets() == before

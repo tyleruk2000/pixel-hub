@@ -9,7 +9,8 @@ from pydantic import ValidationError
 
 from pixelhub.apps.astronomy import solar_elevation
 from pixelhub.apps.living_city import CityConfig, CityScene, LivingCityApp
-from pixelhub.apps.living_city.art import Scene, animate
+from pixelhub.apps.living_city.art import Scene
+from pixelhub.apps.living_city.render import animate
 from pixelhub.sdk import Location, Preferences, RenderProfile
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
@@ -17,10 +18,30 @@ from tests.test_app_catalogue import SCREENS, DemoTester
 from tests.test_data_apps import LONDON, NOW, forecast
 from tests.test_hires_apps import assert_paper
 
+NEW_SCENES: dict[CityScene, int] = {
+    "alley": 0,
+    "skyport": 16,
+    "highway": 0,
+    "alpenglow": 16,
+    "aurora": 0,
+    "falls": 11,
+    "canyon": 16,
+    "dunes": 16,
+    "lighthouse": 16,
+    "observatory": 0,
+}
+
 
 @pytest.mark.parametrize(
     ("scene", "hour"),
-    [("skyline", 0), ("harbour", 16), ("summit", 11), ("london", 16), ("tokyo", 0)],
+    [
+        ("skyline", 0),
+        ("harbour", 16),
+        ("summit", 11),
+        ("london", 16),
+        ("tokyo", 0),
+        *NEW_SCENES.items(),
+    ],
 )
 @pytest.mark.parametrize(("width", "height", "profile"), SCREENS)
 async def test_city(
@@ -48,7 +69,7 @@ async def test_city(
     await tester.stop()
 
 
-@pytest.mark.parametrize("scene", ["skyline", "london", "tokyo"])
+@pytest.mark.parametrize("scene", ["skyline", "london", "tokyo", *NEW_SCENES])
 @pytest.mark.parametrize("panels", [2, 3, 4])
 async def test_panorama_and_offline(scene: CityScene, panels: int) -> None:
     with pytest.raises(ValidationError):
@@ -180,3 +201,37 @@ def test_each_season_has_distinct_foliage(width: int, height: int, paper: bool) 
         for season in ("spring", "summer", "autumn", "winter")
     }
     assert len(frames) == 4
+
+
+@pytest.mark.parametrize("phase", ["day", "night", "twilight"])
+def test_landscapes_have_independent_motion_and_repeatable_frames(phase: str) -> None:
+    first = {}
+    for name in NEW_SCENES:
+        scene = Scene(128, 64, phase, 108, name, False, False, 27)
+        frames = {animate(scene, tick, "", flight=False).tobytes() for tick in (204, 220, 236, 252)}
+        assert len(frames) > 1, name
+        first[name] = animate(scene, 204, "", flight=False).tobytes()
+    assert len(set(first.values())) == len(first)
+    for name, pixels in first.items():
+        assert (
+            animate(
+                Scene(128, 64, phase, 108, name, False, False, 27), 204, "", flight=False
+            ).tobytes()
+            == pixels
+        )
+
+
+@pytest.mark.parametrize(("width", "height", "profile"), SCREENS)
+async def test_landscape_clock_is_independent_of_artwork(
+    width: int, height: int, profile: RenderProfile
+) -> None:
+    clocks = set()
+    for name in NEW_SCENES:
+        app = AppTester(LivingCityApp(CityConfig(scene=name)), NOW)
+        await app.start()
+        frame = app.render(width, height, profile=profile).image
+        scale = max(1, min(width // 112, height // 58))
+        rect = (0, 0, (19 if height == 32 else 29) * scale, (7 if height == 32 else 11) * scale)
+        clocks.add(frame.crop(rect).tobytes())
+        await app.stop()
+    assert len(clocks) == 1

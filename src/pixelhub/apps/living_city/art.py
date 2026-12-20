@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from functools import lru_cache
 from random import Random
 
 from PIL import Image, ImageDraw
@@ -396,7 +395,6 @@ def waterfront(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
         bridge(d, s)
 
 
-@lru_cache(maxsize=8)
 def backdrop(s: Scene) -> Image.Image:
     rng = Random(s.seed)
     img = Image.new("RGB", (s.width, s.height))
@@ -460,34 +458,11 @@ def transport(d: ImageDraw.ImageDraw, s: Scene, tick: int) -> None:
         d.line((x - u, y + 1, x + u, y + 1), fill=p.shade, width=2)
 
 
-# Shared by neighbouring panorama segments and repeated e-paper frames.
-@lru_cache(maxsize=4)
-def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
-    img = backdrop(s).copy()
-    d = ImageDraw.Draw(img)
+def shoreline(d: ImageDraw.ImageDraw, s: Scene, tick: int) -> None:
     w, h, p = s.width, s.height, s.paint
-    transport(d, s, tick)
-    sky_event(d, s, tick)
-    if flight:
-        x = (tick + w // 2) % (w + 18) - 9
-        y = max(9, h // 6)
-        for j, line in enumerate(("..#.....", "#..#....", "########", "...#....", "..#.....")):
-            for i, dot in enumerate(line):
-                if dot == "#":
-                    d.point((x + i, y + j), fill=INK if s.paper or s.phase == "day" else WHITE)
     if not s.paper:
         for i in range(w // 3):
             x = (i * 41 + tick // 3) % w
             y = s.shore + (i * 13 + tick // 7) % (h - s.shore)
             d.line((x, y, x + i % 4, y), fill=p.wall if i % 4 else p.trim)
     trees(d, s)
-    if precip:
-        for i in range(w * h // 140):
-            snow = precip == "snow"
-            x = (i * 79 - tick // 3 + (i * i % 37)) % w
-            y = (i * 43 + tick * (1 if snow else 3 + i % 3)) % h
-            d.line(
-                (x, y, x if snow else x - 1, y if snow else y + 2),
-                fill=INK if s.paper else WHITE if snow else (142, 174, 216),
-            )
-    return img

@@ -6,13 +6,15 @@ import io
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.routes.apps import ActionId
 from pixelhub.api.schemas import ActionOut, AppConfigIn
 from pixelhub.apps.living_city import CityScene
+from pixelhub.apps.living_city.art import Scene
+from pixelhub.apps.living_city.render import animate
 from pixelhub.core.devices import AssignmentConflictError, DeviceNotFoundError, PairingCodeError
 from pixelhub.core.errors import RateLimitedError, SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
@@ -373,6 +375,32 @@ def profiles() -> list[ProfileOut]:
 async def add_virtual(body: VirtualIn, hub: HubDep) -> TargetOut:
     runtime = await hub.devices.create_virtual(body.profile, body.name)
     return target_out(hub, runtime.id)
+
+
+@router.get("/targets/panorama/preview/{scene}", response_class=Response)
+def scene_preview(scene: CityScene, panels: Annotated[int, Query(ge=1, le=4)] = 1) -> Response:
+    """A small sample of the artwork. No settings, running sessions or provider requests."""
+    phase = (
+        "night"
+        if scene in {"alley", "highway", "aurora", "observatory", "tokyo", "skyline"}
+        else "day"
+        if scene in {"falls", "summit"}
+        else "twilight"
+    )
+    sample = Scene(
+        160 * panels,
+        90,
+        phase,
+        125,
+        scene,
+        paper=False,
+        overcast=False,
+        seed=100,
+        clock_minutes=570,
+    )
+    buf = io.BytesIO()
+    animate(sample, 256, "", flight=False).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png")
 
 
 @router.post("/targets/panorama")
