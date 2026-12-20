@@ -1182,3 +1182,17 @@ These integrations were checked against primary documentation and offline
 responses. [Entertainment setup](entertainment.md) covers permissions, expiry,
 local PC readings and optional push data. Living city reuses the Open-Meteo and
 adsb.lol sources above. Household stores manually entered data locally.
+
+## Optional layout catalogues
+
+**Dashboards → Marketplace → Online** initiates a single anonymous HTTPS
+GET when the user requests a load or refresh. The PixelHub collection
+uses [the reviewed source file](https://raw.githubusercontent.com/tyleruk2000/pixel-hub/270fa837a7a2268f8021c3196245ab08abd238c8/community/layouts.json)
+from this MIT repository. The file was retrieved live and checked through
+the hub. See [GitHub raw files](https://docs.github.com/en/repositories/working-with-files/using-files/viewing-and-understanding-files)
+and [acceptable use](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies).
+No fixed raw-file quota is assumed. The hub never polls the catalogue.
+It accepts 1–32 layouts, limits the response to 512 KiB and stops after 12
+seconds. A supplied community link uses the same contract and its publisher's
+terms. The host sees the hub's connection address. No saved credentials,
+location, dashboard data or login session are sent.

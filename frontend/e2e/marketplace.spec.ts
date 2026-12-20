@@ -50,3 +50,45 @@ test("a dashboard backup cannot silently enable public access", async ({ page, c
   expect(await result.json()).toMatchObject({ dashboard: { access: "private", public_control: false } });
   expect(consoleErrors).toEqual([]);
 });
+
+test("online gallery loads only on request and never assigns a screen", async ({ page, consoleErrors }, testInfo) => {
+  await page.goto("/dashboards");
+  await page.getByRole("button", { name: "Marketplace", exact: true }).waitFor();
+  const response = await page.request.get("/api/dashboards/marketplace");
+  expect(response.ok()).toBe(true);
+  const entries = (await response.json()) as unknown[];
+  let requests = 0;
+  await page.route("**/api/dashboards/marketplace/catalogue", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    requests++;
+    if (requests === 1) return route.fulfill({ status: 422, json: { detail: "Catalogue unavailable" } });
+    return route.fulfill({ json: entries });
+  });
+  await page.getByRole("button", { name: "Marketplace", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Layout marketplace" });
+  const online = panel.getByRole("button", { name: "Online", exact: true });
+  await online.click();
+  const load = panel.getByRole("button", { name: "Load catalogue" });
+  await expect(load).toBeEnabled();
+  expect(requests).toBe(0);
+  await load.click();
+  await expect(panel.getByText(/Catalogue unavailable/)).toBeVisible();
+  expect(consoleErrors.every((error) => error.includes("422"))).toBe(true);
+  consoleErrors.length = 0;
+  await load.click();
+  await expect(panel.getByText("4 layouts")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("online.png") });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await panel.getByRole("button", { name: /Clock studio/ }).click();
+  await expect(panel.getByLabel("New dashboard name")).toHaveValue("Clock studio");
+  await panel.getByRole("button", { name: "Back to gallery" }).click();
+  await expect(panel.getByText("4 layouts")).toBeVisible();
+  await panel.getByLabel("Catalogue source").selectOption("custom");
+  await expect(panel.getByLabel("Public HTTPS link")).toBeVisible();
+  await expect(load).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath("custom.png") });
+  await expect(panel.getByText("4 layouts")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  expect(requests).toBe(2);
+  expect(consoleErrors).toEqual([]);
+});

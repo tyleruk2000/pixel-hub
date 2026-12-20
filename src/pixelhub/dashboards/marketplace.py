@@ -135,10 +135,18 @@ def export_preset(body: DashboardBody) -> LayoutPreset:
     )
 
 
-class GalleryEntry(BaseModel):
-    name: str
-    description: str
+class GalleryEntry(_Portable):
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(min_length=1, max_length=200)
+
     preset: LayoutPreset
+
+    @field_validator("name", "description")
+    @classmethod
+    def _label(cls, text: str) -> str:
+        if not text.isprintable() or not text.strip():
+            raise ValueError("A printable label is required.")
+        return text.strip()
 
 
 def _entry(

@@ -1,9 +1,29 @@
 # Layout marketplace
 
-Open **Dashboards → Marketplace** to browse layouts bundled with PixelHub
-or exchange a layout file with someone else. The gallery runs on the local
-hub. Browsing and reviewing a layout work offline. There is no external
-catalogue, account, upload service or code installation.
+Open **Dashboards → Marketplace**. **Built in** and **Review shared file**
+work offline. **Online** connects only when you select **Load catalogue**.
+All three routes lead to the same review before you create a private copy.
+
+## Online collections
+
+Choose **Online → PixelHub collection → Load catalogue**. Try **Morning
+platform** for trains, **Pit wall** for racing, **Arrival hall** for flights
+or **Night shift** for a clock wall and satellite passes.
+
+For another collection choose **Community link**. Paste a direct public HTTPS
+address and load it. **Remember link** saves the address on this hub after a
+successful load. Anyone with management access can see it. **Forget saved link**
+removes the address. No link is fetched at startup. Opening a gallery never
+uploads dashboards, installs software or enables remote control.
+
+To host a collection, use the [example](../community/layouts.json).
+Replace each entry's `preset` with the contents of an exported layout.
+Give each a unique printable name (up to 60 characters) and description
+(up to 200). Share a direct public HTTPS link to the JSON on a host you
+control. Collections contain 1–32 entries in an uncompressed file of at
+most 512 KiB. Use JSON or plain text. The hub rejects redirects, local
+network destinations, credentials, query strings and URL fragments.
+An invalid entry rejects the whole collection.
 
 ## Try a layout
 
@@ -69,6 +89,9 @@ All endpoints require a [management session](api.md#session).
 
 | Method and path | Result |
 |---|---|
+| `GET /api/dashboards/marketplace/catalogue` | The remembered public URL, or null. No external request. |
+| `POST /api/dashboards/marketplace/catalogue` | Pass `{}` to load PixelHub’s collection or `{"url":"https://example.org/layouts.json","remember":true}` for a shared one. Remembering is optional. |
+| `DELETE /api/dashboards/marketplace/catalogue` | Forget the shared address. Existing dashboards are unchanged. |
 | `GET /api/dashboards/marketplace` | Bundled names, descriptions and portable presets |
 | `GET /api/dashboards/{id}/preset` | Portable preset from the published dashboard |
 | `POST /api/dashboards/marketplace/review` | Validate a portable preset and return a private dashboard body without saving it |

@@ -1,10 +1,10 @@
-/** Offline gallery. Local files are inert until the hub validates the portable format. */
+/** Offline-first gallery. Remote catalogues and local files are inert until the hub validates the portable format. */
 
 import { useEffect, useRef, useState } from "react";
 import { TemplateThumb } from "../../components/TemplateThumb";
-import { Button, Field, Loading, Notice, Panel, Select, TextInput } from "../../components/ui";
+import { Button, Field, Loading, Notice, Panel, Select, TextInput, Toggle } from "../../components/ui";
 import type { DashboardApi } from "../../dashboard/api";
-import { sourcesOf, type DashboardBody, type DashboardSummary, type LayoutPreset } from "../../dashboard/model";
+import { sourcesOf, type DashboardBody, type DashboardSummary, type GalleryEntry, type LayoutPreset } from "../../dashboard/model";
 import { widgetSpec } from "../../dashboard/widgets/catalogue";
 import { navigate } from "../../hooks/useLocation";
 import { useResource } from "../../hooks/useResource";
@@ -25,6 +25,14 @@ export default function Marketplace({ api, dashboards, onClose }: {
   readonly onClose: () => void;
 }) {
   const { resource, reload } = useResource(api.gallery, "gallery");
+  const saved = useResource(api.catalogueAddress, "catalogue-address");
+  const [online, setOnline] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [address, setAddress] = useState<string | null>(null);
+  const [remember, setRemember] = useState(false);
+  const [remote, setRemote] = useState<readonly GalleryEntry[] | null>(null);
+  const url = address ?? saved.resource.data?.url ?? "";
+  const entries = online ? remote : resource.data;
   const [review, setReview] = useState<DashboardBody | null>(null);
   const [source, setSource] = useState("");
   const [problem, setProblem] = useState("");
@@ -97,7 +105,12 @@ export default function Marketplace({ api, dashboards, onClose }: {
         ) : (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <p className="min-w-44 flex-1 text-sm text-ink-dim">Browse layouts bundled with PixelHub or review a shared file. Previews show positions without starting any apps.</p>
+              <div className="flex flex-1 gap-1" role="group" aria-label="Gallery">
+                {["Built in", "Online"].map((name, i) => (
+                  <Button key={name} aria-pressed={online === (i === 1)} variant={online === (i === 1) ? "primary" : "default"}
+                    disabled={busy} onClick={() => { setOnline(i === 1); setProblem(""); }}>{name}</Button>
+                ))}
+              </div>
               <input ref={file} type="file" accept=".json,application/json" aria-label="Choose a layout file" className="sr-only" disabled={busy}
                 onChange={(event) => {
                   const chosen = event.target.files?.[0];
@@ -106,11 +119,59 @@ export default function Marketplace({ api, dashboards, onClose }: {
                 }} />
               <Button disabled={busy} onClick={() => { file.current?.click(); }}>Review shared file</Button>
             </div>
-            {resource.error && <Notice tone="error">{resource.error.message} <Button size="sm" onClick={reload}>Retry</Button></Notice>}
-            {resource.status === "loading" && <Loading label="Loading gallery" />}
+            {online && (
+              <div className="mb-4 grid min-w-0 gap-3 border-y border-hairline py-4">
+                <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2">
+                    <Field label="Catalogue source" htmlFor="catalogue">
+                      <Select id="catalogue" disabled={busy} value={custom ? "custom" : "starter"} onChange={(event) => {
+                        setCustom(event.target.value === "custom"); setRemote(null); setProblem("");
+                      }}>
+                        <option value="starter">PixelHub collection</option>
+                        <option value="custom">Community link</option>
+                      </Select>
+                    </Field>
+                    {custom ? (
+                      <Field label="Public HTTPS link" htmlFor="catalogue-link">
+                        <TextInput id="catalogue-link" type="url" placeholder="https://…" autoComplete="off" maxLength={1024}
+                          value={url} disabled={busy} onChange={(event) => {
+                            setAddress(event.target.value); setRemote(null); setProblem("");
+                          }} />
+                      </Field>
+                    ) : <p className="text-sm text-ink-dim">Four more layouts for travel, race days and night shifts.</p>}
+                  </div>
+                  <Button variant="primary" busy={busy} disabled={custom && !url.trim()}
+                    onClick={() => {
+                      void run(async () => {
+                        setRemote(null);
+                        const layouts = await api.browseCatalogue(custom ? url.trim() : null, custom && remember);
+                        setRemote(layouts);
+                        if (custom && remember) { saved.set({ url: url.trim() }); setRemember(false); }
+                      });
+                    }}>{remote ? "Refresh catalogue" : "Load catalogue"}</Button>
+                </div>
+                {custom && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-ink-dim">
+                    {saved.resource.data?.url !== url.trim() && <>
+                      <Toggle disabled={busy} checked={remember} onChange={setRemember} label="Remember link" />
+                      <span>Remember link on this hub</span>
+                    </>}
+                    {saved.resource.data?.url && <Button variant="ghost" size="sm" disabled={busy} onClick={() => {
+                      void run(async () => {
+                        await api.forgetCatalogue(); saved.set({ url: null }); setRemember(false); setAddress(null); setRemote(null);
+                      });
+                    }}>Forget saved link</Button>}
+                  </div>
+                )}
+                <p className="text-sm text-ink-dim">{custom ? "Use a public catalogue without login details." : "Loads from GitHub on request."} No display data is sent. You can review each layout before creating a private copy.</p>
+                {remote && <p role="status" className="font-mono text-xs text-green">{remote.length} {remote.length === 1 ? "layout" : "layouts"}</p>}
+              </div>
+            )}
+            {!online && resource.error && <Notice tone="error">{resource.error.message} <Button size="sm" onClick={reload}>Retry</Button></Notice>}
+            {!online && resource.status === "loading" && <Loading label="Loading gallery" />}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {resource.data?.map(({ name, description, preset }) => (
-                <button key={name} type="button" disabled={busy} className="group flex flex-col gap-2 rounded-xs border border-hairline bg-panel-950 p-3 text-left hover:border-amber-dim"
+              {entries?.map(({ name, description, preset }) => (
+                <button key={name} type="button" disabled={busy} className="group flex min-w-0 flex-col break-words gap-2 rounded-xs border border-hairline bg-panel-950 p-3 text-left hover:border-amber-dim"
                   onClick={() => {
                     void run(async () => { setReview({ ...await api.review(preset), name }); });
                   }}>

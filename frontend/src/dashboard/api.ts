@@ -15,6 +15,10 @@ export function dashboardApi(client: ApiClient) {
       client.request<undefined>("DELETE", `/api/dashboards/screens/${enc(screen.id)}`, { revision: screen.revision }),
     list: () => client.get<DashboardSummary[]>("/api/dashboards"),
     gallery: () => client.get<GalleryEntry[]>("/api/dashboards/marketplace"),
+    catalogueAddress: () => client.get<{ url: string | null }>("/api/dashboards/marketplace/catalogue"),
+    browseCatalogue: (url: string | null, remember: boolean) =>
+      client.request<GalleryEntry[]>("POST", "/api/dashboards/marketplace/catalogue", { url, remember }),
+    forgetCatalogue: () => client.request<undefined>("DELETE", "/api/dashboards/marketplace/catalogue", {}),
     review: (preset: unknown) => client.request<DashboardBody>("POST", "/api/dashboards/marketplace/review", preset),
     preset: (id: string) => client.get<LayoutPreset>(`/api/dashboards/${enc(id)}/preset`),
     templates: () => client.get<DashboardTemplate[]>("/api/dashboards/templates"),

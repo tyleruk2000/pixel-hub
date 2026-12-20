@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from pixelhub.api.deps import HubDep, csrf_guard, is_authenticated, require_session, same_origin
 from pixelhub.core.errors import RateLimitedError
+from pixelhub.dashboards import catalogue
 from pixelhub.dashboards.basemap import basemap_representation, choose_encoding, matches_etag
 from pixelhub.dashboards.feeds import Subscriber
 from pixelhub.dashboards.marketplace import GALLERY, GalleryEntry, LayoutPreset, export_preset
@@ -251,6 +252,27 @@ async def remove_browser_screen(screen_id: BrowserId, body: ScreenRevision, hub:
 @manage.get("/marketplace")
 def marketplace() -> tuple[GalleryEntry, ...]:
     return GALLERY
+
+
+@manage.get("/marketplace/catalogue")
+def saved_catalogue(hub: HubDep) -> catalogue.Address:
+    return catalogue.Address.model_validate(hub.store.settings().get(catalogue.SETTING, {}))
+
+
+@manage.post("/marketplace/catalogue")
+async def browse_catalogue(body: catalogue.Browse, hub: HubDep) -> tuple[GalleryEntry, ...]:
+    try:
+        entries = await catalogue.browse(body)
+    except catalogue.CatalogueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    if body.remember and body.url:
+        await asyncio.to_thread(hub.store.put_setting, catalogue.SETTING, {"url": body.url})
+    return entries
+
+
+@manage.delete("/marketplace/catalogue", status_code=204)
+async def forget_catalogue(hub: HubDep) -> None:
+    await asyncio.to_thread(hub.store.put_setting, catalogue.SETTING, {})
 
 
 @manage.post("/marketplace/review")
