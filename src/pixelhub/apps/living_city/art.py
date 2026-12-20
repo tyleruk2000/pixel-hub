@@ -10,6 +10,7 @@ from random import Random
 
 from PIL import Image, ImageDraw
 
+from pixelhub.apps.living_city import landmarks
 from pixelhub.sdk import RGB
 
 
@@ -83,6 +84,9 @@ class Scene:
     paper: bool
     overcast: bool
     seed: int
+    season: str = "summer"
+    storm: bool = False
+    clock_minutes: int = 0
 
     @property
     def shore(self) -> int:
@@ -98,7 +102,7 @@ def sky(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
     for y in range(s.shore):
         t = (y // max(1, h // 44) * max(1, h // 44) / s.shore) ** 1.45
         d.line((0, y, w, y), fill=mix(p.zenith, p.haze, t))
-    if s.phase != "day" and not s.paper:
+    if s.phase != "day" and not s.paper and not s.storm:
         for _ in range(w * h // 550):
             x, y = rng.randrange(w), rng.randrange(max(1, h // 2))
             col = rng.choice((p.trim, p.far, (184, 184, 250)))
@@ -107,7 +111,8 @@ def sky(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
                 d.line((x - 1, y, x + 1, y), fill=p.trim)
                 d.line((x, y - 1, x, y + 1), fill=p.trim)
                 d.point((x, y), fill=WHITE)
-    disc(d, s)
+    if not s.storm:
+        disc(d, s)
     # Clouds are drawn as offset, hard-edged ribbons lit from below.
     for _ in range(w // 8 if s.overcast else max(2, w // 32)):
         x, y = rng.randrange(w), rng.randint(h // 10, h // 2)
@@ -124,6 +129,10 @@ def disc(d: ImageDraw.ImageDraw, s: Scene) -> None:
     w, h, p = s.width, s.height, s.paint
     r = max(2, min(h // 10, w // 9))
     x, y = w * 67 // 100, h * (26 if s.phase == "night" else 34) // 100
+    if s.district in ("london", "tokyo"):
+        x = w * 52 // 100
+        y = h * 26 // 100
+        r = min(r, max(2, w // 11))
     night = s.phase == "night"
     light = INK if s.paper else (232, 240, 255) if night else (255, 239, 161)
     if not s.paper:
@@ -267,17 +276,113 @@ def bridge(d: ImageDraw.ImageDraw, s: Scene) -> None:
         d.point((u, y), fill=p.lamp)
 
 
-@lru_cache(maxsize=8)
-def backdrop(s: Scene) -> Image.Image:
-    rng = Random(s.seed)
-    img = Image.new("RGB", (s.width, s.height))
-    d = ImageDraw.Draw(img)
-    sky(d, s, Random(s.seed))
-    if s.district != "skyline":
+def viaduct(d: ImageDraw.ImageDraw, s: Scene) -> None:
+    y = s.shore - s.height // 16
+    p = s.paint
+    u = max(1, s.height // 48)
+    d.rectangle((0, y, s.width, y + u), fill=p.shade)
+    d.line((0, y, s.width, y), fill=p.trim)
+    for x in range(0, s.width, 12 * u):
+        d.rectangle((x, y + u, x + 2 * u, s.shore), fill=p.shade)
+        d.line((x, y, x + u, y), fill=p.lamp)
+
+
+LEAVES = {
+    "spring": ((160, 61, 110), (255, 167, 186)),
+    "summer": ((13, 73, 75), (62, 171, 130)),
+    "autumn": ((151, 49, 41), (255, 153, 50)),
+    "winter": ((58, 81, 115), (181, 219, 240)),
+}
+
+
+def trees(d: ImageDraw.ImageDraw, s: Scene) -> None:
+    # Near-bank trees frame both ends of the panorama. Bare in winter, no implied snow.
+    u = max(1, min(s.width // 28, s.height // 30))
+    shade = s.paint.shade
+    leaf, tip = (INK, WHITE) if s.paper else LEAVES[s.season]
+    for side in (-1, 1):
+        x = 2 * u if side == 1 else s.width - 2 * u - 1
+        y = s.height - (7 if side == 1 else 6) * u
+        for i, j in ((-2, 1), (3, 2), (1, 0)):
+            a, b = x + side * i * u, y + j * u
+            if s.season == "winter":
+                d.line((a, b, a, b - u), fill=leaf, width=max(1, u // 2))
+                d.line((a, b, a + side * u, b - u), fill=leaf)
+                d.point((a, b - u), fill=tip)
+            else:
+                d.ellipse((a - 2 * u, b - u, a + 2 * u, b + u), fill=leaf)
+                d.ellipse((a - u, b - 2 * u, a + u, b + u), fill=leaf)
+                # Petals, dense shade and broken leaves remain distinct in a single ink.
+                if s.season == "spring":
+                    d.ellipse((a - u, b - u, a + u, b + u), fill=tip)
+                elif s.season == "summer":
+                    d.ellipse((a - 2 * u, b - u, a + 2 * u, b + 2 * u), fill=leaf)
+                for k, v in ((-1, -1), (1, 0), (0, -2)):
+                    d.line(
+                        (a + k * u, b + v * u, a + (k + 1) * u - 1, b + v * u),
+                        fill=tip,
+                        width=max(1, u // 2),
+                    )
+            d.line((x, y + 4 * u, a, b), fill=shade, width=max(1, u // 2))
+        d.line((x, y + 2 * u, x, s.height), fill=shade, width=u)
+        d.polygon(
+            [
+                (x - side * 2 * u, s.height - 2 * u),
+                (x + side * 6 * u, s.height - 1),
+                (x - side * 2 * u, s.height),
+            ],
+            fill=shade,
+        )
+
+
+def sky_event(d: ImageDraw.ImageDraw, s: Scene, tick: int) -> None:
+    # A small isolated fork, never a full-screen flash. One repeat per 15 seconds.
+    if s.storm:
+        if tick % 120 < 5:
+            x, y = s.width // 2, s.height // 8
+            u = max(1, s.height // 32)
+            colour = INK if s.paper else (248, 236, 255)
+            d.line(
+                (x, y, x - 3 * u, y + 5 * u, x, y + 4 * u, x - 4 * u, y + 11 * u),
+                fill=colour,
+                width=u,
+            )
+            d.line(
+                (x - u, y + 5 * u, x + 2 * u, y + 6 * u, x + 3 * u, y + 9 * u),
+                fill=colour,
+                width=max(1, u // 2),
+            )
+        return
+    if s.overcast or s.paper:
+        return
+    # Decorative motion shares the hub timeline across every panel.
+    age = tick % 960
+    if s.phase == "night" and age < 20:
+        x = s.width * (35 + age * 2) // 100
+        y = s.height * (8 + age) // 100
+        d.line((x - s.height // 8, y - s.height // 24, x, y), fill=s.paint.neon)
+        d.point((x, y), fill=WHITE)
+    elif s.phase == "day" and age < 96:
+        u = max(1, s.height // 80)
+        for i in range(3):
+            x = age * (s.width + 18 * u) // 96 - i * 7 * u
+            y = s.height // 5 + (0, -3, 3)[i] * u
+            wing = y + (u if (tick + i) % 6 < 3 else -u)
+            d.line((x - 2 * u, wing, x, y, x + 2 * u, wing), fill=s.paint.shade, width=u)
+
+
+def waterfront(d: ImageDraw.ImageDraw, s: Scene, rng: Random) -> None:
+    if s.district in ("harbour", "summit"):
         peaks(d, s, rng)
+    elif s.district == "tokyo":
+        landmarks.fuji(d, s)
     towers(d, s, rng)
     if s.district == "skyline":
         spire(d, s)
+    elif s.district == "london":
+        landmarks.westminster(d, s)
+    elif s.district == "tokyo":
+        landmarks.tokyo(d, s)
     if s.district == "summit":
         for x in range(0, s.width, 3):
             y = s.shore - rng.randint(2, s.height // 6)
@@ -285,8 +390,19 @@ def backdrop(s: Scene) -> Image.Image:
                 dx = max(1, (s.shore - y) // 5)
                 d.polygon([(x, y), (x - dx, y + dx * 2), (x + dx, y + dx * 2)], fill=s.paint.shade)
                 y += dx
+    elif s.district in ("london", "tokyo"):
+        viaduct(d, s)
     else:
         bridge(d, s)
+
+
+@lru_cache(maxsize=8)
+def backdrop(s: Scene) -> Image.Image:
+    rng = Random(s.seed)
+    img = Image.new("RGB", (s.width, s.height))
+    d = ImageDraw.Draw(img)
+    sky(d, s, Random(s.seed))
+    waterfront(d, s, rng)
     p = s.paint
     for y in range(s.shore, s.height):
         d.line(
@@ -318,11 +434,7 @@ def backdrop(s: Scene) -> Image.Image:
     return img
 
 
-# Shared by neighbouring panorama segments and repeated e-paper frames.
-@lru_cache(maxsize=4)
-def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
-    img = backdrop(s).copy()
-    d = ImageDraw.Draw(img)
+def transport(d: ImageDraw.ImageDraw, s: Scene, tick: int) -> None:
     w, h, p = s.width, s.height, s.paint
     if s.district == "skyline":
         u = max(1, h // 46)
@@ -335,6 +447,10 @@ def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
             for i in range(4):
                 d.line((x - (i * 2 + 1) * u, y - u, x - i * 2 * u - 1, y - u), fill=p.lamp)
         d.point((front, y), fill=WHITE)
+    elif s.district == "london":
+        landmarks.london_motion(d, s, tick)
+    elif s.district == "tokyo":
+        landmarks.express(d, s, tick)
     elif s.district == "harbour":
         x = (tick // 3) % (w + 20) - 10
         y = s.shore + h // 11
@@ -342,6 +458,16 @@ def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
         d.polygon([(x, y), (x, y - u * 2), (x + u, y)], fill=p.lamp)
         d.polygon([(x - 1, y), (x - 1, y - u), (x - u, y)], fill=p.neon)
         d.line((x - u, y + 1, x + u, y + 1), fill=p.shade, width=2)
+
+
+# Shared by neighbouring panorama segments and repeated e-paper frames.
+@lru_cache(maxsize=4)
+def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
+    img = backdrop(s).copy()
+    d = ImageDraw.Draw(img)
+    w, h, p = s.width, s.height, s.paint
+    transport(d, s, tick)
+    sky_event(d, s, tick)
     if flight:
         x = (tick + w // 2) % (w + 18) - 9
         y = max(9, h // 6)
@@ -354,6 +480,7 @@ def animate(s: Scene, tick: int, precip: str, *, flight: bool) -> Image.Image:
             x = (i * 41 + tick // 3) % w
             y = s.shore + (i * 13 + tick // 7) % (h - s.shore)
             d.line((x, y, x + i % 4, y), fill=p.wall if i % 4 else p.trim)
+    trees(d, s)
     if precip:
         for i in range(w * h // 140):
             snow = precip == "snow"

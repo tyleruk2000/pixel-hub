@@ -34,6 +34,8 @@ CLOCK_DAY_START, CLOCK_DAY_END = 7, 18
 DAY_ANGLE, NIGHT_ANGLE = 4, -7
 TRAFFIC_WINDOW_S, MAX_SEEN_S, PASSING_KM = 240, 60, 10
 COMPACT_HEIGHT = 32
+CityScene = Literal["skyline", "harbour", "summit", "london", "tokyo"]
+SEASONS = ("winter", "spring", "summer", "autumn")
 
 
 @lru_cache(maxsize=16)
@@ -43,7 +45,10 @@ def _sky(minute: datetime, latitude: float, longitude: float) -> tuple[float, in
 
 class CityConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    scene: Literal["skyline", "harbour", "summit"] = "skyline"
+    scene: CityScene = Field(
+        default="skyline",
+        description="Seasonal scenery follows the hub's local date and hemisphere.",
+    )
     clock: bool = Field(default=True, description="Local time on the leftmost panel.")
     weather: bool = Field(
         default=True, description="Follow Open-Meteo at the location in Settings."
@@ -71,9 +76,9 @@ class LivingCityApp(MinutePage[CityConfig]):
     manifest = AppManifest(
         id="living_city",
         name="Living city",
-        version="1.0.0",
+        version="1.1.0",
         author="PixelHub",
-        description="Animated pixel skyline, harbour or mountain lake. "
+        description="Animated London, neon Tokyo, skyline, harbour or mountain lake. "
         "Local sunlight, moon phases, weather and optional overflights. Span up to four displays.",
         profiles=PROFILES,
         min_width=64,
@@ -158,8 +163,10 @@ class LivingCityApp(MinutePage[CityConfig]):
                 )
             passing = self._passing
         samples = [s for s in (weather, traffic) if s]
+        quarter = local.month // 3 + (2 if loc and loc.latitude < 0 else 0)
         return {
             "scene": self.config.scene,
+            "season": SEASONS[quarter % 4],
             "phase": phase,
             "location": loc.name if loc else None,
             "solar_elevation": sun,
@@ -195,6 +202,7 @@ class LivingCityApp(MinutePage[CityConfig]):
         )
         loc = ctx.preferences.location
         seed = round(loc.latitude * 100) * 36000 + round(loc.longitude * 100) if loc else 100
+        now_local = ctx.preferences.localize(now)
         scene = Scene(
             max(16, min(1600, w * c.panels // ratio)),
             max(16, min(480, h // ratio)),
@@ -204,6 +212,9 @@ class LivingCityApp(MinutePage[CityConfig]):
             paper,
             icon in (Icon.CLOUD, Icon.FOG) or bool(precip),
             seed,
+            season=state["season"],
+            storm=icon == Icon.THUNDER,
+            clock_minutes=now_local.hour * 60 + now_local.minute if c.scene == "london" else 0,
         )
         tick = 0 if paper else int(now.timestamp() * 8)
         flight = bool(state["passing"])
@@ -214,8 +225,8 @@ class LivingCityApp(MinutePage[CityConfig]):
         canvas.image.paste(img.resize((w, h), Image.Resampling.NEAREST, box=region))
         font = load_font("4x6" if h <= COMPACT_HEIGHT else "6x10")
         scale = max(1, min(w // 112, h // 58))
-        if c.clock and c.panel == 1:
-            time = clock_text(now, ctx).upper()
+        time = clock_text(now, ctx).upper() if c.clock and c.panel == 1 else ""
+        if time:
             canvas.text(
                 2 * scale + 1,
                 scale + 1,
@@ -232,12 +243,17 @@ class LivingCityApp(MinutePage[CityConfig]):
         )
         if label:
             a = load_font("4x6")
+            width = (a.text_width(label) + 3) * scale
+            clock_width = (font.text_width(time) + 4) * scale if time else 0
+            top = h - 8 * scale if clock_width + width > w else 0
             canvas.rect(
-                w - (a.text_width(label) + 3) * scale,
-                0,
-                (a.text_width(label) + 3) * scale,
+                w - width,
+                top,
+                width,
                 8 * scale,
                 (0, 0, 0),
                 filled=True,
             )
-            canvas.text(w - scale, scale, label, a, (255, 255, 255), scale=scale, align=Align.RIGHT)
+            canvas.text(
+                w - scale, top + scale, label, a, (255, 255, 255), scale=scale, align=Align.RIGHT
+            )

@@ -1,19 +1,39 @@
 # Living city
 
-Select a screen and open **Applications → Living city**. Choose **Skyline**
-for a night train on a river bridge, **Harbour** for a sailboat below the
-peaks or **Summit** for a lakeside town. **Clock** adds local time. Save
-the app settings and choose **Show now**, or add it to a rotation.
+Select a screen and open **Applications → Living city**. Choose a **Scene**
+and turn on **Clock** to add a digital time in the upper left. Save the app
+settings and choose **Show now**, or add it to a rotation.
+
+| Scene | What to watch for |
+| --- | --- |
+| Skyline | A train crossing a river bridge |
+| Harbour | A sailboat below the peaks |
+| Summit | A lakeside town among the firs |
+| London | A red double-decker, a turning observation wheel and a clock tower that tells hub time |
+| Tokyo | An express train passing neon signs and a lattice tower beneath a snow-capped peak |
+
+Choosing London or Tokyo changes the illustration. The hub keeps its own
+location and time zone for every scene, including both clocks in London.
 
 The buildings and landscape are original illustrations. The configured
 location seeds the skyline and sets the solar elevation. The sky changes
 from night through twilight to day, and the lit portion of the moon follows
 the lunar phase. Positions are decorative. Without coordinates, daytime
 runs from 07:00 to 18:00 local time and the app makes no weather or flight
-requests. The clock follows the hub time zone.
+requests.
+
+Trees show spring blossom, summer foliage, autumn colours and bare winter
+branches. They change on 1 March, June, September and December by the hub's
+local calendar. South of the equator the seasons shift by six months. At
+the equator or without coordinates the northern calendar applies. In clear
+animated scenes, a flock occasionally crosses by day or a shooting star
+passes at night. These are decorative details that work offline.
 
 - **Weather** shares the Weather app's Open-Meteo forecast for the hub
-  location. Rain, drizzle, storms, snow, fog and clouds affect the scene.
+  location. Rain, drizzle, snow, fog and clouds affect the scene. A current
+  thunderstorm code adds rain and an occasional fork of lightning. The bolt
+  is a weather symbol, never a report of an individual strike. On e-paper
+  it stays still.
 - **Aircraft** is off by default. Turn it on to query adsb.lol around your
   location. A jet marks recent airborne traffic within 10 km. It indicates
   presence, not direction or a flight track. Reports more than a minute old

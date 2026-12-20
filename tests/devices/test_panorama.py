@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from pixelhub.config import BootConfig
 
 
-def test_panorama(make_boot: Callable[..., BootConfig]) -> None:
+@pytest.mark.parametrize("scene", ["harbour", "london", "tokyo"])
+def test_panorama(make_boot: Callable[..., BootConfig], scene: str) -> None:
     boot = make_boot()
     with running(boot) as client:
         west, east, small, paper = [
@@ -41,7 +42,7 @@ def test_panorama(make_boot: Callable[..., BootConfig]) -> None:
         with pytest.raises(StoreError):
             store.update_targets([TargetRecord(a["id"], {}), TargetRecord("missing", {})])
         assert store.targets() == before
-        result = client.post(url, json={"panels": [b, a], "scene": "harbour", "weather": False})
+        result = client.post(url, json={"panels": [b, a], "scene": scene, "weather": False})
         assert result.status_code == 200, result.text
         assert [item["id"] for item in result.json()] == [east["id"], west["id"]]
         assert [t.id for t in store.targets()] == [t.id for t in before]
@@ -54,7 +55,7 @@ def test_panorama(make_boot: Callable[..., BootConfig]) -> None:
             assert config == {
                 "panel": i,
                 "panels": 2,
-                "scene": "harbour",
+                "scene": scene,
                 "clock": True,
                 "weather": False,
                 "aircraft": False,

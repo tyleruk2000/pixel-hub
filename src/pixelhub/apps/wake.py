@@ -15,20 +15,25 @@ from pixelhub.apps.native import PROFILES, MinutePage, lettering
 from pixelhub.render import Align, load_font
 from pixelhub.render.color import AMBER
 from pixelhub.sdk import (
+    RGB,
     ActionError,
     AppAction,
     AppCategory,
     AppContext,
     AppManifest,
     Canvas,
+    Rect,
     RenderContext,
     RenderProfile,
 )
-from pixelhub.sdk.hires import style_for
+from pixelhub.sdk.hires import Metrics, Style, draw_fitted, style_for
 from pixelhub.sdk.page import apply_burn_in_shift, draw_page
-from pixelhub.sdk.screen import TEXT, draw_frame, fit_text
+from pixelhub.sdk.screen import ALERT, LABEL, SIM, TEXT, draw_frame, fit_text
+from pixelhub.sdk.vector import Pen
 
 _WIDE = 96
+_PLUG_HEIGHT = 23
+_STATUS_WIDTH = 70
 
 
 class WakeConfig(BaseModel):
@@ -92,6 +97,7 @@ class WakeApp(MinutePage[WakeConfig]):
         self._ready = self._demo or bool(config.mac)
         self._sent: datetime | None = None
         self._next = 0.0
+        self._failed = False
 
     def state(self) -> dict[str, Any]:
         return {
@@ -99,6 +105,7 @@ class WakeApp(MinutePage[WakeConfig]):
             "simulated": self._demo,
             "can_wake": self._ready,
             "online": None,
+            "send_failed": self._failed,
             "last_request": self._sent.isoformat() if self._sent else None,
         }
 
@@ -115,31 +122,46 @@ class WakeApp(MinutePage[WakeConfig]):
             try:
                 await asyncio.to_thread(_broadcast, self.config.mac)
             except OSError as exc:
+                self._failed = True
+                ctx.request_render()
                 raise ActionError("The local network could not send the wake request.") from exc
+        self._failed = False
         self._sent = ctx.now.astimezone(UTC)
         ctx.request_render()
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
         mode = "SIM" if self._demo else "LAN"
         name = self.config.name
-        status = "READY" if self._ready else "SET MAC"
-        if self._sent:
+        status = "READY TO SEND" if self._ready else "SET MAC"
+        if self._failed:
+            status = "SEND FAILED"
+        elif self._sent:
             status = "SENT " + self._sent.strftime("%H:%M") + " UTC"
         if ctx.profile is RenderProfile.MATRIX:
+            signal = ALERT if self._failed else SIM if self._demo else AMBER
             body = draw_frame(
-                canvas, ctx, title="WAKE", context=mode, rule=AMBER, footer="POWER  --"
+                canvas, ctx, title="WAKE", context=mode, rule=signal, footer="POWER  --"
             )
+            if canvas.width >= _WIDE and body.height >= _PLUG_HEIGHT:
+                jack, body = body.columns([28, 0], gap=4)
+                x, y = jack.x + 5, jack.y + (jack.height - _PLUG_HEIGHT) // 2
+                canvas.rect(x, y, 18, 15, LABEL)
+                for i in range(8):
+                    canvas.vline(x + 2 * i + 2, y + 1, 6, signal)
+                canvas.rect(x + 3, y + 9, 12, 9, TEXT, filled=True)
+                canvas.rect(x + 6, y + 11, 6, 5, signal, filled=True)
+                canvas.rect(x + 7, y + 18, 4, 5, LABEL, filled=True)
             for row, (text, font_name, color) in zip(
                 body.rows(2),
                 [
                     (name, "6x10" if canvas.width >= _WIDE else "5x8", TEXT),
-                    (status, "4x6" if canvas.width < _WIDE else "5x8", AMBER),
+                    (status, "4x6" if body.width < _STATUS_WIDTH else "5x8", signal),
                 ],
                 strict=True,
             ):
                 font = load_font(font_name)
                 canvas.text(
-                    canvas.width // 2,
+                    body.x + body.width // 2,
                     row.y + (row.height - font.line_height) // 2,
                     fit_text(text, font, body.width),
                     font,
@@ -148,9 +170,69 @@ class WakeApp(MinutePage[WakeConfig]):
                 )
             return
         style = style_for(ctx)
-        body = draw_page(canvas, ctx, style, title="Wake-on-LAN", context=mode, footer="POWER  --")
+        signal = style.alert if self._failed else style.sim if self._demo else style.accent
+        body = draw_page(
+            canvas, ctx, style, title="Wake-on-LAN", context=mode, footer="POWER  --", status=signal
+        )
+        m = Metrics.of(canvas.width, canvas.height)
+        if m.tall:
+            jack, body = body.rows(2)
+        else:
+            jack, body = body.columns([body.width * 2 // 5, 0], gap=m.gap)
+        self._jack(canvas, style, jack, signal)
         top, bottom = body.rows(2)
-        lettering(canvas, style, top, [name], limit=top.height)
+        lettering(canvas, style, top, [name], limit=m.em * (3 if m.tall else 4))
         canvas.hline(body.x, bottom.y, body.width, style.border)
-        lettering(canvas, style, bottom, [status], limit=bottom.height // 2, color=style.accent)
+        draw_fitted(
+            canvas,
+            style,
+            body.x + body.width // 2,
+            bottom.y + bottom.height // 2,
+            status,
+            size=m.em * 2,
+            width=body.width,
+            weight="semibold",
+            align=Align.CENTER,
+            color=signal,
+        )
         apply_burn_in_shift(canvas, ctx)
+
+    def _jack(self, canvas: Canvas, style: Style, area: Rect, wire: RGB) -> None:
+        """A wired plug stands for a packet request. There is no receiver power light."""
+        x, y = area.x + area.width // 2, area.y + area.height // 2
+        u = min(area.width, area.height) / 32
+
+        def box(left: int, top: int, w: int, h: int) -> Rect:
+            return Rect(round(x + left * u), round(y + top * u), round(w * u), round(h * u))
+
+        with Pen(canvas, style, area) as pen:
+            # Cable, stepped strain relief and clear shell.
+            pen.line([(x, y + 6 * u), (x, y + 13 * u)], style.muted, 3 * u)
+            pen.rect(box(-6, 1, 12, 8), fill=style.faint, radius=u)
+            for offset in (4, 6):
+                pen.line(
+                    [(x - 4 * u, y + offset * u), (x + 4 * u, y + offset * u)],
+                    style.background,
+                    max(1.5, u / 2),
+                )
+            pen.rect(
+                box(-9, -10, 18, 13),
+                fill=style.panel,
+                outline=style.text,
+                width=max(2, u / 2),
+                radius=u,
+            )
+            for i in range(8):
+                a = x + (2 * i - 7) * u
+                pen.line([(a, y - 8 * u), (a, y - 4 * u)], wire, u)
+            pen.rect(box(-4, -2, 8, 5), fill=wire, radius=u / 2)
+            pen.line([(x - 2 * u, y), (x + 2 * u, y)], style.background, max(1.5, u / 2))
+            if self._sent and not self._failed:
+                for i in (-1, 0, 1):
+                    pen.line([(x + 5 * i * u, y - 12 * u), (x + 6 * i * u, y - 15 * u)], wire, u)
+            if self._failed or not self._ready:
+                pen.circle(
+                    x + 8 * u, y + 4 * u, 4 * u, fill=wire, outline=style.background, width=2
+                )
+                pen.line([(x + 8 * u, y + 2 * u), (x + 8 * u, y + 4 * u)], style.background, u)
+                pen.dot(x + 8 * u, y + 6 * u, u * 0.55, style.background)

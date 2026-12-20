@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.routes.apps import ActionId
 from pixelhub.api.schemas import ActionOut, AppConfigIn
+from pixelhub.apps.living_city import CityScene
 from pixelhub.core.devices import AssignmentConflictError, DeviceNotFoundError, PairingCodeError
 from pixelhub.core.errors import RateLimitedError, SettingsError
 from pixelhub.core.hub import TEST_PATTERN_APP, Hub
@@ -137,7 +138,7 @@ class PanoramaPanel(_In):
 
 class PanoramaIn(_In):
     panels: list[PanoramaPanel] = Field(min_length=2, max_length=4)
-    scene: Literal["skyline", "harbour", "summit"] = "skyline"
+    scene: CityScene = "skyline"
     clock: bool = True
     weather: bool = True
     aircraft: bool = False
@@ -465,7 +466,7 @@ async def run_target_action(
 async def put_target(target_id: str, body: TargetIn, hub: HubDep) -> TargetOut:
     if target_id == MAIN_TARGET:
         if body.name is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "a name is required")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a name is required")
         group = hub.main_target.group if body.group is None else body.group
         await hub.set_main_target(body.name, group)
         return _main_out(hub)

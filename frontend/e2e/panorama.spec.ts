@@ -28,7 +28,12 @@ test("reviews a city panorama in display order before saving only those panels",
   await expect(add.locator(`option[value="${east}"]`)).toHaveCount(0);
   await add.selectOption(west);
   await panel.getByRole("button", { name: "Move City west left" }).click();
-  await panel.getByLabel("Scene", { exact: true }).selectOption("harbour");
+  const scene = panel.getByLabel("Scene", { exact: true });
+  await scene.selectOption("london");
+  await expect(panel.getByRole("img", { name: "London illustration across 2 displays" })).toBeVisible();
+  await panel.screenshot({ path: testInfo.outputPath("london.png") });
+  await scene.selectOption("tokyo");
+  await expect(panel.getByRole("img", { name: "Tokyo illustration across 2 displays" })).toBeVisible();
   await panel.getByRole("switch", { name: "Weather" }).click();
   await expect(panel.getByText(/does not send your location/)).toBeVisible();
   await panel.scrollIntoViewIfNeeded();
@@ -52,7 +57,7 @@ test("reviews a city panorama in display order before saving only those panels",
     expect(await state(id)).toMatchObject({ assignment: { kind: "app", app: "living_city" } });
     const config = await page.request.get(`/api/targets/${id}/apps/living_city/config`);
     expect(await config.json()).toMatchObject({ inherited: false, config: {
-      panel: index + 1, panels: 2, scene: "harbour", weather: false, aircraft: false, clock: true,
+      panel: index + 1, panels: 2, scene: "tokyo", weather: false, aircraft: false, clock: true,
     } });
   }
   expect(await state(spare)).toMatchObject({ assignment: { kind: "main" } });

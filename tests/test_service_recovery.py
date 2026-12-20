@@ -105,3 +105,9 @@ def test_unacknowledged_frame_disconnect_and_hub_restart(
             assert frame.result == "shown"
             assert unpack_header(stream.messages[0]).type == KEYFRAME
             stream.ack(frame)
+
+
+def test_missing_main_name_is_a_validation_error(make_boot: Callable[..., BootConfig]) -> None:
+    with running(make_boot()) as client:
+        result = client.put("/api/targets/main", json={})
+        assert result.status_code == 422

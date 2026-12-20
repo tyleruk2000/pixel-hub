@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from pixelhub.apps.uptime import UptimeApp, UptimeConfig
 from pixelhub.providers.uptime import Check, GitHubActions, ServiceCheck, kuma
 from pixelhub.sdk import AppEvent, Preferences, RenderProfile, UpdateContext
+from pixelhub.sdk.screen import GOOD
 from pixelhub.sdk.testing import AppTester, snapshot
 from tests.golden import assert_golden
 
@@ -201,6 +202,7 @@ async def test_only_fresh_transitions_emit_events() -> None:
         (64, 32, RenderProfile.MATRIX),
         (792, 272, RenderProfile.EINK),
         (240, 536, RenderProfile.COLOUR),
+        (800, 480, RenderProfile.COLOUR),
     ],
 )
 async def test_goldens(
@@ -240,4 +242,44 @@ async def test_ambiguous_dns_is_unknown_and_endpoint_setup(tmp_path: Path) -> No
         sub.set(value)
         assert_golden(tester.render(128, 64).image, f"uptime_{name}", tmp_path)
     assert tester.app.next_change(tester.render_context(64, 32)) == NOW + timedelta(minutes=1)
+    await tester.stop()
+
+
+@pytest.mark.parametrize(
+    ("state", "check"),
+    [
+        ("down", Check("Down", code=503, latency_ms=46.1)),
+        ("unknown", Check("--")),
+        ("maintenance", Check("Maintenance")),
+        ("stale", Check("Up", code=200)),
+    ],
+)
+async def test_status_art(tmp_path: Path, state: str, check: Check) -> None:
+    updated = NOW - timedelta(hours=2) if state == "stale" else NOW
+    tester = AppTester(
+        UptimeApp(
+            UptimeConfig(
+                name="Workshop",
+                view="kuma" if state in ("maintenance", "unknown") else "http",
+                monitor="Workshop",
+            )
+        ),
+        NOW,
+        PREFS,
+        {ServiceCheck.id: snapshot(check, updated)},
+    )
+    await tester.start()
+    for width, height, profile in [
+        (800, 480, RenderProfile.COLOUR),
+        (792, 272, RenderProfile.EINK),
+        (128, 64, RenderProfile.MATRIX),
+    ]:
+        image = tester.render(width, height, profile=profile).image
+        if profile == RenderProfile.EINK:
+            assert {c for _, c in image.getcolors() or []} == {(0, 0, 0), (255, 255, 255)}
+        else:
+            assert GOOD not in [
+                color for _, color in image.getcolors(maxcolors=width * height) or []
+            ]
+        assert_golden(image, f"uptime_status_{state}_{width}x{height}", tmp_path)
     await tester.stop()

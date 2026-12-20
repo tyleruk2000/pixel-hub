@@ -13,7 +13,7 @@ import { Button, Field, Loading, Notice, Panel, Select, Toggle } from "./ui";
 
 type CityPanel = DisplayTarget & { readonly assignment: Assignment };
 type Options = Omit<Panorama, "panels">;
-const scenes = { skyline: "Skyline", harbour: "Harbour", summit: "Summit" };
+const scenes = { skyline: "Skyline", harbour: "Harbour", summit: "Summit", london: "London", tokyo: "Tokyo" } satisfies Record<Options["scene"], string>;
 const switches = { clock: "Clock", weather: "Weather", aircraft: "Aircraft" };
 
 function eligible(target: DisplayTarget): target is CityPanel {
@@ -45,13 +45,31 @@ function SceneSketch({ scene, count }: { readonly scene: Options["scene"]; reado
         <path d="M34 15 48 4 59 15 49 10 46 13 45 10ZM123 17 135 10 146 17 136 14 133 16 132 14Z" fill="#ffcb9c" />
         <path d="M0 22 38 26 45 21 75 29 113 28 147 20 160 23V32H0Z" fill="#101b32" />
       </> : height.map((h, i) => {
-        const y = 30 - (scene === "harbour" ? Math.ceil(h / 2) : h);
+        const y = 30 - (scene === "harbour" || scene === "london" ? Math.ceil(h / 2) : h);
         return <g key={i} transform={`translate(${i * 8} ${y})`}>
           <rect width="8" height={30 - y} fill={i % 2 ? "#141d33" : "#0c152b"} />
           <path d="M1 2h2v1H1zm4 0h2v1H5zM1 5h2v1H1z" fill="#fcb265" />
           {y < 21 && <path d="M5 8h2v1H5zM1 8h2v1H1z" fill="#fcb265" />}
         </g>;
       })}
+      {scene === "london" && <>
+        <circle cx="99" cy="18" r="10" fill="none" stroke="#ffcb9c" />
+        <path d="M89 18h20M99 8v20M92 11l14 14m0-14L92 25M94 30l5-12 5 12" stroke="#e7a176" fill="none" />
+        <path d="M19 30V18h22v-7l4-9 4 9v19" fill="#161b32" />
+        <path d="M19 19h30M21 22h18m-18 3h18M41 11h8" stroke="#f5ae67" />
+        <circle cx="45" cy="15" r="3" fill="#ffdfa9" />
+        <path d="M45 13v2h2" stroke="#161b32" fill="none" />
+        <path d="M0 29h160" stroke="#387476" />
+        <path d="M63 24h10v5H63z" fill="#f43849" />
+        <path d="M64 25h8m-8 2h8" stroke="#ffdfa9" />
+      </>}
+      {scene === "tokyo" && <>
+        <path d="M39 29l8-16 2-11 2 11 8 16-10-6z" fill="#fc5638" />
+        <path d="M46 11h6m-8 6h10M41 23h16" stroke="#ffdfa9" />
+        <path d="M14 17v8m17-8v5m36-8v9m42-6v9m26-12v11" stroke="#ff388b" strokeWidth="3" />
+        <path d="M3 23h6m12-6h6m45 4h8m38-6h7m16 8h9M0 28h160" stroke="#3ce7fc" />
+        <path d="M65 25h22l4 2H65z" fill="#ffdfa9" />
+      </>}
       <rect y="30" width="160" height="10" fill="#122039" />
       <path d="M0 31h160M4 35h12m5-2h14m11 4h9m21-4h16m34 4h9m3-3h19" stroke="#37547a" />
       <path d="M102 32h18m-12 2h6m-11 2h9m-3 2h7" stroke="#f29566" />
@@ -215,7 +233,10 @@ export default function PanoramaBuilder({ appName, playlistName, onClose }: {
                     </div>
                   ))}
                 </div>
-                {options.clock && <p className="text-xs text-ink-dim">The clock appears on the leftmost panel.</p>}
+                <p className="text-xs leading-relaxed text-ink-dim">
+                  {options.clock && "The clock appears on the leftmost panel. "}
+                  Seasons follow the hub’s local date and hemisphere. {options.weather && "Storm forecasts add rain and lightning."}
+                </p>
               </>
             ) : (
               <div>

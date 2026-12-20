@@ -111,3 +111,19 @@ city scenes and all three Household pages. Compare [Skyline](../tests/golden/cit
 the actual skyline. City animation is disabled on paper. The theme selector
 was reviewed at phone and desktop widths. Physical colour accuracy and
 cross-device frame skew still need hardware verification.
+
+## Five scenes and status artwork
+
+Reviewed the 49 apps side by side on both LED sizes, landscape paper,
+landscape colour and portrait colour. The suite now has 1,042 reference
+images. The [London](../tests/golden/city_london_800x480.png) and
+[Tokyo](../tests/golden/city_tokyo_800x480.png) scenes include motion on
+RGB displays and still compositions on paper. The compact clock leaves room
+for both stale and simulated badges. Panorama tests compare the crops with
+the complete scene for two, three and four panels.
+
+The [Wake-on-LAN page](../tests/golden/wake_ready_240x536.png) separates
+packet readiness from power status. [Uptime](../tests/golden/uptime_actions_800x480_colour.png)
+now distinguishes current success, failure and an unknown or expired result
+with text and a status symbol. The visual review covered all 27 city, 14 Wake
+and 36 Uptime references.

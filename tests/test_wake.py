@@ -118,3 +118,43 @@ def test_golden(
     canvas = Canvas(width, height)
     app.render(canvas, RenderContext(NOW, width, height, 100, lambda: None, profile=profile))
     assert_golden(canvas.image, f"wake_{'sim' if demo else 'ready'}_{width}x{height}", tmp_path)
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_wake_setup_or_send_failure(tmp_path: Path, failed: bool) -> None:
+    app = WakeApp(WakeConfig(name="Studio PC", source="local", mac=MAC if failed else ""))
+    if failed:
+        with (
+            patch("pixelhub.apps.wake._broadcast", side_effect=OSError("private")),
+            pytest.raises(ActionError),
+        ):
+            act(app)
+        assert app.state()["send_failed"] is True
+    assert app.state()["online"] is None
+    for width, height, profile in [
+        (240, 536, RenderProfile.COLOUR),
+        (128, 64, RenderProfile.MATRIX),
+    ]:
+        canvas = Canvas(width, height)
+        app.render(canvas, RenderContext(NOW, width, height, 100, lambda: None, profile=profile))
+        assert_golden(
+            canvas.image, f"wake_{'failed' if failed else 'setup'}_{width}x{height}", tmp_path
+        )
+
+
+def test_failed_send_clears_on_retry_and_keeps_power_unknown() -> None:
+    app = WakeApp(WakeConfig(source="local", mac=MAC))
+    with (
+        patch("pixelhub.apps.wake._broadcast", side_effect=[OSError("private"), None]),
+        patch("pixelhub.apps.wake.time") as clock,
+    ):
+        clock.monotonic.return_value = 1
+        with pytest.raises(ActionError):
+            act(app)
+        assert app.state()["send_failed"]
+        assert "private" not in str(app.state())
+        clock.monotonic.return_value = 12
+        act(app)
+    assert not app.state()["send_failed"]
+    assert app.state()["last_request"] == NOW.isoformat()
+    assert app.state()["online"] is None

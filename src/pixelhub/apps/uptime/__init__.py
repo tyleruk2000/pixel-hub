@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -10,14 +11,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pixelhub.providers.uptime import Check, GitHubActions, ServiceCheck
 from pixelhub.sdk import (
+    RGB,
     Align,
     AppCategory,
     AppContext,
     AppManifest,
     AppPlugin,
     Canvas,
+    DataState,
     DataSubscription,
     Freshness,
+    Rect,
     RenderContext,
     RenderProfile,
     UpdateContext,
@@ -27,7 +31,7 @@ from pixelhub.sdk import (
     frame_layout,
     load_font,
 )
-from pixelhub.sdk.hires import Metrics, cap, draw_fitted, draw_text, fit_size, style_for
+from pixelhub.sdk.hires import Metrics, Style, cap, draw_fitted, draw_text, fit_size, style_for
 from pixelhub.sdk.page import (
     apply_burn_in_shift,
     clock_text,
@@ -37,7 +41,10 @@ from pixelhub.sdk.page import (
     next_minute,
 )
 from pixelhub.sdk.screen import ALERT, CAUTION, GOOD, LABEL, fit_text, largest_font
+from pixelhub.sdk.vector import Pen
 
+_ICON_WIDTH = 120
+_ICON_TEXT_LIMIT = 9
 _NAMES = {"http": "HTTP", "tcp": "TCP", "kuma": "Uptime Kuma", "actions": "GitHub Actions"}
 _TONE = {"Up": GOOD, "Passed": GOOD, "Down": ALERT, "Failed": ALERT, "Timed out": ALERT}
 
@@ -90,6 +97,63 @@ def _detail(check: Check, ctx: RenderContext) -> str:
         return f"#{check.run_number}   {time}"
     text = f"{check.latency_ms:.0f} ms" if check.latency_ms is not None else "--"
     return f"HTTP {check.code}   {text}" if check.code else text
+
+
+def _reading(check: Check, data: Freshness) -> tuple[str, RGB]:
+    status = "UNKNOWN" if check.status == "--" else check.status.upper()
+    if data.state == DataState.STALE or data.error:
+        return ("LAST " + status if check.status in _TONE else status), CAUTION
+    return status, _TONE.get(check.status, CAUTION)
+
+
+def _signal(canvas: Canvas, style: Style, area: Rect, tone: RGB) -> None:
+    """A single check result, with a separate waiting mark for uncertain readings."""
+    x, y = area.x + area.width // 2, area.y + area.height // 2
+    r = min(area.height, area.width) * 0.34
+    ink = style.signal(tone)
+    with Pen(canvas, style, area) as pen:
+        # Registration marks frame the result. No gauge or inferred history.
+        for direction in range(0, 360, 45):
+            angle = math.radians(direction)
+            a, b = math.cos(angle) * r, math.sin(angle) * r
+            pen.line(
+                [(x + a * 1.12, y + b * 1.12), (x + a * 1.24, y + b * 1.24)],
+                style.muted,
+                max(1.5, r * 0.025),
+            )
+        pen.circle(x, y, r, outline=ink, width=max(2, r * 0.07))
+        pen.circle(x, y, r * 0.80, fill=style.panel, outline=style.border, width=max(1, r * 0.015))
+        if tone == GOOD:
+            pen.line(
+                [(x - r * 0.46, y), (x - r * 0.12, y + r * 0.32), (x + r * 0.46, y - r * 0.32)],
+                ink,
+                r * 0.13,
+            )
+        elif tone == ALERT:
+            for sign in (-1, 1):
+                pen.line(
+                    [(x - r * 0.36, y - sign * r * 0.36), (x + r * 0.36, y + sign * r * 0.36)],
+                    ink,
+                    r * 0.13,
+                )
+        else:
+            for i in (-1, 0, 1):
+                pen.dot(x + i * r * 0.35, y, r * 0.09, ink)
+
+
+def _matrix_signal(canvas: Canvas, area: Rect, tone: RGB) -> None:
+    x, y = area.x + area.width // 2, area.y + area.height // 2
+    canvas.rect(x - 11, y - 11, 23, 23, tone)
+    if tone == GOOD:
+        for i in range(13):
+            canvas.vline(x - 6 + i, y + 2 - abs(i - 4), 3, tone)
+    elif tone == ALERT:
+        for i in range(-5, 6):
+            canvas.vline(x + i, y + i - 1, 3, tone)
+            canvas.vline(x + i, y - i - 1, 3, tone)
+    else:
+        for i in (-5, 0, 5):
+            canvas.rect(x + i - 1, y - 1, 3, 3, tone, filled=True)
 
 
 class UptimeApp(AppPlugin[UptimeConfig]):
@@ -187,7 +251,7 @@ class UptimeApp(AppPlugin[UptimeConfig]):
         hint = "Open app settings" if self.config.view == "actions" else "Open Credentials"
         if self.config.view == "kuma" and not self.config.monitor:
             setup, hint = "Set monitor", "Open app settings"
-        tone = _TONE.get(value.status, CAUTION)
+        status, tone = _reading(value, data)
         if ctx.profile is RenderProfile.MATRIX:
             body = draw_frame(
                 canvas,
@@ -211,9 +275,11 @@ class UptimeApp(AppPlugin[UptimeConfig]):
                     if compact
                     else ("10x20", "7x13B", "6x10", "4x6")
                 )
-                status = value.status.upper()
+                if not compact and body.width >= _ICON_WIDTH and len(status) <= _ICON_TEXT_LIMIT:
+                    icon, body = body.columns([29, 0], gap=2)
+                    _matrix_signal(canvas, icon, tone)
                 font = largest_font(status, body.width, sizes)
-                cx = canvas.width // 2
+                cx = body.x + body.width // 2
                 y = body.y + (body.height - font.line_height - 8) // 2
                 canvas.text(cx, y, status, font, tone, align=Align.CENTER)
                 small = load_font("4x6")
@@ -237,6 +303,7 @@ class UptimeApp(AppPlugin[UptimeConfig]):
             footer="Last check",
             data=data,
             updated=snap.fetched_at if snap else None,
+            status=tone,
         )
         if value.setup:
             draw_page_notice(canvas, style, body, setup, [hint])
@@ -244,10 +311,19 @@ class UptimeApp(AppPlugin[UptimeConfig]):
             draw_page_data_notice(canvas, style, body, data)
         else:
             metrics = Metrics.of(canvas.width, canvas.height)
-            cx = canvas.width // 2
+            if metrics.tall:
+                icon, body = body.rows(2)
+            else:
+                icon, body = body.columns([body.width * 2 // 5, 0], gap=metrics.gap)
+            _signal(canvas, style, icon, tone)
+            cx = body.x + body.width // 2
             middle = body.y + body.height // 2
-            status = value.status.upper()
-            size = fit_size(status, body.width, max_size=body.height // 2, weight="semibold")
+            size = fit_size(
+                status,
+                body.width,
+                max_size=min(body.height // 2, metrics.em * 6),
+                weight="semibold",
+            )
             y = middle + cap(size) // 2 - metrics.em
             draw_text(
                 canvas,
