@@ -9,11 +9,12 @@ import { useScreens } from "../hooks/useScreens";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { assignmentLabel, sameAssignment } from "../lib/devices";
 import { decodeFrame, IDENTITY_LUT } from "../lib/frame";
+import { scenes } from "../lib/city";
+import { ScenePreview } from "./ScenePicker";
 import { Button, Field, Loading, Notice, Panel, Select, Toggle } from "./ui";
 
 type CityPanel = DisplayTarget & { readonly assignment: Assignment };
 type Options = Omit<Panorama, "panels">;
-const scenes = { skyline: "Skyline", harbour: "Harbour", summit: "Summit", london: "London", tokyo: "Tokyo" } satisfies Record<Options["scene"], string>;
 const switches = { clock: "Clock", weather: "Weather", aircraft: "Aircraft" };
 
 function eligible(target: DisplayTarget): target is CityPanel {
@@ -26,57 +27,6 @@ function eligible(target: DisplayTarget): target is CityPanel {
 function size(target: DisplayTarget) {
   const { logical_width, logical_height, render_profile } = target.effective;
   return `${logical_width}×${logical_height} · ${render_profile}`;
-}
-
-/** An illustration of the join lines, independent of the clock, location and providers. */
-function SceneSketch({ scene, count }: { readonly scene: Options["scene"]; readonly count: number }) {
-  const height = [8, 5, 13, 7, 11, 16, 9, 12, 5, 8, 11, 6, 8, 11, 7, 15, 11, 5, 12, 9];
-  return (
-    <svg viewBox="0 0 160 40" className="w-full" role="img" aria-label={`${scenes[scene]} illustration across ${count} displays`} shapeRendering="crispEdges">
-      <rect width="160" height="40" fill="#172643" />
-      <path d="M0 10H160V30H0Z" fill="#534263" />
-      <path d="M0 17H160V30H0Z" fill="#b46067" />
-      <path d="M0 22H160V30H0Z" fill="#f29365" />
-      <circle cx="110" cy="17" r="7" fill="#ffda83" />
-      <path d="M4 7h13V6h4v1h7v1H4zm51 4h9v-1h5v1h7v1H55zm71-7h9v-1h6v1h7v1h-22z" fill="#ac7887" />
-      <path d="M0 21 12 16 27 21 43 11 60 23 82 16 95 22 127 12 141 18 160 14V32H0Z" fill="#463758" />
-      {scene === "summit" ? <>
-        <path d="M0 22 19 12 29 18 48 4 69 25 87 14 106 26 135 10 160 26V31H0Z" fill="#1f2844" />
-        <path d="M34 15 48 4 59 15 49 10 46 13 45 10ZM123 17 135 10 146 17 136 14 133 16 132 14Z" fill="#ffcb9c" />
-        <path d="M0 22 38 26 45 21 75 29 113 28 147 20 160 23V32H0Z" fill="#101b32" />
-      </> : height.map((h, i) => {
-        const y = 30 - (scene === "harbour" || scene === "london" ? Math.ceil(h / 2) : h);
-        return <g key={i} transform={`translate(${i * 8} ${y})`}>
-          <rect width="8" height={30 - y} fill={i % 2 ? "#141d33" : "#0c152b"} />
-          <path d="M1 2h2v1H1zm4 0h2v1H5zM1 5h2v1H1z" fill="#fcb265" />
-          {y < 21 && <path d="M5 8h2v1H5zM1 8h2v1H1z" fill="#fcb265" />}
-        </g>;
-      })}
-      {scene === "london" && <>
-        <circle cx="99" cy="18" r="10" fill="none" stroke="#ffcb9c" />
-        <path d="M89 18h20M99 8v20M92 11l14 14m0-14L92 25M94 30l5-12 5 12" stroke="#e7a176" fill="none" />
-        <path d="M19 30V18h22v-7l4-9 4 9v19" fill="#161b32" />
-        <path d="M19 19h30M21 22h18m-18 3h18M41 11h8" stroke="#f5ae67" />
-        <circle cx="45" cy="15" r="3" fill="#ffdfa9" />
-        <path d="M45 13v2h2" stroke="#161b32" fill="none" />
-        <path d="M0 29h160" stroke="#387476" />
-        <path d="M63 24h10v5H63z" fill="#f43849" />
-        <path d="M64 25h8m-8 2h8" stroke="#ffdfa9" />
-      </>}
-      {scene === "tokyo" && <>
-        <path d="M39 29l8-16 2-11 2 11 8 16-10-6z" fill="#fc5638" />
-        <path d="M46 11h6m-8 6h10M41 23h16" stroke="#ffdfa9" />
-        <path d="M14 17v8m17-8v5m36-8v9m42-6v9m26-12v11" stroke="#ff388b" strokeWidth="3" />
-        <path d="M3 23h6m12-6h6m45 4h8m38-6h7m16 8h9M0 28h160" stroke="#3ce7fc" />
-        <path d="M65 25h22l4 2H65z" fill="#ffdfa9" />
-      </>}
-      <rect y="30" width="160" height="10" fill="#122039" />
-      <path d="M0 31h160M4 35h12m5-2h14m11 4h9m21-4h16m34 4h9m3-3h19" stroke="#37547a" />
-      <path d="M102 32h18m-12 2h6m-11 2h9m-3 2h7" stroke="#f29566" />
-      {scene === "harbour" && <path d="M61 32h21l-3 2H64zm10-17v15H62zm2 5 6 10h-6z" fill="#ffdfa9" />}
-      {Array.from({ length: count - 1 }, (_, i) => <rect key={i} x={160 * (i + 1) / count - .5} width="1" height="40" fill="#060708" />)}
-    </svg>
-  );
 }
 
 function LivePanel({ target }: { readonly target: CityPanel }) {
@@ -174,7 +124,7 @@ export default function PanoramaBuilder({ appName, playlistName, onClose }: {
               }}>
                 {panels.map((target) => <LivePanel key={target.id} target={target} />)}
               </div>
-            ) : <SceneSketch scene={options.scene} count={count} />}
+            ) : <ScenePreview scene={options.scene} count={count} />}
             {step === "edit" && (
               <>
                 <p className="text-sm text-ink-dim">Choose two to four RGB displays with the same size and render profile. Virtual displays work too.</p>

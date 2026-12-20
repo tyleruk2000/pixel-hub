@@ -29,7 +29,7 @@ Windows, an app list and the current hardware status.
 - [Layout marketplace](marketplace.md) covers online collections, offline sharing and private copies.
 - [Gaming, PC telemetry and Media centre](entertainment.md) covers Steam, host metrics, Plex, Jellyfin and push data.
 - [Household](household.md) covers shopping, bins and budget tracking.
-- [Living city](living-city.md) explains the five scenes, panoramic displays and themes.
+- [Living city](living-city.md) explains all 15 scenes, panoramic displays and themes.
 - [Weather radar, marine radar and live sports](radars-sports.md) covers live data and local sources.
 
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.

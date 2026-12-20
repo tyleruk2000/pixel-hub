@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AppInfo, DisplayTarget } from "../api/types";
 import { Attribution, DataLine } from "../components/DataStatus";
 import { AppGlyph } from "../components/icons";
-import { Loading, Notice, PageHeader, StatusTag, TextInput, Toggle } from "../components/ui";
+import { Loading, Notice, PageHeader, Select, StatusTag, TextInput, Toggle } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useLinkHandler } from "../hooks/useLocation";
 import { useResource } from "../hooks/useResource";
@@ -53,18 +53,26 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
       {resource.error && !apps && <Notice tone="error">{resource.error.message}</Notice>}
       {apps && (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-3">
+          <div className="mb-5 flex flex-wrap items-center gap-2 sm:mb-3 sm:gap-3">
             <div className="w-full sm:max-w-sm">
               <TextInput type="search" aria-label="Find an app" placeholder="Find an app by name or description" value={query}
                 onChange={(event) => { setQuery(event.target.value); }} />
             </div>
+            <div className="min-w-0 flex-1 sm:hidden">
+              <Select aria-label="Filter by category" value={filter} onChange={(event) => { setFilter(event.target.value as CategoryFilter); }}>
+                <option value="all">All categories ({apps.length})</option>
+                {counts.map(({ category, count }) => (
+                  <option key={category.id} value={category.id}>{category.label} ({count})</option>
+                ))}
+              </Select>
+            </div>
             {(query || filter !== "all") && (
-              <button type="button" className="min-h-9 text-sm text-amber hover:underline" onClick={() => { setQuery(""); setFilter("all"); }}>
+              <button type="button" className="min-h-10 text-sm text-amber hover:underline" onClick={() => { setQuery(""); setFilter("all"); }}>
                 Clear filters
               </button>
             )}
           </div>
-          <div role="group" aria-label="Filter by category" className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div role="group" aria-label="Filter by category" className="mb-5 hidden flex-wrap gap-1.5 sm:flex">
             <FilterChip active={filter === "all"} onClick={() => { setFilter("all"); }} label="All" count={apps.length} />
             {counts.map(({ category, count }) => (
               <FilterChip
@@ -115,7 +123,7 @@ function FilterChip({ active, onClick, label, count }: { readonly active: boolea
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`inline-flex h-10 shrink-0 sm:h-9 items-center gap-2 rounded-xs border px-3 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors ${
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xs border px-2.5 font-mono text-[10.5px] uppercase tracking-widest transition-colors ${
         active ? "border-amber-dim bg-panel-700 text-amber" : "border-hairline bg-panel-800 text-ink-dim hover:border-hairline-strong hover:text-ink"
       }`}
     >

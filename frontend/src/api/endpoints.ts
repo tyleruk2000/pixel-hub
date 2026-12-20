@@ -1,5 +1,6 @@
 /** One typed function per API endpoint. */
 
+import type { CityScene } from "../lib/city";
 import type { BrowserScreen } from "../dashboard/model";
 import { ApiClient } from "./client";
 import type { PreviewRequest, WeekPreview } from "./schedule";
@@ -49,7 +50,7 @@ import type {
 
 export interface Panorama {
   readonly panels: readonly { readonly id: string; readonly expected_assignment: Assignment }[];
-  readonly scene: "skyline" | "harbour" | "summit" | "london" | "tokyo";
+  readonly scene: CityScene;
   readonly clock: boolean;
   readonly weather: boolean;
   readonly aircraft: boolean;

@@ -10,6 +10,10 @@
 
 ### Added
 
+- Ten original Living city scenes, including three cyberpunk streets and skylines, three mountain landscapes, two desert journeys, a lighthouse and an observatory.
+- A visual scene gallery for shared and per-display settings and rendered previews in the panorama builder.
+- Direct navigation between Settings sections, compact phone filters for apps and devices, and clearer selected-screen actions.
+
 - A dated weekly preview, shared schedule presets and optional first-run morning and evening rules.
 - Installable mobile controls for the selected display. Management still needs a connection to the hub.
 - An opt-in online layout catalogue alongside the offline gallery and private file exchange.

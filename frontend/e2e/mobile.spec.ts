@@ -69,6 +69,8 @@ test("quick controls respect the selected screen, brightness support and saved w
     await page.goto("/?screen=" + desk);
     await expect(quick.getByRole("link", { name: /Edit weekly schedule/ })).toBeVisible();
     await expect(quick.getByLabel("Display content")).toHaveCount(0);
+    // The weekly preview is debounced. Verify the response before removing its target.
+    await expect(page.locator("#overview-schedule")).toContainText("Between rules");
     await expect(live).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     expect(consoleErrors).toEqual([]);

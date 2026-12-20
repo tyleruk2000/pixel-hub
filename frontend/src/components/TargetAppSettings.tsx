@@ -105,7 +105,7 @@ function ConfigForm({ target, app, saved, message, setMessage, onSaved }: {
       <p className="font-mono text-xs text-amber">{saved.inherited ? "Using shared settings" : `Custom settings for ${target.name}`}</p>
       <p className="text-xs text-ink-faint">{saved.inherited ? "Changes below create a separate configuration for this display when you save." : "These values stay independent of the main display’s defaults. Use shared settings to remove this custom configuration."}</p>
       {app.id === "feed" && <NewsFeedPicker values={values} onChange={change} disabled={busy} />}
-      {specs.length > 0 ? <SchemaForm idPrefix={`target-${target.id}-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={busy} /> : <p className="text-sm text-ink-faint">This app has no configurable settings.</p>}
+      {specs.length > 0 ? <SchemaForm appId={app.id} idPrefix={`target-${target.id}-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={busy} /> : <p className="text-sm text-ink-faint">This app has no configurable settings.</p>}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" busy={busy} disabled={!saved.inherited && !dirty}>Save for this display</Button>

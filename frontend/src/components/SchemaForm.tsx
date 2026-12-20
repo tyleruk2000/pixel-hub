@@ -1,11 +1,13 @@
 import { useMemo } from "react";
 import { activeField, swatchHex, type FieldSpec, type FormValue, type FormValues } from "../lib/schemaForm";
 import { timeZones } from "../lib/timezones";
+import { ScenePicker } from "./ScenePicker";
 import { inputClass } from "./styles";
 import { Field, Select, TextInput, Toggle } from "./ui";
 
 interface SchemaFormProps {
   readonly idPrefix: string;
+  readonly appId: string;
   readonly specs: readonly FieldSpec[];
   readonly values: FormValues;
   readonly errors: Readonly<Record<string, string>>;
@@ -25,14 +27,16 @@ function hintFor(spec: FieldSpec): string | undefined {
 }
 
 /** Inputs generated from an app's config schema; validation messages show per field. */
-export function SchemaForm({ idPrefix, specs, values, errors, onChange, disabled = false }: SchemaFormProps) {
+export function SchemaForm({ idPrefix, appId, specs, values, errors, onChange, disabled = false }: SchemaFormProps) {
   const zones = useMemo(() => timeZones(), []);
   // Switches read best as one column of toggles after the inputs.
   const active = specs.filter((spec) => activeField(spec, values));
-  const inputs = active.filter((spec) => spec.kind !== "boolean");
+  const scene = appId === "living_city" ? active.find(spec => spec.name === "scene") : undefined;
+  const inputs = active.filter((spec) => spec.kind !== "boolean" && spec !== scene);
   const switches = active.filter((spec) => spec.kind === "boolean");
   return (
     <div className="flex flex-col gap-5">
+      {scene && <ScenePicker value={values.scene} disabled={disabled} error={errors.scene} onChange={onChange} />}
       {inputs.length > 0 && <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">{inputs.map(renderField)}</div>}
       {switches.length > 0 && <div className="grid gap-x-5 border-t border-hairline sm:grid-cols-2">{switches.map(renderField)}</div>}
     </div>

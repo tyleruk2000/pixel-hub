@@ -8,7 +8,7 @@ import { inputClass } from "./styles";
 type Variant = "primary" | "default" | "danger" | "ghost";
 
 const variants: Record<Variant, string> = {
-  primary: "border-amber-dim bg-panel-800 text-amber hover:border-amber hover:bg-panel-700",
+  primary: "border-amber bg-amber font-semibold text-panel-950 hover:brightness-110 disabled:bg-panel-800 disabled:text-amber",
   default: "border-hairline bg-panel-800 text-ink-dim hover:border-hairline-strong hover:text-ink",
   danger: "border-red/40 bg-panel-800 text-red hover:border-red",
   ghost: "border-transparent text-ink-dim hover:text-ink",
@@ -21,13 +21,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({ variant = "default", busy = false, size = "md", className = "", children, disabled, ...rest }: ButtonProps) {
-  const height = size === "sm" ? "h-8 px-2.5 text-[10.5px]" : "h-10 px-4 text-[11px]";
+  const height = size === "sm" ? "min-h-9 px-2.5 py-1 text-[11px]" : "min-h-10 px-3.5 py-2 text-[11.5px]";
   return (
     <button
       type="button"
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xs border font-mono uppercase tracking-[0.14em] transition-colors select-none disabled:cursor-not-allowed disabled:opacity-40 ${height} ${variants[variant]} ${className}`}
+      className={`inline-flex max-w-full items-center justify-center gap-2 rounded-xs border font-mono uppercase tracking-[0.09em] transition-colors select-none disabled:cursor-not-allowed disabled:opacity-40 ${height} ${variants[variant]} ${className}`}
       {...rest}
     >
       {busy && <span aria-hidden="true" className="size-1.5 animate-pulse bg-current" />}
@@ -55,8 +55,8 @@ export function Panel({
   const headingId = id ? `${id}-title` : undefined;
   return (
     <section id={id} aria-labelledby={headingId} className={`surface flex min-w-0 flex-col rounded-sm ${className}`}>
-      <header className="flex min-h-10 items-center justify-between gap-3 border-b border-hairline px-4 py-2">
-        <h2 id={headingId} className="label-engraved text-ink-dim">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-t-sm border-b border-hairline bg-panel-850 px-4 py-2">
+        <h2 id={headingId} className="label-engraved font-medium text-ink-dim">
           {title}
         </h2>
         {aside && <div className="flex min-w-0 items-center gap-2">{aside}</div>}
@@ -71,7 +71,7 @@ export function PageHeader({ title, kicker, children }: { readonly title: string
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
       <div className="min-w-0">
         <p className="label-engraved text-amber-dim [overflow-wrap:anywhere]">{kicker}</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">{title}</h1>
+        <h1 className="mt-2 text-[1.65rem] leading-tight font-semibold tracking-tight sm:text-3xl text-ink [overflow-wrap:anywhere]">{title}</h1>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

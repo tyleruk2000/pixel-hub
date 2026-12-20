@@ -1,7 +1,8 @@
 # Living city
 
 Select a screen and open **Applications → Living city**. Choose a **Scene**
-and turn on **Clock** to add a digital time in the upper left. Save the app
+from the menu or open **Browse scenes** to compare all 15 illustrations.
+Turn on **Clock** to add a digital time in the upper left. Save the app
 settings and choose **Show now**, or add it to a rotation.
 
 | Scene | What to watch for |
@@ -11,18 +12,36 @@ settings and choose **Show now**, or add it to a rotation.
 | Summit | A lakeside town among the firs |
 | London | A red double-decker, a turning observation wheel and a clock tower that tells hub time |
 | Tokyo | An express train passing neon signs and a lattice tower beneath a snow-capped peak |
+| Neon Alley | Follow a red umbrella past neon shop signs reflected in wet pavement |
+| Skyport | A freighter drifts between towers in front of a ringed planet |
+| Pulse Highway | Race down a neon road towards a striped sun |
+| Alpenglow | Eagles glide above a winding river and a snow-capped ridge |
+| Aurora Lake | Two curtains of light ripple above pines and their reflections |
+| Glacier Falls | Water breaks over two forested terraces into a turquoise pool |
+| Ember Canyon | Hot air balloons drift above sandstone mesas and a river |
+| Dune Sea | A camel caravan crosses the dune crests towards the palms |
+| Stormwatch | A rotating lighthouse beam sweeps over the sea |
+| Star Station | A telescope pivots above a winding mountain road |
 
-Choosing London or Tokyo changes the illustration. The hub keeps its own
+Gallery previews use fixed lighting, with no weather or traffic. Selecting a
+thumbnail updates your draft. Save to apply it. To put a different scene on
+one display, select it at the top before opening the app and use **Save for
+this display**. The saved preview and unsaved illustration can differ.
+
+The ringed planet, neon sun, aurora, waterfall, satellite, wet street and
+other illustrated subjects are scenery, independent of live observations.
+For example, Aurora Lake keeps its lights by day. For an aurora forecast
+use the Space app. Choosing London or Tokyo changes the illustration. The hub keeps its own
 location and time zone for every scene, including both clocks in London.
 
 The buildings and landscape are original illustrations. The configured
 location seeds the skyline and sets the solar elevation. The sky changes
-from night through twilight to day, and the lit portion of the moon follows
+from night through twilight to day, and where the lunar disc appears its lit portion follows
 the lunar phase. Positions are decorative. Without coordinates, daytime
 runs from 07:00 to 18:00 local time and the app makes no weather or flight
 requests.
 
-Trees show spring blossom, summer foliage, autumn colours and bare winter
+Trees along the five original waterfronts show spring blossom, summer foliage, autumn colours and bare winter
 branches. They change on 1 March, June, September and December by the hub's
 local calendar. South of the equator the seasons shift by six months. At
 the equator or without coordinates the northern calendar applies. In clear

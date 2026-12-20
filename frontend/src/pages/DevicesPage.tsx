@@ -16,6 +16,15 @@ import { formatAge } from "../lib/format";
 
 const PanoramaBuilder = lazy(() => import("../components/PanoramaBuilder"));
 
+type DisplayFilter = DisplayTarget["kind"] | "all" | "browser";
+const displayTypes = [
+  { value: "all", label: "All displays" },
+  { value: "main", label: "Main output" },
+  { value: "device", label: "Physical displays" },
+  { value: "virtual", label: "Virtual displays" },
+  { value: "browser", label: "Browser screens" },
+] as const;
+
 export function DevicesPage() {
   const { api } = useApi();
   const { targets, browsers } = useScreens();
@@ -23,13 +32,22 @@ export function DevicesPage() {
   const apps = useResource<AppInfo[]>(() => api.apps(), "apps");
   const automation = useResource<Automation>(() => api.automation(), "automation");
   const [panorama, setPanorama] = useState(false);
-  const [kind, setKind] = useState<DisplayTarget["kind"] | "all" | "browser">("all");
+  const [kind, setKind] = useState<DisplayFilter>("all");
   const [query, setQuery] = useState("");
   const all = targets.resource.data ?? [];
   const screens = browsers.resource.data ?? [];
-  const browserMatches = screens.filter((screen) => `${screen.name} ${screen.group} ${screen.dashboard_name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const needle = query.trim().toLowerCase();
+  const filters = displayTypes.map(({ value, label }) => ({
+    value,
+    label,
+    count: value === "all" ? all.length + screens.length : value === "browser" ? screens.length : all.filter((target) => target.kind === value).length,
+  }));
+  const changeKind = (value: DisplayFilter) => {
+    if (value === "all" || value === "browser" || confirmDiscard()) setKind(value);
+  };
+  const browserMatches = screens.filter((screen) => `${screen.name} ${screen.group} ${screen.dashboard_name}`.toLowerCase().includes(needle));
   const visible = all.filter((target) => (kind === "all" || target.kind === kind)
-    && `${target.name} ${target.group} ${target.model}`.toLowerCase().includes(query.trim().toLowerCase()));
+    && `${target.name} ${target.group} ${target.model}`.toLowerCase().includes(needle));
 
   useEffect(() => {
     document.title = "Devices · PixelHub";
@@ -41,43 +59,63 @@ export function DevicesPage() {
   return (
     <>
       <PageHeader kicker="Output" title="Devices">
-        <Button size="sm" aria-expanded={panorama} disabled={panorama} onClick={() => { setPanorama(true); }}>Build panorama</Button>
-        <a href="#add-browser" onClick={() => { setKind("all"); setQuery(""); }} className="text-sm text-amber hover:underline">Add browser screen</a>
-        <a
-          id="add-virtual-trigger"
-          href="#add-virtual"
-          onClick={(event) => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            if (window.location.hash !== "#add-virtual") window.history.pushState(null, "", "#add-virtual");
-            focusVirtualSetup();
-          }}
-          className="inline-flex h-10 items-center rounded-xs border border-amber-dim bg-amber/10 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-amber hover:border-amber hover:bg-amber/15"
-        >
-          Add virtual display
-        </a>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:inline-flex [&>*]:min-h-10 [&>*]:items-center [&>*]:justify-center [&>*]:rounded-xs [&>*]:border [&>*]:px-2 [&>*]:text-center [&>*]:text-sm">
+          <a href="#pair-display" className="border-amber-dim bg-amber/10 text-amber hover:border-amber hover:bg-amber/15">
+            Pair physical display
+          </a>
+          <a
+            id="add-virtual-trigger"
+            href="#add-virtual"
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              if (window.location.hash !== "#add-virtual") window.history.pushState(null, "", "#add-virtual");
+              focusVirtualSetup();
+            }}
+            className="border-hairline bg-panel-800 text-ink hover:border-hairline-strong"
+          >
+            Add virtual display
+          </a>
+          <a href="#add-browser" onClick={() => { setKind("all"); setQuery(""); }} className="border-hairline bg-panel-800 text-ink hover:border-hairline-strong">
+            Add browser screen
+          </a>
+          <button type="button" className="border-hairline bg-panel-800 text-ink hover:border-hairline-strong disabled:opacity-50"
+            aria-expanded={panorama} disabled={panorama} onClick={() => { setPanorama(true); }}>
+            Build panorama
+          </button>
+        </div>
       </PageHeader>
-      <p className="mb-4 max-w-3xl text-sm leading-relaxed text-ink-dim">
-        Physical and virtual displays can follow the <a href="/automation?screen=main" className="text-amber hover:underline">main schedule</a> or run their own apps, playlists and weekly rules. Browser screens open a dashboard page.
-        <a href="/displays" className="ml-1 text-amber hover:underline">Main output settings</a> control the shared matrix.
-      </p>
+      <div className="-mt-3 mb-3 flex flex-wrap items-center gap-x-5 text-sm sm:-mt-2">
+        <span className="label-engraved hidden sm:inline">Shared defaults</span>
+        <a href="/automation?screen=main" className="inline-flex min-h-10 items-center text-amber hover:underline">Main schedule</a>
+        <a href="/displays" className="inline-flex min-h-10 items-center text-amber hover:underline">Main output settings</a>
+      </div>
       {panorama && (
         <Suspense fallback={<Loading label="Opening panorama builder" />}>
           <PanoramaBuilder appName={appName} playlistName={playlistName} onClose={() => { setPanorama(false); }} />
         </Suspense>
       )}
-      <div className="mb-5 flex flex-wrap items-end gap-4">
-        <div role="group" aria-label="Display types" className="flex flex-wrap gap-1">
-          {(["all", "main", "device", "virtual", "browser"] as const).map((value) => (
-            <PanelButton key={value} pressed={kind === value} onClick={() => { if (value === "all" || value === "browser" || confirmDiscard()) setKind(value); }}>
-              {{ all: "All displays", main: "Main output", device: "Physical displays", virtual: "Virtual displays", browser: "Browser screens" }[value]}
-              {" · "}{value === "all" ? all.length + screens.length : value === "browser" ? screens.length : all.filter((target) => target.kind === value).length}
+      <div className="mb-5 flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="w-full sm:max-w-sm">
+          <TextInput type="search" aria-label="Find a display" value={query} placeholder="Find by name, room or model" onChange={(event) => { setQuery(event.target.value); }} />
+        </div>
+        <div className="min-w-0 flex-1 sm:hidden">
+          <Select aria-label="Display types" value={kind} onChange={(event) => { changeKind(event.target.value as DisplayFilter); }}>
+            {filters.map(({ value, label, count }) => <option key={value} value={value}>{label} ({count})</option>)}
+          </Select>
+        </div>
+        {(query || kind !== "all") && (
+          <button type="button" className="min-h-10 text-sm text-amber hover:underline" onClick={() => { setKind("all"); setQuery(""); }}>
+            Clear filters
+          </button>
+        )}
+        <div role="group" aria-label="Display types" className="hidden w-full flex-wrap gap-1 sm:flex">
+          {filters.map(({ value, label, count }) => (
+            <PanelButton key={value} pressed={kind === value} onClick={() => { changeKind(value); }}>
+              {label} · {count}
             </PanelButton>
           ))}
         </div>
-        <Field label="Find a display" htmlFor="find-display">
-          <TextInput id="find-display" value={query} placeholder="Name, room or model" onChange={(event) => { setQuery(event.target.value); }} />
-        </Field>
       </div>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 lg:gap-5">
@@ -233,11 +271,11 @@ function TargetRow({
             </>
           )}
         </dl>
-        <div className="flex flex-wrap items-center gap-x-4 text-sm [&_a]:inline-flex [&_a]:min-h-9 [&_a]:items-center">
-          <a href={`/devices/${target.id}`} onClick={onLink} aria-label={`Manage ${target.name}`} className="text-amber hover:underline">Manage</a>
+        <div className="-mx-4 -mb-4 grid grid-cols-4 divide-x divide-hairline border-t border-hairline text-xs sm:text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:justify-center [&_a]:hover:bg-panel-800">
+          <a href={`/devices/${target.id}`} onClick={onLink} aria-label={`Manage ${target.name}`} className="bg-amber/5 font-medium text-amber">Manage</a>
           <a href={target.kind === "main" ? "/display/matrix" : emulatorPath(target.id)} target="_blank" rel="noreferrer" aria-label={`Preview ${target.name}`} className="text-ink-dim hover:text-ink">Preview ↗</a>
-          <a href={`/automation?screen=${target.id}`} onClick={onLink} className="text-ink-dim hover:text-ink">Schedule</a>
-          <a href={`/?screen=${target.id}`} onClick={onLink} className="text-ink-dim hover:text-ink">Overview</a>
+          <a href={`/automation?screen=${target.id}`} aria-label={`Schedule for ${target.name}`} onClick={onLink} className="text-ink-dim hover:text-ink">Schedule</a>
+          <a href={`/?screen=${target.id}`} aria-label={`Overview for ${target.name}`} onClick={onLink} className="text-ink-dim hover:text-ink">Overview</a>
         </div>
       </div>
     </li>
@@ -294,12 +332,12 @@ function PairPanel({
   };
 
   return (
-    <Panel title="Pair a physical display" aside={pending.length > 0 && <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-amber">{pending.length} waiting</span>}>
+    <Panel id="pair-display" className="scroll-mt-20" title="Pair a physical display" aside={pending.length > 0 && <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-amber">{pending.length} waiting</span>}>
       <form onSubmit={approve} noValidate className="flex flex-col gap-3">
         <Field
           label="Code on the display"
           htmlFor="pair-code"
-          hint="A new display shows a six-character code on its own screen. Type it here: picking a waiting display without its code cannot pair it."
+          hint="Enter the six-character code shown on your display."
         >
           <TextInput
             id="pair-code"
@@ -323,7 +361,7 @@ function PairPanel({
           </Field>
           <Field label="Replaces" htmlFor="pair-replace">
             <Select id="pair-replace" value={replace} onChange={(e) => { setReplace(e.target.value); }}>
-              <option value="">Nothing (new)</option>
+              <option value="">New display</option>
               {replaceable.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
           </Field>
@@ -409,7 +447,7 @@ function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget
   return (
     <Panel title="Add virtual display" id="add-virtual">
       <form onSubmit={add} noValidate className="flex flex-col gap-3">
-        <p className="text-sm leading-relaxed text-ink-dim">Choose a screen profile and give it a name, then create a virtual display. Its settings and live preview open next; no physical device is needed.</p>
+        <p className="text-sm leading-relaxed text-ink-dim">Preview apps and schedules in your browser without a physical display.</p>
         <Field label="Profile" htmlFor="virtual-profile" hint={chosen?.description}>
           <Select id="virtual-profile" value={profile} onChange={(e) => { setProfile(e.target.value); }}>
             {(profiles.resource.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}

@@ -42,21 +42,28 @@ export function DeviceDetailPage({ targetId }: { readonly targetId: string }) {
 
   return (
     <>
-      <a href="/devices" onClick={onLink} className="mb-3 inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint hover:text-ink">
-        All displays
+      <a href="/devices" onClick={onLink} className="-mt-2 mb-1 inline-flex min-h-10 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink">
+        <span aria-hidden="true">←</span> All displays
       </a>
       <PageHeader kicker={`${technologyLabel(data.technology)} · ${data.kind}`} title={data.name}>
         {data.kind === "device" && <DeviceLamp status={data.status} />}
-        <a href="/automation" onClick={onLink} className="text-sm text-amber hover:underline">Weekly schedule</a>
-        {data.kind !== "main" && <a href="#app-settings" className="text-sm text-amber hover:underline">App settings</a>}
-        <a
-          href={data.kind === "main" ? "/display/matrix" : emulatorPath(data.id)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-8 items-center rounded-xs border border-hairline bg-panel-800 px-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink"
-        >
-          Preview in browser ↗
-        </a>
+        <div className="flex flex-wrap gap-2 text-xs sm:text-sm [&_a]:inline-flex [&_a]:min-h-10 [&_a]:items-center [&_a]:justify-center [&_a]:rounded-xs [&_a]:border [&_a]:px-2 sm:[&_a]:px-3">
+          <a href={`/automation?screen=${data.id}`} onClick={onLink} aria-label="Weekly schedule" className="border-amber-dim bg-amber/10 text-amber hover:border-amber">
+            <span className="hidden sm:inline">Weekly&nbsp;</span>Schedule
+          </a>
+          {data.kind !== "main" && (
+            <a href="#app-settings" className="border-hairline bg-panel-800 text-ink hover:border-hairline-strong">App settings</a>
+          )}
+          <a
+            href={data.kind === "main" ? "/display/matrix" : emulatorPath(data.id)}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Preview in browser ↗"
+            className="border-hairline bg-panel-800 text-ink hover:border-hairline-strong"
+          >
+            Preview<span className="hidden sm:inline">&nbsp;in browser</span>&nbsp;↗
+          </a>
+        </div>
       </PageHeader>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
@@ -124,7 +131,7 @@ function MainSettings({ target, onSaved }: { readonly target: DisplayTarget; rea
         <p className="text-sm leading-relaxed text-ink-dim">
           The scheduler drives this display; the LED panel and every <code className="font-mono">/display/matrix</code> page show it. Size, rotation and brightness are in{" "}
           <a href="/displays" onClick={onLink} className="text-amber hover:underline">Displays</a>, what it shows in{" "}
-          <a href="/automation" onClick={onLink} className="text-amber hover:underline">Automation</a>.
+          <a href={`/automation?screen=${target.id}`} onClick={onLink} className="text-amber hover:underline">Automation</a>.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" htmlFor="main-name">
@@ -227,7 +234,7 @@ function SettingsForm({
 
         <div className="flex flex-col gap-2">
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">Content for this display</p>
-          <p className="text-xs text-ink-faint">These choices apply only to {target.name}. <a href="/automation" onClick={onLink} className="text-amber hover:underline">{assignment.kind === "weekly" ? "Edit weekly schedule" : "Set up a weekly schedule"}</a>.</p>
+          <p className="text-xs text-ink-faint">These choices apply only to {target.name}. <a href={`/automation?screen=${target.id}`} onClick={onLink} className="text-amber hover:underline">{assignment.kind === "weekly" ? "Edit weekly schedule" : "Set up a weekly schedule"}</a>.</p>
           <div role="group" aria-label="Shows" className="flex flex-wrap gap-1">
             <PanelButton pressed={assignment.kind === "main"} onClick={() => { setAssignment({ kind: "main" }); }}>Follow main schedule</PanelButton>
             <PanelButton pressed={assignment.kind === "app"} onClick={() => { setAssignment({ kind: "app", app: target.app ?? apps[0]?.id ?? "clock" }); }}>Single app</PanelButton>

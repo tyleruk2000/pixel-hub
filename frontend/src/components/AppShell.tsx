@@ -23,11 +23,11 @@ export function AppShell({ section, children }: { readonly section: Section; rea
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-panel-800 focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 border-b border-hairline bg-panel-900/95 backdrop-blur-none">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-panel-900">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 lg:px-6">
           <div className="max-sm:[&_span]:hidden"><Wordmark /></div>
           <ScreenPicker />
-          <a href="/devices" onClick={onLink} className="label-engraved shrink-0 rounded-xs border border-hairline px-3 py-2 text-ink-dim hover:border-hairline-strong hover:text-ink">
+          <a href="/devices" onClick={onLink} className="label-engraved shrink-0 rounded-xs border border-hairline-strong px-2.5 py-3 text-ink-dim hover:border-hairline-strong hover:text-ink">
             All screens
           </a>
         </div>
@@ -36,7 +36,7 @@ export function AppShell({ section, children }: { readonly section: Section; rea
       <div className="lg:flex lg:min-h-[calc(100vh-3.5rem)]">
         <div className="hidden w-56 shrink-0 border-r border-hairline bg-panel-900 lg:block">
         <nav aria-label="Sections" className="sticky top-14">
-          <ul className="flex flex-col gap-px py-4">
+          <ul className="flex flex-col gap-1 px-3 py-5">
             {NAV.map((item) => {
               const current = item.section === section;
               return (
@@ -45,12 +45,12 @@ export function AppShell({ section, children }: { readonly section: Section; rea
                     href={sectionPath(item.section)}
                     onClick={onLink}
                     aria-current={current ? "page" : undefined}
-                    className={`relative flex h-11 items-center gap-3 px-5 font-mono text-[11.5px] uppercase tracking-[0.14em] transition-colors ${
-                      current ? "bg-panel-800 text-amber" : "text-ink-dim hover:bg-panel-850 hover:text-ink"
+                    className={`relative flex h-11 items-center gap-3 rounded-sm px-4 text-sm font-medium transition-colors ${
+                      current ? "bg-amber/10 text-amber" : "text-ink-dim hover:bg-panel-850 hover:text-ink"
                     }`}
                   >
                     {current && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-0.5 bg-amber" />}
-                    <NavIcon section={item.section} className="size-[18px]" />
+                    <NavIcon section={item.section} className="size-5" />
                     {item.label}
                   </a>
                 </li>
@@ -78,11 +78,11 @@ export function AppShell({ section, children }: { readonly section: Section; rea
                   href={sectionPath(item.section)}
                   onClick={onLink}
                   aria-current={current ? "page" : undefined}
-                  className={`relative flex h-16 flex-col items-center justify-center gap-1 font-mono text-[9px] uppercase tracking-[0.06em] ${
-                    current ? "text-amber" : "text-ink-faint"
+                  className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-xs ${
+                    current ? "bg-amber/10 text-amber" : "text-ink-dim"
                   }`}
                 >
-                  {current && <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 bg-amber" />}
+                  {current && <span aria-hidden="true" className="absolute inset-x-2 top-0 h-0.5 bg-amber" />}
                   <NavIcon section={item.section} />
                   {item.short}
                 </a>

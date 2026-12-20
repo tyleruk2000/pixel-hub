@@ -12,21 +12,21 @@
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --color-panel-950: #060708;
-  --color-panel-900: #0b0d0e;
-  --color-panel-850: #101314;
-  --color-panel-800: #151a1b;
-  --color-panel-700: #1e2426;
+  --color-panel-950: #080a0c;
+  --color-panel-900: #101316;
+  --color-panel-850: #14191c;
+  --color-panel-800: #1b2125;
+  --color-panel-700: #252d31;
 
-  --color-hairline: #262d30;
-  --color-hairline-strong: #3a4448;
+  --color-hairline: #30383e;
+  --color-hairline-strong: #49555d;
 
-  --color-ink: #d9ddd5;
-  --color-ink-dim: #aab3ae;
-  --color-ink-faint: #8c9892;
+  --color-ink: #eef2ef;
+  --color-ink-dim: #c0c9c8;
+  --color-ink-faint: #9faeaf;
 
   --color-amber: #ffb000;
-  --color-amber-dim: #9e710d;
+  --color-amber-dim: #ce921e;
   --color-green: #5fd38a;
   --color-green-dim: #2d6b45;
   --color-red: #ff5b3a;
@@ -39,10 +39,10 @@
     "DejaVu Sans Mono", "Liberation Mono", monospace;
 
   --radius-*: initial;
-  --radius-xs: 1px;
-  --radius-sm: 2px;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
 
-  --tracking-label: 0.18em;
+  --tracking-label: 0.13em;
   --tracking-wordmark: 0.32em;
 }
 
@@ -63,13 +63,13 @@
   }
 
   :focus-visible {
-    outline: 1px solid var(--color-amber);
+    outline: 2px solid var(--color-amber);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--color-amber-dim);
-    color: var(--color-ink);
+    background: var(--color-amber);
+    color: var(--color-panel-950);
   }
 }
 

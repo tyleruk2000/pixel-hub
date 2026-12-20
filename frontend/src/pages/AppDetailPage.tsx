@@ -54,7 +54,7 @@ export function AppDetailPage({ appId, target }: { readonly appId: string; reado
     return <>
       {back}
       <div className="my-5 flex items-center gap-4">
-        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-12 shrink-0" />
+        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-10 shrink-0 self-start sm:size-12 sm:self-center" />
         <div className="min-w-0">
           <p className="label-engraved text-amber [overflow-wrap:anywhere]">{target.name} · This screen only</p>
           <h1 className="mt-1 text-2xl font-semibold text-ink">{app.manifest.name}</h1>
@@ -161,9 +161,9 @@ function AppDetail({
     <>
       {back}
       <div className="mb-5 mt-4 flex flex-wrap items-center gap-4">
-        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-12 shrink-0" />
+        <AppGlyph icon={app.manifest.icon} art={app.manifest.icon_art} lit={app.enabled} className="size-10 shrink-0 self-start sm:size-12 sm:self-center" />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold tracking-tight text-ink">{app.manifest.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink wrap-anywhere">{app.manifest.name}</h1>
           <p className="mt-0.5 text-sm text-ink-dim">{app.manifest.description}</p>
           <Attribution text={app.manifest.attribution} url={app.manifest.attribution_url} className="mt-1" />
         </div>
@@ -177,9 +177,8 @@ function AppDetail({
       </div>
 
       <Notice className="mb-4">
-        Shared app settings: changes here affect the main display and screens using these defaults.
-        <a href="/devices" className="ml-1 text-amber hover:underline">Manage an individual display</a>.
-        “Show now” switches the main display and screens following it.
+        These defaults apply to every screen without custom settings. “Show now” changes the main display and its followers.
+        <a href="/devices" className="ml-1 text-amber hover:underline">Manage one display →</a>
       </Notice>
       {app.id === "uk_rail" && <RailSetup local={false} />}
       {app.health.status !== "ok" && app.health.message && (
@@ -218,9 +217,9 @@ function AppDetail({
           ) : (
             <form onSubmit={save} noValidate className="flex flex-col gap-5">
               {app.id === "feed" && <NewsFeedPicker values={values} onChange={change} disabled={saving} />}
-              <SchemaForm idPrefix={`cfg-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={saving} />
+              <SchemaForm appId={app.id} idPrefix={`cfg-${app.id}`} specs={specs} values={values} errors={errors} onChange={change} disabled={saving} />
               {message && <Notice tone={message.tone}>{message.text}</Notice>}
-              <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t border-hairline bg-panel-900 px-4 py-3 lg:bottom-0">
+              <div className={`${dirty ? "sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 lg:bottom-0" : ""} -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t border-hairline bg-panel-900 px-4 py-3`}>
                 <Button type="submit" variant="primary" busy={saving} disabled={!dirty}>
                   Save
                 </Button>

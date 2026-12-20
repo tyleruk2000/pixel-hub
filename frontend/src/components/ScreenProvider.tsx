@@ -68,7 +68,7 @@ export function ScreenPicker() {
       <label className="flex min-w-0 flex-1 items-center gap-3 sm:max-w-sm">
         <span className="label-engraved hidden text-ink-faint sm:inline">Screen</span>
         <select aria-label="Selected screen" value={id} onChange={(event) => { choose(event.target.value); }}
-          className="h-9 min-w-0 flex-1 truncate rounded-xs border border-amber-dim/60 bg-panel-850 px-2 text-sm font-medium text-amber focus:border-amber">
+          className="h-10 min-w-0 flex-1 truncate rounded-xs border border-amber-dim/60 bg-panel-850 px-2 text-sm font-medium text-amber focus:border-amber">
           {!selected && <option value={id}>{items.length ? "Screen unavailable" : "Loading screens…"}</option>}
           {(["main", "device", "virtual", "browser"] as const).map((kind) => {
             const group = items.filter((item) => item.kind === kind);

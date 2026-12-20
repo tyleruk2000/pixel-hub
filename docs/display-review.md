@@ -127,3 +127,31 @@ packet readiness from power status. [Uptime](../tests/golden/uptime_actions_800x
 now distinguishes current success, failure and an unknown or expired result
 with text and a status symbol. The visual review covered all 27 city, 14 Wake
 and 36 Uptime references.
+
+## Fifteen scenes and mobile controls
+
+The next review compared 49 apps across the two LED sizes, paper and both
+colour orientations. The ten new Living city scenes add 50 reference images,
+bringing the suite in `tests/golden` to 1,092. We checked every new layout.
+Clock pixels disappeared against signs and spray on the first pass. A
+contrasting plate now protects the time on all ten scenes. The regression
+compares the clock region across the ten illustrations at each size.
+The artwork runs in software at the hub's eight-tick cadence on RGB
+displays. Tests cover motion without a plane or precipitation, repeatable
+frames after cache eviction, still e-paper and two to four joined panels.
+See [Living city](living-city.md) for the gallery and the difference between
+decorative lighting and live observations.
+
+The desktop and phone review used Chromium at 1280×840 and 360×800. It
+covered setup, main and independent overviews, applications, the 49 shared
+app configuration pages, an independent override, dashboards, the editor,
+marketplace, output settings, device inventory and detail, panorama builder,
+both weekly schedule views, Settings, the three display viewers and the
+missing-page route. Screenshots covered the initial view of each page.
+Long pages also received targeted interaction tests. The review did not
+exercise every combination of credentials, browser, screen size or hardware.
+
+The phone catalogue and inventory now use filters that fit on screen.
+Settings has grouped jumps that preserve unfinished changes. App settings
+keep Save visible while editing and free that space while browsing.
+Navigation, primary actions and readouts use stronger contrast.

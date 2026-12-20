@@ -8,6 +8,7 @@ import { MqttPanel } from "../components/integrations/MqttPanel";
 import { BackupPanel } from "../components/settings/BackupPanel";
 import { HttpsPanel } from "../components/settings/HttpsPanel";
 import { NetworkPanel } from "../components/settings/NetworkPanel";
+import { SettingsNav } from "../components/settings/SettingsNav";
 import { SimBridgePanel } from "../components/settings/SimBridgePanel";
 import { Button, Field, Loading, Notice, PageHeader, Panel, StatusTag, TextInput } from "../components/ui";
 import { useApi } from "../hooks/useApi";
@@ -21,8 +22,6 @@ export function SettingsPage() {
   const general = useResource<GeneralSettings>(() => api.general(), "general");
   const system = useResource<SystemInfo>(() => api.system(), "system", 30000);
   const health = useResource<Health>(() => api.health(), "health", 30000);
-  const credentialsFirst = window.location.hash === "#credentials";
-  const sourcesFirst = window.location.hash === "#sources";
 
   useEffect(() => {
     document.title = "Settings · PixelHub";
@@ -30,12 +29,13 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader kicker="Server · All screens" title="Settings" />
-      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
+      <div id="settings" tabIndex={-1} className="scroll-mt-24">
+        <PageHeader kicker="Server · All screens" title="Settings" />
+      </div>
+      <SettingsNav />
+      <div className="grid gap-4 lg:grid-cols-12 lg:gap-5 [&_section]:scroll-mt-32 [&_section:target>header>h2]:text-amber">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
-          {credentialsFirst && <SecretsPanel />}
-          {sourcesFirst && <CustomSourcesPanel />}
-          <Panel title="Location, time & units">
+          <Panel title="Location, time & units" id="general">
             {general.resource.data ? (
               <GeneralForm initial={general.resource.data} onSaved={general.set} />
             ) : general.resource.error ? (
@@ -47,8 +47,8 @@ export function SettingsPage() {
           <DataSourcesPanel />
           <MqttPanel />
           <HomeAssistantPanel />
-          {!sourcesFirst && <CustomSourcesPanel />}
-          {!credentialsFirst && <SecretsPanel />}
+          <CustomSourcesPanel />
+          <SecretsPanel />
           <BackupPanel onRestored={general.reload} />
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
@@ -82,13 +82,6 @@ function SecretsPanel() {
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (window.location.hash === "#credentials") {
-      document.getElementById("credentials")?.scrollIntoView({ block: "start" });
-      document.getElementById("secret-value")?.focus({ preventScroll: true });
-    }
-  }, []);
-
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     const local: Record<string, string> = {};
@@ -120,7 +113,7 @@ function SecretsPanel() {
   };
 
   return (
-    <Panel title="API credentials" id="credentials" className="scroll-mt-20">
+    <Panel title="API credentials" id="credentials">
       <p className="mb-3 text-sm leading-relaxed text-ink-dim">
         Keys for data services. Values are write-only: they are never shown again or included in backups. They are
         protected by the data directory&apos;s file permissions (owner only), not encrypted.
@@ -180,7 +173,7 @@ function AboutPanel({ system, health }: { readonly system: SystemInfo | null; re
   const unhealthy = Object.entries(health?.apps ?? {}).filter(([, h]) => h.status !== "ok");
   const dataErrors = health?.provider_errors ?? [];
   return (
-    <Panel title="Software & diagnostics" aside={health && <StatusTag status={health.status === "ok" ? "ok" : "degraded"}>{health.status === "ok" ? "Nominal" : "Degraded"}</StatusTag>}>
+    <Panel title="Software & diagnostics" id="about" aside={health && <StatusTag status={health.status === "ok" ? "ok" : "degraded"}>{health.status === "ok" ? "Nominal" : "Degraded"}</StatusTag>}>
       {!system ? (
         <Loading />
       ) : (
