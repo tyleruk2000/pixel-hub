@@ -159,7 +159,11 @@ def _road(d: ImageDraw.ImageDraw, s: Scene, rng: Random, y: int) -> None:
         for span, color in ((1.35, ROSE), (1.05, VIOLET), (0.90, CYAN), (0.85, VOID), (0.82, ROSE)):
             a = x + round(w * span) * side
             b = x + round(w * (span + 0.04)) * side
-            d.polygon([(x, y), (a, h), (b, h)], fill=WHITE if s.paper else color)
+            # Integer scanlines keep half-pixel edges identical on ARM and x86.
+            for dy in range(h - y):
+                left = x + ((a - x) * dy + (h - y) // 2) // (h - y)
+                right = x + ((b - x) * dy + (h - y) // 2) // (h - y)
+                d.line((left, y + dy, right, y + dy), fill=WHITE if s.paper else color)
         # Cantilevered lamp posts shrink into the distance.
         for span in (0.41, 0.22, 0.12, 0.06):
             a = x + side * round(span * w)
@@ -385,11 +389,11 @@ def _shops(d: ImageDraw.ImageDraw, s: Scene, side: int, center: int, y: int) -> 
         for level in (0.12, 0.3, 0.65, 1.15, 1.55):
             v = y - round(depth * h * level)
             r = y - round(depth * h * level * 1.7)
-            d.line(
-                (x, v, end, r),
-                fill=edge if level > 0.3 else sign,
-                width=max(1, round(depth * h / 36)),
-            )
+            # Wide diagonal strokes use floating-point polygon edges in Pillow.
+            # Stack single-pixel strokes for reproducible neon strips.
+            thick = max(1, round(depth * h / 36))
+            for dy in range(-(thick // 2), (thick + 1) // 2):
+                d.line((x, v + dy, end, r + dy), fill=edge if level > 0.3 else sign)
         for i in range(1, 6):
             a = x + (end - x) * i // 6
             d.line((a, y - round(depth * h * 0.12 * (1 + i / 9)), a, base), fill=edge)
