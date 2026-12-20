@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict
 from pixelhub.integrations.mqtt import broker_available
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from pixelhub.integrations.settings import BrokerSettings
 
@@ -57,6 +57,13 @@ class _Credentials:
     username: str
     password: str
     allow_anonymous: bool
+
+
+class _Topics(dict[str, list[tuple[Any, int]]]):
+    """amqtt awaits retained delivery between topics while peers can subscribe."""
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(tuple(self.keys()))
 
 
 class BundledBroker:
@@ -154,6 +161,7 @@ class BundledBroker:
         }
         BundledBroker._instances[self._token] = self
         broker = TcpBroker(config, loop=asyncio.get_running_loop())
+        broker._subscriptions = _Topics(broker._subscriptions)
         try:
             await broker.start()
         except Exception as exc:  # noqa: BLE001 - shown in the UI; the service keeps running

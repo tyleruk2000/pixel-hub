@@ -229,3 +229,19 @@ async def test_broker_refuses_to_start_on_a_busy_port_and_reports_it() -> None:
     missing = BundledBroker(lambda: None)
     await missing.apply(BrokerSettings(enabled=True, port=port))
     assert missing.status().last_error == "no broker password is stored"
+
+
+async def test_broker_topics_are_stable_during_retained_replay() -> None:
+    broker = await start_broker(free_port())
+    try:
+        topics = broker._broker._subscriptions
+        topics["main/status"] = []
+        topics["display/status"] = []
+        replay = iter(topics)
+        assert next(replay) == "main/status"
+        # While amqtt awaits retained delivery, another connection subscribes.
+        topics["new/status"] = []
+        assert list(replay) == ["display/status"]
+        assert "new/status" in list(topics)
+    finally:
+        await broker.stop()
