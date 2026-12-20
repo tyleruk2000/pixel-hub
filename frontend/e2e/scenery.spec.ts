@@ -11,7 +11,7 @@ test("browse any scene and save only on the selected device", async ({ page }) =
   await page.goto(`/apps/living_city?screen=${id}`);
   await page.getByRole("button", {name: "Browse scenes"}).click();
   const gallery = page.getByRole("group", {name:"Scene gallery"});
-  await expect(gallery.getByRole("button")).toHaveCount(15);
+  await expect(gallery.getByRole("button")).toHaveCount(27);
   await expect.poll(() => gallery.locator("img").evaluateAll(images => images.every(img => (img as HTMLImageElement).naturalWidth === 160))).toBe(true);
   await gallery.getByRole("button", {name:"Neon Alley"}).click();
   await expect(page.getByLabel("Scene", {exact:true})).toHaveValue("alley");

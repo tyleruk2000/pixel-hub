@@ -53,6 +53,9 @@ def test_panorama(make_boot: Callable[..., BootConfig], scene: str) -> None:
             assert client.get(path).json()["assignment"] == {"kind": "app", "app": "living_city"}
             config = client.get(path + "/apps/living_city/config").json()["config"]
             assert config == {
+                "lighting": "local",
+                "atmosphere": "automatic",
+                "layer": "none",
                 "panel": i,
                 "panels": 2,
                 "scene": scene,

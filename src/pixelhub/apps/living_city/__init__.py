@@ -51,6 +51,18 @@ CityScene = Literal[
     "dunes",
     "lighthouse",
     "observatory",
+    "ocean",
+    "orbital",
+    "market",
+    "railway",
+    "island",
+    "kingdom",
+    "forest",
+    "alien",
+    "volcano",
+    "arctic",
+    "circuit",
+    "countryside",
 ]
 SEASONS = ("winter", "spring", "summer", "autumn")
 
@@ -65,6 +77,12 @@ class CityConfig(BaseModel):
     scene: CityScene = Field(
         default="skyline",
         description="Light follows local time. Illustrations use sample lighting.",
+    )
+    lighting: Literal["local", "day", "twilight", "night"] = "local"
+    layer: Literal["none", "skyline", "fireflies", "airship"] = "none"
+    atmosphere: Literal["automatic", "clear", "snow", "rain", "thunderstorm"] = Field(
+        default="automatic",
+        description="Decorative weather overrides display SIM. Automatic follows Weather below.",
     )
     clock: bool = Field(default=True, description="Local time on the leftmost panel.")
     weather: bool = Field(
@@ -95,7 +113,7 @@ class LivingCityApp(MinutePage[CityConfig]):
         name="Living city",
         version="1.2.0",
         author="PixelHub",
-        description="15 scenes from neon streets to alpine lakes, dunes and rocky shores. "
+        description="27 living worlds, from orbital stations to forest hideaways and neon alleys. "
         "Local sunlight, moon phases, weather and optional overflights. Span up to four displays.",
         profiles=PROFILES,
         min_width=64,
@@ -120,7 +138,7 @@ class LivingCityApp(MinutePage[CityConfig]):
     async def start(self, ctx: AppContext) -> None:
         loc = ctx.preferences.location
         if loc:
-            if self.config.weather:
+            if self.config.weather and self.config.atmosphere == "automatic":
                 self.weather = ctx.subscribe(OpenMeteoForecast(loc.latitude, loc.longitude))
             if self.config.aircraft:
                 self.traffic = ctx.subscribe(
@@ -184,14 +202,17 @@ class LivingCityApp(MinutePage[CityConfig]):
         return {
             "scene": self.config.scene,
             "season": SEASONS[quarter % 4],
-            "phase": phase,
+            "phase": phase if self.config.lighting == "local" else self.config.lighting,
+            "layer": self.config.layer,
+            "atmosphere": self.config.atmosphere,
             "location": loc.name if loc else None,
             "solar_elevation": sun,
             "moon_angle": moon,
             "temperature_c": current.temperature_c if current else None,
             "weather_code": current.code if current else None,
             "passing": passing,
-            "simulated": any(s.simulated for s in samples),
+            "simulated": self.config.atmosphere not in ("clear", "automatic")
+            or any(s.simulated for s in samples),
             "stale": any(s.is_stale(now) for s in samples),
             "attribution": self.manifest.attribution,
         }
@@ -220,6 +241,10 @@ class LivingCityApp(MinutePage[CityConfig]):
         loc = ctx.preferences.location
         seed = round(loc.latitude * 100) * 36000 + round(loc.longitude * 100) if loc else 100
         now_local = ctx.preferences.localize(now)
+        if c.atmosphere != "automatic":
+            precip = {"clear": "", "snow": "snow", "rain": "rain", "thunderstorm": "rain"}[
+                c.atmosphere
+            ]
         scene = Scene(
             max(16, min(1600, w * c.panels // ratio)),
             max(16, min(480, h // ratio)),
@@ -230,7 +255,8 @@ class LivingCityApp(MinutePage[CityConfig]):
             icon in (Icon.CLOUD, Icon.FOG) or bool(precip),
             seed,
             season=state["season"],
-            storm=icon == Icon.THUNDER,
+            layer=c.layer,
+            storm=icon == Icon.THUNDER or c.atmosphere == "thunderstorm",
             clock_minutes=now_local.hour * 60 + now_local.minute if c.scene == "london" else 0,
         )
         tick = 0 if paper else int(now.timestamp() * 8)

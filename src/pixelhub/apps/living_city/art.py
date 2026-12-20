@@ -86,6 +86,7 @@ class Scene:
     season: str = "summer"
     storm: bool = False
     clock_minutes: int = 0
+    layer: str = "none"
 
     @property
     def shore(self) -> int:

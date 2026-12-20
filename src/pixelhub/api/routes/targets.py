@@ -382,9 +382,22 @@ def scene_preview(scene: CityScene, panels: Annotated[int, Query(ge=1, le=4)] = 
     """A small sample of the artwork. No settings, running sessions or provider requests."""
     phase = (
         "night"
-        if scene in {"alley", "highway", "aurora", "observatory", "tokyo", "skyline"}
+        if scene
+        in {
+            "alley",
+            "highway",
+            "aurora",
+            "observatory",
+            "tokyo",
+            "skyline",
+            "orbital",
+            "market",
+            "forest",
+            "alien",
+            "circuit",
+        }
         else "day"
-        if scene in {"falls", "summit"}
+        if scene in {"falls", "summit", "ocean", "island", "arctic", "countryside"}
         else "twilight"
     )
     sample = Scene(

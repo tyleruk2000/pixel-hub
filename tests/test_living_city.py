@@ -29,6 +29,18 @@ NEW_SCENES: dict[CityScene, int] = {
     "dunes": 16,
     "lighthouse": 16,
     "observatory": 0,
+    "ocean": 11,
+    "orbital": 0,
+    "market": 0,
+    "railway": 16,
+    "island": 11,
+    "kingdom": 16,
+    "forest": 0,
+    "alien": 0,
+    "volcano": 16,
+    "arctic": 11,
+    "circuit": 0,
+    "countryside": 11,
 }
 
 
