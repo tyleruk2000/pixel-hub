@@ -30,3 +30,32 @@ export interface WeekPreview {
   readonly fallback: Target;
   readonly idle: boolean;
 }
+
+export interface RotationStep {
+  readonly app: string;
+  readonly seconds: number;
+}
+export interface PlaybackTrack {
+  readonly id: string;
+  readonly name: string;
+  readonly slots: readonly {
+    readonly start_s: number;
+    readonly anchor_s: number;
+    readonly reason: string;
+    readonly target: Target;
+  }[];
+  readonly playlists: Readonly<Record<string, readonly RotationStep[]>>;
+}
+export interface DayPreview {
+  readonly date: string;
+  readonly start: string;
+  readonly seconds: number;
+  readonly tracks: readonly PlaybackTrack[];
+  readonly followers: Readonly<Record<string, string>>;
+  readonly dashboards: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly dashboard: string;
+    readonly pages: readonly RotationStep[];
+  }[];
+}

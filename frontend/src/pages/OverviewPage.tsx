@@ -1,3 +1,4 @@
+import { Wrapped } from "../components/Wrapped";
 import { useEffect, useState } from "react";
 import type { AppInfo, Automation, DisplayClient, ProvidersOverview, SystemInfo } from "../api/types";
 import { AppActions } from "../components/AppActions";
@@ -83,6 +84,7 @@ export function OverviewPage() {
           <QuickSwitch apps={apps.resource.data} automation={automation.resource.data} onBrightness={reloadAutomation}
             onSwitched={(a) => { automation.set(a); reloadApps(); }} />
           <ScheduleSummary automation={automation.resource.data} apps={apps.resource.data} error={automation.resource.error?.message ?? apps.resource.error?.message} />
+          <Wrapped name={id=>appName(appsById,id)} />
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-5 lg:gap-5">
           <SystemPanel system={system.resource.data} error={system.resource.error?.message} clients={clients.resource.data} />

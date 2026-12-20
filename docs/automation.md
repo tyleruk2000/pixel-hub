@@ -66,6 +66,58 @@ playlist **Default** (database migration 2): if rotation was on, the default
 is that playlist; if it was off, the default is the app that was selected.
 Version 1 backups are converted the same way on restore.
 
+## Time Machine
+
+Open **Automation → Time Machine** to see tomorrow on every screen. Move the
+slider, use the arrow keys for individual seconds, or step ten seconds at a
+time. The day arrows move through dates. The date, time and UTC offset follow
+the hub's time zone. A clock change can make the day shorter or longer.
+
+The preview lists the app and winning rule for each saved schedule. Displays
+that follow main appear with the same choice. Independent displays use their
+own assignments and skip unavailable apps. A playlist shows the estimated
+item, position among playable items and time left in the step. Browser
+screens show their published dashboard and estimated page.
+
+**EST** means a projection from saved settings. The preview assumes a fresh
+rotation at local midnight or when a different playlist starts. Adjacent
+rules using the same playlist keep its position. Browser rotation starts
+from the configured page and respects per-page dwell times. Actual playback
+can differ with restarts, manual skips, pins, takeovers, browser opening
+times and changes made later. Time Machine does not start apps, simulate
+future readings, advance playback or save a draft.
+
+The management endpoint `GET /api/automation/time-machine?day=1` returns one
+day of playable steps and screen assignments. The day offset ranges from
+−364 to 364. The browser uses elapsed seconds to scrub without making more
+requests for each position.
+
+## Ambient Intelligence
+
+Open **Automation → Ambient Intelligence**. Choose a condition and the app
+to show, then add it to the draft. Review the resulting rule or trigger,
+its order and its duration before **Save and apply**. Earlier entries win.
+
+- **Daylight** and **After sunset** create daily rules using the location in
+  Settings. Set coordinates to activate them. These rules also work on
+  independent weekly schedules.
+- **Rain or storms** listens to the Weather app. Set a location and enable
+  **Notify rain** there. A new live wet report following dry conditions
+  starts the interruption. A dry report ends it early. Simulated and stale
+  readings are ignored.
+- **Room occupied** and **Household activity** accept signals from external
+  sensors or automations. In **Settings → Custom sources**, create a webhook
+  with **Raise an event** enabled. Select it in the controls or use the
+  suggested ID `occupied` or `appliance`. Send a [webhook delivery](custom-sources.md)
+  when the activity starts. Every delivery counts, so use separate webhooks
+  for start and end signals. Keep the private URL with the sender.
+
+These event triggers affect main and displays that follow main. With no end
+signal, occupancy shows the chosen app for five minutes and household
+activity for one minute. With an end webhook, or for wet weather, the
+maximum hold is one hour. The trigger editor can change these defaults.
+The hub does not infer occupancy from network activity.
+
 ## Weekly planner
 
 Choose **Manage schedule** on Overview. The **EST** preview uses the server

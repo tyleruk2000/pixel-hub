@@ -31,6 +31,7 @@ from pixelhub.api.routes import (
     simbridge,
     studio,
     targets,
+    wrapped,
 )
 from pixelhub.apps import BUILTIN_APPS
 from pixelhub.clock import Clock, FixedClock, SystemClock
@@ -133,6 +134,7 @@ def create_app(
         fleet.router,
         studio.router,
         targets.router,
+        wrapped.router,
         device.router,
         dashboards.manage,
         dashboards.display,

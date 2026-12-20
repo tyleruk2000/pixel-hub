@@ -4,6 +4,37 @@ Open **Dashboards → Marketplace**. **Built in** and **Review shared file**
 work offline. **Online** connects only when you select **Load catalogue**.
 All three routes lead to the same review before you create a private copy.
 
+## Community creations
+
+Open **Dashboards → Marketplace → Creations** to share a Living city scene,
+a display theme or weekly rules offline. Choose a display, then try one of
+the four built-in examples or **Open creation file**. The app shows a review
+before changing any settings.
+
+- **Save scene** changes the scene, lighting, extra layer, decorative weather
+  and clock. The sample uses illustrative lighting for Local. The hub keeps
+  its panel positions and existing weather and aircraft connections. Saving
+  does not switch the display to Living city.
+- **Apply theme** sets the colour palette. Main display changes affect all
+  colour displays following the main theme. Choosing a paired or virtual
+  display changes just that display. The same scope applies to scene settings.
+- **Save as shared presets** copies the weekly rules into **Automation →
+  Shared presets**. Referenced rotations become new playlists. No schedule
+  starts or changes until you add a preset to a schedule and save it.
+
+To share your settings, choose a display and creation type. Use **Review for
+export** to inspect what the file will contain, then download the JSON file.
+Check schedule times, dates and app choices before sending it to someone.
+Everything happens locally. No creation is posted to a catalogue.
+
+The browser accepts version 1 `pixelhub-creation` files up to 256 KB. Weekly
+rules carry the days, times, optional date bounds and sun conditions, enabled
+state, built-in app choices and durations. Local names, plugin settings, app
+data, coordinates, connection details and credentials stay on the hub.
+Default playback, event triggers, brightness and night mode stay local too.
+Unsupported settings and unknown app references are rejected. For dashboard
+layouts, use **Review shared file** on the **Built in** tab instead.
+
 ## Online collections
 
 Choose **Online → PixelHub collection → Load catalogue**. Try **Morning

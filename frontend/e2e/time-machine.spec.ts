@@ -1,0 +1,36 @@
+import { expect, test } from "./helpers.ts";
+
+test("scrub saved playback and prepare ambient controls without changing a schedule", async ({ page, consoleErrors }, testInfo) => {
+  await page.goto("/automation?screen=main");
+  const panel = page.getByRole("region", { name: "Main display schedule" });
+  await panel.getByRole("button", { name: /Time Machine/ }).click();
+  const slider = panel.getByRole("slider", { name: "Preview time" });
+  await expect(slider).toHaveAttribute("aria-valuetext", /09:00:00/);
+  await expect(panel.getByRole("list", { name: "Scheduled playback" })).toContainText("Main display");
+  await panel.getByRole("button", { name: "Forward ten seconds" }).click();
+  await expect(slider).toHaveAttribute("aria-valuetext", /09:00:10/);
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuetext", /23:59:59/);
+  await panel.getByRole("button", { name: /Ambient Intelligence/ }).click();
+  await expect(panel.getByLabel("Start webhook")).toBeVisible();
+  await slider.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("machine.png") });
+  await panel.getByRole("button", { name: "Add ambient trigger" }).click();
+  await expect(page.getByText("Room occupied", { exact: true })).toBeVisible();
+  await panel.getByLabel("When", { exact: true }).selectOption("activity");
+  await panel.getByRole("button", { name: "Add ambient trigger" }).click();
+  await expect(page.getByText("Household activity", { exact: true })).toBeVisible();
+  await panel.getByLabel("When", { exact: true }).selectOption("rain");
+  await panel.getByRole("button", { name: "Add ambient trigger" }).click();
+  await expect(page.getByText("Wet weather", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await panel.getByLabel("When", { exact: true }).selectOption("day");
+  await panel.getByRole("button", { name: "Add ambient rule" }).click();
+  await expect(page.getByText("Daylight", { exact: true }).first()).toBeVisible();
+  await slider.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("machine-phone.png") });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole("button", { name: "Revert", exact: true }).click();
+  await expect(page.getByText("Room occupied", { exact: true })).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});

@@ -8,6 +8,8 @@ import { useSchedulePreview } from "../../hooks/useSchedulePreview";
 import { RuleDates } from "./RuleDates";
 import { RulePresets } from "./RulePresets";
 import { WeekTimeline } from "./WeekTimeline";
+import { TimeMachine } from "./TimeMachine";
+import { Ambient } from "./Ambient";
 
 /** The weekly timeline, the rule list in priority order with an inline editor, and the default. */
 export function RulesPanel({
@@ -78,6 +80,8 @@ export function RulesPanel({
           </a>
         </div>
       </div>
+      <TimeMachine apps={apps} timeZone={timeZone} />
+      <Ambient apps={apps} settings={settings} dispatch={dispatch} independent={independent} hasLocation={!!sun} />
       <div className="flex flex-wrap items-center gap-2 px-3 pb-4 sm:px-4" aria-label="Rule starters" role="group">
         {canStartTrains && (
           <Button size="sm" disabled={!canAdd} onClick={() => { add(train); }}>

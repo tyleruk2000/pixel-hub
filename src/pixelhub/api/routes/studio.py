@@ -18,6 +18,7 @@ from pixelhub.apps.pets import preview
 from pixelhub.apps.pets.sprites import Species
 from pixelhub.apps.pets.tank import Theme, aquarium
 from pixelhub.apps.pixel_studio import StudioConfig, Style, crystal, decode, poster
+from pixelhub.apps.valley import ValleyApp, ValleyConfig, load
 from pixelhub.sdk import Canvas
 
 router = APIRouter(
@@ -169,3 +170,14 @@ def world(
         storm=atmosphere == "thunderstorm",
     )
     return sample(lambda t: animate(s, t, rain, flight=False), moving=moving)
+
+
+@router.get("/valley/{target}")
+async def chronicle(target: str, hub: HubDep) -> dict[str, Any]:
+    runtime, shared = hub.target_app_runtime(target, "valley")
+    state = runtime.app.plugin.state()
+    if not state.get("day") and runtime.storage.get("valley.0"):
+        saved = ValleyApp(ValleyConfig())
+        saved.world = load(runtime.storage, hub.clock.now().date(), 42)
+        state = saved.state()
+    return {"shared": shared, **state}

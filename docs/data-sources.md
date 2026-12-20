@@ -1196,3 +1196,28 @@ It accepts 1–32 layouts, limits the response to 512 KiB and stops after 12
 seconds. A supplied community link uses the same contract and its publisher's
 terms. The host sees the hub's connection address. No saved credentials,
 location, dashboard data or login session are sent.
+
+## Tidevale Gazette
+
+The [optional editor](tidevale-ai.md) is off by default. It sends one
+[Ollama generation request](https://docs.ollama.com/api/generate) per active
+world day to `POST http://127.0.0.1:11434/api/generate`. The URL is fixed.
+The [local API](https://docs.ollama.com/api/authentication) needs no key.
+PixelHub disables environment proxies and redirects, imposes a 20-second
+total timeout and accepts at most 16 KiB of uncompressed JSON. The local
+server runs on the owner’s hardware. PixelHub uses no paid inference API.
+
+Only fixed, fictional headline candidates are supplied to the model. No
+names, raw events, credentials or location data go into the prompt.
+[Structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
+constrain the response. PixelHub also checks both selections against the
+current day’s candidates before inserting the original story text locally.
+The local tags [qwen3:0.6b](https://ollama.com/library/qwen3:0.6b) and
+[qwen3:1.7b](https://ollama.com/library/qwen3:1.7b) use Apache 2.0.
+PixelHub bundles neither the models nor Ollama. To disable cloud features
+across Ollama itself, see [Ollama’s local-only setting](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features).
+
+Verified 20 December 2026 with both installed models on a local Mac.
+The smaller model was also checked through Tidevale on all five display
+layouts. Tests use mock responses for malformed output, redirects,
+response limits, timeouts and restart behaviour.

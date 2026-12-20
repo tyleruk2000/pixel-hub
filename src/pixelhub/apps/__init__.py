@@ -23,6 +23,7 @@ from pixelhub.apps.hfconditions import HfConditionsApp
 from pixelhub.apps.household import HouseholdApp
 from pixelhub.apps.infrastructure import InfrastructureApp
 from pixelhub.apps.iracing import IRacingApp
+from pixelhub.apps.journey import JourneyApp
 from pixelhub.apps.living_city import LivingCityApp
 from pixelhub.apps.marine_radar import MarineRadarApp
 from pixelhub.apps.markets import MarketsApp
@@ -102,6 +103,7 @@ BUILTIN_APPS: tuple[type[AppPlugin[Any]], ...] = (
     PixelStudioApp,
     ValleyApp,
     NewspaperApp,
+    JourneyApp,
     WeatherRadarApp,
     MarineRadarApp,
     SportsApp,

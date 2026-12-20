@@ -316,3 +316,89 @@ def test_saved_presets_are_validated_and_inactive(client: TestClient) -> None:
     assert client.get("/api/automation").json()["settings"]["presets"][0]["name"] == "P"
     invalid = preset | {"target": {"kind": "playlist", "playlist": "missing"}}
     assert client.put("/api/automation", json={"presets": [invalid]}).status_code == 422
+
+
+def test_scrub_saved_playback_and_followers(client: TestClient) -> None:
+    url = "/api/automation/time-machine"
+    assert client.put("/api/settings/general", json={"timezone": "America/New_York"}).is_success
+    assert client.get(url + "?day=-27").json()["seconds"] == 25 * 3600
+    assert client.get(url + "?day=365").status_code == 422
+    playlist = {
+        "id": "round",
+        "name": "Round",
+        "default_dwell_s": 17,
+        "items": [{"app": "clock", "duration_s": 12}, {"app": "testpattern"}, {"app": "weather"}],
+    }
+    cycle = {"kind": "playlist", "playlist": "round"}
+    rules = [
+        {
+            "id": "one",
+            "name": "Weekend",
+            "days": ["sun"],
+            "start": "10:00",
+            "end": "11:00",
+            "target": cycle,
+        }
+    ]
+    put(client, playlists=[playlist], rules=rules)
+    assert client.put("/api/apps/weather/enabled", json={"enabled": False}).is_success
+
+    def screen(name: str) -> str:
+        return str(
+            client.post(
+                "/api/targets/virtual", json={"profile": "led-128x64", "name": name}
+            ).json()["id"]
+        )
+
+    follower, own, fixed = screen("Desk"), screen("Wall"), screen("Kitchen")
+    assignment = {"kind": "weekly", "default": cycle, "rules": rules}
+    assert client.put(f"/api/targets/{own}", json={"assignment": assignment}).is_success
+    assert client.put(
+        f"/api/targets/{fixed}", json={"assignment": {"kind": "app", "app": "weather"}}
+    ).is_success
+    before = client.get("/api/automation").json()
+    result = client.get(url)
+    assert result.is_success, result.text
+    plan = result.json()
+    assert plan["date"] == "2026-11-29"
+    assert plan["followers"] == {follower: "Desk"}
+    main, wall, kitchen = plan["tracks"]
+    assert main["slots"][1] == {
+        "reason": "Weekend",
+        "start_s": 36000,
+        "anchor_s": 36000,
+        "target": cycle,
+    }
+    assert main["playlists"]["round"] == [
+        {"app": "clock", "seconds": 12},
+        {"app": "testpattern", "seconds": 17},
+    ]
+    assert [slot["anchor_s"] for slot in wall["slots"]] == [0, 0, 0]
+    assert kitchen["slots"][0]["reason"] == "Fallback"
+    assert kitchen["slots"][0]["target"]["app"] == "clock"
+    assert client.get("/api/automation").json() == before
+
+
+def test_time_machine_browser_rotation(client: TestClient) -> None:
+    pages = [{"id": "p1", "name": "Morning"}, {"id": "p2", "name": "Evening", "dwell_s": 45}]
+    board = client.post(
+        "/api/dashboards",
+        json={
+            "dashboard": {
+                "name": "Wall",
+                "pages": pages,
+                "display": {"rotate": True, "dwell_s": 30},
+            }
+        },
+    )
+    assert board.status_code == 201, board.text
+    screen = client.post(
+        "/api/dashboards/screens",
+        json={"name": "Lounge", "dashboard_id": board.json()["dashboard"]["id"], "page_id": "p2"},
+    )
+    assert screen.status_code == 201, screen.text
+    plan = client.get("/api/automation/time-machine").json()
+    assert plan["dashboards"][0]["pages"] == [
+        {"app": "Evening", "seconds": 45},
+        {"app": "Morning", "seconds": 30},
+    ]

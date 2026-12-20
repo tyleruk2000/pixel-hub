@@ -6,11 +6,12 @@ the same event model apps emit with ``ctx.emit_event``.
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from zoneinfo import TZPATH
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
@@ -26,8 +27,11 @@ from pixelhub.api.schemas import (
     SunOut,
 )
 from pixelhub.core.hub import Hub
+from pixelhub.devices.targets import FollowMain, ShowApp, WeeklySchedule
 from pixelhub.scheduler import AutomationSettings, Interruption, localtime
-from pixelhub.scheduler.preview import Preview, preview
+from pixelhub.scheduler.model import AppTarget, PlaylistTarget
+from pixelhub.scheduler.preview import Preview, Track, playback, preview
+from pixelhub.scheduler.rotation import Step
 from pixelhub.sdk.events import priority_name
 from pixelhub.settings import IDLE_APP
 
@@ -187,3 +191,99 @@ def pending_event(choice: Literal["stay", "go"], hub: HubDep) -> SchedulerOut:
     if not hub.pending_choice(choice, "api"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no takeover is being announced")
     return scheduler_out(hub)
+
+
+class BoardPreview(BaseModel):
+    id: str
+    name: str
+    dashboard: str
+    pages: list[Step]
+
+
+class DayPreview(BaseModel):
+    date: date
+    start: datetime
+    seconds: int
+    tracks: list[Track]
+    followers: dict[str, str]
+    dashboards: list[BoardPreview]
+
+
+@router.get("/automation/time-machine")
+async def time_machine(hub: HubDep, day: int = Query(default=1, ge=-364, le=364)) -> DayPreview:
+    """Project saved assignments without starting apps or touching their live rotations."""
+    plan = hub.scheduler.plan
+    zone = plan.timezone or hub.timezone()
+    selected = localtime.local_date(hub.clock.now(), zone) + timedelta(days=day)
+    start = localtime.at_local(selected, 0, zone)
+    end = localtime.at_local(selected + timedelta(days=1), 0, zone)
+    tracks = [
+        playback(
+            "main",
+            hub.main_target.name,
+            hub.automation,
+            selected,
+            zone,
+            location=plan.location,
+            available=plan.available,
+            idle_app=IDLE_APP,
+        )
+    ]
+    followers = {}
+    for runtime in hub.targets.all():
+        target = runtime.target
+        assignment = target.assignment
+        if isinstance(assignment, FollowMain):
+            followers[target.id] = target.name
+            continue
+        if isinstance(assignment, WeeklySchedule):
+            settings = AutomationSettings(
+                default=assignment.default,
+                rules=assignment.rules,
+                playlists=hub.automation.playlists,
+            )
+        else:
+            fixed = (
+                AppTarget(app=assignment.app)
+                if isinstance(assignment, ShowApp)
+                else PlaylistTarget(playlist=assignment.playlist)
+            )
+            settings = AutomationSettings(default=fixed, playlists=hub.automation.playlists)
+        available = hub.targets.available(runtime)
+        tracks.append(
+            playback(
+                target.id,
+                target.name,
+                settings,
+                selected,
+                zone,
+                location=plan.location,
+                available=tuple(app for app in hub.registry.apps if app in available),
+                idle_app=IDLE_APP,
+                fixed=not isinstance(assignment, WeeklySchedule),
+            )
+        )
+    dashboards = []
+    for screen in hub.dashboards.screens():
+        board = hub.dashboards.get(screen.dashboard_id).dashboard
+        index = next((i for i, p in enumerate(board.pages) if p.id == screen.page_id), 0)
+        pages = board.pages[index:] + board.pages[:index]
+        dashboards.append(
+            BoardPreview(
+                id=screen.id,
+                name=screen.name,
+                dashboard=board.name,
+                pages=[
+                    Step(page.name, page.dwell_s or board.display.dwell_s)
+                    for page in (pages if board.display.rotate else pages[:1])
+                ],
+            )
+        )
+    return DayPreview(
+        date=selected,
+        start=start,
+        seconds=int((end - start).total_seconds()),
+        tracks=tracks,
+        followers=followers,
+        dashboards=dashboards,
+    )

@@ -5,10 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from itertools import pairwise
+from math import ceil
 from typing import TYPE_CHECKING, Literal
 
 from pixelhub.scheduler.localtime import at_local, local_date
-from pixelhub.scheduler.model import AppTarget, AutomationSettings, Target
+from pixelhub.scheduler.model import AppTarget, AutomationSettings, PlaylistTarget, Target
+from pixelhub.scheduler.rotation import Step
 from pixelhub.scheduler.timetable import Period, current, night_periods, rule_periods
 
 if TYPE_CHECKING:
@@ -107,3 +109,67 @@ def preview(
         marker = (now - first).total_seconds() / 60 if day == today else None
         days.append(Day(day, (last - first).total_seconds() / 60, marker, blocks))
     return Preview(today, days, unavailable, fallback, idle)
+
+
+@dataclass(frozen=True)
+class Slot:
+    start_s: int
+    reason: str
+    target: Target
+    anchor_s: int
+    """Keep one rotation across adjacent blocks pointing to the same playlist."""
+
+
+@dataclass(frozen=True)
+class Track:
+    id: str
+    name: str
+    slots: list[Slot]
+    playlists: dict[str, list[Step]]
+
+
+def playback(
+    screen: str,
+    name: str,
+    settings: AutomationSettings,
+    day: date,
+    tz: tzinfo,
+    *,
+    location: Location | None,
+    available: tuple[str, ...],
+    idle_app: str,
+    fixed: bool = False,
+) -> Track:
+    """A day of saved playback, compact enough to scrub locally without per-second requests."""
+    projection = preview(
+        settings,
+        at_local(day, 0, tz),
+        tz,
+        location,
+        available,
+        idle_app=idle_app,
+        week=0,
+    )
+    slots: list[Slot] = []
+    playlists: dict[str, list[Step]] = {}
+    labels = {
+        "default": "Fixed assignment" if fixed else "Default",
+        "idle": "Fallback",
+        "night": "Night mode",
+    }
+    for block in projection.days[day.weekday()].blocks:
+        target = AppTarget(app=idle_app) if fixed and block.source == "idle" else block.target
+        if isinstance(target, PlaylistTarget) and target.playlist not in playlists:
+            playlist = settings.playlist(target.playlist)
+            if playlist is not None:
+                playlists[playlist.id] = [
+                    Step(i.app, i.duration_s or playlist.default_dwell_s)
+                    for i in playlist.items
+                    if i.app in available
+                ]
+        reason = settings.rules[block.rule].name if block.rule is not None else labels[block.source]
+        start_s = ceil(block.offset * 60)
+        previous = slots[-1] if slots else None
+        anchor = previous.anchor_s if previous and previous.target == target else start_s
+        slots.append(Slot(start_s, reason, target, anchor))
+    return Track(screen, name, slots, playlists)

@@ -138,7 +138,7 @@ def test_data_settings_and_provider_status_api(boot: BootConfig) -> None:
         }
         weather = by_id["open-meteo"]
         assert weather["simulated"] is True
-        assert weather["apps"] == ["weather", "living_city"]
+        assert weather["apps"] == ["weather", "living_city", "valley", "newspaper"]
         [entry] = weather["entries"]
         assert entry["source"] == "simulated"
         assert entry["key"] == "open-meteo(51.51, -0.13)"

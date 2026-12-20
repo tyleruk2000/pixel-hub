@@ -96,6 +96,7 @@ def test_builtins() -> None:
         "pixel_studio",
         "valley",
         "newspaper",
+        "journey",
         "weather_radar",
         "marine_radar",
         "sports",

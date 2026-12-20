@@ -7,7 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 
-from pixelhub.apps.native import PROFILES, RotatingPage, lettering
+from pixelhub.apps.native import PROFILES, RotatingPage, lettering, paper_time
+from pixelhub.apps.sports.match import Goal, celebrate, countdown, new_goal
 from pixelhub.providers.openligadb import ATTRIBUTION, LINK, Game, League, OpenLiga, SimulatedGames
 from pixelhub.sdk import (
     Align,
@@ -68,6 +69,10 @@ class SportsConfig(BaseModel):
         max_length=48,
         description="Show only teams containing this text. Leave empty for every game.",
     )
+    celebrate_goals: bool = Field(
+        default=True,
+        description="Celebrate a one-goal rise for eight seconds. Turn off for other sports.",
+    )
     seconds_per_game: int = Field(default=12, ge=5, le=120)
     simulate: bool = Field(default=False, description="Show SIM games offline.")
 
@@ -82,6 +87,8 @@ def _status(game: Game, ctx: RenderContext, *, stale: bool) -> str:
     if game.status == "scheduled" and game.start:
         if game.start <= ctx.now:
             return "Awaiting score"
+        if game.start - ctx.now < timedelta(days=1):
+            return "In " + countdown(game.start, ctx.now)
         day = ctx.preferences.localize(game.start)
         return f"{day:%d/%m} {clock_text(game.start, ctx)}"
     return game.status.title()
@@ -100,17 +107,17 @@ def _games(value: JsonValue) -> tuple[Game, ...] | None:
 class SportsApp(RotatingPage[SportsConfig]):
     manifest = AppManifest(
         id="sports",
-        name="Live sports",
+        name="Sports match centre",
         category=AppCategory.SPORT,
         description="Live scores from your feed or community football reports from OpenLigaDB. "
         "Scores may be delayed.",
-        version="1.0.0",
+        version="1.1.0",
         author="PixelHub",
         profiles=PROFILES,
         min_width=64,
         min_height=32,
         icon_art=(".#####.", "#######", "#.#.#.#", ".#####.", "...#...", "...#...", ".#####."),
-        frame_interval=1,
+        frame_interval=0.25,
         refresh_interval=5,
         required_providers=(OpenLiga.id, CUSTOM_HTTP, CUSTOM_FILE, WEBHOOK),
         attribution=ATTRIBUTION,
@@ -124,6 +131,8 @@ class SportsApp(RotatingPage[SportsConfig]):
         self._league: DataSubscription[tuple[Game, ...]] | None = None
         self._games: tuple[Game, ...] = ()
         self._data = Freshness(DataState.WAITING)
+        self._goal: Goal | None = None
+        self._now: datetime | None = None
         self._updated: datetime | None = None
         self._notice = ""
 
@@ -149,9 +158,29 @@ class SportsApp(RotatingPage[SportsConfig]):
             self._league = None
         self._games = ()
         self._updated = None
+        self._goal = None
+        self._now = None
         self._data = Freshness(DataState.WAITING)
 
     async def update(self, ctx: UpdateContext) -> None:
+        self._now = ctx.now
+        previous = self._games if self._fresh() else ()
+        fetched = self._updated
+        self._read(ctx)
+        if not self._fresh() or not self.config.celebrate_goals:
+            self._goal = None
+            return
+        if self._goal and (not self._goal.active(ctx.now) or self._goal.game not in self._games):
+            self._goal = None
+        if fetched and self._updated and fetched < self._updated <= fetched + LIVE_MAX_AGE:
+            self._goal = new_goal(previous, self._games, ctx.now) or self._goal
+
+    def _fresh(self) -> bool:
+        return (
+            self._data.state == DataState.OK and not self._data.simulated and not self._data.error
+        )
+
+    def _read(self, ctx: UpdateContext) -> None:
         sub = self._league or self._source
         snap = sub.snapshot if sub else None
         self._data = Freshness.of(sub, ctx.now)
@@ -179,7 +208,7 @@ class SportsApp(RotatingPage[SportsConfig]):
         if (
             snap
             and not snap.simulated
-            and any(g.status == "live" for g in games)
+            and any(g.status in {"live", "reported"} for g in games)
             and snap.age(ctx.now) > LIVE_MAX_AGE
         ):
             self._data = Freshness(DataState.STALE, snap.age(ctx.now))
@@ -196,6 +225,16 @@ class SportsApp(RotatingPage[SportsConfig]):
 
     def state(self) -> dict[str, Any]:
         return {
+            "goal": self._goal.team if self._goal else None,
+            "countdowns": [
+                countdown(game.start, self._now)
+                if self._now
+                and game.start
+                and game.start > self._now
+                and game.status == "scheduled"
+                else None
+                for game in self._games
+            ],
             "games": [game.model_dump(mode="json") for game in self._games],
             "league": self.config.league,
             "simulated": self._data.simulated,
@@ -208,6 +247,10 @@ class SportsApp(RotatingPage[SportsConfig]):
         }
 
     def render(self, canvas: Canvas, ctx: RenderContext) -> None:
+        if self._goal and self._goal.active(ctx.now) and ctx.profile != RenderProfile.EINK:
+            celebrate(canvas, ctx, self._goal, league=bool(self._league))
+            return
+        ctx = paper_time(ctx)
         index = self.page(ctx, self.config.seconds_per_game, len(self._games))
         game = self._games[index] if self._games else None
         title = self.config.league.upper() if self.config.league else "Sport"

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapte
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.routes.targets import TargetStatus, target_out
+from pixelhub.api.routes.wrapped import sample_year
 from pixelhub.core.devices import AssignmentConflictError
 from pixelhub.core.hub import Hub
 from pixelhub.dashboards.model import MAX_BROWSER_SCREENS, BrowserId
@@ -126,6 +127,7 @@ def record_samples(hub: Hub) -> None:
 async def _sample_loop(hub: Hub) -> None:
     while True:
         record_samples(hub)
+        sample_year(hub)
         await hub.clock.sleep_until(hub.clock.now() + timedelta(seconds=INTERVAL))
 
 

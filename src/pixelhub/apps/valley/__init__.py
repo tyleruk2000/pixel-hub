@@ -14,6 +14,7 @@ from pixelhub.apps.living_city import CityConfig, LivingCityApp
 from pixelhub.apps.living_city.art import INK, WHITE, Scene
 from pixelhub.apps.native import PROFILES, MinutePage
 from pixelhub.apps.valley.art import paint
+from pixelhub.apps.valley.gazette import Editor, Gazette
 from pixelhub.apps.valley.model import PLACES, World
 from pixelhub.apps.weather_icons import Icon, icon_for
 from pixelhub.providers.openmeteo import ATTRIBUTION, ATTRIBUTION_URL, OpenMeteoForecast
@@ -39,6 +40,12 @@ class ValleyConfig(BaseModel):
     view: Literal["landscape", "gazette", "alternate"] = Field(
         default="landscape",
         description="Gazette for 15 seconds a minute. Paper alternates hourly.",
+    )
+    gazette_ai: Editor = Field(
+        default="off",
+        title="Local AI editor",
+        description="Optional daily headline selection in Ollama on this hub. "
+        "Only sends fixed headline options. Requires the selected local model.",
     )
     weather: bool = Field(
         default=True,
@@ -72,21 +79,32 @@ def load(storage: AppStorage, today: date, seed: int) -> World:
     return World.model_validate_json("".join(str(storage.get(k)) for k in keys))
 
 
-def gazette(canvas: Canvas, ctx: RenderContext, world: World) -> None:
+def _led_gazette(canvas: Canvas, world: World, edition: tuple[str, ...]) -> None:
     w, h = canvas.width, canvas.height
-    article = world.chronicle[-1][11:]
+    article = edition[0] if edition else world.chronicle[-1][11:]
+    f = load_font("4x6")
+    canvas.text(1, 0, "AI GAZETTE" if edition else "GAZETTE", f, (255, 189, 81))
+    lines = textwrap.wrap(article, w // 4 - 1)
+    if edition:
+        more = textwrap.wrap(edition[1], w // 4 - 1)
+        if len(lines) + len(more) <= (h - 7) // 6:
+            lines.extend(more)
+    if len(lines) > (h - 7) // 6:
+        lines = [
+            f"{len(world.people)} residents",
+            f"{sum(world.houses)} homes",
+            f"{world.births} births",
+        ]
+    for i, line in enumerate(lines):
+        canvas.text(1, 7 + i * 6, line, f, WHITE)
+
+
+def _draw_gazette(
+    canvas: Canvas, ctx: RenderContext, world: World, edition: tuple[str, ...] = ()
+) -> None:
+    w, h = canvas.width, canvas.height
     if ctx.profile == RenderProfile.MATRIX:
-        f = load_font("4x6")
-        canvas.text(1, 0, "GAZETTE", f, (255, 189, 81))
-        lines = textwrap.wrap(article, w // 4 - 1)
-        if len(lines) > (h - 7) // 6:
-            lines = [
-                f"{len(world.people)} residents",
-                f"{sum(world.houses)} homes",
-                f"{world.births} births",
-            ]
-        for i, line in enumerate(lines):
-            canvas.text(1, 7 + i * 6, line, f, WHITE)
+        _led_gazette(canvas, world, edition)
         return
     style = style_for(ctx)
     ink = style.text
@@ -99,7 +117,7 @@ def gazette(canvas: Canvas, ctx: RenderContext, world: World) -> None:
         style,
         margin,
         margin + title,
-        "The Valley Gazette",
+        "Valley Gazette · AI" if edition else "The Valley Gazette",
         size=title,
         width=span - 38,
         weight="semibold",
@@ -152,11 +170,12 @@ def gazette(canvas: Canvas, ctx: RenderContext, world: World) -> None:
         "",
     )
     canvas.image.paste(inset.resize((art_width, art_height - 8), Image.Resampling.NEAREST), pos)
-    for entry in reversed(world.chronicle[-4:]):
-        lines = wrap(entry[11:], size, span, "semibold")
+    entries = edition or tuple(entry[11:] for entry in reversed(world.chronicle[-4:]))
+    for entry in entries:
+        lines = wrap(entry, size, span, "semibold")
         if y + len(lines) * (size + 5) > h - margin and size > small:
             size = small
-            lines = wrap(entry[11:], size, span, "semibold")
+            lines = wrap(entry, size, span, "semibold")
         if y + len(lines) * (size + 5) > h - margin:
             break
         for line in lines:
@@ -200,6 +219,7 @@ class ValleyApp(MinutePage[ValleyConfig]):
         self.sky = LivingCityApp(CityConfig(weather=config.weather))
         self.world: World | None = None
         self.storage: AppStorage | None = None
+        self.editor = Gazette()
 
     async def start(self, ctx: AppContext) -> None:
         await self.sky.start(ctx)
@@ -218,8 +238,13 @@ class ValleyApp(MinutePage[ValleyConfig]):
             await asyncio.to_thread(updated.advance, today, south=bool(loc and loc.latitude < 0))
             save(updated, self.storage)
             self.world = updated
+        if self.world and self.storage:
+            await self.editor.update(
+                self.world, self.config.gazette_ai, self.storage, ctx.request_render
+            )
 
     async def stop(self) -> None:
+        await self.editor.stop()
         await self.sky.stop()
         self.storage = None
 
@@ -238,6 +263,8 @@ class ValleyApp(MinutePage[ValleyConfig]):
             "births": w.births,
             "deaths": w.deaths,
             "wildlife": {"foxes": w.foxes, "rabbits": w.rabbits, "fish": w.fish, "birds": w.birds},
+            "gazette_ai": self.editor.status,
+            "edition": list(self.editor.lines),
             "gazette": w.chronicle[-STORY_LINES:][::-1],
             "cast": [
                 {
@@ -263,7 +290,7 @@ class ValleyApp(MinutePage[ValleyConfig]):
         local = ctx.preferences.localize(ctx.now)
         edition = local.hour % 2 == 0 if paper else local.second >= GAZETTE_START
         if self.config.view == "gazette" or (self.config.view == "alternate" and edition):
-            gazette(canvas, ctx, world)
+            _draw_gazette(canvas, ctx, world, self.editor.lines)
         else:
             self._view(canvas, ctx, world, paper=paper)
         scale = max(1, min(canvas.width // 150, canvas.height // 70))

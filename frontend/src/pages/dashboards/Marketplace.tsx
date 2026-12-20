@@ -1,6 +1,7 @@
 /** Offline-first gallery. Remote catalogues and local files are inert until the hub validates the portable format. */
 
 import { useEffect, useRef, useState } from "react";
+import { Creations } from "../../components/Creations";
 import { TemplateThumb } from "../../components/TemplateThumb";
 import { Button, Field, Loading, Notice, Panel, Select, TextInput, Toggle } from "../../components/ui";
 import type { DashboardApi } from "../../dashboard/api";
@@ -26,7 +27,9 @@ export default function Marketplace({ api, dashboards, onClose }: {
 }) {
   const { resource, reload } = useResource(api.gallery, "gallery");
   const saved = useResource(api.catalogueAddress, "catalogue-address");
-  const [online, setOnline] = useState(false);
+  const [gallery, setGallery] = useState("Built in");
+  const online = gallery === "Online";
+  const creations = gallery === "Creations";
   const [custom, setCustom] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
   const [remember, setRemember] = useState(false);
@@ -105,20 +108,21 @@ export default function Marketplace({ api, dashboards, onClose }: {
         ) : (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <div className="flex flex-1 gap-1" role="group" aria-label="Gallery">
-                {["Built in", "Online"].map((name, i) => (
-                  <Button key={name} aria-pressed={online === (i === 1)} variant={online === (i === 1) ? "primary" : "default"}
-                    disabled={busy} onClick={() => { setOnline(i === 1); setProblem(""); }}>{name}</Button>
+              <div className="flex flex-1 flex-wrap gap-1" role="group" aria-label="Gallery">
+                {["Built in", "Online", "Creations"].map((name) => (
+                  <Button key={name} aria-pressed={name === gallery} variant={name === gallery ? "primary" : "default"}
+                    disabled={busy} onClick={() => { setGallery(name); setProblem(""); }}>{name}</Button>
                 ))}
               </div>
-              <input ref={file} type="file" accept=".json,application/json" aria-label="Choose a layout file" className="sr-only" disabled={busy}
+              <input ref={file} type="file" accept=".json,application/json" aria-label="Choose a layout file" className="sr-only" disabled={busy || creations}
                 onChange={(event) => {
                   const chosen = event.target.files?.[0];
                   event.target.value = "";
                   if (chosen) void run(() => read(chosen));
                 }} />
-              <Button disabled={busy} onClick={() => { file.current?.click(); }}>Review shared file</Button>
+              {!creations && <Button disabled={busy} onClick={() => { file.current?.click(); }}>Review shared file</Button>}
             </div>
+            {creations ? <Creations /> : (<>
             {online && (
               <div className="mb-4 grid min-w-0 gap-3 border-y border-hairline py-4">
                 <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -197,6 +201,7 @@ export default function Marketplace({ api, dashboards, onClose }: {
                 }}>Download layout</Button>
               </div>
             )}
+            </>)}
           </>
         )}
       </Panel>

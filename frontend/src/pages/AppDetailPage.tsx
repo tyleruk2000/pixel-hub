@@ -1,3 +1,4 @@
+import { Gazette } from "../components/Gazette";
 import { RailSetup } from "../components/RailSetup";
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { ApiError } from "../api/client";
@@ -60,6 +61,7 @@ export function AppDetailPage({ appId, target }: { readonly appId: string; reado
           <h1 className="mt-1 text-2xl font-semibold text-ink">{app.manifest.name}</h1>
         </div>
       </div>
+      {app.id==="valley" && <Gazette target={target.id}/>}
       {!app.enabled && <Notice className="mb-4">Disabled on the server. Select the main display to enable this app for all screens.</Notice>}
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <Panel title="App settings" className="min-w-0 lg:col-span-2">
@@ -193,6 +195,7 @@ function AppDetail({
       )}
 
       {/* Controls first on phones; beside the form on wide screens. */}
+      {app.id==="valley" && <Gazette/>}
       <div className="grid gap-4 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-5">
         {(app.actions?.length ?? 0) > 0 && (
           <Panel title="Controls" id="controls" className="lg:col-span-5 lg:col-start-8 lg:row-start-1" aside={app.running ? <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-green">Running</span> : undefined}>
