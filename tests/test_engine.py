@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from pixelhub.displays import VirtualDisplay
 from pixelhub.engine import (
+    DisplayView,
     Engine,
     EngineClosedError,
     Frame,
@@ -14,7 +16,7 @@ from pixelhub.engine import (
     next_boundary,
 )
 from pixelhub.registry import AppRegistry, InstalledApp, UnknownAppError
-from pixelhub.sdk import AppPlugin, DisplayMode, HealthState, NoConfig, Preferences
+from pixelhub.sdk import AppPlugin, DisplayMode, HealthState, NoConfig, Preferences, RenderProfile
 from tests.fakes import (
     T0,
     BrokenStartApp,
@@ -367,3 +369,60 @@ async def test_brightness_and_preferences_reach_render_context() -> None:
     assert (ctx.brightness, ctx.preferences) == (25, preferences)
     assert engine.brightness == 25
     await engine.shutdown()
+
+
+async def test_paper_sleeps_until_hint_but_wakes_on_change() -> None:
+    class Calm(StaticApp):
+        manifest = manifest(
+            "calm", frame_interval=0.125, profiles=(RenderProfile.MATRIX, RenderProfile.EINK)
+        )
+
+        def next_change(self, ctx: RenderContext) -> datetime:
+            return next_boundary(ctx.now, 120)
+
+    clock = FakeClock()
+    engine = make_engine(Calm(NoConfig()), clock=clock)
+    engine.attach_view("calm", DisplayView(792, 272, RenderProfile.EINK), RecordingSink())
+    engine.attach("calm", 128, 64, RecordingSink())
+    await settle()
+    paper = engine.session("calm", 792, 272, RenderProfile.EINK)
+    led = engine.session("calm", 128, 64)
+    assert paper
+    assert led
+    try:
+        for _ in range(8):
+            await clock.advance(0.125)
+        assert led.renders == 9
+        assert paper.renders == 1
+        engine.request_render_all()
+        await settle()
+        assert paper.renders == 2
+        await clock.advance(59)
+        assert paper.renders == 3
+    finally:
+        await engine.shutdown()
+
+
+async def test_invalid_paper_hints_do_not_stop_retries() -> None:
+    class InvalidHint(StaticApp):
+        manifest = manifest(
+            "invalid", frame_interval=1.0, profiles=(RenderProfile.MATRIX, RenderProfile.EINK)
+        )
+
+        def next_change(self, ctx: RenderContext) -> datetime:
+            raise ValueError("missing reading")
+
+    clock = FakeClock()
+    engine = make_engine(InvalidHint(NoConfig()), clock=clock)
+    attachment = engine.attach_view(
+        "invalid", DisplayView(792, 272, RenderProfile.EINK), RecordingSink()
+    )
+    try:
+        await settle()
+        assert engine.next_change(attachment) is None
+        session = engine.session("invalid", 792, 272, RenderProfile.EINK)
+        assert session
+        await clock.advance(1)
+        assert session.renders == 2
+    finally:
+        await engine.shutdown()

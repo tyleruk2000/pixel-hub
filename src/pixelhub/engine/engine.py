@@ -316,13 +316,7 @@ class Engine:
         session = self._sessions.get(attachment.key)
         if session is None:
             return None
-        runtime = attachment.key.instance or self._runtimes[attachment.key.app_id]
-        plugin = runtime.app.plugin
-        try:
-            return plugin.next_change(session.context(self.clock.now()))
-        except Exception:
-            log.exception("app %s raised in next_change()", attachment.key.app_id)
-            return None
+        return session.next_change(self.clock.now())
 
     def deliver_input(
         self, app_id: str, event: InputEvent, *, instance: AppRuntime | None = None
@@ -430,7 +424,15 @@ class Engine:
     def session(
         self, app_id: str, width: int, height: int, profile: RenderProfile = RenderProfile.MATRIX
     ) -> RenderSession | None:
-        return self._sessions.get(SessionKey(app_id, width, height, profile))
+        return self._sessions.get(
+            SessionKey(
+                app_id,
+                width,
+                height,
+                profile,
+                theme="instrument" if profile is RenderProfile.EINK else None,
+            )
+        )
 
     def sessions(self) -> list[RenderSession]:
         return list(self._sessions.values())

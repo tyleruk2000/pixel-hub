@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from PIL import ImageOps
@@ -20,8 +20,6 @@ from pixelhub.sdk import RenderContext, RenderProfile
 from pixelhub.sdk.manifest import MIN_FRAME_INTERVAL
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from pixelhub.clock import Clock
     from pixelhub.engine.runtime import AppRuntime, RenderEnvironment
     from pixelhub.sdk import DisplayCapabilities
@@ -29,6 +27,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 MIN_RENDER_SPACING = timedelta(seconds=MIN_FRAME_INTERVAL)
+PAPER_RECHECK_S = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,9 +120,32 @@ class RenderSession:
         interval = self._runtime.app.manifest.frame_interval
         while True:
             rendered_at = self._render()
-            await self._wait(next_boundary(self._clock.now(), interval))
+            now = self._clock.now()
+            deadline = next_boundary(now, interval)
+            # Native paper pages often share a manifest with an animated LED page.
+            # A hint may skip unchanged frames, never input, data or overlay wakes.
+            if (
+                self.key.profile is RenderProfile.EINK
+                and interval < PAPER_RECHECK_S
+                and self.latest
+                and not self.latest.error
+            ):
+                hint = self.next_change(now)
+                if hint and hint > deadline:
+                    deadline = min(hint, next_boundary(now, PAPER_RECHECK_S))
+            await self._wait(deadline)
             # A request_render() storm must not spin the event loop: cap the rate.
             await self._clock.sleep_until(rendered_at + MIN_RENDER_SPACING)
+
+    def next_change(self, now: datetime) -> datetime | None:
+        """Contain plugin errors and ignore stale or invalid scheduling hints."""
+        try:
+            hint = self._runtime.app.plugin.next_change(self.context(now))
+            if isinstance(hint, datetime) and hint.tzinfo and hint > now:
+                return hint
+        except Exception:
+            log.exception("app %s raised in next_change()", self.key.app_id)
+        return None
 
     async def _wait(self, deadline: datetime) -> None:
         sleeper = asyncio.ensure_future(self._clock.sleep_until(deadline))

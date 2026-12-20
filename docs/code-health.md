@@ -136,3 +136,34 @@ and reuses each panorama across matching crops. Solar calculations follow
 the minute and aircraft selection follows the input snapshot. The measured
 render cost was about 0.21 ms at 128×64 and 1 ms at 800×480 on the development
 machine. Panel transfer, hardware refresh and network time are excluded.
+
+## An accelerated day on four displays
+
+Run `uv run python -m tests.test_display_day` from the repository. It opens a
+temporary hub and SQLite database, supplies a controlled clock and simulated
+London weather, and advances 86,400 one-second steps. Pytest runs a shorter
+version with 15-minute steps. No live accounts, external requests, physical
+panels or changes to the local installation are involved.
+
+The 64×32 LED changes from Clock to Weather between 09:00 and 10:00 UTC.
+The other targets are 128×64 Living city, 792×272 paper Weather and
+800×480 colour Time progress. The test checks the assignment, frame progress,
+health and absence of error cards hourly. It checks for pending tasks,
+sleepers and render sessions after shutdown.
+
+On the development Mac the one-second run took 67.42 seconds and published
+171,194 changed frames across the four virtual targets. All 24 samples showed
+four sessions and one shared provider entry. Task counts stayed at 35–36.
+Resident memory measured 145.8 MiB at hour one, 158.7 MiB at hour twelve
+and 162.5 MiB at hour 24. This includes allocator and artwork caches. These
+samples cannot rule out a longer-term leak. The controlled clock skips
+intermediate animation frames. This exercise measures simulated time and
+software behaviour. It does not establish real-time throughput or Pi memory
+requirements.
+
+Paper Weather rendered 1,441 times including startup. A native paper session
+now uses the app’s next-change hint to avoid unnecessary animation ticks. It
+rechecks at the next minute boundary for fast apps. Explicit changes wake it
+immediately. A regression test pairs an eight-frame-per-second LED animation
+with a quiet paper page and counts nine and one render passes respectively
+during the first second, including startup. A hardware refresh is separate.
