@@ -780,6 +780,7 @@ class Hub:
 
     async def set_secret(self, name: str, value: str) -> None:
         await asyncio.to_thread(self.store.put_secret, name, value, self.clock.now())
+        self.providers.credential_changed(name)
         self.events.emit("settings.changed", f"Credential {name} set")
         await self.integrations.secrets_changed()
         await self.engine.restart_running()  # apps read credentials in start()
@@ -787,6 +788,7 @@ class Hub:
     async def delete_secret(self, name: str) -> bool:
         deleted = await asyncio.to_thread(self.store.delete_secret, name)
         if deleted:
+            self.providers.credential_changed(name)
             self.events.emit("settings.changed", f"Credential {name} cleared")
             await self.integrations.secrets_changed()
             await self.engine.restart_running()

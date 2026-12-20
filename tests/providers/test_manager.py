@@ -511,3 +511,26 @@ async def test_unsubscribing_mid_fetch_still_caches_the_answer(
     assert status.state == "idle"
     await clock.advance(3600)
     assert len(api.requests) == 1  # stopped polling after that attempt
+
+
+async def test_changing_credentials_drops_only_dependent_cache_entries(
+    manager: ProviderManager, clock: FakeClock, api: FakeAPI
+) -> None:
+    weather = ExampleWeather(*LONDON)
+    a = manager.subscribe(weather, credentials={"station"})
+    b = manager.subscribe(weather, credentials={"another"})
+    unrelated = manager.subscribe(ExampleWeather(0, 0))
+    await clock.advance(0)
+    assert len(api.requests) == 2
+    a.close()
+    b.close()
+    other = unrelated.snapshot
+    manager.credential_changed("another")
+    assert manager.status(a.key) is None
+    assert unrelated.snapshot is other
+    assert b.snapshot is None
+    retry = manager.subscribe(weather, credentials={"another"})
+    await clock.advance(0)
+    assert len(api.requests) == 3
+    assert retry.snapshot is not None
+    assert unrelated.snapshot is other

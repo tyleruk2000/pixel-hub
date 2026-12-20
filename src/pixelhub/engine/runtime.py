@@ -124,6 +124,7 @@ class AppRuntime:
         self._storage_id = storage_id or app.manifest.id
         self.storage = storage(self._storage_id) if storage is not None else AppStorage()
         self._action_lock = asyncio.Lock()
+        self._credentials: set[str] = set()
         self._subscriptions: list[Subscription[Any]] = []
         self._watches: list[Closable] = []
         self.provider_keys: tuple[ProviderKey, ...] = ()
@@ -179,12 +180,19 @@ class AppRuntime:
         """Stop and start the running instance again (it re-reads preferences and secrets)."""
         await self.replace(self.app)
 
+    def _secret(self, name: str) -> str | None:
+        # Record names only. A missing credential can also affect a provider's mode.
+        self._credentials.add(name)
+        return self._services.secrets(name)
+
     def _subscribe(
         self, provider: Provider[T], on_change: Callable[[Snapshot[T]], None] | None
     ) -> DataSubscription[T]:
         if self._services.providers is None:
             raise RuntimeError("no provider manager is configured")
-        subscription = self._services.providers.subscribe(provider, on_change)
+        subscription = self._services.providers.subscribe(
+            provider, on_change, credentials=self._credentials
+        )
         self._subscriptions.append(subscription)
         if subscription.key not in self.provider_keys:
             self.provider_keys = (*self.provider_keys, subscription.key)
@@ -207,7 +215,7 @@ class AppRuntime:
             self._env.preferences,
             self.request_render,
             self._subscribe,
-            self._services.secrets,
+            self._secret,
             self.app.manifest.required_providers,
             self._services.events,
             self.app_id,
@@ -246,6 +254,7 @@ class AppRuntime:
 
     async def _start(self) -> None:
         plugin = self.app.plugin
+        self._credentials.clear()
         self.provider_keys = ()
         self._start_error = None
         try:

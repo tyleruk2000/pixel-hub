@@ -157,6 +157,7 @@ def describe_error(exc: Exception) -> str:
 
 class _Entry:
     __slots__ = (
+        "credentials",
         "failures",
         "in_flight",
         "key",
@@ -171,6 +172,7 @@ class _Entry:
     )
 
     def __init__(self, provider: Provider[Any], simulation: SimulatedSource[Any] | None) -> None:
+        self.credentials: set[str] = set()
         self.key = provider.key
         self.provider = provider
         self.simulation = simulation
@@ -393,10 +395,27 @@ class ProviderManager:
             ):
                 await asyncio.sleep(0.02)
 
+    def credential_changed(self, name: str) -> None:
+        """Retire affected providers before the hub restarts their app subscribers.
+
+        A cache key is public and deliberately excludes credentials. Neither a
+        successful private snapshot nor a failed attempt's backoff should move to
+        the replacement provider. The old task can only write to the retired entry.
+        """
+        for key, entry in list(self._entries.items()):
+            if name in entry.credentials:
+                del self._entries[key]
+                entry.snapshot = None
+                if entry.task is not None:
+                    entry.task.cancel()
+                    entry.task = None
+
     def subscribe(
         self,
         provider: Provider[T],
         on_change: Callable[[Snapshot[T]], None] | None = None,
+        *,
+        credentials: Collection[str] = (),
     ) -> Subscription[T]:
         """Share ``provider``'s data; ``on_change`` runs (synchronously) on new data.
 
@@ -417,6 +436,7 @@ class ProviderManager:
                 f"provider key {key} is already used by {type(entry.provider).__name__}"
             )
         self._entries.move_to_end(key)
+        entry.credentials.update(credentials)
         subscription = Subscription(self, entry, on_change)
         entry.subscribers.append(subscription)
         self._evict()  # after subscribing, so the new entry is never the one dropped
@@ -466,7 +486,7 @@ class ProviderManager:
 
     def _unsubscribe(self, entry: _Entry, subscription: Subscription[Any]) -> None:
         entry.subscribers.remove(subscription)
-        if entry.key in self._entries:
+        if self._entries.get(entry.key) is entry:
             self._entries.move_to_end(entry.key)
         if not entry.subscribers and entry.task is not None and not entry.in_flight:
             entry.task.cancel()  # aclose() still awaits it via self._tasks

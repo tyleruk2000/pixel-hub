@@ -229,6 +229,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
     async def start(self, ctx: AppContext) -> None:
         c = self.config
         self._ctx = ctx
+        self._problem = None
         if not c.stations:
             self._problem = ("SET STATIONS", ["CRS CODES, E.G. KGX", "IN THIS APP'S SETTINGS"])
             return
