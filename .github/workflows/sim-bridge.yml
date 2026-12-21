@@ -71,7 +71,7 @@ jobs:
           uv run --no-sync pyi-archive_viewer -b -r dist/pixelhub-sim-bridge.exe > build/modules.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           uv run --no-sync python scripts/notices.py build/modules.txt dist
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: pixelhub-sim-bridge-windows
           path: bridge/dist/
