@@ -4,7 +4,7 @@ Open the hub’s management address on your trusted network. Anyone who can reac
 
 | Set up the hub | Check the hallway | Switch to the studio |
 | --- | --- | --- |
-| ![Location and time zone on first run](images/phone-setup.png) | ![Simulated weekday train service and the weekly schedule](images/phone-hallway.png) | ![The studio LCD preview showing Tidevale in winter](images/phone-valley.png) |
+| [![Location and time zone on first run](images/phone-setup.png)](images/phone-setup.png) | [![Simulated weekday train service and the weekly schedule](images/phone-hallway.png)](images/phone-hallway.png) | [![The studio LCD preview showing Tidevale in winter](images/phone-valley.png)](images/phone-valley.png) |
 
 These are phone-sized browser captures. The selector at the top chooses which display the controls affect.
 

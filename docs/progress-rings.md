@@ -5,6 +5,8 @@ add a page and tile, then set **Shows as** to **Progress ring**. Select an MQTT
 topic, a Home Assistant entity or a custom source. Use **Value** to extract
 a numeric field such as `state` or `progress`. A bare number needs no expression.
 
+![SIM · Two progress rings for disk and cache use](../tests/golden/tiles_ring_800x480_colour.png)
+
 **Min** is an empty ring and **Max** is a full ring. The default range is
 0 to 100. For a battery reading from 0 to 1, set Max to 1, or convert to percent
 in the expression and use **Unit** `%`. Adding a unit never rescales the input.

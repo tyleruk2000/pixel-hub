@@ -2,6 +2,12 @@
 
 Open **Applications → Pixel pets**. Choose a species and save. Leave **Name** empty for the default nickname, or give the selected companion a name of up to 12 printable ASCII characters. The custom name stays in the settings when switching species. Turn off **Show name** for a picture alone.
 
+![Choosing a companion for the living room with controls for feeding, playing and petting](images/pet-settings.png)
+
+| Miso the cat | Coral the axolotl | Bramble the dragon |
+| --- | --- | --- |
+| ![Miso in a meadow](images/apps/cat.gif) | ![Coral beside the lagoon](images/apps/axolotl.gif) | ![Bramble under a ringed planet](images/apps/dragon.gif) |
+
 | Favourite place | Companions |
 | --- | --- |
 | Meadow | Miso the cat, Toast the corgi, Ember the fox, Boba the panda and Moss the sprout |
@@ -13,6 +19,8 @@ Open **Applications → Pixel pets**. Choose a species and save. Leave **Name** 
 ## Raise a shoal
 
 Open **Applications → Living aquarium**. Choose Reef, Kelp or Twilight and show one to six fish. The shoal grows together from the first time the app runs. Switching themes or changing the number shown keeps that progress.
+
+![Four colourful fish among aquatic plants](../tests/golden/aquarium_800x480.png)
 
 | Effective age | Stage |
 | --- | --- |

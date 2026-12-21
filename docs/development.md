@@ -122,6 +122,20 @@ PIXELHUB_UPDATE_GOLDEN=1 uv run pytest
 git diff --stat tests/golden/
 ```
 
+### App screenshots
+
+The [gallery](apps.md) links every built-in app to its setup guide. When
+adding an app, include a full-size colour render in the gallery and an
+illustration next to the setup steps. Reuse a suitable image under
+`tests/golden` or capture the app with the offline inputs in
+`tests/test_app_catalogue.py`. Store new documentation images in
+`docs/images/apps`. Keep simulation labels visible and give the image
+alt text that describes the screen.
+
+Capture the management UI with a temporary data directory and simulated
+feeds. Check for addresses, credentials, pairing codes and other private
+details before committing. Check both narrow and wide layouts.
+
 ### End-to-end
 
 `make e2e` (or `npm run e2e` in `frontend/` after a build) starts the real

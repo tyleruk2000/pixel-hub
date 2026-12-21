@@ -224,6 +224,8 @@ value of the wrong type gives *missing*.
 
 ## Dashboard tiles
 
+![SIM · Two progress rings for disk and cache use](../tests/golden/tiles_ring_800x480_colour.png)
+
 The **Dashboard tiles** app has its own editor (Applications → Dashboard
 tiles): up to six pages of one to six tiles. Each tile has a source (MQTT
 topic, Home Assistant entity with a search box, or a custom source), a value
@@ -263,6 +265,8 @@ Settings backups exclude both caches. Writes are batched for up to a minute
 and flushed on normal shutdown, so a sudden power loss can lose recent samples.
 
 ## News & feed ticker
+
+![SIM · Two Hacker News headlines in large type](../tests/golden/feed_hn_800x480_colour.png)
 
 The **News & feed ticker** app shows an RSS/Atom source's headlines one at a time
 (*paged*) or as a scrolling line (*scroll*), with the feed's title (or your

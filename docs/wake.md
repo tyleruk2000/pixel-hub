@@ -5,6 +5,8 @@ Choose that display's own settings to give it a different computer from the
 shared default. Use a recognisable device name. Start with **Simulated** to
 see the display and try **Send wake request** without sending traffic.
 
+![SIM · Computer ready for a simulated Wake-on-LAN request](images/apps/wake.png)
+
 For a real request, enable Wake-on-LAN in the target computer's firmware and
 network adapter settings. Select **Local**, enter the wired adapter's MAC
 address, save and enable the app. Press **Send wake request** in PixelHub.

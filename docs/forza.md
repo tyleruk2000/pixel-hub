@@ -6,6 +6,8 @@ The matrix shows speed, gear and lap time. Colour adds engine speed, position,
 last and best laps. E-paper shows a timing summary. The lap and gear numbers
 are the raw values from the game. Missing readings show **--**.
 
+![SIM · Forza telemetry with speed, gear and best lap](../tests/golden/forza_race_800x480.png)
+
 ## Preview without a game
 
 Enable simulated data for the Sim Bridge in Settings. PixelHub generates a

@@ -41,4 +41,6 @@ Selected locations, trip details and identifiers appear on screens and in dashbo
 
 Open **Applications → Sports match centre**. Select a league or follow the [custom scoreboard format](radars-sports.md). Use **Team** to focus on one club. The board shows a countdown during the last 24 hours before a scheduled start. Once the start passes it waits for a score update. OpenLigaDB interim scores remain labelled **Reported**. They can arrive late.
 
+![Simulated goal celebration showing North leading 2–1](../tests/golden/sports_goal_800x480.png)
+
 **Celebrate goals** shows eight seconds of confetti on LED and colour displays when a team's score rises by one and the other team's score holds. The app compares consecutive, fresh, known scores for the same live or reported fixture. Initial scores, stale feeds, ambiguous fixtures, large jumps and corrections down do not trigger a celebration. A correction up by one is indistinguishable from a goal. Disable celebrations for other sports. Paper keeps the updated scoreboard without animation.

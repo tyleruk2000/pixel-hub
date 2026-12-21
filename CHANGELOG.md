@@ -10,6 +10,8 @@
 
 ### Added
 
+- [Illustrated app catalogue](docs/apps.md) with all 55 display examples, setup guides and phone and desktop screenshots.
+
 - Tidevale, a persistent three-island settlement with a daily Gazette and optional local headline selection.
 - Twelve new Living city scenes, lighting and weather controls, twelve pixel pets, a growing aquarium and a local photo and GIF library.
 - Daily newspaper, Morning briefing, Journey tracker, Sports match centre and an opt-in annual recap.

@@ -6,6 +6,8 @@ verified are covered in the [Sim Bridge guide](../docs/sim-bridge.md).
 To receive [Forza Motorsport Dash](../docs/forza.md), include `forza` when
 setup asks for simulators. Direct and SimHub-forwarded UDP use local port 5300.
 
+![SIM · Forza telemetry with speed, gear and best lap](../tests/golden/forza_race_800x480.png)
+
 ```console
 > uv sync --extra iracing                    # pyirsdk, for iRacing
 > uv run pixelhub-sim-bridge setup           # server address + bridge token

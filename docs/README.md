@@ -3,6 +3,9 @@
 The [project README](../README.md) has a quick start for macOS, Linux and
 Windows, an app list and the current hardware status.
 
+[Browse all 55 apps in pictures](apps.md). Each entry links to a setup guide
+and a full-size display example.
+
 ## Choose a screen
 
 Set up [a virtual panel](devices.md#virtual-displays-and-the-emulator),
@@ -38,6 +41,10 @@ your screens at a chosen time.
 
 ## Connect data and apps
 
+- [Weather, aviation and satellites](sky.md) covers forecasts, airport boards, HF conditions and satellite passes.
+- [Transport displays](transport.md) covers UK rail, TfL and GTFS Realtime departures.
+- [Formula 1](racing.md) covers standings, race replays and optional paid live timing.
+- [Animations and test patterns](patterns.md) covers screensavers and display diagnostics.
 - [Layout marketplace](marketplace.md) covers online collections, offline sharing and private copies.
 - [Gaming, PC telemetry and Media centre](entertainment.md) covers Steam, host metrics, Plex, Jellyfin and push data.
 - [Household](household.md) covers shopping, bins and budget tracking.
@@ -67,7 +74,7 @@ your screens at a chosen time.
 - [Now playing](music.md) covers local media players and owner-supplied artwork.
 - [Markets](markets.md) covers reference rates, delayed quotes and exchange hours.
 - [AI usage](ai-usage.md) covers push keys, local collectors, forecasts and reset times.
-- [Word clock and Time progress](time-apps.md) use the local clock and time zone.
+- [Clocks, timers and everyday displays](time-apps.md) covers eight offline apps.
 - [Data sources](data-sources.md) records providers, access requirements, terms and attribution.
 - [MQTT and Home Assistant](mqtt.md) covers brokers, integration and commands.
 - [Custom data and push keys](custom-sources.md) covers HTTP, RSS, files, webhooks, dashboard tiles and the feed ticker.

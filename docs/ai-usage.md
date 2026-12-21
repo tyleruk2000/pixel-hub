@@ -6,9 +6,11 @@ counts down to the end of a reporting window. **Full in EST** estimates
 when you will reach the limit at your recent pace. On the smallest panels
 **RST** means reset and **EST** is the estimated time to the limit.
 
+![SIM · API spending, budget forecast and reset countdown](images/apps/ai_usage.png)
+
 ## Put it on a display
 
-1. Choose the display, open **Apps → AI usage** and turn on **Simulate**.
+1. Choose the display, open **Applications → AI usage** and turn on **Simulate**.
    Save and show the app. The two sample pages carry a **SIM** mark.
 2. Under **Settings → Custom sources**, create a **Push key** for each
    report. For example, use `openai-cost` for spending and `claude-5h` for

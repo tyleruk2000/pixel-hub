@@ -1,9 +1,11 @@
 # Energy flow
 
-Enable **Energy flow** in Apps. Select **simulated** for an offline diagram labelled
+Enable **Energy flow** in **Applications**. Select **simulated** for an offline diagram labelled
 **SIM** or choose one of the connections below. To see the same readings in a browser,
 add **Home and system → Energy flow** to a dashboard. No additional network requests
 are made by the widget.
+
+![SIM · Power flowing between solar, grid, battery and home](images/apps/energy.png)
 
 The central line connects four independently measured ports. Arrows into the line
 mean supply, arrows away mean consumption. Grid import and battery discharge supply

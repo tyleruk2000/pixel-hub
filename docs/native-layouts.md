@@ -5,6 +5,18 @@ uses a dark background and scalable type. A monochrome e-paper panel uses
 black ink on white, usually with an update time at the bottom. LED matrices keep
 their own pixel art.
 
+Compare the simulated weather forecast on colour and e-paper. Each layout uses its own type, spacing and chart style.
+
+![SIM · London weather with a temperature curve and five-day forecast](images/apps/weather.png)
+
+![Simulated weather on wide e-paper with a monochrome graph and forecast columns](../tests/golden/hires_weather_sim_eink_792x272.png)
+
+The [app gallery](apps.md) shows every colour layout at 800 × 480. On an
+LED matrix, the same server draws the pixels at the panel’s resolution.
+Here the emulator enlarges a 128 × 64 departure board.
+
+![Simulated departure board at Wandsworth Town with platform and delay information](images/led-rail.png)
+
 ## What changes between displays
 
 | App | Colour | E-paper |

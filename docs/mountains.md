@@ -5,9 +5,11 @@ on the ground.** A weather match only tests two thresholds. The regional maximum
 omits terrain, aspect, time-of-day and elevation detail. Neither is a route
 assessment or a signal to travel.
 
+![SIM · Estimated summit conditions, gusts and freezing level](images/apps/mountains.png)
+
 ## Choose a summit
 
-Open **Apps → Mountain conditions**. Enter the summit name, latitude, longitude
+Open **Applications → Mountain conditions**. Enter the summit name, latitude, longitude
 and elevation in metres above sea level. The weather request sends those three
 numbers to Open-Meteo. For an offline preview, select **Simulate**. All sample
 data carries **SIM**. There are no account keys.

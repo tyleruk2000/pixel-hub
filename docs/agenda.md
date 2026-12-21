@@ -3,11 +3,13 @@
 Agenda shows events in progress and upcoming events over the next seven days.
 It is a read-only view. No calendar account or login session is needed.
 
+![SIM · Private calendar with five appointments marked Busy](images/apps/agenda.png)
+
 1. In your calendar service, find its private iCalendar subscription link.
    Use the direct HTTPS link to the ICS feed. Treat it like a password.
 2. In PixelHub, open **Settings** and save it under **API credentials**
    with the name `agenda_url`.
-3. Select a display, open **Apps** and choose **Agenda**. The app uses
+3. Select a display, open **Applications** and choose **Agenda**. The app uses
    `agenda_url` by default. For another calendar, save an additional
    credential such as `agenda_home` and enter just its name in that
    display's **Credential** field.

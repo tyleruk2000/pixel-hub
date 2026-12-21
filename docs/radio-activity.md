@@ -5,6 +5,8 @@ settings, then save it for the display you want to use. Try **Settings →
 Data sources → Use simulated data** first. All four views work without a
 callsign in simulation and the display says `SIM`.
 
+![SIM · FT8 reception by band and recent spots](images/apps/radio_activity.png)
+
 | Source | What appears on the display | Provider in Data sources |
 | --- | --- | --- |
 | `ft8` | FT8 receivers that decoded your callsign | PSK Reporter |

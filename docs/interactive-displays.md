@@ -5,6 +5,8 @@ buttons** in its settings. Controls appear according to the display’s
 reported capabilities. Choose an action for each gesture or button, then
 **Save settings**. Each display keeps its own choices when the hub restarts.
 
+![Pixel pet controls for feeding, playing and petting on the selected display](images/pet-settings.png)
+
 - Tap sends Select. Press and hold sends Back.
 - Swipe left sends Next. Swipe right sends Previous. Vertical swipes are
   available for your own actions.

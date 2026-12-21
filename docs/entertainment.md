@@ -2,8 +2,8 @@
 
 Choose an app in **Applications**, then select its **Source**. All three
 start in **simulated** mode with a visible **SIM** marker. Pick a live
-source and save to replace the sample. Check the app preview before using
-**Show now** or adding it to a playlist.
+source and save to replace the sample. Check the app preview before
+assigning it to a display or adding it to a playlist.
 
 Use **Settings → API credentials** for the exact names below. Start typing
 a name to see suggestions. The values are write-only and excluded from
@@ -12,6 +12,8 @@ Activity, titles and machine readings are hidden from anonymous dashboard
 state feeds, but anyone with access to display pixels can still see them.
 
 ## Gaming
+
+![SIM · Game achievements, play time and friends online](images/apps/gaming.png)
 
 Choose **steam** and store the following in API credentials.
 
@@ -49,6 +51,8 @@ PixelHub is independent of Valve.
 
 ## PC telemetry
 
+![SIM · CPU, GPU and memory gauges with temperatures](images/apps/pc_telemetry.png)
+
 **host** uses the existing shared local host metrics provider. It reports
 CPU load, RAM use and disk use for the computer running PixelHub every
 30 seconds. Those readings expire after 90 seconds. Use **push** for a
@@ -56,6 +60,8 @@ gaming PC or for GPU, FPS and temperature readings. Your sensor software
 must supply these values.
 
 ## Media centre
+
+![SIM · Now playing with a progress bar and time remaining](images/apps/media_centre.png)
 
 Choose **plex** or **jellyfin**. Store a single credential binding the
 server's HTTPS base URL to its token, separated by a vertical bar. For

@@ -67,7 +67,7 @@ another user, open the [layout marketplace](marketplace.md). Each illustration f
 page’s widget positions and theme. The symbols are diagrams. Open the screen
 to see its readings. **Blank** starts with one clock.
 
-![Dashboard templates with illustrated widget layouts](images/dashboard-templates.png)
+![Dashboard templates for Home, Aviation, Radio shack, Race day, Morning and a blank page](images/dashboard-templates.png)
 
 ## Model
 

@@ -5,7 +5,7 @@ matrix, a morning paper on the kitchen e-paper screen and a growing island
 village on a desk display. Give each screen its own schedule or have them
 follow the same one.
 
-[Quick start](#quick-start-no-hardware) · [Choose a display](docs/devices.md) · [Plan a week](docs/automation.md#weekly-planner) · [Documentation](docs/README.md)
+[Quick start](#quick-start-no-hardware) · [All 55 apps in pictures](docs/apps.md) · [Choose a display](docs/devices.md) · [Plan a week](docs/automation.md#weekly-planner) · [Documentation](docs/README.md)
 
 | [Track a flight](docs/aircraft.md) | [Tidevale](docs/tidevale.md) | [Weather radar](docs/radars-sports.md) |
 |:---:|:---:|:---:|
@@ -40,16 +40,18 @@ See the [changelog](CHANGELOG.md) for changes and
 
 ## Included apps
 
+[Browse the illustrated catalogue](docs/apps.md) to see each app on an 800 × 480 display. Select an app name for its setup guide.
+
 | Category | Apps |
 |---|---|
-| Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
-| Weather and aviation | Weather, [Weather radar and Marine radar](docs/radars-sports.md), [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
-| Radio and space | [Space](docs/space.md), HF conditions, [Radio activity](docs/radio-activity.md), Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
-| Living worlds and artwork | [Tidevale](docs/tidevale.md), [Pixel pets and Living aquarium](docs/pets.md), [Pixel studio](docs/studio.md), [Living city](docs/living-city.md), Animations |
-| Transport | [Journey tracker](docs/journey.md), UK rail departures (Rail Data Marketplace key), TfL status and arrivals, [GTFS Realtime transit departures](docs/data-sources.md#gtfs-realtime-transit-departures) |
-| Sport and simulation | [Sports match centre](docs/journey.md#sports-match-centre), Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
+| Time and utilities | [Clock, World clocks, Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
+| Weather and aviation | [Weather](docs/sky.md#weather), [Weather radar and Marine radar](docs/radars-sports.md), [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), [airport METAR/TAF](docs/sky.md#airport-weather), [Aircraft overhead and track-a-flight](docs/aircraft.md), [Airport board](docs/sky.md#airport-board) |
+| Radio and space | [Space](docs/space.md), [HF conditions](docs/sky.md#hf-conditions), [Radio activity](docs/radio-activity.md), [Satellite passes](docs/sky.md#satellite-passes), and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
+| Living worlds and artwork | [Tidevale](docs/tidevale.md), [Pixel pets and Living aquarium](docs/pets.md), [Pixel studio](docs/studio.md), [Living city](docs/living-city.md), [Animations](docs/patterns.md#animations) |
+| Transport | [Journey tracker](docs/journey.md), [UK rail departures](docs/transport.md#uk-rail-departures) (Rail Data Marketplace key), [TfL status and arrivals](docs/transport.md#tfl-status-and-arrivals), [GTFS Realtime transit departures](docs/transport.md#transit-departures) |
+| Sport and simulation | [Sports match centre](docs/journey.md#sports-match-centre), [Formula 1](docs/racing.md) (unofficial, with historical replay), [iRacing](docs/iracing.md), [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), [Flight Simulator](docs/flight-sim.md) |
 | Home and entertainment | [Shopping list, bins and budget](docs/household.md), [Gaming, PC telemetry and Media centre](docs/entertainment.md) |
-| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), [Daily newspaper](docs/newspaper.md), Test pattern |
+| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), [Dashboard tiles](docs/custom-sources.md#dashboard-tiles) for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), [Daily newspaper](docs/newspaper.md), [Test pattern](docs/patterns.md#test-pattern) |
 
 Organise a [floor plan and display groups](docs/fleet.md), set up [touch and button controls](docs/interactive-displays.md) or follow the hub with the [desktop companion](desktop/README.md). Start an optional [annual recap](docs/fleet.md#pixelhub-wrapped) from the main Overview.
 

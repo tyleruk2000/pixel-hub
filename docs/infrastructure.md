@@ -1,11 +1,13 @@
 # Uptime and Infrastructure
 
-Select a display and open **Apps**. Choose **Uptime** to check a service or
+Select a display and open **Applications**. Choose **Uptime** to check a service or
 show a workflow outcome. Choose **Infrastructure** for system resources or
 summaries from your existing monitoring tools. The settings can differ by
 display. Each view also has an offline **SIM** example.
 
 ## Uptime
+
+![SIM · HTTP service check with status and response time](images/apps/uptime.png)
 
 For an HTTP, TCP or Kuma monitor, save the exact target under **Settings →
 API credentials** as `uptime_endpoint`. For a second service, create another
@@ -49,6 +51,8 @@ messages, logs or repository contents are displayed. Refreshes normally
 occur every five minutes. Multiple repositories share the rate limit.
 
 ## Infrastructure
+
+![SIM · CPU, memory, disk and uptime on the local host](images/apps/infrastructure.png)
 
 **System** works without any setup. It shows CPU use, memory use, space used
 on the root drive and host uptime. A host that restricts a counter shows

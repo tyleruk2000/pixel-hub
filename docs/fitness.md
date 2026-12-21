@@ -1,11 +1,13 @@
 # Fitness
 
-**Apps → Fitness** shows your imported week, up to three recent sessions and an
+**Applications → Fitness** shows your imported week, up to three recent sessions and an
 optional race countdown. Set a weekly distance goal in kilometres and a time
 goal in minutes. Zero hides a goal. Distances on the display follow the hub's
 unit preference. Set a race name and date (`YYYY-MM-DD`) to count down calendar
 days in the hub's time zone. The race reads **TODAY** on the day and disappears
 afterwards. This works without importing anything.
+
+![SIM · Weekly activity totals and recent sessions](images/apps/fitness.png)
 
 Turn on **Simulate** for an offline preview labelled **SIM**. Matrix displays
 alternate totals and recent activities every ten seconds. A native page keeps

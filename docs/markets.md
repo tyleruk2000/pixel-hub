@@ -1,10 +1,12 @@
 # Markets
 
-Select a display, open **Apps**, choose **Markets** and pick a **View**.
+Select a display, open **Applications**, choose **Markets** and pick a **View**.
 Each display can use its own view and symbols. The default currency view
 works without an account. For the others, save the key under the exact name
 shown below in **Settings → API credentials**. Simulated sources work without
 keys and carry a **SIM** badge.
+
+![SIM · GBP reference rates in euros, US dollars and yen](images/apps/markets.png)
 
 | View | What to enter | What you see |
 |---|---|---|

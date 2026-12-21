@@ -18,6 +18,8 @@ API keys. Every app has a simulated source, so you can try them without a radio
 
 ## APRS
 
+![SIM · Nearby APRS stations with distances and a bearing plot](images/apps/aprs.png)
+
 Screens (`screens` setting, in rotation):
 
 | Screen | Shows |
@@ -80,6 +82,8 @@ sockets (`tests/fixtures/aprs_spec_examples.txt`).
 
 ## Meshtastic
 
+![SIM · Stations and received Meshtastic messages](images/apps/meshtastic.png)
+
 Screens: `nodes` (short name, last heard, SNR, hops, battery; favourites in
 amber; paged by last heard), `messages` (sender → channel or recipient, wrapped
 text, age), `summary` (nodes online within *N* minutes, messages per hour over
@@ -132,6 +136,8 @@ labelled as such.
 
 ## MeshCore
 
+![SIM · Experimental MeshCore node map and messages](images/apps/meshcore.png)
+
 **Status: experimental, limited to what could be verified.** MeshCore
 (github.com/meshcore-dev/MeshCore, MIT) has no stable, documented read-only feed
 of decoded mesh traffic today. What was evaluated on 2026-11-29:
@@ -155,6 +161,8 @@ signatures are not verified, so a forged advert would appear as heard. Screens:
 live-tested**: test packets are built byte for byte from the documented format.
 
 ## Radio activity
+
+![SIM · FT8 reception by band and recent spots](images/apps/radio_activity.png)
 
 [Choose a source and set up your callsign](radio-activity.md) to see where
 FT8, WSPR or Reverse Beacon Network receivers heard your station in the last

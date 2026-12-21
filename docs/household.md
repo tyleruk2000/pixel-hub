@@ -1,12 +1,14 @@
 # Household
 
-In **Apps**, choose a display, open **Household** and select **Shopping**,
+Choose a display, open **Applications → Household** and select **Shopping**,
 **Bins** or **Budget** under **View**. Save your settings to apply the
 change. Each display can use the shared settings or keep its own copy.
 The app works offline. Only the selected view appears on the display
 and in the app's dashboard state.
 
 ## Shopping
+
+![Shopping list with tomatoes selected and bread crossed off](../tests/golden/household_shopping_800x480.png)
 
 Enter a comma-separated list such as `Bread, 2 cartons of milk, Apples`.
 Use up to 30 distinct names of up to 36 characters each. Put quantities
@@ -26,6 +28,8 @@ survive a normal restart and are excluded from settings backups.
 
 ## Bins
 
+![Example bin collection schedule with recycling due tomorrow](../tests/golden/household_bins_800x480.png)
+
 Enter a bin name, a known collection date in `YYYY-MM-DD` format and
 the interval in weeks (1–52). To show alternating collections, enter
 both dates one week apart and set **both** repeat intervals to 2.
@@ -38,6 +42,8 @@ names if they fall on the same day. The app has no council or holiday
 feed, so adjust dates yourself when the schedule changes.
 
 ## Budget
+
+![Example household budget showing the balance, spending and limit in pounds](../tests/golden/household_budget_800x480.png)
 
 Enter a positive **Budget** and your total **Spent** for the same
 period. Use zero if you have spent nothing. Either amount can have

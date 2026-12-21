@@ -6,6 +6,8 @@ coordinates in the app settings and optionally give the place a name. The app
 sends the coordinates rounded to two decimal places to Open-Meteo. Displays
 at the same coordinates share a request every 30 minutes.
 
+![SIM · European air quality index and pollutant concentrations](images/apps/air_quality.png)
+
 Choose the European (**EU**, default) or United States (**US**) index.
 These scales have different bands and averaging periods. The number is an
 index, without units. The four smaller readings show PM2.5, PM10, nitrogen

@@ -5,6 +5,8 @@ Different displays can follow different subjects. No account or key is needed.
 Try the simulated feeds in **Settings → Data sources**. Simulation is marked
 `SIM` on each screen and in dashboard state.
 
+![SIM · Launch schedule and countdown to the next target window](images/apps/space.png)
+
 | View | What it shows |
 |---|---|
 | Launches | Vehicle, payload and time until the next launch target. Paper and colour also show its status, target time and subsequent launches. |

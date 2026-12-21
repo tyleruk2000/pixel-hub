@@ -3,7 +3,13 @@
 Select a screen and open **Applications → Living city**. Choose a **Scene**
 from the menu or open **Browse scenes** to compare all 27 illustrations.
 Turn on **Clock** to add a digital time in the upper left. Save the app
-settings and choose **Show now**, or add it to a rotation.
+settings, then choose the app in **Overview** or add it to a rotation.
+
+| Neon Alley | Alpine Railway | Enchanted Forest |
+| --- | --- | --- |
+| ![Rain and neon signs reflected in the street](images/apps/neon.gif) | ![A train crossing a mountain viaduct](images/apps/railway.gif) | ![Lights drifting among luminous mushrooms](images/apps/forest.gif) |
+
+![Scene gallery with all 27 choices from Skyline to Japanese Countryside](images/worlds.png)
 
 | Scene | What to watch for |
 | --- | --- |

@@ -6,6 +6,8 @@ data from an authorized private channel can run an independent gateway
 beside their radio. This document specifies that interface. PixelHub does
 not ship the gateway, decode radio packets or collect channel credentials.
 
+![SIM · Stations and received Meshtastic messages](images/apps/meshtastic.png)
+
 ## Choose a route
 
 - If the radio supports [MQTT JSON output](https://meshtastic.org/docs/configuration/module/mqtt/)

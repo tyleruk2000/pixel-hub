@@ -4,6 +4,10 @@ A small, resizable window for macOS and Windows. It starts above other windows
 and follows the main display. It connects directly to PixelHub's read-only
 display stream and reconnects when the hub returns.
 
+The viewer shows the hub’s pixels. Here is [Neon Alley](../docs/living-city.md) on a colour display.
+
+![Neon Alley with a red umbrella and reflected signs](../tests/golden/city_alley_800x480.png)
+
 ## Start the viewer
 
 Run these commands from the repository root in Terminal or PowerShell.

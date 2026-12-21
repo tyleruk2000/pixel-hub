@@ -1,7 +1,13 @@
-# Tracking a flight
+# Aircraft overhead and flight tracking
 
-Open **Aircraft** for the display you want to change. Choose the **Track**
-view and add a flight under **Tracked**. Supply its callsign, flight number,
+Choose a display, open **Applications → Aircraft overhead** and set a location in **Settings**. The overhead view shows nearby traffic with aircraft type, altitude and ground speed when available.
+
+![A simulated Cessna 172 passing overhead with altitude, speed and vertical trend](images/apps/aircraft.png)
+
+## Tracking a flight
+
+Choose the **Track** view and add a flight under **Tracked**. Supply its
+callsign, flight number,
 registration or ICAO address. A label such as “Papa” replaces the flight
 number in the headline. An airline may use a callsign that differs from the
 flight number. Try the callsign if the flight cannot be found.

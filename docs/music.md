@@ -1,8 +1,10 @@
 # Now playing
 
-In **Apps → Now playing**, select the source for this display. Choose
+In **Applications → Now playing**, select the source for this display. Choose
 **simulated** for an offline **SIM** track. Select a local player you control
 and only show material you have permission to use.
+
+![SIM · Record, track title and elapsed playback time](images/apps/music.png)
 
 ## Connect a local player
 

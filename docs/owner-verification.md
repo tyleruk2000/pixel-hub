@@ -7,11 +7,11 @@ Leave unavailable hardware or services marked **unverified**.
 
 ## Repository decisions
 
-- **ph-crc · before a pull request.** The current tree excludes
-  `firmware/.pio`, but earlier snapshots including `d3a8ac0` and `8513cac`
-  contain about 55 MB of it. Choose to retain history or explicitly approve
-  a coordinated cleanup. First establish who has based work on the branch.
-  Leave history untouched while undecided.
+- **ph-crc · historical development branch.** The squash merge kept the
+  old 55 MB PlatformIO cache out of the history of `main`. It remains on
+  the original development branch in commits including `d3a8ac0` and
+  `8513cac`. Leave that branch intact unless its users agree on a cleanup
+  and the owner explicitly approves it.
 - **ph-n7b · repository settings.** In the public repository, go to
   [Settings → Advanced Security](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository)
   and enable **Private vulnerability reporting**. Confirm **Report a

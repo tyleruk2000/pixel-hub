@@ -4,6 +4,8 @@ The bridge supports [iRacing](iracing.md), [Flight Simulator](flight-sim.md)
 and [Forza Motorsport](forza.md) with optional SimHub forwarding. Live
 Windows simulator checks are still outstanding.
 
+![SIM · Gear, lap, fuel and delta for a simulated race](../tests/golden/iracing_dash_800x480_colour.png)
+
 Simulators run on a Windows gaming PC; PixelHub usually runs on a Raspberry Pi.
 The **PixelHub Sim Bridge** (`bridge/` in this repository) is a small Python
 program for the gaming PC. It reads the simulator's telemetry and streams it to

@@ -2,6 +2,8 @@
 
 Tested with recorded and simulated flights. Live MSFS hardware checks are pending.
 
+![SIM · Flight route between Jersey and Guernsey](../tests/golden/flightsim_map_800x480_colour.png)
+
 The [PixelHub Sim Bridge](sim-bridge.md) reads Microsoft
 Flight Simulator 2020/2024 through SimConnect and streams it to PixelHub, which
 validates it and keeps the latest values (`sim: "msfs"`). The Flight Simulator

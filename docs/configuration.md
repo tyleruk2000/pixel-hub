@@ -6,6 +6,8 @@ night mode and the brightness schedule ([automation.md](automation.md)), locatio
 units and API credentials — is set in the web UI and stored
 in one SQLite file. There are no configuration files to edit.
 
+<img src="images/phone-setup.png" width="320" alt="First-run screen for location, time zone, units and the starter schedule">
+
 Boot inputs choose where to listen, where to keep data and, for the Linux
 HUB75 service, which user runs the process after the driver starts.
 
