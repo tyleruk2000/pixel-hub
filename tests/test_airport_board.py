@@ -423,3 +423,21 @@ async def test_ambiguous_callsign_gets_no_live_hint() -> None:
     tester = AppTester(AirportBoardApp(config), now=SCHEDULE_NOW, data=data, secrets=KEY)
     await tester.start()
     assert all(f["live_phase"] is None for f in tester.app.state()["scheduled"]["arrivals"])
+
+
+@pytest.mark.parametrize("simulated", ["adsb-lol", "aerodatabox"])
+async def test_mixed_sources_only_raise_genuine_arrivals(simulated: str) -> None:
+    config = AirportBoardConfig(
+        airport="JFK", watch=["BAW37J", "B6501", "AA1"], schedule_source="aerodatabox-paid"
+    )
+    data = {
+        "adsb-lol": snapshot(jfk_traffic(), SCHEDULE_NOW, simulated=simulated == "adsb-lol"),
+        "aerodatabox": snapshot(jfk_schedule(), SCHEDULE_NOW, simulated=simulated == "aerodatabox"),
+    }
+    tester = EventTester(AirportBoardApp(config), now=SCHEDULE_NOW, data=data, secrets=KEY)
+    await tester.start()
+    assert all(e.kind == "airport.arrival" for e in tester.events)
+    expected = (
+        ["BA117 ON FINAL"] if simulated == "adsb-lol" else ["BAW37J ON FINAL", "JBU501 ON FINAL"]
+    )
+    assert sorted(e.title for e in tester.events) == expected

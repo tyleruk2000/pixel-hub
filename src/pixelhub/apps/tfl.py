@@ -270,7 +270,7 @@ class TflApp(RotatingPage[TflConfig]):
     async def update(self, ctx: UpdateContext) -> None:
         self._now = ctx.now
         snapshot = self._status.snapshot if self._status is not None else None
-        if snapshot is None or not self.config.notify:
+        if snapshot is None or snapshot.simulated or not self.config.notify:
             return
         for line in snapshot.value.lines:
             if line.id not in self.config.favourite_lines:

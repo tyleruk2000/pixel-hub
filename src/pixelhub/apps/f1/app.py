@@ -167,9 +167,10 @@ class F1App(RotatingPage[F1Config]):
         self._tr = transport.adopt(stored, cfg.spec.params)
         if self._tr.state != "stopped":
             self._subscribe_session(ctx)
+        self._live_problem = None
         if cfg.live_timing:
             username, password = ctx.secret(SECRET_USERNAME), ctx.secret(SECRET_PASSWORD)
-            if username and password:
+            if (username and password) or ctx.is_simulated(OpenF1Live.id):
                 self._live = ctx.subscribe(OpenF1Live(username, password))
             else:
                 self._live_problem = "NO LOGIN"
@@ -234,6 +235,10 @@ class F1App(RotatingPage[F1Config]):
             self._last_t = None
             return
         rec, t = board
+        source = OpenF1Live.id if rec is self._live_rec(ctx.now) else OpenF1Session.id
+        if self._ctx and self._ctx.is_simulated(source):
+            self._last_t = None
+            return
         if self._last_t is not None:
             for kind, message in crossed(rec, self._last_t, t):
                 at = moment(rec, message.t)
@@ -256,9 +261,10 @@ class F1App(RotatingPage[F1Config]):
 
     def _session_events(self, now: datetime) -> None:
         lead = self.config.session_alert_minutes
-        season = self._season.snapshot.value if self._season and self._season.snapshot else None
-        if lead == 0 or season is None:
+        snap = self._season.snapshot if self._season else None
+        if lead == 0 or snap is None or snap.simulated:
             return
+        season = snap.value
         nxt = next_session(season, now)
         if nxt is None or nxt.under_way or nxt.session.start is None:
             return

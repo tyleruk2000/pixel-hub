@@ -122,13 +122,15 @@ class AIUsageApp(AppPlugin[AIUsageConfig]):
 
     def __init__(self, config: AIUsageConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._ctx: AppContext | None = None
         self._feeds: dict[str, DataSubscription[JsonValue] | None] = {}
         self._views: list[View] = []
 
     async def start(self, ctx: AppContext) -> None:
+        self._simulate = self.config.simulate or ctx.all_simulated
         self._ctx = ctx
-        if self.config.simulate:
+        if self._simulate:
             return
         for source in self.config.push_keys.split(",") if self.config.push_keys else []:
             try:
@@ -218,7 +220,7 @@ class AIUsageApp(AppPlugin[AIUsageConfig]):
         return View(source, history, expires=min(deadlines))
 
     async def update(self, ctx: UpdateContext) -> None:
-        if self.config.simulate:
+        if self._simulate:
             self._views = [demo(ctx.now, i) for i in range(2)]
         elif self._ctx:
             self._views = [

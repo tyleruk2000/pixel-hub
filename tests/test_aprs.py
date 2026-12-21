@@ -430,6 +430,9 @@ async def test_events_message_new_station_and_watch() -> None:
     log.add(parse_line("SIM2>APRS,qAR,SIM3-10::M0ZZZ    :Not for you{6"), NOW)
     log.add(parse_line("M0NEW>APRS,qAR,SIM3-10:!5129.00N/00008.00W-Hello"), NOW)
     log.add(parse_line("SIM1-9>APRS,qAR,SIM3-10:!5130.10N/00007.50W>Back"), NOW)
+    tester.subscriptions["aprs-is"].set(snapshot(log.state(NOW), NOW, simulated=True))
+    await tester.app.update(UpdateContext(NOW, lambda: None, HOME))
+    assert not tester.events
     tester.subscriptions["aprs-is"].set(snapshot(log.state(NOW), NOW))
     await tester.app.update(UpdateContext(NOW, lambda: None, HOME))
     by_kind = {e.kind: e for e in tester.events}

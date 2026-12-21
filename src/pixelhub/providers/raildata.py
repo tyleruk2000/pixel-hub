@@ -360,7 +360,7 @@ class RailDataBoard(Provider[StationBoard]):
         self,
         crs: str,
         *,
-        api_key: str,
+        api_key: str | None,
         base_url: str = DEFAULT_BASE_URL,
         kind: BoardKind = "departures",
         rows: int = MAX_ROWS,
@@ -411,6 +411,8 @@ class RailDataBoard(Provider[StationBoard]):
 
     async def fetch(self, client: httpx.AsyncClient) -> StationBoard:
         del client  # the base URL is user-supplied: never the shared client
+        if not self._api_key:
+            raise RailBoardError("A key is required for live rail departures")
         resolver = self._resolver or system_resolver
         async with guarded_client(
             timeout=12.0, inner=self._transport, resolver=resolver

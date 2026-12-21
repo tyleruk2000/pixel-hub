@@ -127,6 +127,7 @@ class SportsApp(RotatingPage[SportsConfig]):
 
     def __init__(self, config: SportsConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._source: DataSubscription[JsonValue] | None = None
         self._league: DataSubscription[tuple[Game, ...]] | None = None
         self._games: tuple[Game, ...] = ()
@@ -137,7 +138,8 @@ class SportsApp(RotatingPage[SportsConfig]):
         self._notice = ""
 
     async def start(self, ctx: AppContext) -> None:
-        if self.config.simulate:
+        self._simulate = self.config.simulate or ctx.all_simulated
+        if self._simulate:
             return
         if self.config.league:
             self._league = ctx.subscribe(OpenLiga(self.config.league), render_on_change=False)
@@ -187,7 +189,7 @@ class SportsApp(RotatingPage[SportsConfig]):
         self._updated = snap.fetched_at if snap else None
         self._notice = ""
         self._games = ()
-        if self.config.simulate or (snap and snap.simulated):
+        if self._simulate or (snap and snap.simulated):
             self._data = Freshness(DataState.OK, simulated=True)
             self._updated = ctx.now.replace(second=0, microsecond=0)
             games = SimulatedGames().sample(ctx.now)

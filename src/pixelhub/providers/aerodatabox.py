@@ -306,7 +306,7 @@ class AeroDataBoxFids(Provider[Schedule]):
     source = "aerodatabox.com"
 
     def __init__(
-        self, airport: AirportInfo, *, api_key: str, gateway: Gateway, refresh: timedelta
+        self, airport: AirportInfo, *, api_key: str | None, gateway: Gateway, refresh: timedelta
     ) -> None:
         self.airport = airport
         self.gateway = gateway
@@ -322,6 +322,8 @@ class AeroDataBoxFids(Provider[Schedule]):
         return (self.airport.icao, self.gateway, int(self.refresh_interval.total_seconds()))
 
     def headers(self) -> dict[str, str]:
+        if not self._api_key:
+            raise ValueError("A key is required for live AeroDataBox schedules")
         if self.gateway == "rapidapi":
             return {"X-RapidAPI-Key": self._api_key, "X-RapidAPI-Host": RAPIDAPI_HOST}
         if self.gateway == "apimarket":

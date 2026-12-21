@@ -326,6 +326,7 @@ class Track:
     flight: TrackedFlight
     sub: DataSubscription[Traffic]
     tracker: Tracker = field(default_factory=Tracker)
+    simulated: bool | None = None
 
 
 class TrackSet:
@@ -360,7 +361,14 @@ class TrackSet:
             manual = given_route(t.flight)
             name = t.flight.name
             key = f"track:{t.flight.flight}"
-            for event in t.tracker.observe(snap.value, snap.fetched_at, manual):
+            if t.simulated != snap.simulated:
+                # A real observation must never complete a simulated departure or landing.
+                t.tracker = Tracker()
+                t.simulated = snap.simulated
+            changes = t.tracker.observe(snap.value, snap.fetched_at, manual)
+            if snap.simulated:
+                continue
+            for event in changes:
                 if event == "departed":
                     emit(
                         "aircraft.tracked_departed",

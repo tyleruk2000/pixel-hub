@@ -157,11 +157,11 @@ class Engine:
         """Re-render every session now (e.g. after data was switched to simulation)."""
         self._wake_all()
 
-    async def restart_running(self) -> None:
-        """Restart every running app so ``start()`` sees new preferences or credentials."""
+    async def restart_running(self, *, simulation_only: bool = False) -> None:
+        """Re-read settings. On mode changes restart only apps that checked a changed mode."""
         instances = {key.instance for key in self._sessions if key.instance is not None}
         for runtime in (*self._runtimes.values(), *instances):
-            if runtime.running:
+            if runtime.running and (not simulation_only or runtime.simulation_changed()):
                 await runtime.restart()
 
     async def keep_running(self, app_ids: Collection[str]) -> None:

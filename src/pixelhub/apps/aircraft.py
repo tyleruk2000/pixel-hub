@@ -393,7 +393,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
             )
         if c.source == "adsbexchange-paid":
             key = ctx.secret(SECRET_ADSBX)
-            if key is None:
+            if key is None and not ctx.is_simulated(AdsbExchangeTraffic.id):
                 self._problem = ("ADD API KEY", ["ADSBEXCHANGE_API_KEY", "SETTINGS > CREDENTIALS"])
                 return None
             return AdsbExchangeTraffic(lat, lon, radius_nm, api_key=key, routes=routes)
@@ -408,6 +408,7 @@ class AircraftApp(AppPlugin[AircraftConfig]):
 
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx
+        self._problem = None
         self._units = self.config.units or ctx.preferences.units
         self._keyless = ctx.secret(SECRET_ADSB_LOL) is None
         if self.config.tracked:
@@ -503,8 +504,8 @@ class AircraftApp(AppPlugin[AircraftConfig]):
         if seen is None:
             return
         view, snapshot = seen
-        if snapshot.is_stale(ctx.now):
-            return  # old positions: nothing to announce or remember
+        if snapshot.simulated or snapshot.is_stale(ctx.now):
+            return  # never announce or remember example or stale positions
         if view.in_range:
             self._last_seen = (view.in_range[0].label, ctx.now)
         if self.config.notify:

@@ -389,13 +389,15 @@ class AdsbExchangeTraffic(TrafficProvider):
         longitude: float,
         radius_nm: float,
         *,
-        api_key: str,
+        api_key: str | None,
         routes: bool = False,
     ) -> None:
         super().__init__(latitude, longitude, radius_nm, routes=routes)
         self._api_key = api_key
 
     async def fetch(self, client: httpx.AsyncClient) -> Traffic:
+        if not self._api_key:
+            raise ValueError("A key is required for live ADS-B Exchange data")
         url = ADSB_EXCHANGE_URL.format(lat=self.latitude, lon=self.longitude, radius=self.radius_nm)
         headers = {"x-api-key": self._api_key, "Accept-Encoding": "gzip"}
         feed = await get_json(client, url, _WireFeed, headers=headers)

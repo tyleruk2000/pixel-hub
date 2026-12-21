@@ -412,7 +412,7 @@ class OpenF1Live(Provider[Recording]):
     """Sponsor tier: 6 requests/s, 60/min. One poll is 6 requests every 10 s."""
 
     def __init__(
-        self, username: str, password: str, now: Callable[[], datetime] = _system_now
+        self, username: str | None, password: str | None, now: Callable[[], datetime] = _system_now
     ) -> None:
         self._username = username
         self._password = password
@@ -422,6 +422,8 @@ class OpenF1Live(Provider[Recording]):
         self._live: _LiveState | None = None
 
     async def _login(self, client: httpx.AsyncClient) -> str:
+        if not self._username or not self._password:
+            raise OpenF1AuthError("A login is required for live OpenF1 timing")
         if self._token is not None and self._now() < self._token_expires:
             return self._token
         response = await client.post(

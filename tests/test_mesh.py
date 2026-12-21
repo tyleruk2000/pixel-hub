@@ -401,6 +401,9 @@ async def test_meshtastic_events_and_privacy_in_events() -> None:
     tester.events.clear()
     for row in rows[3:]:
         feed.handle(row["topic"], row["payload"], NOW)
+    tester.subscriptions["meshtastic-mqtt"].set(snapshot(feed.log.state(NOW), NOW, simulated=True))
+    await tester.app.update(UpdateContext(NOW, lambda: None, HOME))
+    assert not tester.events
     tester.subscriptions["meshtastic-mqtt"].set(snapshot(feed.log.state(NOW), NOW))
     await tester.app.update(UpdateContext(NOW, lambda: None, HOME))
     kinds = sorted(e.kind for e in tester.events)

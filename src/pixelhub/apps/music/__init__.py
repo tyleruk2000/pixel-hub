@@ -65,12 +65,16 @@ class MusicApp(MinutePage[MusicConfig]):
 
     def __init__(self, config: MusicConfig) -> None:
         super().__init__(config)
+        self._simulate = config.source == "simulated"
         self._feed: DataSubscription[JsonValue] | None = None
         self._view = View()
 
     async def start(self, ctx: AppContext) -> None:
         c = self.config
-        if c.source == "simulated":
+        self._simulate = c.source == "simulated" or ctx.is_simulated(
+            HOME_ASSISTANT if c.source == "homeassistant" else PUSH
+        )
+        if self._simulate:
             return
         ref = (
             HomeAssistantRef(entity_id=c.entity)
@@ -90,7 +94,7 @@ class MusicApp(MinutePage[MusicConfig]):
 
     def _sample(self, now: datetime) -> View:
         snap = self._feed.snapshot if self._feed else None
-        if self.config.source == "simulated" or (snap and snap.simulated):
+        if self._simulate or (snap and snap.simulated):
             return _demo(now)
         if not snap or snap.is_stale(now):
             return View()

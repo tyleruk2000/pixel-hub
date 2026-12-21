@@ -126,6 +126,7 @@ class AppRuntime:
         self.storage = storage(self._storage_id) if storage is not None else AppStorage()
         self._action_lock = asyncio.Lock()
         self._credentials: set[str] = set()
+        self._source_modes: dict[str, bool] = {}
         self._subscriptions: list[Subscription[Any]] = []
         self._watches: list[Closable] = []
         self.provider_keys: tuple[ProviderKey, ...] = ()
@@ -181,6 +182,19 @@ class AppRuntime:
         """Stop and start the running instance again (it re-reads preferences and secrets)."""
         await self.replace(self.app)
 
+    def _is_simulated(self, provider_id: str) -> bool:
+        # Record startup decisions even when they prevent a subscription altogether.
+        manager = self._services.providers
+        simulated = manager is not None and manager.is_simulated(provider_id)
+        self._source_modes[provider_id] = simulated
+        return simulated
+
+    def simulation_changed(self) -> bool:
+        manager = self._services.providers
+        return manager is not None and any(
+            manager.is_simulated(pid) != mode for pid, mode in self._source_modes.items()
+        )
+
     def _secret(self, name: str) -> str | None:
         # Record names only. A missing credential can also affect a provider's mode.
         self._credentials.add(name)
@@ -226,6 +240,7 @@ class AppRuntime:
             source=source,
             _topic_link=self._services.topics or _no_topic_link,
             _track=self._watches.append,
+            is_simulated=self._is_simulated,
         )
         if self._services.sources is None:
             return context
@@ -257,6 +272,7 @@ class AppRuntime:
     async def _start(self) -> None:
         plugin = self.app.plugin
         self._credentials.clear()
+        self._source_modes.clear()
         self.provider_keys = ()
         self._start_error = None
         try:

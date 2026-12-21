@@ -81,6 +81,7 @@ class JourneyApp(MinutePage[JourneyConfig]):
 
     def __init__(self, config: JourneyConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._air: DataSubscription[Traffic] | None = None
         self._rail: DataSubscription[StationBoard] | None = None
         self._custom: DataSubscription[JsonValue] | None = None
@@ -90,9 +91,10 @@ class JourneyApp(MinutePage[JourneyConfig]):
         self.report: Report | None = None
 
     async def start(self, ctx: AppContext) -> None:
+        self._simulate = self.config.simulate or ctx.all_simulated
         config = self.config
         self._setup = ""
-        if config.simulate:
+        if self._simulate:
             return
         if not config.target:
             self._setup = "Set target"
@@ -116,7 +118,7 @@ class JourneyApp(MinutePage[JourneyConfig]):
                 self._setup = "Set location"
         elif config.mode == "train":
             key = ctx.secret("rdm_ldb_api_key")
-            if config.station and key:
+            if config.station and (key or ctx.is_simulated(RailDataBoard.id)):
                 self._rail = ctx.subscribe(
                     RailDataBoard(config.station, api_key=key), render_on_change=False
                 )
@@ -155,7 +157,7 @@ class JourneyApp(MinutePage[JourneyConfig]):
         self.report = None
         self.notice = self._setup
         self.data = Freshness.of(self._air or self._rail or self._custom, ctx.now)
-        if self.config.simulate or self.data.simulated:
+        if self._simulate or self.data.simulated:
             self.report = sample(self.config.mode, ctx.now.replace(second=0, microsecond=0))
             self.data = Freshness(DataState.OK, simulated=True)
             return

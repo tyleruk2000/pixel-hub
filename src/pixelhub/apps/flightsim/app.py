@@ -159,7 +159,7 @@ class FlightSimApp(AppPlugin[FlightSimConfig]):
         return touchdown
 
     def _emit(self, kind: str, title: str, detail: str | None = None) -> None:
-        if self._ctx is not None:
+        if self._ctx is not None and not self._ctx.is_simulated(SIM_BRIDGE):
             self._ctx.emit_event(f"flightsim.{kind}", title, detail=detail[:96] if detail else None)
 
     def _online(self, now: datetime) -> tuple[VatsimPilot, datetime] | None:

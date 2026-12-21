@@ -426,6 +426,7 @@ class Hub:
         if self.providers.set_simulation(settings.simulate, settings.overrides()):
             self.engine.request_render_all()  # cached data was dropped: show "waiting"
         if changed:
+            await self.engine.restart_running(simulation_only=True)
             mode = "simulated" if settings.simulate else "live"
             extra = f", {len(settings.providers)} override(s)" if settings.providers else ""
             self.events.emit("settings.changed", f"Data sources: {mode}{extra}")
@@ -825,6 +826,7 @@ class Hub:
         self.data = backup.data
         if self.providers.set_simulation(backup.data.simulate, backup.data.overrides()):
             self.engine.request_render_all()
+        await self.engine.restart_running(simulation_only=True)
         self._replan()
         self.engine.set_brightness(self.scheduler.brightness)
         self.panel.update(backup.panel, self._shown_display())

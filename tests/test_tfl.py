@@ -216,6 +216,9 @@ async def test_disruption_events_for_favourite_lines() -> None:
     await tester.start()
     assert tester.events == []  # Victoria good, Bakerloo only closed for the night
     sub = tester.subscriptions["tfl-status"]
+    sub.set(snapshot(_with("victoria", 6, "Severe Delays"), AT, simulated=True))
+    await tester.app.update(UpdateContext(AT, lambda: None))
+    assert not tester.events
     sub.set(_with("victoria", 6, "Severe Delays"))
     await tester.app.update(UpdateContext(AT, lambda: None))
     await tester.app.update(UpdateContext(AT + timedelta(minutes=2), lambda: None))

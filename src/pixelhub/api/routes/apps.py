@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 
 from pixelhub.api.deps import HubDep, csrf_guard, require_session
 from pixelhub.api.schemas import (
@@ -21,6 +21,7 @@ from pixelhub.core.errors import RateLimitedError
 from pixelhub.core.hub import Hub
 from pixelhub.engine import ActionUnavailableError, AppStartError, UnknownActionError
 from pixelhub.registry import BUILTIN_SOURCE, InstalledApp, UnknownAppError
+from pixelhub.samples import sample_png
 from pixelhub.sdk import ActionError
 from pixelhub.sdk.actions import ACTION_ID_PATTERN
 
@@ -134,3 +135,12 @@ def app_state(app_id: str, hub: HubDep) -> AppStateOut:
         log.exception("app %s raised in state()", app_id, extra={"app_id": app_id})
         raise HTTPException(status_code=500, detail=f"state() failed: {exc!r}") from exc
     return AppStateOut(app=app_id, running=hub.engine.is_running(app_id), state=state)
+
+
+@router.get("/{app_id}/sample/{profile}")
+def sample(app_id: str, profile: str) -> Response:
+    """A built-in display example, with simulation isolated from all installed displays."""
+    png = sample_png(app_id, profile)
+    if png is None:
+        raise HTTPException(404, "Unknown sample app or display profile")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=600"})

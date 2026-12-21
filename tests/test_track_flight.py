@@ -271,7 +271,8 @@ class EventTester(AppTester):
         )
 
 
-async def test_events_come_from_observations_and_are_raised_once() -> None:
+@pytest.mark.parametrize("simulated", [False, True])
+async def test_events_come_from_observations_and_are_raised_once(*, simulated: bool) -> None:
     config = AircraftConfig(tracked=[TrackedFlight(**FLIGHT)], landing_soon_minutes=60)
     first = phase_at(0.02)
     tester = EventTester(AircraftApp(config), now=first, preferences=PREFS, data={"adsb-lol": None})
@@ -279,9 +280,12 @@ async def test_events_come_from_observations_and_are_raised_once() -> None:
     (track,) = tester.app._tracks.tracks  # type: ignore[attr-defined]
     for f in (0.02, 0.1, 0.8, 0.85, 0.86, 0.97, 0.98):
         at = phase_at(f)
-        track.sub.set(snapshot(SIM.sample(at), at, simulated=True))
+        track.sub.set(snapshot(SIM.sample(at), at, simulated=simulated))
         tester.now = at
         await tester.app.update(UpdateContext(at, lambda: None, PREFS))
+    if simulated:
+        assert not tester.events
+        return
     assert [e.kind for e in tester.events] == [
         "aircraft.tracked_departed",
         "aircraft.tracked_landing_soon",

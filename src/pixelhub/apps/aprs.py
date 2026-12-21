@@ -282,6 +282,8 @@ class AprsApp(AppPlugin[AprsConfig]):
     # -- events -----------------------------------------------------------------------------
 
     async def update(self, ctx: UpdateContext) -> None:
+        if self._sub and self._sub.snapshot and self._sub.snapshot.simulated:
+            return
         state = self._state_value()
         if state is None or self._ctx is None or self.config.callsign is None:
             return

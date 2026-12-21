@@ -240,7 +240,11 @@ class TilesApp(RotatingPage[TilesConfig]):
                     reading.number if reading.state <= DataState.STALE else None,
                     simulated=reading.simulated,
                 )
-                level = reading.level if reading.state is DataState.OK else "none"
+                level = (
+                    reading.level
+                    if reading.state is DataState.OK and not reading.simulated
+                    else "none"
+                )
                 if level == "alert" and bound.level != "alert":
                     self._threshold_event(page, page_number, index, reading)
                 bound.level = level

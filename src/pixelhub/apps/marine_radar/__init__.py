@@ -160,6 +160,7 @@ class MarineRadarApp(MinutePage[MarineRadarConfig]):
 
     def __init__(self, config: MarineRadarConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._sub: DataSubscription[JsonValue] | None = None
         self._targets: list[Target] = []
         self._data = Freshness(DataState.WAITING)
@@ -167,7 +168,8 @@ class MarineRadarApp(MinutePage[MarineRadarConfig]):
         self._notice = ""
 
     async def start(self, ctx: AppContext) -> None:
-        if not self.config.simulate and ctx.preferences.location:
+        self._simulate = self.config.simulate or ctx.all_simulated
+        if not self._simulate and ctx.preferences.location:
             try:
                 self._sub = ctx.subscribe_source(
                     CustomSourceRef(source=self.config.source_id), render_on_change=False
@@ -190,7 +192,7 @@ class MarineRadarApp(MinutePage[MarineRadarConfig]):
         self._updated = None
         self._notice = ""
         self._targets = []
-        if self.config.simulate or (snap and snap.simulated):
+        if self._simulate or (snap and snap.simulated):
             self._data = Freshness(DataState.OK, simulated=True)
             self._updated = ctx.now.replace(second=0, microsecond=0)
             self._targets = _sample(self.config.radius_nm, self._updated)

@@ -67,6 +67,7 @@ class _Panel(MinutePage[ConfigT]):
 
     def __init__(self, config: ConfigT) -> None:
         super().__init__(config)
+        self._simulate = config.source == "simulated"
         self._feed: DataSubscription[JsonValue] | None = None
         self._view = View()
         self._notice = ""
@@ -74,7 +75,15 @@ class _Panel(MinutePage[ConfigT]):
     async def start(self, ctx: AppContext) -> None:
         c = self.config
         self._notice = ""
-        if c.source == "simulated":
+        source = {
+            "push": PUSH,
+            "host": HostMetrics.id,
+            "steam": SteamPlayer.id,
+            "plex": MediaServer.id,
+            "jellyfin": MediaServer.id,
+        }
+        self._simulate = c.source == "simulated" or ctx.is_simulated(source[c.source])
+        if self._simulate:
             return
         if c.source == "push":
             try:
@@ -124,7 +133,7 @@ class _Panel(MinutePage[ConfigT]):
         self._view = View()
 
     def _sample(self, now: datetime) -> View:  # noqa: PLR0911 - one return per data state
-        if self.config.source == "simulated":
+        if self._simulate:
             example = self.example
             if isinstance(self.config, MediaConfig) and self.config.latest:
                 example = Media(status="latest", recent=["Ice Roads", "The Canopy", "Signal Hill"])

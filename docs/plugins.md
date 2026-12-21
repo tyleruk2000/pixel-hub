@@ -193,6 +193,8 @@ Apps that show external data follow one pattern; the SDK does the shared parts.
 | `subscribe_source(ref, *, render_on_change=True)` | Subscribe to an owner-configured MQTT topic, Home Assistant entity or custom source |
 | `watch_topics(topic_filter, on_message=None, *, raw=False, maxsize=256)` | Receive an MQTT stream by callback or async iteration. [MQTT streams](#mqtt-streams-every-message-on-a-topic-filter) |
 | `secret(name)` | A stored credential or `None` |
+| `is_simulated(provider_id)` | Effective source mode including overrides. Check in `start` before requiring credentials for a demo. |
+| `all_simulated` | True when the app declares providers and all are in simulation mode. |
 | `request_render()` | Re-render now |
 | `emit_event(kind, title, ...)` | Notify automation of an app event. [Raising events](#raising-events) |
 | `storage`, `cache` | Persistent JSON state and optional file cache. [Storage](#storage-state-that-survives-restarts) |

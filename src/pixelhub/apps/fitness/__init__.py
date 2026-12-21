@@ -52,11 +52,13 @@ class FitnessApp(MinutePage[FitnessConfig]):
 
     def __init__(self, config: FitnessConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._feed: DataSubscription[JsonValue] | None = None
         self._week = Week()
 
     async def start(self, ctx: AppContext) -> None:
-        if self.config.push_key and not self.config.simulate:
+        self._simulate = self.config.simulate or ctx.all_simulated
+        if self.config.push_key and not self._simulate:
             try:
                 self._feed = ctx.subscribe_source(CustomSourceRef(source=self.config.push_key))
             except (LookupError, RuntimeError, ValueError):
@@ -70,7 +72,7 @@ class FitnessApp(MinutePage[FitnessConfig]):
 
     def _sample(self, now: datetime, prefs: Preferences) -> Week:
         snap = self._feed.snapshot if self._feed else None
-        simulated = self.config.simulate or bool(snap and snap.simulated)
+        simulated = self._simulate or bool(snap and snap.simulated)
         if snap and not simulated and not snap.is_stale(now):
             reading = read_push(snap.value, now)
             if (

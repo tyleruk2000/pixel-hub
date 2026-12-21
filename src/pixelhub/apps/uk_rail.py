@@ -234,7 +234,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
             self._problem = ("SET STATIONS", ["CRS CODES, E.G. KGX", "IN THIS APP'S SETTINGS"])
             return
         key = ctx.secret(SECRET)
-        if key is None:
+        if key is None and not ctx.is_simulated(RailDataBoard.id):
             self._problem = ("NO KEY", ["RDM_LDB_API_KEY", "SETTINGS > CREDENTIALS"])
             return
         self._subs = [
@@ -286,7 +286,7 @@ class UkRailApp(AppPlugin[UkRailConfig]):
         current: set[str] = set()
         for sub in self._subs:
             snap = sub.snapshot
-            if snap is None:
+            if snap is None or snap.simulated:
                 continue
             board = snap.value
             for s in self.services(board, ctx.now):

@@ -273,6 +273,14 @@ async def test_events_are_deduplicated_and_state_is_json() -> None:
     assert station["services"][0]["calling_at"][-1]["name"] == "Leeds"
 
 
+async def test_simulated_disruptions_do_not_trigger_live_alerts() -> None:
+    config = UkRailConfig(stations=["KGX"], notify=True, delay_minutes=5)
+    data = {"raildata-ldb": snapshot(kgx(), AT, simulated=True)}
+    tester = EventTester(UkRailApp(config), now=AT, data=data, secrets=KEY)
+    await tester.start()
+    assert tester.events == []
+
+
 # -- screens -------------------------------------------------------------------------------
 
 PAGES = ("board", "detail", "detail_disrupted", "message")

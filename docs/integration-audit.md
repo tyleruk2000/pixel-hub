@@ -28,13 +28,32 @@ Paths below are relative to [tests](../tests/) or [browser tests](../frontend/e2
 ## Reproduce the schedule
 
 On a disposable hub choose **Europe/London** and enable simulation in Settings.
-The rail app requires a credential entry even for simulation. In this disposable
-setup only, store a placeholder under `rdm_ldb_api_key` and keep simulation on.
+Leave the rail credential empty. Check that Rail Data Marketplace departures
+is set to **Simulated** or follows the simulated default.
 Add a virtual 792×272 e-paper screen called Hallway and two other virtual panels.
 Choose Hallway, set UK rail departures to `WNT` for this display and use the
 [weekly planner](automation.md#weekly-planner). Check the other displays before
 and after saving. The [example overview](images/overview.png) shows simulated
 destinations. The [earlier live check](data-sources.md) used a real subscription.
+
+## Simulation and takeovers
+
+A source set to **Simulated** can drive the screen and dashboard without
+interrupting a schedule. This applies to the hub default, source overrides
+and display-specific app settings. A live source in the same app can still
+raise an event. For example, simulated aircraft positions do not trigger
+an arrival alert, but a live airport schedule can. A simulated battery
+reading cannot suppress the first genuine low-battery alert.
+
+This distinction follows the data source. A connected simulator sending
+telemetry through the live Sim Bridge still triggers flight and race events.
+The bundled demonstration recordings shown in simulation do not. Standalone
+replay tests can capture events without contacting the scheduler.
+
+The offline tests in `test_app_simulation.py` exercise per-display settings
+for every built-in app, source overrides, the shared UK rail configuration
+and a second station on a virtual display. The airport, rail, TfL, tracked
+flight and tile tests cover real and simulated event inputs using fixtures.
 
 ## Release boundary
 

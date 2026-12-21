@@ -7,9 +7,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from pixelhub.apps import BUILTIN_APPS
+from pixelhub.providers.adsb import AdsbLolTraffic, Traffic
 from pixelhub.sdk import AppContext, AppManifest, AppPlugin, Canvas, NoConfig, RenderContext
 from tests.apiclient import hub_of, running, wait_for
 from tests.fakes import FakeClock
+from tests.test_aircraft import jfk
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -224,13 +226,20 @@ def test_pin_until_the_next_rule_boundary(client: TestClient) -> None:
 
 
 def test_builtin_aircraft_app_takes_over_and_hands_back(
-    make_boot: Callable[..., BootConfig],
+    make_boot: Callable[..., BootConfig], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """End to end with a real app: simulated aircraft, a trigger, the takeover and back."""
+    """Only the live path (using recorded JFK traffic here) should interrupt the clock."""
+
+    async def recorded(_provider: AdsbLolTraffic, _client: object) -> Traffic:
+        return jfk()
+
+    monkeypatch.setattr(AdsbLolTraffic, "fetch", recorded)
     with running(make_boot()) as client:
         client.put("/api/settings/data", json={"simulate": True})
-        london = {"name": "London", "latitude": 51.47, "longitude": -0.45}
-        client.put("/api/settings/general", json={"timezone": "Europe/London", "location": london})
+        airport = {"name": "JFK", "latitude": 40.64, "longitude": -73.78}
+        client.put(
+            "/api/settings/general", json={"timezone": "America/New_York", "location": airport}
+        )
         config = {"notify": True, "notify_radius": 50, "radius": 150, "hide_ground": False}
         assert client.put("/api/apps/aircraft/config", json={"config": config}).status_code == 200
         trigger = {
@@ -241,6 +250,11 @@ def test_builtin_aircraft_app_takes_over_and_hands_back(
             "cooldown_s": 0,
         }
         put(client, triggers=[trigger])
+        wait_for(lambda: client.get("/api/apps/aircraft/state").json()["state"].get("simulated"))
+        assert client.get("/api/display").json()["active_app"] == "clock"
+        assert client.get("/api/automation").json()["status"]["queued"] == []
+        mode = {"simulate": True, "providers": {"adsb-lol": "live"}}
+        assert client.put("/api/settings/data", json=mode).is_success
         wait_for(lambda: client.get("/api/display").json()["active_app"] == "aircraft", 15)
         status = client.get("/api/automation").json()["status"]
         assert status["interruption"]["kind"] == "aircraft.overhead"

@@ -145,6 +145,10 @@ def _no_secrets(_name: str) -> str | None:
     return None
 
 
+def _live(_provider_id: str) -> bool:
+    return False
+
+
 def _no_events(_event: AppEvent) -> None:
     return None
 
@@ -197,6 +201,16 @@ class AppContext:
     _topic_link: Callable[[], TopicLink | None] = field(default=_no_topics, repr=False)
     media: Callable[[str], bytes | None] | None = None
     _track: Callable[[Closable], None] = field(default=_untracked, repr=False)
+    is_simulated: Callable[[str], bool] = field(default=_live, repr=False)
+    """Effective mode for a provider, including overrides. Check in start() when
+    choosing a demo before a credential or source has been configured."""
+
+    @property
+    def all_simulated(self) -> bool:
+        """Whether every declared provider is in simulation mode."""
+        return bool(self.required_providers) and all(
+            map(self.is_simulated, self.required_providers)
+        )
 
     def __post_init__(self) -> None:
         _require_aware(self.now)

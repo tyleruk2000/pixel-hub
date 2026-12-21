@@ -57,13 +57,15 @@ class MountainsApp(MinutePage[MountainsConfig]):
 
     def __init__(self, config: MountainsConfig) -> None:
         super().__init__(config)
+        self._simulate = config.simulate
         self._weather: DataSubscription[Weather] | None = None
         self._bulletins: DataSubscription[Bulletins] | None = None
         self._view = View()
 
     async def start(self, ctx: AppContext) -> None:
+        self._simulate = self.config.simulate or ctx.all_simulated
         c = self.config
-        if c.simulate:
+        if self._simulate:
             return
         if c.latitude is not None and c.longitude is not None and c.elevation_m is not None:
             self._weather = ctx.subscribe(SummitForecast(c.latitude, c.longitude, c.elevation_m))
@@ -83,7 +85,7 @@ class MountainsApp(MinutePage[MountainsConfig]):
         c = self.config
         weather: Weather | None
         updated: datetime | None
-        if c.simulate:
+        if self._simulate:
             weather = SimulatedSummit().sample(now)
             reports = Aineva().simulated().sample(now) if c.avalanche_zone != "off" else None
             updated = now

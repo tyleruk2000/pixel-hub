@@ -126,6 +126,8 @@ class MeshApp(AppPlugin[ConfigT], Generic[ConfigT]):
     # -- events ---------------------------------------------------------------------------
 
     async def update(self, ctx: UpdateContext) -> None:
+        if self._sub and self._sub.snapshot and self._sub.snapshot.simulated:
+            return
         state = self._value()
         if state is None or self._ctx is None:
             return

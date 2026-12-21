@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable
 from typing import Any
@@ -12,7 +13,8 @@ from pixelhub.apps import BUILTIN_APPS
 from pixelhub.providers import Provider, Snapshot
 from pixelhub.registry import build_registry
 from pixelhub.render import Canvas
-from pixelhub.sdk import AppPlugin, RenderProfile
+from pixelhub.samples import SAMPLE_CONFIGS
+from pixelhub.sdk import AppContext, AppPlugin, RenderProfile
 from pixelhub.sdk.testing import StaticSubscription, snapshot
 from tests.integrations.tiles_helpers import SourceTester
 from tests.test_data_apps import LONDON, NOW
@@ -26,38 +28,13 @@ SCREENS = (
     (792, 272, RenderProfile.EINK),
 )
 
-# Give otherwise empty apps a sample target or select their built-in demo.
-CONFIGS: dict[str, dict[str, Any]] = {
-    "countdown": {"at_1": "2026-12-25"},
-    "tiles": {
-        "pages": [
-            {
-                "tiles": [
-                    {
-                        "label": "Battery",
-                        "unit": "%",
-                        "source": {"kind": "mqtt", "topic": "battery"},
-                    }
-                ]
-            }
-        ]
-    },
-    "feed": {"hacker_news": True},
-    "ai_usage": {"simulate": True},
-    "fitness": {"simulate": True},
-    "mountains": {"simulate": True},
-    "marine_radar": {"simulate": True},
-    "household": {"shopping_list": "Milk, Bread, Apples, Tea"},
-    "sports": {"simulate": True},
-    "journey": {"simulate": True},
-    "metar": {"stations": ["EGLL"]},
-    "aprs": {"callsign": "N0CALL"},
-    "uk_rail": {"stations": ["KGX"]},
-}
-
 
 class DemoTester(SourceTester):
     """Sample each requested provider directly, without starting fetchers or listeners."""
+
+    def context(self) -> AppContext:
+        context: AppContext = super().context()
+        return dataclasses.replace(context, is_simulated=lambda _: True)
 
     def _subscribe(
         self, provider: Provider[Any], on_change: Callable[[Snapshot[Any]], None] | None
@@ -94,11 +71,11 @@ def lettering(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 @pytest.mark.parametrize("app", BUILTIN_APPS, ids=[cls.manifest.id for cls in BUILTIN_APPS])
 async def test_native_catalogue(app: type[AppPlugin[Any]], lettering: list[str]) -> None:
-    registry = build_registry([app], configs=CONFIGS)
+    registry = build_registry([app], configs=SAMPLE_CONFIGS)
     assert not registry.problems
     plugin = registry.get(app.manifest.id).plugin
     simulated = bool(plugin.manifest.required_providers) or app.manifest.id == "wake"
-    tester = DemoTester(plugin, NOW, preferences=LONDON, secrets={"rdm_ldb_api_key": "demo"})
+    tester = DemoTester(plugin, NOW, preferences=LONDON)
     await tester.start()
     try:
         for width, height, profile in SCREENS:

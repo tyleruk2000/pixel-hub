@@ -241,3 +241,11 @@ async def test_empty_and_stale_screens(tmp_path: Path) -> None:
         app({"title": "Out", "tiles": [tile("Temp", "t", expression="value")]}), {"mqtt:t": old}
     )
     assert_golden(tester.render(128, 64).image, "tiles_stale_128x64", tmp_path)
+
+
+async def test_simulated_threshold_cannot_interrupt_or_mask_real_reading() -> None:
+    tester = await started(app(ENERGY), {**DATA, "mqtt:soc": snapshot(12, NOW, simulated=True)})
+    assert not tester.events
+    tester.set("mqtt:soc", {"value": 12})
+    await tester.app.update(UpdateContext(NOW, lambda: None))
+    assert [e.title for e in tester.events] == ["Battery 12 %"]

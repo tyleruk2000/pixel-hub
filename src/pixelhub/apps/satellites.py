@@ -314,7 +314,12 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
                 previous=previous,
             )
             ctx.request_render()
-        if self.config.notify and self._forecast is not None:
+        if (
+            self.config.notify
+            and elements
+            and self._forecast is not None
+            and not self._freshness(ctx.now).simulated
+        ):
             self._announce(self._forecast, ctx.now)
 
     def _announce(self, forecast: Forecast, now: datetime) -> None:

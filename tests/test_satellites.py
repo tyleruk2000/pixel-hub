@@ -391,6 +391,10 @@ async def test_nothing_tracked(tmp_path: Path) -> None:
 async def test_state_and_pass_events() -> None:
     before = datetime(2026, 11, 29, 15, 57, tzinfo=UTC)
     config = SatelliteConfig(satellites=["iss"], notify=True, notify_minutes=5)
+    sample = await started(
+        config, snapshot(live_and_sim(before), before, simulated=True), at=before
+    )
+    assert not sample.events
     tester = await started(config, at=before)
     [event] = tester.events
     assert event.kind == "satellite.pass"

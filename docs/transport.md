@@ -6,16 +6,19 @@ in **Settings → Data sources** apply across the hub. **SIM** marks sample data
 
 ## UK rail departures
 
-1. Subscribe to **Live Departure Board** on [Rail Data Marketplace](https://raildata.org.uk/).
-   Open **UK rail departures → Set up rail API key** and save the product's
-   consumer key as `rdm_ldb_api_key`.
-2. In **Settings → Data sources**, choose **Live** for **Rail Data Marketplace
-   departures**. For a practice board choose **Simulated**. The app checks for
-   a saved key in either mode.
-3. Return to the app and enter a three-letter station code in **Stations**.
-   Try `WNT` for Wandsworth Town. Set **Walk minutes** to hide departures you
-   would miss. Save your settings. Use **Automation** for scheduled departures
-   or choose the app under **Overview → Quick controls** on a new virtual display.
+1. Enter a three-letter station code in **Stations**. Try `WNT` for Wandsworth
+   Town. Set **Walk minutes** to hide departures you would miss, then save.
+2. For an offline board choose **Settings → Data sources → Rail Data Marketplace
+   departures → Simulated**. No key is needed. All displays using this source
+   will show example trains marked **SIM**. Sample delays and cancellations
+   do not trigger alerts.
+3. For live departures subscribe to **Live Departure Board** on
+   [Rail Data Marketplace](https://raildata.org.uk/). Open **UK rail departures
+   → Set up rail API key** and save the product's consumer key as
+   `rdm_ldb_api_key`. Choose **Live** for this source in **Settings → Data sources**.
+
+Use **Automation** for scheduled departures or choose the app under
+**Overview → Quick controls** on a new virtual display.
 
 ![Simulated King's Cross departures with an eight-minute delay, platform number and calling points for the next Edinburgh train](images/apps/uk_rail.png)
 

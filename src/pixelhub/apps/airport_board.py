@@ -329,6 +329,7 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
     async def start(self, ctx: AppContext) -> None:
         c = self.config
         self._ctx = ctx
+        self._problem = None
         self._units = c.units or ctx.preferences.units
         self._neighbours = airports_near(
             self.field.latitude, self.field.longitude, self.radius_km + 30
@@ -338,7 +339,7 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
             return
         if self.scheduled:
             key = ctx.secret(SECRET_AERODATABOX)
-            if key is None:
+            if key is None and not ctx.is_simulated(AeroDataBoxFids.id):
                 self._problem = ("NO API KEY", ["AERODATABOX_API_KEY", "SETTINGS > CREDENTIALS"])
             else:
                 self._schedule = ctx.subscribe(
@@ -409,7 +410,7 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
                 if movements and movements[0].phase in {Phase.FINAL, Phase.CLIMBING}:
                     self._last = (movements[0].label, kind, ctx.now)
         if self._watched:
-            self._announce(board, ctx.now)
+            self._announce(board if seen and not seen[1].simulated else None, ctx.now)
 
     def _announce(self, board: Board | None, now: datetime) -> None:
         """``airport.arrival`` once per watched flight on final (live, or scheduled status)."""
@@ -419,9 +420,11 @@ class AirportBoardApp(AppPlugin[AirportBoardConfig]):
                 eta = f" EST {max(1, round(m.eta_min))} MIN" if m.eta_min is not None else ""
                 due.append((m.label, f"{m.airline or ''} {self.field.code}{eta}".strip()))
         live = {label for label, _ in due}
+        schedule = self._schedule.snapshot if self._schedule else None
+        flights = self.flights("arrivals", now) if schedule and not schedule.simulated else []
         due.extend(  # scheduled "Approaching", unless already announced from its position
             (f.number, f"FROM {f.other_code or '--'} TO {self.field.code}")
-            for f in self.flights("arrivals", now)
+            for f in flights
             if f.status == "Approaching"
             and ({f.number, f.callsign} & self._watched)
             and f.callsign not in live
