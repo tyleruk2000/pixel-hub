@@ -2,6 +2,8 @@
 
 Choose **Applications → Journey tracker**, select a mode and enter one target. **Simulate** shows a labelled offline trip without contacting any service. Turn it off for your own reports.
 
+![Simulated road trip from Bristol to Brighton with a position marker, 42% progress and an estimated arrival time](../tests/golden/journey_road_800x480.png)
+
 | Mode | Target | What to set up |
 | --- | --- | --- |
 | Flight | Exact ADS-B callsign, registration or ICAO hex address | Set a location in Settings. Leave **Source ID** blank to use adsb.lol. |

@@ -48,6 +48,8 @@ while in use. Jobs, deleted items and unavailable stories may shorten the list.
 A failed refresh retains the last good snapshot. The stale marker appears
 after 30 minutes. Simulation uses local sample headlines and a **SIM** badge.
 
+![Simulated Hacker News page on a colour display with the second of three headlines in large type and the next story below](../tests/golden/feed_hn_800x480_colour.png)
+
 **Max items** can shorten the list. **Page seconds** controls rotation on LED
 matrices and colour displays. In **Paged** mode, a long headline continues
 on the next LED page. The counter shows pages, including continuations.

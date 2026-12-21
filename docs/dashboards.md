@@ -22,6 +22,8 @@ has it), `page=<n>` (start page), `theme=instrument|oled|paper|amber` (this
 screen only). Keys: ← → or Page Up/Down change page, `F` toggles full screen;
 swipe on touch screens.
 
+![Published Home dashboard with the five-day forecast expanded across the bottom row and simulated weather](images/dashboard-home.png)
+
 ## Set up several screens
 
 1. In **Dashboards**, create and publish a layout. Duplicate a layout before
@@ -153,7 +155,7 @@ a widget, and the Pause and Play buttons control automatic rotation.
 
 ## The designer
 
-![The Home dashboard in the editor with simulated weather and room readings](images/dashboard-designer.png)
+![A customised Home dashboard in the designer with a full-width simulated forecast](images/dashboard-designer.png)
 
 - A **live canvas**: the dashboard drawn at a real screen's resolution (Monitor
   16:9, Ultrawide 21:9, Tablet 4:3, ESP32 LCD 800×480, tablet, phone and

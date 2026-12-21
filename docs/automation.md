@@ -79,6 +79,8 @@ own assignments and skip unavailable apps. A playlist shows the estimated
 item, position among playable items and time left in the step. Browser
 screens show their published dashboard and estimated page.
 
+![Time Machine previews different content on five displays at 09:00](images/time-machine.png)
+
 **EST** means a projection from saved settings. The preview assumes a fresh
 rotation at local midnight or when a different playlist starts. Adjacent
 rules using the same playlist keep its position. Browser rotation starts

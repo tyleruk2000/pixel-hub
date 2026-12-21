@@ -31,6 +31,8 @@ Use **Shared playlists** to create a rotation. Editing a playlist updates every
 schedule that uses it. Make a separate playlist if another room needs a different
 mix. Change those assignments before deleting a playlist.
 
+![Overview for the Hallway LED display showing the simulated train board and three rules](images/overview.png)
+
 ## The Devices section
 
 **Devices** in the web UI lists every display PixelHub manages:
@@ -118,6 +120,12 @@ once, and registrations are rate-limited.
 pair again. **Remove** also forgets its settings.
 
 ## Virtual displays and the emulator
+
+In **Devices**, select **Add virtual display**. Choose a profile, enter a
+room name and press **Create virtual display**. Select that screen in the
+header before opening **Overview**, **Applications** or **Automation**.
+
+![Adding a virtual 128×64 LED matrix named Hallway](images/add-virtual.png)
 
 **Add virtual display** offers profiles for the reference hardware: LED matrix
 128×64 and 64×32, e-paper 5.79″ 792×272 (and mounted upright), LCD 5″ 800×480

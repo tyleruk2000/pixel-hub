@@ -5,6 +5,8 @@ sim dash and timing screen for your own iRacing sessions. Data comes from the
 [PixelHub Sim Bridge](sim-bridge.md) on the PC that runs iRacing; nothing is
 fetched from iRacing's servers.
 
+![Simulated iRacing dash in third gear with shift lights above, lap and position on the left and estimated fuel range on the right](../tests/golden/iracing_dash_800x480_colour.png)
+
 ## Pages
 
 | Page | Matrix (128×64, 64×32) | Colour (800×480 LCD and other sizes) |

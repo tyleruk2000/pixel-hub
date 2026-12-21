@@ -11,6 +11,8 @@ this hub. Other browsers can open the same layout. Choose **Unplaced** to
 remove a marker while keeping the display. Main output, physical displays,
 virtual displays and browser dashboards can all appear on the map.
 
+![Five displays placed on the floor plan with the Studio display selected](images/floor-plan.png)
+
 Moving a marker leaves its group and settings unchanged. To change the group,
 use **Display groups**.
 

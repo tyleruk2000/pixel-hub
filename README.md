@@ -1,19 +1,25 @@
 # PixelHub
 
-**Your world, one pixel at a time.**
+Run **55 display apps** on one local server. Put train times on a hallway LED
+matrix, a morning paper on the kitchen e-paper screen and a growing island
+village on a desk display. Give each screen its own schedule or have them
+follow the same one.
 
-PixelHub is a local-first information display platform. One Python service
-runs interchangeable apps and sends their frames to a browser, a HUB75 LED
-matrix wired to a Raspberry Pi, or a paired e-paper, LCD or LED display on
-your network. Apps can draw a layout for each kind of screen. Browser
-dashboards combine app data with widgets you arrange in a page designer. Manage
-apps, devices and schedules directly in the web UI.
+[Quick start](#quick-start-no-hardware) · [Choose a display](docs/devices.md) · [Plan a week](docs/automation.md#weekly-planner) · [Documentation](docs/README.md)
 
-Choose a screen at the top of the page to preview it and edit its apps and schedule.
-The main display, virtual panels, paired hardware and named browser dashboards
-appear together in [Devices](docs/devices.md).
+| [Track a flight](docs/aircraft.md) | [Tidevale](docs/tidevale.md) | [Weather radar](docs/radars-sports.md) |
+|:---:|:---:|:---:|
+| ![Simulated flight from Bengaluru to London on a route map](tests/golden/track_air_colour_800x480.png) | ![Tidevale’s three islands with an autumn forest and fishing village](docs/images/tidevale.png) | ![Simulated radar returns over London](tests/golden/weather_radar_800x480.png) |
+| [**Living city**](docs/living-city.md) | [**Race telemetry**](docs/iracing.md) | [**Pixel pets**](docs/pets.md) |
+| ![Neon Alley reflected in the wet street](tests/golden/city_alley_800x480.png) | ![Simulated iRacing display with gear, fuel and lap times](tests/golden/iracing_dash_800x480_colour.png) | ![Miso the pixel cat at sunset](tests/golden/pets_800x480.png) |
 
-![The virtual 128×64 LED matrix showing the clock](docs/images/matrix-clock.png)
+These are software renders. **SIM** marks simulated readings and fictional worlds.
+
+PixelHub fetches data once and draws it for each screen. Manage apps,
+devices and playlists in your browser. Settings stay on your server in
+SQLite. You can start with a virtual display and add hardware later.
+
+![Home dashboard with simulated London weather, world clocks, daylight and a five-day forecast](docs/images/dashboard-home.png)
 
 ## Status
 
@@ -116,8 +122,12 @@ change settings without a password. Keep the default loopback address for
 local use. Before sharing with other devices, restrict network access to
 trusted clients. See [Security](SECURITY.md#scope-and-design-assumptions).
 
-For example, add a virtual display called **Hallway** in **Devices**. Select
-it in the header and open **Applications → UK rail departures**. Use **Set up
+To try it offline, open **Devices → Add virtual display**, choose **LED matrix
+128×64**, name it **Hallway** and select **Create virtual display**. Choose the
+screen in the header. Open **Applications → Living city** and save a scene
+for that display. Assign it from **Overview**.
+
+For real departures, open **Applications → UK rail departures**. Use **Set up
 rail API key** to store the shared Rail Data Marketplace key. Return to the
 app and save **WNT** for [Wandsworth Town](https://www.nationalrail.co.uk/stations/wandsworth-town/)
 on that display.
@@ -125,7 +135,7 @@ In **Automation**, choose **Morning trains**, then **Weekend rule** and set
 the weekend app to Weather. Choose **Save and apply**. The other screens
 keep their own schedules. [Weekly planner](docs/automation.md#weekly-planner)
 
-![Hallway overview with a simulated train board and independent weekday and weekend rules](docs/images/overview.png)
+![Hallway overview with simulated trains on weekdays, weather at weekends and Living city each evening](docs/images/overview.png)
 
 ## Display pages
 
@@ -137,7 +147,7 @@ keep their own schedules. [Weekly planner](docs/automation.md#weekly-planner)
 | `/display/device/<id>` | Emulator for a managed display, with its own app or playlist, layout and orientation |
 | `/display/dashboard` or `/display/dashboard/<id>` | The default dashboard or a specific dashboard. [Access options](docs/dashboards.md#access) |
 
-![The Home dashboard showing clocks, simulated London weather and the sun’s path](docs/images/dashboard-home.png)
+![Virtual 128×64 LED display showing a simulated departure from Wandsworth Town](docs/images/led-rail.png)
 
 The virtual matrix fits a spare monitor, tablet, TV or kiosk browser. Its
 on-screen controls update the URL so you can bookmark your settings.

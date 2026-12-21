@@ -11,6 +11,8 @@ a display theme or weekly rules offline. Choose a display, then try one of
 the four built-in examples or **Open creation file**. The app shows a review
 before changing any settings.
 
+![Creations with illustrated scenes, a green clock theme and a weekly schedule](images/creations.png)
+
 - **Save scene** changes the scene, lighting, extra layer, decorative weather
   and clock. The sample uses illustrative lighting for Local. The hub keeps
   its panel positions and existing weather and aircraft connections. Saving

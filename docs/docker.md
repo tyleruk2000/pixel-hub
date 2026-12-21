@@ -14,10 +14,9 @@ a panel, use the native install in [raspberry-pi.md](raspberry-pi.md). In the
 container, the Displays page reports the panel driver as not installed; that
 is expected.
 
-> **Images are not published yet.** Until they are, build the image from this
-> repository as below. Publishing to `ghcr.io/tyleruk2000/pixel-hub` is
-> planned (the workflow is in `.github/workflows/docker.yml`); do not rely on
-> that path until a release says it exists.
+The quick start builds from source. The [Docker workflow](../.github/workflows/docker.yml)
+also publishes development builds from `main` as `ghcr.io/tyleruk2000/pixel-hub:edge`.
+Access depends on the package visibility. Use the source build if you cannot pull the image.
 
 ## Quick start
 

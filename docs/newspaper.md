@@ -2,6 +2,8 @@
 
 ## Build the front page
 
+![Simulated e-paper edition of The Morning Post with headlines on the left and London weather, a reminder and three calendar entries on the right](../tests/golden/newspaper_792x272.png)
+
 Open **Applications → Daily newspaper** and set a masthead and an optional reminder. Choose an RSS or Atom feed from your custom sources or leave the source empty for Hacker News. Weather uses Open-Meteo at your location in Settings and follows your temperature units. Turn it off to leave out the weather column.
 
 **Calendar** defaults to **Off**. To include upcoming events, add a private iCalendar link in Settings as an Agenda credential. Enter its name in the newspaper settings. **Busy** shows occupied times and hides titles. **Titles** shares the event names on screens and dashboards. These options are independent of the [Agenda](agenda.md) app. Choose **Busy** on shared screens and keep sensitive material out of the reminder.

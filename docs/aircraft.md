@@ -19,6 +19,8 @@ returns. Rotation never increases the rate of provider requests.
 
 ## Reading the map
 
+![Simulated flight from Bengaluru to London with the label Papa, an estimated landing time and the remaining route drawn as a dashed line](../tests/golden/track_air_colour_800x480.png)
+
 The map uses bundled [Natural Earth](https://www.naturalearthdata.com/) data.
 It includes major lakes and the islands that survive simplification. Labels
 give priority to airport codes and markers. A nearby city is shown only if

@@ -2,6 +2,12 @@
 
 Open the hub’s management address on your trusted network. Anyone who can reach PixelHub can manage your screens. The same controls work in the browser and the installed web app.
 
+| Set up the hub | Check the hallway | Switch to the studio |
+| --- | --- | --- |
+| ![Location and time zone on first run](images/phone-setup.png) | ![Simulated weekday train service and the weekly schedule](images/phone-hallway.png) | ![The studio LCD preview showing Tidevale in winter](images/phone-valley.png) |
+
+These are phone-sized browser captures. The selector at the top chooses which display the controls affect.
+
 ## First run
 
 Choose the time zone for your schedules. Leave coordinates blank, type both, or use **Use my browser location**. The browser only requests your position when you tap that button. If it cannot share your position, manual entry still works.

@@ -1,8 +1,8 @@
 # Weather radar, marine radar and live sports
 
-Open **Apps** and select the display to configure. All three apps support LED
+Select a display and open **Applications**. All three apps support LED
 matrices, colour screens and e-paper. **SIM** identifies sample data. The
-two radar apps use the location in **Settings**. Marine radar and Live sports
+two radar apps use the location in **Settings**. Marine radar and Sports match centre
 also have their own **Simulate** switch for an offline preview without a
 source. For Weather radar set a location and simulate the `rainviewer`
 provider under **Settings → Data sources**.
@@ -15,6 +15,8 @@ gives the approximate width across the centre, in the hub's distance units.
 **Frame** is the composite generation time in the display time zone.
 Individual radar measurements can be older. The footer shows the hub's
 last successful check. Either age over 30 minutes triggers the stale marker.
+
+![Simulated London weather radar with echoes across 24% of the image and full coverage](../tests/golden/weather_radar_800x480.png)
 
 **Radar echoes** gives the fraction of covered image pixels with a visible
 echo. For example, 10% means one in ten covered pixels shows a return.
@@ -43,6 +45,8 @@ This is a north-up view of **AIS broadcasts**. Only transmitters in your
 feed can appear. It cannot detect other vessels or obstacles. **Never use
 this display for navigation.**
 
+![Simulated e-paper radar showing six vessels within 20 nautical miles and an unknown speed for Reef](../tests/golden/marine_radar_792x272.png)
+
 1. In **Settings → Custom sources** add an HTTP JSON source named `ais`.
    For a local [AIS-catcher receiver with the v1 API](https://github.com/jvde-github/AIS-catcher/blob/main/Source/Services/Routes.cpp)
    use your receiver's address and `/api/v1/vessels?view=brief&limit=100`.
@@ -69,6 +73,11 @@ most recent in-range report per MMSI, and clears the plot if the source
 expires. Last heard can be more recent than the last position fix.
 
 ## Live sports
+
+Open **Sports match centre** to follow a team or display a full scoreboard.
+See [match countdowns and goal celebrations](journey.md#sports-match-centre) for how scores trigger animations.
+
+![Simulated e-paper scoreboard with Harriers leading Falcons 3–2 and three other fixtures alongside](../tests/golden/sports_792x272.png)
 
 For German football select league `bl1`, `bl2` or `bl3` for the current
 round of Bundesliga 1, 2 or 3. Leave **League** empty to use your own

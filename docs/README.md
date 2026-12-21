@@ -3,6 +3,15 @@
 The [project README](../README.md) has a quick start for macOS, Linux and
 Windows, an app list and the current hardware status.
 
+## Choose a screen
+
+Set up [a virtual panel](devices.md#virtual-displays-and-the-emulator),
+[place displays by room](fleet.md) or [design a dashboard](dashboards.md).
+[Time Machine](automation.md#time-machine) previews the saved plan for all
+your screens at a chosen time.
+
+![Time Machine at 09:00 with the main clock, hallway trains, kitchen paper, studio village and living room pet](images/time-machine.png)
+
 ## Set up and manage PixelHub
 
 - [Mobile setup](mobile.md) covers the starter schedule, phone installation and quick controls.
