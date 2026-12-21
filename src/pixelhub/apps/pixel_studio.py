@@ -194,7 +194,7 @@ class PixelStudioApp(AppPlugin[StudioConfig]):
         paper = ctx.profile == RenderProfile.EINK
         ms = int(ctx.now.timestamp() * 10 * c.speed)
         if not c.asset:
-            index = 0 if paper else ms // 100 % 48
+            index = min(c.still, 48) - 1 if paper else ms // 100 % 48
             frame = crystal(index)
         elif self.clip and self.available():
             index = min(c.still, len(self.clip.frames)) - 1 if paper else self.clip.index(ms)

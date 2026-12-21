@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 from pixelhub.api.routes.fleet import HISTORY, INTERVAL
 from tests.apiclient import hub_of, running
@@ -127,3 +128,24 @@ def test_history_runs_without_page_and_prunes_removed_displays(
         assert hub_of(client).app_data.storage("_fleet").get(virtual) is None
     with running(boot, clock=clock) as client:
         assert len(client.get(url).json()[target]) == HISTORY + 1
+
+
+def test_doctor_keeps_sampling_when_recap_fails(make_boot: Callable[..., BootConfig]) -> None:
+
+    attempts: list[bool] = []
+
+    def broken_recap(_hub: object) -> None:
+        attempts.append(True)
+        raise RuntimeError("recap unavailable")
+
+    clock = FakeClock()
+    with (
+        patch("pixelhub.api.routes.fleet.sample_year", broken_recap),
+        running(make_boot(), clock=clock) as client,
+    ):
+        virtual = _display(client)
+        assert client.portal
+        for _ in range(3):
+            client.portal.call(clock.advance, INTERVAL)
+        assert len(attempts) >= 3
+        assert len(client.get("/api/fleet/history").json()[virtual]) >= 3

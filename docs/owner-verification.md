@@ -133,6 +133,12 @@ settings when finished. Provider settings may affect several screens.
   setting. Compare DX spots and existing RBN reports for your station,
   UTC timestamps and frequencies with an independent client. Test idle
   and reconnect, clear the call and restore the previous preference.
+- **ph-r12 · [Desktop Companion](../desktop/README.md) and [panel inputs](interactive-displays.md).**
+  On Windows, start the viewer with the documented command. Check resizing
+  and pinning, switch the main app and restart the hub to verify reconnect.
+  On a paired touch panel, map a tap to an app action, try it after rotation
+  and check that Ignore sends no action. Repeat with a physical button.
+  Restart the hub, verify the saved mappings and restore your preferences.
 - **ph-057 · [Windows Sim Bridge](sim-bridge.md#setting-it-up).** Run
   `setup`, `check` and `run`. Check detection, reconnect and CPU use.
   Try optional discovery separately in the source build. In [iRacing](iracing.md)

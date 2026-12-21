@@ -39,10 +39,13 @@ See the [changelog](CHANGELOG.md) for changes and
 | Time and utilities | Clock, World clocks, [Word clock and Time progress](docs/time-apps.md), [Agenda](docs/agenda.md), Countdown, Timers (including Pomodoro), Message board, Sun & moon |
 | Weather and aviation | Weather, [Weather radar and Marine radar](docs/radars-sports.md), [Mountains](docs/mountains.md), [Air quality](docs/air-quality.md), airport METAR/TAF, Aircraft overhead and track-a-flight, Airport board |
 | Radio and space | [Space](docs/space.md), HF conditions, [Radio activity](docs/radio-activity.md), Satellite passes, and receive-only APRS, Meshtastic and experimental MeshCore. [Radio apps](docs/radio.md) |
-| Transport | UK rail departures (Rail Data Marketplace key), TfL status and arrivals, [GTFS Realtime transit departures](docs/data-sources.md#gtfs-realtime-transit-departures) |
-| Sport and simulation | [Live sports](docs/radars-sports.md), Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
+| Living worlds and artwork | [Tidevale](docs/tidevale.md), [Pixel pets and Living aquarium](docs/pets.md), [Pixel studio](docs/studio.md), [Living city](docs/living-city.md), Animations |
+| Transport | [Journey tracker](docs/journey.md), UK rail departures (Rail Data Marketplace key), TfL status and arrivals, [GTFS Realtime transit departures](docs/data-sources.md#gtfs-realtime-transit-departures) |
+| Sport and simulation | [Sports match centre](docs/journey.md#sports-match-centre), Formula 1 (unofficial, with historical replay), iRacing, [Forza Motorsport](docs/forza.md), [Fitness](docs/fitness.md), Flight Simulator. [iRacing setup](docs/iracing.md) |
 | Home and entertainment | [Shopping list, bins and budget](docs/household.md), [Gaming, PC telemetry and Media centre](docs/entertainment.md) |
-| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), [Living city](docs/living-city.md), Animations, Test pattern |
+| Data and diagnostics | [Now playing](docs/music.md), [Markets](docs/markets.md), [AI usage](docs/ai-usage.md), [Energy](docs/energy.md), [Uptime and infrastructure](docs/infrastructure.md), [Wake-on-LAN](docs/wake.md), Dashboard tiles for custom data, [News & feed ticker](docs/feeds.md) (RSS, Atom and Hacker News), [Daily newspaper](docs/newspaper.md), Test pattern |
+
+Organise a [floor plan and display groups](docs/fleet.md), set up [touch and button controls](docs/interactive-displays.md) or follow the hub with the [desktop companion](desktop/README.md). Start an optional [annual recap](docs/fleet.md#pixelhub-wrapped) from the main Overview.
 
 Use **Devices → Build panorama** to span a [Living city scene](docs/living-city.md)
 across two to four matching colour screens. In **Dashboards**, align and move

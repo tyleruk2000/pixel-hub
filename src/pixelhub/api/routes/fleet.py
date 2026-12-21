@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -126,8 +127,11 @@ def record_samples(hub: Hub) -> None:
 
 async def _sample_loop(hub: Hub) -> None:
     while True:
-        record_samples(hub)
-        sample_year(hub)
+        for collect in (record_samples, sample_year):
+            try:
+                collect(hub)
+            except Exception:  # Isolate independent observers and retry on the next tick.
+                logging.getLogger(__name__).exception("Skipping %s observation", collect.__name__)
         await hub.clock.sleep_until(hub.clock.now() + timedelta(seconds=INTERVAL))
 
 

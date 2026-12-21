@@ -15,6 +15,9 @@ Windows, an app list and the current hardware status.
 
 ## Displays and automation
 
+- [Display tools](fleet.md) covers the floor plan, display groups, Screen Doctor and PixelHub Wrapped.
+- [Touch and buttons](interactive-displays.md) explains per-device actions.
+- [Desktop Companion](../desktop/README.md) follows the main display on macOS and Windows.
 - [Browser dashboards](dashboards.md) covers templates, widgets, the page designer, access and display care.
 - [Native layouts](native-layouts.md) covers larger panels and refresh behaviour.
 - [Network and virtual displays](devices.md) covers pairing, app assignments, emulation and discovery.
@@ -29,7 +32,12 @@ Windows, an app list and the current hardware status.
 - [Layout marketplace](marketplace.md) covers online collections, offline sharing and private copies.
 - [Gaming, PC telemetry and Media centre](entertainment.md) covers Steam, host metrics, Plex, Jellyfin and push data.
 - [Household](household.md) covers shopping, bins and budget tracking.
-- [Living city](living-city.md) explains all 15 scenes, panoramic displays and themes.
+- [Tidevale](tidevale.md) follows a persistent island population and includes an [optional local Gazette editor](tidevale-ai.md).
+- [Pixel pets and Living aquarium](pets.md) explains growth and interactions across displays.
+- [Pixel studio](studio.md) covers photo prints, GIF uploads and animation downloads.
+- [Daily newspaper and Morning briefing](newspaper.md) combines feeds, weather, calendars and routines.
+- [Journey tracker and Sports match centre](journey.md) explains selecting a trip or following a match.
+- [Living city](living-city.md) explains all 27 scenes, panoramic displays and themes.
 - [Weather radar, marine radar and live sports](radars-sports.md) covers live data and local sources.
 
 - [Agenda](agenda.md) uses a private calendar link and can hide event names.

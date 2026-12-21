@@ -155,3 +155,20 @@ The phone catalogue and inventory now use filters that fit on screen.
 Settings has grouped jumps that preserve unfinished changes. App settings
 keep Save visible while editing and free that space while browsing.
 Navigation, primary actions and readouts use stronger contrast.
+
+## Living worlds and display tools
+
+The 55-app catalogue now has 1,208 PNG references. The new work includes
+12 animated destinations, pet portraits, aquariums, Tidevale and its paper,
+Pixel studio, Journey tracker, Sports match centre and Daily newspaper.
+The review included both LED sizes, e-paper, landscape and portrait colour.
+A difference in polygon rounding between Apple Silicon and Linux required
+a drawing fix. The image tests still compare exact pixels.
+
+A disposable hub served 165 Chromium views, including every app's settings
+at 1280 and 360 pixels wide. No document overflow or uncaught page errors
+were observed. Browser tests exercised uploads to one display, GIF downloads,
+the resident list and erasing the annual recap. The review led to named
+accessibility regions for the Gazette and Wrapped and an explanation of why
+one recording can count multiple displays. These checks used software
+rendering. The [owner checklist](owner-verification.md) covers physical tests.

@@ -10,6 +10,11 @@
 
 ### Added
 
+- Tidevale, a persistent three-island settlement with a daily Gazette and optional local headline selection.
+- Twelve new Living city scenes, lighting and weather controls, twelve pixel pets, a growing aquarium and a local photo and GIF library.
+- Daily newspaper, Morning briefing, Journey tracker, Sports match centre and an opt-in annual recap.
+- Floor plan, display groups, Screen Doctor, Time Machine, ambient triggers, touch controls, shareable creations and a desktop viewer.
+
 - Ten original Living city scenes, including three cyberpunk streets and skylines, three mountain landscapes, two desert journeys, a lighthouse and an observatory.
 - A visual scene gallery for shared and per-display settings and rendered previews in the panorama builder.
 - Direct navigation between Settings sections, compact phone filters for apps and devices, and clearer selected-screen actions.

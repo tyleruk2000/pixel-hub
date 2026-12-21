@@ -15,7 +15,7 @@ const client=new ApiClient();
 export function Gazette({target="main"}:{target?:string}){
   const {resource}=useResource(()=>client.request<RecordBook>("GET","/api/studio/valley/"+target),"valley-"+target,60000);
   const book=resource.data;
-  return <Panel title="The Valley Gazette" className="mb-4" aside={<span className="label-engraved text-amber">SIM</span>}>
+  return <Panel id="valley-gazette" title="The Valley Gazette" className="mb-4" aside={<span className="label-engraved text-amber">SIM</span>}>
     {book?.day?<div className="grid gap-5 md:grid-cols-2">
       <div>
         <p className="label-engraved text-amber">{book.shared?"Shared valley":"Independent valley"} · {book.day}</p>

@@ -62,3 +62,11 @@ reported Wi-Fi strength when online. Times use your browser's time zone.
 The layout, presets and sampled history live in this hub's local app storage
 and are outside settings backups. Membership and applied assignments are
 display settings and are included in backups.
+
+## PixelHub Wrapped
+
+Select **Main display → Overview → PixelHub Wrapped → Start my recap**. Recording is optional and starts with the current readings. Each check counts the app on the main display and the apps reported for physical and virtual displays. Four screens showing Clock add four counts. The hub checks every five minutes. Counts describe samples and cannot establish exact viewing time.
+
+Wrapped reads the running shared Aircraft, UK rail and Weather apps without starting a feed. Only live readings fetched within 30 minutes count. Each aircraft hex address or train service ID counts once per local day, up to 600 combined. The recap flags days when this limit affected the total. Temperatures use degrees Celsius. Missing observations show `--`.
+
+The year picker shows up to five recorded years. **Pause recording** keeps the figures. **Erase history** removes every year and stops collection. This history stays in local app storage outside settings backups.

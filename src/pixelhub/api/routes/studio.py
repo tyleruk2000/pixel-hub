@@ -55,13 +55,22 @@ async def remove(hub: HubDep, key: str) -> dict[str, bool]:
 
 
 def movie(frames: list[Image.Image], durations: list[int]) -> Response:
+    # GIF delays are unsigned 16-bit centiseconds. Pillow coalesces identical frames.
+    unique: list[Image.Image] = []
+    delays: list[int] = []
+    for frame, ms in zip(frames, durations, strict=True):
+        if unique and unique[-1] == frame:
+            delays[-1] = min(655350, delays[-1] + ms)
+        else:
+            unique.append(frame)
+            delays.append(min(655350, ms))
     buf = io.BytesIO()
-    frames[0].save(
+    unique[0].save(
         buf,
         "GIF",
         save_all=True,
-        append_images=frames[1:],
-        duration=durations,
+        append_images=unique[1:],
+        duration=delays,
         loop=0,
         optimize=False,
     )

@@ -1,7 +1,7 @@
 # Living city
 
 Select a screen and open **Applications → Living city**. Choose a **Scene**
-from the menu or open **Browse scenes** to compare all 15 illustrations.
+from the menu or open **Browse scenes** to compare all 27 illustrations.
 Turn on **Clock** to add a digital time in the upper left. Save the app
 settings and choose **Show now**, or add it to a rotation.
 
@@ -22,6 +22,20 @@ settings and choose **Show now**, or add it to a rotation.
 | Dune Sea | A camel caravan crosses the dune crests towards the palms |
 | Stormwatch | A rotating lighthouse beam sweeps over the sea |
 | Star Station | A telescope pivots above a winding mountain road |
+| Deep Ocean | A whale and jellyfish under shafts of light |
+| Orbital Station | Solar panels above a curved planet |
+| Midnight Market | Lanterns over waterside stalls |
+| Alpine Railway | A train crossing a mountain viaduct |
+| Tropical Island | A sailing boat between palm trees |
+| Medieval Kingdom | A dragon above the castle |
+| Enchanted Forest | Glowing mushrooms beside a woodland stream |
+| Alien Frontier | A distant base beneath two moons |
+| Volcanic Valley | Lava flowing down a mountain |
+| Arctic Expedition | A polar outpost and a radar dish |
+| Midnight Circuit | Racing cars along the pit straight |
+| Japanese Countryside | Blossom, rice fields and a distant mountain |
+
+Choose **Lighting** to follow local time or hold day, twilight or night. Add a **Layer** of fireflies, a skyline or an airship. **Atmosphere** can follow the weather automatically, stay clear or draw decorative rain, snow or a thunderstorm. Forced precipitation is labelled **SIM**. Choose **Save GIF** for a standalone preview, or share the settings through [Creations](marketplace.md).
 
 Gallery previews use fixed lighting, with no weather or traffic. Selecting a
 thumbnail updates your draft. Save to apply it. To put a different scene on

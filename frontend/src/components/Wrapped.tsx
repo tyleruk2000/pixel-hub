@@ -29,10 +29,10 @@ export function Wrapped({name}:{name:(id:string)=>string}){
     finally{save(false);}
   }
   const top=Object.entries(year?.apps??{}).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  return <Panel title="PixelHub Wrapped" aside={year&&<Select aria-label="Recap year" value={year.start.slice(0,4)} onChange={event=>{choose(event.target.value);}}>
+  return <Panel id="wrapped" title="PixelHub Wrapped" aside={year&&<Select aria-label="Recap year" value={year.start.slice(0,4)} onChange={event=>{choose(event.target.value);}}>
     {data?.years.map(y=><option key={y.start}>{y.start.slice(0,4)}</option>)}</Select>}>
     {year&&<div className="grid gap-3">
-      <p className="label-engraved text-amber">{year.start.slice(0,10)} – {year.last.slice(0,10)} · {year.samples.toLocaleString()} samples</p>
+      <p className="label-engraved text-amber">{year.start.slice(0,10)} – {year.last.slice(0,10)} · {year.samples.toLocaleString()} {year.samples===1?"check":"checks"}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {([["Aircraft",year.aircraft],["Trains",year.trains],["Warmest",temperature(year.high)],["Coldest",temperature(year.low)]] as const).map(([key,value])=>
           <div key={key} className="rounded-sm border border-hairline bg-panel-950 p-3">
@@ -40,6 +40,7 @@ export function Wrapped({name}:{name:(id:string)=>string}){
           </div>)}
       </div>
       <p className="text-xs text-ink-dim">Most sampled apps across displays</p>
+      <p className="text-xs text-ink-dim">Each check counts the app on each display. Four displays showing Clock add four to its total.</p>
       {top.map(([app,count])=><div key={app} className="grid grid-cols-[minmax(6rem,2fr)_3fr_auto] items-center gap-3 text-xs">
         <span className="truncate">{name(app)}</span>
         <span className="block h-1.5 bg-panel-700"><span className="block h-full bg-amber" style={{width:String(100*count/(top[0]?.[1]??1))+"%"}}/></span>

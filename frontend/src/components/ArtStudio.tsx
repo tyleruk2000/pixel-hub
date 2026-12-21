@@ -64,8 +64,15 @@ async function encode(file:File) {
   const ctx=canvas.getContext("2d");
   if(!ctx) throw new Error("Unable to prepare this picture.");
   ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  let payload=canvas.toDataURL("image/png").split(",")[1]??"";
+  if(payload.length>960000){
+    canvas.width=Math.max(1,Math.floor(canvas.width*0.75));
+    canvas.height=Math.max(1,Math.floor(canvas.height*0.75));
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    payload=canvas.toDataURL("image/png").split(",")[1]??"";
+  }
   bitmap.close();
-  return (canvas.toDataURL("image/png").split(",")[1]??"");
+  return payload;
 }
 
 export function Studio({values,onChange,disabled}: Props) {
