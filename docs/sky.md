@@ -56,7 +56,12 @@ The map tracks the first selection. Raise **Min elevation** to skip passes
 low on the horizon. **Visible only** filters for a sunlit satellite against
 a dark sky. Clouds and local obstructions can still hide it.
 
-Turn on **Notify** to send a `satellite.pass` event before a pass. Set the
+The app checks once a second for newly received orbital elements. It
+calculates passes locally and reuses the result until the data, location or
+forecast window changes. In simulation mode it ignores saved live elements
+and keeps pass notifications off.
+
+With live data, turn on **Notify** to send a `satellite.pass` event before a pass. Set the
 lead time in minutes and add a trigger in [Automation](automation.md#events-and-triggers)
 to interrupt the usual rotation. See [pass predictions](data-sources.md#satellite-passes)
 for timing and visibility assumptions.

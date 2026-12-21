@@ -218,7 +218,9 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         min_width=64,
         min_height=32,
         frame_interval=1.0,
-        refresh_interval=30.0,
+        # Check for the first elements during short rotations. CelesTrak polling
+        # and the expensive forecast recomputation have their own slower cadence.
+        refresh_interval=1.0,
         profiles=(RenderProfile.MATRIX, RenderProfile.EINK, RenderProfile.COLOUR),
         suits=("led_matrix", "browser", "eink", "lcd"),
         required_providers=(CelestrakElements.id,),
@@ -236,14 +238,19 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
         self._observer: Observer | None = None
         self._tracked = config.tracked()
         self._forecast: Forecast | None = None
+        self._simulated = False
         self._announced: set[str] = set()
 
     async def start(self, ctx: AppContext) -> None:
         self._ctx = ctx
-        self._saved = _load_saved(ctx.storage.get(SAVED_KEY))
+        simulated = ctx.is_simulated(CelestrakElements.id)
+        self._saved = None if simulated else _load_saved(ctx.storage.get(SAVED_KEY))
         location = ctx.preferences.location
-        if location is not None:
-            self._observer = Observer(location.latitude, location.longitude)
+        observer = Observer(location.latitude, location.longitude) if location else None
+        if observer != self._observer or simulated != self._simulated:
+            self._forecast = None
+            self._observer = observer
+            self._simulated = simulated
         if self._tracked:
             ids = [s.norad_id for s in self._tracked]
             self._sub = ctx.subscribe(CelestrakElements(ids))
@@ -303,7 +310,10 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
             or previous.elements_key != elements_key(elements)
             or ctx.now >= min(previous.passes_until, previous.track_until)
         )
-        if elements and stale:
+        if not elements:
+            self._forecast = None
+            return
+        if stale:
             self._forecast = await asyncio.to_thread(
                 compute,
                 elements,
@@ -316,7 +326,6 @@ class SatellitesApp(AppPlugin[SatelliteConfig]):
             ctx.request_render()
         if (
             self.config.notify
-            and elements
             and self._forecast is not None
             and not self._freshness(ctx.now).simulated
         ):

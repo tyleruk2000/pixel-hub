@@ -462,3 +462,36 @@ async def test_simulated_elements_are_not_saved() -> None:
     sim = snapshot(live_and_sim(NOW), NOW, simulated=True, stale_after=timedelta(days=2))
     tester = await started(data=sim)
     assert tester.storage.get("elements") is None
+
+
+async def test_first_display_slot_uses_new_elements_and_updates_location() -> None:
+    """A new stream starts before its provider has data. Do not lose the first slot."""
+    tester = EventTester(SatellitesApp(CONFIG), now=NOW, preferences=LONDON)
+    await tester.start()
+    assert not tester.app.state()["passes"]
+    tester.subscriptions["celestrak"].set(fresh(live_and_sim(NOW), NOW))
+    interval = tester.app.manifest.refresh_interval
+    assert interval is not None
+    assert 0 < interval <= 2
+    await tester.app.update(UpdateContext(NOW + timedelta(seconds=interval), lambda: None, LONDON))
+    assert tester.app.state()["passes"]
+    await tester.stop()
+    tester.preferences = Preferences()
+    await tester.start()
+    assert tester.app.state()["location_set"] is False
+    assert not tester.app.state()["passes"]
+    assert tester.app.state()["ground_track"]
+    await tester.stop()
+
+
+async def test_simulation_restart_does_not_reuse_stored_real_elements() -> None:
+    tester = await started()
+    assert tester.app.state()["passes"]
+    await tester.stop()
+    tester.data = {}  # No simulated snapshot has arrived yet.
+    context = dataclasses.replace(tester.context(), is_simulated=lambda _: True)
+    await tester.app.start(context)
+    await tester.app.update(UpdateContext(NOW, lambda: None, LONDON))
+    assert not tester.app.state()["passes"]
+    assert not tester.app.state()["saved_elements"]
+    await tester.stop()

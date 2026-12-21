@@ -28,8 +28,10 @@ are intentionally frozen.
 A separate disposable hub ran in simulation mode with London as its
 location. In the dashboard designer we switched one live app widget through
 all 55 apps and inspected the rendered frames at 704×368. This exercise
-checks software rendering and app switching. A first frame can show a
-loading state while the app computes its data. The browser tests also
+checks software rendering and app switching. Satellite passes initially
+waited up to 30 seconds for a calculation after its data arrived. After
+the fix, the same 704×368 widget showed an ISS map and pass times at the
+2.5-second check with simulated data. The browser tests also
 cover publication, mobile editing and a named browser screen. See the
 [dashboard guide](dashboards.md) and [computer setup](devices.md#use-a-laptop-or-pc).
 
