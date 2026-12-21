@@ -3,7 +3,8 @@ import { arrangePage, type Arrangement } from "../../dashboard/edit";
 import { Button } from "../../components/ui";
 import { gridArea, pageLayout, readingOrder, type Layout } from "../../dashboard/grid";
 import type { Orientation, Page } from "../../dashboard/model";
-import { widgetSpec } from "../../dashboard/widgets/catalogue";
+import type { AppChoice } from "./WidgetFields";
+import { editorName } from "../../dashboard/widgets/catalogue";
 
 export function PageOverview({
   pages,
@@ -61,12 +62,14 @@ export function PageOverview({
 }
 
 export function WidgetOrder({
+  apps,
   page,
   rects,
   selection,
   onChoose,
   onMove,
 }: {
+  readonly apps: readonly AppChoice[];
   readonly page: Page;
   readonly rects: Layout;
   readonly selection: ReadonlySet<string>;
@@ -84,7 +87,7 @@ export function WidgetOrder({
         {order.map((id, index) => {
           const widget = widgets.get(id);
           if (!widget) return null;
-          const name = widget.title || widgetSpec(widget.type)?.name || widget.type;
+          const name = editorName(widget, apps);
           return (
             <li key={id} className="ed-order-row" data-selected={selection.has(id) || undefined}>
               <button

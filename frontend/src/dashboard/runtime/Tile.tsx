@@ -75,6 +75,7 @@ export function Tile({ widget, source, sources, lastSeen, inherited }: TileProps
         {Body ? (
           <Boundary resetKey={source?.rev}>
             <Body
+              key={widget.type === "frame" ? widget.app : undefined}
               widget={widget}
               state={source?.state}
               meta={source?.meta}

@@ -1,7 +1,7 @@
 import { TemplateThumb } from "../components/TemplateThumb";
 /** Dashboards: the list, templates to start from, import and export. */
 
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { Button, Loading, Notice, PageHeader, Panel } from "../components/ui";
 import { dashboardApi } from "../dashboard/api";
@@ -38,6 +38,7 @@ function parseImport(text: string): DashboardBody {
 }
 
 export function DashboardsPage({ screen }: { readonly screen?: BrowserScreen }) {
+  useEffect(() => { document.title = "Dashboards · PixelHub"; }, []);
   const { refreshSession } = useApi();
   const handleLink = useLinkHandler();
   const api = useMemo(() => dashboardApi(new ApiClient({ onUnauthorized: refreshSession })), [refreshSession]);

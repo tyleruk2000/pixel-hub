@@ -46,6 +46,10 @@ test("two browser screens can share a layout and be reassigned independently", a
   await editor.getByRole("link", { name: "Manage Kitchen browser" }).click();
   await expect(editor.getByRole("heading", { name: "Kitchen browser", exact: true })).toBeVisible();
   await expect(editor.getByRole("link", { name: "Edit layout" })).toHaveAttribute("href", /[?]screen=br_/);
+  await editor.getByRole("link", { name: "Add apps to layout" }).click();
+  await expect(editor.getByRole("tab", { name: /^Apps/ })).toHaveAttribute("aria-selected", "true");
+  await expect(editor).toHaveTitle("Morning wall · Designer · PixelHub");
+  await expect(editor.getByRole("button", { name: "Add UK rail departures screen" })).toBeVisible();
   await editor.close();
   const wall = await page.context().newPage();
   await wall.goto(address ?? "");

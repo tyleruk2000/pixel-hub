@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Button, Field, Select } from "../../components/ui";
 import { MAX_STACK_CHILDREN, SYSTEM_SOURCE, type Widget, type WidgetContent } from "../../dashboard/model";
-import { CATEGORIES, WIDGETS, defaultApp, widgetSpec } from "../../dashboard/widgets/catalogue";
+import { CATEGORIES, WIDGETS, defaultApp, editorName, paletteSpec } from "../../dashboard/widgets/catalogue";
 import { WidgetFields, type AppChoice } from "./WidgetFields";
 
 interface StackEditorProps {
@@ -9,10 +9,6 @@ interface StackEditorProps {
   readonly apps: readonly AppChoice[];
   readonly stateOf: (app: string) => unknown;
   readonly onChange: (id: string, change: (widget: Widget) => Widget, key: string | null) => void;
-}
-
-function childName(child: WidgetContent): string {
-  return child.title || widgetSpec(child.type)?.name || child.type;
 }
 
 export function StackEditor({ widget, apps, stateOf, onChange }: StackEditorProps) {
@@ -31,7 +27,8 @@ export function StackEditor({ widget, apps, stateOf, onChange }: StackEditorProp
     onChange(widget.id, (w) => ({ ...w, children: next }), key);
   };
   const addChild = () => {
-    const spec = available.find((item) => item.type === kind);
+    const spec = kind.startsWith("app:") && installed.includes(kind.slice(4))
+      ? paletteSpec(kind) : available.find((item) => item.type === kind);
     if (!spec || full) return;
     const taken = new Set(children.map((child) => child.id));
     let index = 1;
@@ -58,7 +55,7 @@ export function StackEditor({ widget, apps, stateOf, onChange }: StackEditorProp
       {children.length > 0 && (
         <ol className="grid gap-1" aria-label="Stack widgets">
           {children.map((child, index) => {
-            const name = childName(child);
+            const name = editorName(child, apps);
             return (
               <li key={child.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-1">
                 <Button
@@ -90,6 +87,9 @@ export function StackEditor({ widget, apps, stateOf, onChange }: StackEditorProp
         <Field label="Child widget type" htmlFor={pickerId} hint={full ? `A stack holds up to ${MAX_STACK_CHILDREN} widgets.` : undefined}>
           <Select id={pickerId} value={kind} disabled={full} onChange={(event) => { setKind(event.target.value); }}>
             <option value="">Choose a widget</option>
+            <optgroup label="App screens">
+              {apps.map((app) => <option key={app.id} value={`app:${app.id}`}>{app.name} screen</option>)}
+            </optgroup>
             {CATEGORIES.map((category) => {
               const group = available.filter((spec) => spec.category === category);
               return group.length ? (

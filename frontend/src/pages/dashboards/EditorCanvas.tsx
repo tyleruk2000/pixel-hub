@@ -11,7 +11,8 @@ import type { DashboardBody, Orientation, Rect } from "../../dashboard/model";
 import { PageGrid } from "../../dashboard/runtime/PageGrid";
 import type { Screen } from "../../dashboard/screens";
 import type { StreamSnapshot } from "../../dashboard/stream";
-import { widgetSpec, type WidgetSpec } from "../../dashboard/widgets/catalogue";
+import type { AppChoice } from "./WidgetFields";
+import { editorName, paletteSpec, widgetSpec, type WidgetSpec } from "../../dashboard/widgets/catalogue";
 import { WidgetEnvContext, type WidgetEnv } from "../../dashboard/widgets/context";
 import { useSize } from "../../dashboard/widgets/useSize";
 import { useNow } from "../../hooks/useNow";
@@ -33,6 +34,7 @@ interface Drag {
 }
 
 export interface EditorCanvasProps {
+  readonly apps: readonly AppChoice[];
   readonly body: DashboardBody;
   readonly pageId: string;
   readonly orientation: Orientation;
@@ -51,7 +53,7 @@ function describe(rect: Rect): string {
   return `column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} by ${rect.h}`;
 }
 
-export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env, selection, multi, onSelect, onCommit, onPaletteDrop, maxHeight }: EditorCanvasProps) {
+export function EditorCanvas({ apps, body, pageId, orientation, screen, snapshot, env, selection, multi, onSelect, onCommit, onPaletteDrop, maxHeight }: EditorCanvasProps) {
   const [box, available] = useSize();
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropCell, setDropCell] = useState<Rect | null>(null);
@@ -217,7 +219,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                       if (!cell) return;
                       event.preventDefault();
                       setDropCell(null);
-                      const spec = widgetSpec(event.dataTransfer.getData(PALETTE_WIDGET_TYPE));
+                      const spec = paletteSpec(event.dataTransfer.getData(PALETTE_WIDGET_TYPE));
                       if (spec) onPaletteDrop(spec, cell);
                     }}
                   >
@@ -229,8 +231,7 @@ export function EditorCanvas({ body, pageId, orientation, screen, snapshot, env,
                       {page.widgets.map((widget) => {
                         const rect = layout.rects.get(widget.id);
                         if (!rect) return null;
-                        const spec = widgetSpec(widget.type);
-                        const name = widget.title ?? spec?.name ?? widget.type;
+                        const name = editorName(widget, apps);
                         const dragging = drag?.id === widget.id || (drag?.group && selection.has(widget.id));
                         return (
                           <button

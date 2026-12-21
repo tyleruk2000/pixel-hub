@@ -474,3 +474,21 @@ export function defaultApp(spec: WidgetSpec, installed: readonly string[]): stri
   if (spec.binding.kind === "any") return installed.find((a) => a !== "clock") ?? installed[0] ?? null;
   return null;
 }
+
+/** A palette shortcut binds a normal App screen. It never changes the saved widget type. */
+export function paletteSpec(value: string): WidgetSpec | undefined {
+  if (!value.startsWith("app:")) return widgetSpec(value);
+  const frame = widgetSpec("frame");
+  const app = value.slice(4);
+  return frame && app && !app.startsWith("@") ? { ...frame, binding: { kind: "fixed", app } } : undefined;
+}
+
+/** Untitled frames need distinct names when moving multiple apps or editing a stack. */
+export function editorName(
+  widget: { readonly type: string; readonly app?: string | null; readonly title?: string | null },
+  apps: readonly { readonly id: string; readonly name: string }[],
+): string {
+  if (widget.title) return widget.title;
+  if (widget.type === "frame" && widget.app) return apps.find((a) => a.id === widget.app)?.name ?? widget.app;
+  return widgetSpec(widget.type)?.name ?? widget.type;
+}

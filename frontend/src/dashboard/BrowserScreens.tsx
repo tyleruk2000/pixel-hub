@@ -301,6 +301,10 @@ function ScreenForm({ screen, layouts, onSaved, onCancel }: {
 }
 
 export function BrowserOverview({ screen, onChanged }: Refresh & Selection) {
+  useEffect(() => { document.title = `${screen.name} · Overview · PixelHub`; }, [screen.name]);
+  const params = new URLSearchParams({ screen: screen.id });
+  if (screen.page_id) params.set("page", screen.page_id);
+  const layoutPath = `/dashboards/${screen.dashboard_id}?${params.toString()}`;
   const link = useLinkHandler();
   const [editing, setEditing] = useState<BrowserScreen | null>(null);
   const [message, setMessage] = useState("");
@@ -314,6 +318,7 @@ export function BrowserOverview({ screen, onChanged }: Refresh & Selection) {
   return (
     <>
       <PageHeader title={screen.name} kicker={screen.group ? `Browser · ${screen.group}` : "Browser screen"}>
+        <a href={layoutPath + "&tab=apps"} onClick={link} className="inline-flex min-h-10 items-center text-sm text-amber hover:underline">Add apps to layout</a>
         <OpenScreen screen={screen} />
       </PageHeader>
       <div className="grid min-w-0 gap-4 lg:grid-cols-3">
@@ -333,7 +338,7 @@ export function BrowserOverview({ screen, onChanged }: Refresh & Selection) {
           {resource.error && <Notice tone="error">{resource.error.message}</Notice>}
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" onClick={() => { setEditing(screen); setMessage(""); }} disabled={!!editing}>Edit screen</Button>
-            <a href={`/dashboards/${screen.dashboard_id}?screen=${screen.id}`} onClick={link} className="label-engraved text-amber hover:underline">Edit layout</a>
+            <a href={layoutPath} onClick={link} className="label-engraved text-amber hover:underline">Edit layout</a>
           </div>
           <p className="mt-4 text-xs leading-relaxed text-ink-faint">Editing this screen changes its assignment. Publishing the layout updates every screen that uses it.</p>
         </Panel>

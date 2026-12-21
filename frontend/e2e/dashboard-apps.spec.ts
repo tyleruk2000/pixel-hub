@@ -1,0 +1,58 @@
+import { expect, test } from "./helpers.ts";
+
+test("find every installed app, preview the chosen screen and reopen it after publication", async ({ page, consoleErrors }, testInfo) => {
+  await page.goto("/dashboards");
+  await expect(page.getByRole("heading", { name: "Dashboards", exact: true })).toBeVisible();
+  const apps = await (await page.request.get("/api/apps")).json() as { manifest: { name: string } }[];
+  expect(apps.length).toBeGreaterThanOrEqual(55);
+  const streams: string[] = [];
+  page.on("websocket", (socket) => {
+    const url = new URL(socket.url());
+    if (url.pathname === "/ws/display") streams.push(url.searchParams.get("app") ?? "");
+  });
+  await page.getByRole("button", { name: /^Blank/ }).click();
+  await expect(page.getByRole("heading", { name: "New dashboard" })).toBeVisible();
+  const id = new URL(page.url()).pathname.split("/").at(-1);
+  const widgets = page.getByRole("complementary", { name: "Widgets" });
+  await widgets.getByRole("tab", { name: /^Apps/ }).click();
+  const screens = widgets.getByRole("group", { name: "App screens" });
+  await expect(screens.getByRole("button")).toHaveCount(apps.length);
+  expect((await screens.getByRole("button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")))).sort())
+    .toEqual(apps.map((a) => `Add ${a.manifest.name} screen`).sort());
+  await widgets.getByLabel("App category").selectOption("transport");
+  await expect(screens.getByRole("button", { name: "Add UK rail departures screen" })).toBeVisible();
+  await expect(screens.getByRole("button", { name: "Add Tidevale screen" })).toHaveCount(0);
+  await widgets.getByLabel("App category").selectOption("all");
+  await widgets.getByRole("searchbox").fill("valley");
+  expect(streams).toEqual([]);
+  await screens.getByRole("button", { name: "Add Tidevale screen" }).click();
+  const preview = page.getByRole("img", { name: "valley as shown on a screen" });
+  await expect(preview).toBeVisible();
+  expect(streams).toEqual(["valley"]);
+  await expect(widgets.getByLabel("App", { exact: true })).toHaveValue("valley");
+  await expect(page.getByRole("button", { name: /^Tidevale, column/ })).toBeVisible();
+  await widgets.getByRole("tab", { name: /^Apps/ }).click();
+  await widgets.getByLabel("App category").selectOption("transport");
+  await page.screenshot({ path: testInfo.outputPath("dashboard-apps.png") });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await widgets.getByRole("tab", { name: "Add widget" }).click();
+  await widgets.getByRole("searchbox").fill("aquarium");
+  const add = screens.getByRole("button", { name: "Add Living aquarium screen" });
+  await add.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("dashboard-mobile.png") });
+  await add.click();
+  await expect(widgets.getByLabel("App", { exact: true })).toHaveValue("aquarium");
+  await expect(page.getByRole("region", { name: "Widget order" })).toContainText("Living aquarium");
+  await widgets.getByLabel("Look", { exact: true }).selectOption("led");
+  await expect(page.locator('.frame[data-look="led"] canvas')).toBeVisible();
+  await expect(page.locator('.frame[data-look="led"] canvas')).toHaveAttribute("width", "128");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published. Screens showing this dashboard have it now.")).toBeVisible();
+  await page.reload();
+  await expect(preview).toBeVisible();
+  await page.goto(`/display/dashboard/${id}`);
+  await expect(preview).toBeVisible();
+  await expect(page.getByRole("img", { name: "aquarium as shown on a screen" })).toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});

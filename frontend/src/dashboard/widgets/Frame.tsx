@@ -56,7 +56,7 @@ export function AppFrame({ widget }: WidgetProps) {
 
   if (!widget.app) return <p className="w-empty">Choose an app in the widget settings.</p>;
   const scale = frame ? Math.min(size.width / frame.columns, size.height / frame.rows) : 1;
-  const pixelScale = look === "led" ? Math.max(1, Math.floor(scale)) : scale;
+  const pixelScale = look === "led" && scale >= 1 ? Math.floor(scale) : scale;
   return (
     <div ref={box} className="frame" data-look={look}>
       {frame ? (

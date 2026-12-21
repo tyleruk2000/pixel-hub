@@ -1,11 +1,8 @@
 # Browser dashboards
 
-A dashboard is PixelHub drawn for a monitor, a tablet or a phone: several apps at
-once, laid out on a grid, with real web typography and charts. It is not the LED
-matrix stretched. Widgets are React components fed by each app's `state()`
-(ADR-4); apps without a native widget still work through the **App screen**
-widget, which shows the app's own colour layout drawn by the server at the
-widget's size.
+A dashboard shows several apps together on a monitor, tablet or phone. Use
+**Apps** to place an app's own display on the grid. Use **Add widget** for
+individual readings, clocks, charts and other components.
 
 | Route | What it shows |
 |---|---|
@@ -23,6 +20,28 @@ screen only). Keys: ← → or Page Up/Down change page, `F` toggles full screen
 swipe on touch screens.
 
 ![Published Home dashboard with the five-day forecast expanded across the bottom row and simulated weather](images/dashboard-home.png)
+
+## Add an app to a dashboard
+
+1. Open **Dashboards** and choose a template or edit an existing dashboard.
+   If you have a named browser screen, select it in **Overview** and choose
+   **Add apps to layout** to start on its assigned page.
+2. Choose **Apps** beside **Add widget**. On a phone, scroll below the canvas.
+   Search by name or filter by category. You can also find apps in the
+   **Add widget** search.
+3. Tap an app to place it in the first free space or drag it onto the grid.
+   The preview uses the app's shared settings. Enable disabled apps under
+   **Applications** on the main display first.
+4. Select the tile to change **App** or switch **Look** to **LED matrix**.
+   Drag the corner to resize, or enter the width and height in **Widget**.
+5. Choose **Publish** to update every browser screen using this dashboard.
+   Changes stay in your draft until you publish.
+
+![Tidevale beside a clock with the dashboard Apps tab filtered to Transport](images/dashboard-apps.png)
+
+To rotate apps in one tile, add a **Smart stack** under **Add widget**. Choose
+an app under **App screens** in **Child widget type**, then **Add child
+widget**. Repeat for each app and set **Seconds per widget**.
 
 ## Set up several screens
 

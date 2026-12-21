@@ -69,6 +69,6 @@ describe("generic helpers", () => {
   it("renders app frames at a bounded size", () => {
     expect(frameRenderSize(1600, 1000)).toEqual({ w: 640, h: 400 });
     expect(frameRenderSize(300, 200)).toEqual({ w: 304, h: 208 });
-    expect(frameRenderSize(40, 40)).toBeNull();
+    expect(frameRenderSize(40, 40)).toEqual({ w: 128, h: 64 });
   });
 });

@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AppInfo } from "../api/types";
 import { ApiClient } from "../api/client";
 import { Button, Loading, Notice, PageHeader, Panel } from "../components/ui";
 import { dashboardApi, type DashboardApi } from "../dashboard/api";
@@ -38,7 +39,7 @@ import { useApi } from "../hooks/useApi";
 import { navigate } from "../hooks/useLocation";
 import { EditorCanvas } from "./dashboards/EditorCanvas";
 import { ArrangePage, PageOverview, WidgetOrder } from "./dashboards/EditorNavigation";
-import { Inspector, type AppChoice } from "./dashboards/Inspector";
+import { Inspector } from "./dashboards/Inspector";
 import { Palette } from "./dashboards/Palette";
 import { AccessPanel, DisplayPanel, LookPanel, PagePanel } from "./dashboards/SettingsPanels";
 import "../dashboard/dashboard.css";
@@ -82,7 +83,8 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
   const [link, setLink] = useState<DashboardLink | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
-  const [apps, setApps] = useState<AppChoice[]>([]);
+  const [catalogue, setCatalogue] = useState<readonly AppInfo[]>([]);
+  const [catalogueError, setCatalogueError] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -111,9 +113,9 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
     void load();
     mainApi.apps().then(
       (list) => {
-        if (mounted) setApps(list.filter((a) => a.enabled).map((a) => ({ id: a.id, name: a.manifest.name })));
+        if (mounted) { setCatalogue(list); setCatalogueError(false); }
       },
-      () => undefined,
+      () => { if (mounted) setCatalogueError(true); },
     );
     return () => { mounted = false; };
   }, [api, mainApi, dashboardId]);
@@ -138,7 +140,8 @@ export function DashboardEditorPage({ dashboardId }: { readonly dashboardId: str
       initialSaved={initialSaved}
       link={link}
       setLink={setLink}
-      apps={apps}
+      catalogue={catalogue}
+      catalogueError={catalogueError}
       draftNote={draftNote}
     />
   );
@@ -154,18 +157,23 @@ interface EditorProps {
   readonly initialSaved: DashboardBody;
   readonly link: DashboardLink | null;
   readonly setLink: (link: DashboardLink | null) => void;
-  readonly apps: readonly AppChoice[];
+  readonly catalogue: readonly AppInfo[];
+  readonly catalogueError: boolean;
   readonly draftNote: string | null;
 }
 
-function Editor({ dashboardId, api, history, setHistory, published, setPublished, initialSaved, link, setLink, apps, draftNote }: EditorProps) {
+function Editor({ dashboardId, api, history, setHistory, published, setPublished, initialSaved, link, setLink, catalogue, catalogueError, draftNote }: EditorProps) {
   const body = history.present;
-  const [pageId, setPageId] = useState(() => body.pages[0]?.id ?? "p1");
+  useEffect(() => { document.title = `${body.name} · Designer · PixelHub`; }, [body.name]);
+  const [pageId, setPageId] = useState(() => {
+    const start = new URLSearchParams(window.location.search).get("page");
+    return body.pages.find(page => page.id === start)?.id ?? body.pages[0]?.id ?? "p1";
+  });
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>(DEFAULT_SCREEN);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [multi, setMulti] = useState(false);
-  const [tab, setTab] = useState<"add" | "widget">("add");
+  const [tab, setTab] = useState<"add" | "apps" | "widget">(() => new URLSearchParams(window.location.search).get("tab") === "apps" ? "apps" : "add");
   const [save, setSave] = useState<SaveState>(same(body, published) ? "published" : "saved");
   const [writeAction, setWriteAction] = useState<WriteAction | null>(null);
   const [draft, setDraft] = useState<DraftRevision>({ published, saved: initialSaved });
@@ -182,6 +190,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
   const orientation: Orientation = screenOrientation(screen);
   const narrow = screen.width < NARROW_PX;
   const page = findPage(body, pageId) ?? body.pages[0];
+  const apps = useMemo(() => catalogue.filter((a) => a.enabled).map((a) => ({ id: a.id, name: a.manifest.name })), [catalogue]);
   const installed = useMemo(() => new Set(apps.map((a) => a.id)), [apps]);
 
   const snapshot = useDashboardStream({ id: null, sources: sourcesOf(body) });
@@ -618,6 +627,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             </div>
           )}
           <WidgetOrder
+            apps={apps}
             page={page}
             rects={rects}
             selection={selection}
@@ -631,6 +641,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
             }}
           />
           <EditorCanvas
+            apps={apps}
             body={body}
             pageId={page.id}
             orientation={orientation}
@@ -652,7 +663,7 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
         </div>
         <aside className="surface rounded-sm lg:sticky lg:top-16" aria-label="Widgets">
           <div role="tablist" className="flex border-b border-hairline">
-            {(["add", "widget"] as const).map((t) => (
+            {(["add", "apps", "widget"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -661,15 +672,16 @@ function Editor({ dashboardId, api, history, setHistory, published, setPublished
                 onClick={() => {
                   setTab(t);
                 }}
-                className={`h-10 flex-1 font-mono text-[11px] uppercase tracking-[0.14em] ${tab === t ? "border-b-2 border-amber text-amber" : "text-ink-faint hover:text-ink-dim"}`}
+                className={`min-h-11 flex-1 font-mono text-[11px] uppercase tracking-[0.07em] ${tab === t ? "border-b-2 border-amber text-amber" : "text-ink-faint hover:text-ink-dim"}`}
               >
-                {t === "add" ? "Add widget" : selected.length > 1 ? `${selected.length} selected` : "Widget"}
+                {t === "add" ? "Add widget" : t === "apps" ? `Apps (${catalogue.length})` : selected.length > 1 ? `${selected.length} selected` : "Widget"}
               </button>
             ))}
           </div>
-          <div className="max-h-[70vh] overflow-y-auto p-3">
-            {tab === "add" ? (
-              <Palette installed={installed} onAdd={add} />
+          <div key={tab} className="max-h-[70vh] overflow-y-auto p-3">
+            {catalogueError && <Notice tone="error">Could not load applications. Reload to try again.</Notice>}
+            {tab !== "widget" ? (
+              <Palette catalogue={catalogue} appsOnly={tab === "apps"} installed={installed} onAdd={add} />
             ) : selected.length === 0 ? (
               <p className="py-4 text-sm text-ink-faint">Select a widget on the canvas to change it, or add one.</p>
             ) : (
