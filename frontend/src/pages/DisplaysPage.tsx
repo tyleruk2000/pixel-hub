@@ -30,7 +30,7 @@ export function DisplaysPage() {
     <>
       <PageHeader kicker="Shared output" title="Main display">
         <a href="/devices" className="text-sm text-amber hover:underline">All displays</a>
-        <a href="/automation" className="text-sm text-amber hover:underline">Edit main schedule</a>
+        <a href="/automation?screen=main" className="text-sm text-amber hover:underline">Edit main schedule</a>
       </PageHeader>
       <p className="mb-5 max-w-3xl text-sm leading-relaxed text-ink-dim">
         The shared output that other displays can follow. Set its brightness and matrix size here;

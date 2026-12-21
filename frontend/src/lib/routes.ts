@@ -6,6 +6,7 @@ export type Route =
   | {
       readonly page: "manage";
       readonly section: Section;
+      readonly demo?: boolean;
       readonly app?: string | undefined;
       /** Devices: one display target's detail page. */
       readonly target?: string | undefined;
@@ -50,6 +51,7 @@ export function matchRoute(pathname: string): Route {
     // App ids are plain URL-safe tokens, so no percent-decoding is needed.
     return APP_ID.test(second) ? { page: "display", app: second } : { page: "not-found" };
   }
+  if (first === "try" && second === undefined) return { page: "manage", section: "overview", demo: true };
   const section = SECTIONS[first];
   if (!section || rest.length > 0) return { page: "not-found" };
   if (second === undefined) return { page: "manage", section };

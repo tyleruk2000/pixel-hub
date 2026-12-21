@@ -11,6 +11,25 @@ device that speaks the protocol exactly as firmware must. No firmware has
 been released yet, and no board has been verified (see
 [universal-displays.md](universal-displays.md) for the order of work).
 
+## Use a laptop or PC
+
+Choose **Try a display** at first run, from **Overview**, **Applications**
+or **Devices**. Each built-in app also has **View simulated sample** in its
+settings. The preview uses a fixed example time and sample data. You can
+switch apps and sizes, bookmark a combination, or play a full-screen tour.
+The hub stays running and the preview needs no external data service.
+
+![Tidevale on a simulated laptop display with app and screen selectors](images/try-display.png)
+
+After you finish or skip setup, pick the option that fits your screen.
+
+| Goal | Where to go |
+|---|---|
+| Watch one running app | Choose **Open live app** in the preview. It opens a new tab using shared settings, including any live provider connections. |
+| Follow the main schedule | Open `/display/matrix` or use the [desktop viewer](../desktop/README.md). |
+| Run a separate schedule | Choose **Create a virtual display**. The form remembers the display type. Name it, create it and choose its own apps and schedule. |
+| Combine apps on a monitor | Choose **Build a dashboard** and use the [Apps tab](dashboards.md#add-an-app-to-a-dashboard). |
+
 ## Choose a screen
 
 Use the **Screen** menu in the header to switch rooms. Each tab remembers its

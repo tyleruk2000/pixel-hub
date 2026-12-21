@@ -15,6 +15,24 @@ not establish viewing distance, glare, refresh timing or contrast on hardware.
 | 800×480 | 88 | Visual hierarchy and use of space |
 | 240×536 | 68 | Narrow portrait layouts and line breaks |
 
+## Browser and computer review
+
+On 21 December 2026 the ph-dk9 review covered 173 browser views at 1280 and
+360 pixels wide, including all 55 shared app forms at both widths. It checked
+for horizontal page overflow, controls beyond the viewport and uncaught
+browser errors. The laptop tour loaded every app at both LED sizes, 792×272
+e-paper, 800×480 LCD and 240×536 portrait, with all 275 images matching the
+requested dimensions. The preview uses fixed samples, so time and motion
+are intentionally frozen.
+
+A separate disposable hub ran in simulation mode with London as its
+location. In the dashboard designer we switched one live app widget through
+all 55 apps and inspected the rendered frames at 704×368. This exercise
+checks software rendering and app switching. A first frame can show a
+loading state while the app computes its data. The browser tests also
+cover publication, mobile editing and a named browser screen. See the
+[dashboard guide](dashboards.md) and [computer setup](devices.md#use-a-laptop-or-pc).
+
 ## Complete catalogue pass
 
 The follow-up covered the remaining **296** images, including five new examples

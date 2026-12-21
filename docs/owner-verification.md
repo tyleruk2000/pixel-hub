@@ -20,7 +20,7 @@ Leave unavailable hardware or services marked **unverified**.
   choose **GitHub Actions** as the source. A branch preview does not publish.
   When ready to publish the flasher, run **Web flasher (GitHub Pages)**
   manually on the approved revision. Check the deployment URL before ph-cbw.
-- **ph-n7b · after the first approved image publication.** If public
+- **ph-n7b · container visibility.** The main workflow published `edge`. If public
   distribution is intended, open the package's [visibility settings](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
   under **Package settings → Danger Zone → Change visibility**. Making a
   package public is permanent. Confirm anonymous access to the published
@@ -134,8 +134,10 @@ settings when finished. Provider settings may affect several screens.
   UTC timestamps and frequencies with an independent client. Test idle
   and reconnect, clear the call and restore the previous preference.
 - **ph-r12 · [Desktop Companion](../desktop/README.md) and [panel inputs](interactive-displays.md).**
-  On Windows, start the viewer with the documented command. Check resizing
-  and pinning, switch the main app and restart the hub to verify reconnect.
+  On Windows, start the viewer with the documented command. Open **Source**,
+  load the hub, search for an app and switch to it. Choose a virtual display
+  with different content, check resizing and pinning, then restart the hub
+  and verify that the viewer reconnects to that display.
   On a paired touch panel, map a tap to an app action, try it after rotation
   and check that Ignore sends no action. Repeat with a physical button.
   Restart the hub, verify the saved mappings and restore your preferences.

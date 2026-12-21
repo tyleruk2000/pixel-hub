@@ -12,6 +12,7 @@ import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { FlasherPanel } from "../components/FlasherPanel";
 import { assignmentLabel, emulatorPath, codeComplete, formatCode, groupTargets, resolutionLabel, technologyLabel } from "../lib/devices";
+import { sampleProfile } from "../lib/samples";
 import { formatAge } from "../lib/format";
 
 const PanoramaBuilder = lazy(() => import("../components/PanoramaBuilder"));
@@ -90,6 +91,7 @@ export function DevicesPage() {
       </PageHeader>
       <div className="-mt-3 mb-3 flex flex-wrap items-center gap-x-5 text-sm sm:-mt-2">
         <span className="label-engraved hidden sm:inline">Shared defaults</span>
+        <a href="/try" className="inline-flex min-h-10 items-center text-sm text-amber hover:underline">Try a display</a>
         <a href="/automation?screen=main" className="inline-flex min-h-10 items-center text-amber hover:underline">Main schedule</a>
         <a href="/displays" className="inline-flex min-h-10 items-center text-amber hover:underline">Main output settings</a>
       </div>
@@ -434,7 +436,7 @@ function focusVirtualSetup() {
 function AddVirtualPanel({ onAdded }: { readonly onAdded: (target: DisplayTarget) => void }) {
   const { api } = useApi();
   const profiles = useResource<DisplayProfile[]>(() => api.profiles(), "profiles");
-  const [profile, setProfile] = useState("eink-792x272");
+  const [profile, setProfile] = useState(() => sampleProfile(window.location.search, "eink-792x272"));
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

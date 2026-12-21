@@ -64,7 +64,10 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader kicker="Status" title="Overview"><InstallHelp /></PageHeader>
+      <PageHeader kicker="Status" title="Overview">
+        <a href="/try" className="inline-flex min-h-10 items-center text-sm text-amber hover:underline">Try a display</a>
+        <InstallHelp />
+      </PageHeader>
       <div className="grid gap-4 lg:grid-cols-12 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 lg:gap-5">
           <Panel title="Main display" bodyClassName="p-0" aside={<ModeTag automation={automation.resource.data} />}>

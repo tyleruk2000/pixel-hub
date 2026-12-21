@@ -33,6 +33,7 @@ export function TargetOverview({ target }: { readonly target: DisplayTarget }) {
 
   return <>
     <PageHeader kicker={`${target.kind === "virtual" ? "Virtual" : "Physical"} · ${technologyLabel(target.technology)} · ${resolutionLabel(target)}`} title={target.name}>
+      <a href="/try" className="inline-flex min-h-10 items-center text-sm text-amber hover:underline">Try a display</a>
       {target.kind === "device" && <DeviceLamp status={target.status} />}
       <a href={`/devices/${target.id}`} onClick={onLink} className="text-sm text-amber hover:underline">Manage display →</a>
     </PageHeader>

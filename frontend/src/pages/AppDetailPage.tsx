@@ -34,9 +34,13 @@ export function AppDetailPage({ appId, target }: { readonly appId: string; reado
   }, [resource.data, appId]);
 
   const back = (
-    <a href="/apps" onClick={onLink} className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink">
-      ← Applications
-    </a>
+    <div className="flex flex-wrap items-center justify-between gap-x-3">
+      <a href="/apps" onClick={onLink} className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-dim hover:text-ink">
+        ← Applications
+      </a>
+      {resource.data?.source === "builtin" && <a href={`/try?app=${appId}`} target="_blank" rel="noreferrer"
+        className="inline-flex min-h-9 items-center text-sm text-amber hover:underline">View simulated sample ↗</a>}
+    </div>
   );
 
   if (resource.status === "loading") return <>{back}<Loading /></>;

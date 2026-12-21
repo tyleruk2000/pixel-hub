@@ -24,6 +24,10 @@ test("first run offers optional location and time without a password", async ({ 
   await expect(page.getByRole("heading", { name: "Where is this display?" })).toBeVisible();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
+  await page.getByRole("link", { name: "Try a display" }).click();
+  await expect(page.getByRole("img", { name: /simulated sample/i })).toHaveJSProperty("naturalWidth", 800);
+  await expect(page.getByRole("link", { name: "Open live app" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to setup" }).click();
   await page.getByLabel("Time zone").selectOption("Europe/London");
   await page.getByLabel("Place name").fill("London");
   await page.getByRole("button", { name: "Finish" }).click();

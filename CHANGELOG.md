@@ -4,11 +4,18 @@
 
 ### Reliability
 
+- Simulated rail, aviation, racing and sensor alerts no longer interrupt normal playback. Live providers keep their own notification rules.
+- Dashboard app widgets recover from small grid cells and discard stale frames when the source changes.
+
 - Replacing a credential clears dependent provider caches, including rejected rail keys.
 - Native e-paper sessions skip redundant rendering when a page reports its next change.
 - A repeatable accelerated day checks independent display schedules, frame updates and cleanup.
 
 ### Added
+
+- [Try a display](docs/devices.md#use-a-laptop-or-pc) before setup, with a simulated tour of 55 apps across five screen sizes.
+- [Dashboard app picker](docs/dashboards.md#add-an-app-to-a-dashboard) with search, category filters and direct placement in rotating stacks.
+- [Desktop viewer](desktop/README.md) with a searchable source list, hub address, pin control and reconnect action.
 
 - [Illustrated app catalogue](docs/apps.md) with all 55 display examples, setup guides and phone and desktop screenshots.
 

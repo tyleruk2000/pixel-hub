@@ -115,6 +115,13 @@ to build the UI.
 
 ### First-run setup
 
+Select **Try a display** or open [the local preview](http://127.0.0.1:8080/try).
+Compare all 55 apps on five screen sizes, or choose **Play tour**. These
+are still samples using simulated data. You can try them without hardware,
+API keys or changes to your other displays.
+
+![Trying Tidevale in a laptop browser with the LCD display selected](docs/images/try-display.png)
+
 Set your location and time zone and choose **Finish**, or skip
 this step and fill them in later under **Settings**. Choose a screen in the
 header to see its preview, app settings and schedule.
@@ -124,7 +131,12 @@ change settings without a password. Keep the default loopback address for
 local use. Before sharing with other devices, restrict network access to
 trusted clients. See [Security](SECURITY.md#scope-and-design-assumptions).
 
-To try it offline, open **Devices → Add virtual display**, choose **LED matrix
+For a live window, choose **Try a display → Open live app** after setup.
+For a floating, always-on-top window, start the [desktop companion](desktop/README.md).
+To put multiple apps on one monitor, choose **Dashboards → Blank → Apps**,
+place your apps and choose **Publish**.
+
+For a separate schedule in your browser, open **Devices → Add virtual display**, choose **LED matrix
 128×64**, name it **Hallway** and select **Create virtual display**. Choose the
 screen in the header. Open **Applications → Living city** and save a scene
 for that display. Assign it from **Overview**.
@@ -144,6 +156,7 @@ keep their own schedules. [Weekly planner](docs/automation.md#weekly-planner)
 | URL | What it shows |
 |---|---|
 | `/` | Management and optional first-run preferences |
+| `/try` | Simulated display samples, available before setup |
 | `/display/matrix` (or `/display`) | Fullscreen virtual LED matrix showing the active app (public) |
 | `/display/<app>` | The virtual matrix for a specific app, such as `/display/testpattern` |
 | `/display/device/<id>` | Emulator for a managed display, with its own app or playlist, layout and orientation |

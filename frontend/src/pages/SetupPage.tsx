@@ -44,6 +44,10 @@ export function SetupPage({ onDone }: { readonly onDone: (session: SessionInfo) 
       <p className="mb-4 text-sm leading-relaxed text-ink-dim">
         Set local time, then pick a schedule or finish here. Coordinates are optional.
       </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xs border border-amber-dim/60 bg-amber/5 p-3">
+        <div className="text-sm"><strong>On this computer</strong><p className="mt-1 text-xs text-ink-dim">No hardware or keys needed.</p></div>
+        <a href="/try" className="inline-flex min-h-10 items-center rounded-xs bg-amber px-3 text-sm font-semibold text-panel-950">Try a display</a>
+      </div>
       <Notice tone="warn" className="mb-4">Use a trusted network. Anyone with access can manage your screens.</Notice>
       {resource.data ? (
         <GeneralForm initial={resource.data} onSaved={finish} onChooseApps={chooseApps} submitLabel="Finish"

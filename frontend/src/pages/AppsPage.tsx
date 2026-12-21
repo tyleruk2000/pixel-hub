@@ -44,7 +44,9 @@ export function AppsPage({ target }: { readonly target: DisplayTarget | null }) 
 
   return (
     <>
-      <PageHeader kicker={target ? target.name : "Shared defaults"} title="Applications" />
+      <PageHeader kicker={target ? target.name : "Shared defaults"} title="Applications">
+        <a href="/try" className="inline-flex min-h-10 items-center text-sm text-amber hover:underline">Try a display</a>
+      </PageHeader>
       <p className="mb-4 text-sm text-ink-dim [overflow-wrap:anywhere]">{target
         ? `Choose an app to customise for ${target.name}. Apps use shared settings until you save a copy here.`
         : "Enabling an app makes it available to every screen. Disabling it stops it everywhere."}</p>

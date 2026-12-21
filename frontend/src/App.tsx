@@ -26,6 +26,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SetupPage } from "./pages/SetupPage";
 
 /** Display pages are public and chrome-less; everything else is the management UI. */
+const TryDisplay = lazy(() => import("./pages/TryDisplay"));
 const DashboardEntry = lazy(() => import("./dashboard/entry").then((m) => ({ default: m.DashboardEntry })));
 const DashboardsPage = lazy(() => import("./pages/DashboardsPage").then((m) => ({ default: m.DashboardsPage })));
 const DashboardEditorPage = lazy(() => import("./pages/DashboardEditorPage").then((m) => ({ default: m.DashboardEditorPage })));
@@ -80,6 +81,8 @@ function Management({ route }: { readonly route: Extract<Route, { page: "manage"
     content = <div className="mx-auto max-w-md p-6">
       {failure ? <Notice tone="error">{failure} <Button onClick={refresh}>Try again</Button></Notice> : <Loading label="Connecting" />}
     </div>;
+  } else if (route.demo) {
+    content = <Suspense fallback={<Loading label="Opening samples" />}><TryDisplay setup={session.setup_required} /></Suspense>;
   } else if (session.setup_required) {
     content = <SetupPage onDone={setSession} />;
   } else {

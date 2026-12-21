@@ -1,0 +1,37 @@
+import { expect, test } from "./helpers.ts";
+
+test("try a display without pairing or changing the hub, then open a live screen", async ({ page, consoleErrors }) => {
+  const streams: string[] = [];
+  page.on("websocket", (socket) => streams.push(socket.url()));
+  await page.goto("/try");
+  const apps = page.getByRole("combobox", { name: "Sample app" });
+  await expect(apps.locator("option")).toHaveCount(55);
+  await apps.selectOption("uk_rail");
+  await page.getByLabel("Display type").selectOption("eink-792x272");
+  const sample = page.getByRole("img", { name: /simulated sample/i });
+  await expect(sample).toHaveJSProperty("naturalWidth", 792);
+  await page.reload();
+  await expect(apps).toHaveValue("uk_rail");
+  await expect(sample).toHaveJSProperty("naturalHeight", 272);
+  await page.setViewportSize({width: 360, height: 740});
+  await page.getByRole("button", {name: "Next app"}).click();
+  await expect(apps).not.toHaveValue("uk_rail");
+  await page.getByRole("button", {name: "Previous app"}).click();
+  await expect(apps).toHaveValue("uk_rail");
+  await page.getByRole("button", {name: "Play tour"}).click();
+  await page.getByRole("button", {name: "Pause tour"}).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  expect(streams).toEqual([]);
+  await apps.selectOption("living_city");
+  await page.getByLabel("Display type").selectOption("lcd-800x480");
+  await expect(sample).toHaveJSProperty("naturalWidth", 800);
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Open live app" }).click();
+  const live = await popup;
+  await expect(live).toHaveURL(/display\/matrix\?profile=lcd-800x480&app=living_city/);
+  await expect(live.locator("canvas").first()).toBeVisible();
+  await live.close();
+  await page.getByRole("link", { name: "Create a virtual display" }).click();
+  await expect(page.getByLabel("Profile", { exact: true })).toHaveValue("lcd-800x480");
+  expect(consoleErrors).toEqual([]);
+});
