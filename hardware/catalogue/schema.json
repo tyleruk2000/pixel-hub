@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/hardware/catalogue/schema.json",
+  "title": "PixelHub hardware catalogue entry",
+  "description": "One YAML file per board. Every fact needs a source in `evidence`; anything not confirmed is the string \"unknown\", never a guess.",
+  "type": "object",
+  "required": [
+    "id",
+    "manufacturer",
+    "model",
+    "hardware_revision",
+    "product_url",
+    "status",
+    "processor",
+    "flash",
+    "psram",
+    "display",
+    "touch",
+    "gpio_mapping",
+    "usb",
+    "power",
+    "battery_support",
+    "firmware_target",
+    "required_libraries",
+    "flashing",
+    "known_limitations",
+    "evidence",
+    "last_verified"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "unknown": { "const": "unknown" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "url": { "type": "string", "pattern": "^https://" },
+    "text_or_unknown": { "type": "string", "minLength": 1, "maxLength": 600 }
+  },
+  "properties": {
+    "id": {
+      "description": "File name without .yaml; also the `model` a device reports in its capabilities.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"
+    },
+    "manufacturer": { "$ref": "#/$defs/text" },
+    "model": { "$ref": "#/$defs/text" },
+    "sku": { "$ref": "#/$defs/text_or_unknown" },
+    "hardware_revision": {
+      "description": "Revision(s) this entry covers, or unknown.",
+      "$ref": "#/$defs/text_or_unknown"
+    },
+    "product_url": { "oneOf": [{ "$ref": "#/$defs/url" }, { "$ref": "#/$defs/unknown" }] },
+    "purchase_listings": {
+      "description": "Retail listings the project owner has bought or intends to buy. Listing text is a claim, not evidence.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["marketplace", "id", "title_claims"],
+        "additionalProperties": false,
+        "properties": {
+          "marketplace": { "type": "string", "enum": ["amazon", "aliexpress", "tindie", "manufacturer", "other"] },
+          "id": { "description": "ASIN or listing id.", "type": "string", "minLength": 1, "maxLength": 32 },
+          "brand_on_listing": { "$ref": "#/$defs/text" },
+          "title_claims": { "$ref": "#/$defs/text" },
+          "consistency": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["fully_tested", "experimental", "community", "planned", "unsupported"]
+    },
+    "processor": {
+      "type": "object",
+      "required": ["soc", "module"],
+      "additionalProperties": false,
+      "properties": {
+        "soc": { "$ref": "#/$defs/text_or_unknown" },
+        "module": { "$ref": "#/$defs/text_or_unknown" },
+        "cpu": { "$ref": "#/$defs/text_or_unknown" }
+      }
+    },
+    "flash": { "$ref": "#/$defs/text_or_unknown" },
+    "psram": { "$ref": "#/$defs/text_or_unknown" },
+    "display": {
+      "type": "object",
+      "required": ["technology", "resolution", "controller", "colour", "interface"],
+      "additionalProperties": false,
+      "properties": {
+        "technology": { "type": "string", "enum": ["led_matrix", "eink", "lcd", "oled", "amoled"] },
+        "resolution": {
+          "description": "Native panel size as WIDTHxHEIGHT in the controller's scan order, or unknown.",
+          "type": "string",
+          "pattern": "^([0-9]+x[0-9]+|unknown)$"
+        },
+        "size_inch": { "oneOf": [{ "type": "number" }, { "$ref": "#/$defs/unknown" }] },
+        "controller": { "$ref": "#/$defs/text_or_unknown" },
+        "colour": { "type": "string", "enum": ["rgb", "gray", "mono", "unknown"] },
+        "interface": { "$ref": "#/$defs/text_or_unknown" },
+        "pixel_format": {
+          "description": "The protocol pixel format the firmware will request (display-protocol.md §7).",
+          "type": "string",
+          "enum": ["RGB888", "RGB565", "GRAY8", "GRAY4", "GRAY2", "MONO1", "unknown"]
+        },
+        "notes": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "touch": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["controller", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "controller": { "$ref": "#/$defs/text_or_unknown" },
+            "type": { "type": "string", "enum": ["capacitive", "resistive", "unknown"] },
+            "bus": { "$ref": "#/$defs/text_or_unknown" }
+          }
+        }
+      ]
+    },
+    "buttons": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "gpio_mapping": {
+      "type": "object",
+      "required": ["source"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "description": "Where the pins below come from.", "$ref": "#/$defs/text" },
+        "schematic": { "oneOf": [{ "$ref": "#/$defs/url" }, { "$ref": "#/$defs/unknown" }] },
+        "pins": {
+          "type": "object",
+          "additionalProperties": { "oneOf": [{ "type": "integer", "minimum": -1, "maximum": 63 }, { "type": "string" }] }
+        }
+      }
+    },
+    "usb": {
+      "type": "object",
+      "required": ["interface", "download_mode"],
+      "additionalProperties": false,
+      "properties": {
+        "interface": { "description": "USB-UART bridge chip or native USB (USB-Serial/JTAG, CDC).", "$ref": "#/$defs/text_or_unknown" },
+        "download_mode": { "$ref": "#/$defs/text_or_unknown" }
+      }
+    },
+    "power": { "$ref": "#/$defs/text_or_unknown" },
+    "battery_support": { "$ref": "#/$defs/text_or_unknown" },
+    "firmware_target": {
+      "type": "object",
+      "required": ["platformio_env", "state", "transport"],
+      "additionalProperties": false,
+      "properties": {
+        "platformio_env": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+        "state": { "type": "string", "enum": ["planned", "compiles", "released"] },
+        "transport": { "type": "string", "enum": ["pull", "push", "push+pull"] }
+      }
+    },
+    "required_libraries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "licence", "purpose"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "platformio": { "$ref": "#/$defs/text" },
+          "version_seen": { "$ref": "#/$defs/text" },
+          "licence": { "$ref": "#/$defs/text" },
+          "purpose": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "flashing": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "known_limitations": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "unknowns": { "description": "Facts still to confirm, so they are not mistaken for omissions.", "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["url", "supports"],
+        "additionalProperties": false,
+        "properties": {
+          "url": { "$ref": "#/$defs/url" },
+          "revision": { "description": "Commit or document revision read.", "type": "string" },
+          "supports": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "last_verified": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+  }
+}

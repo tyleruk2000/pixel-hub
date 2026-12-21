@@ -1,0 +1,6 @@
+{
+  "type": "ack",
+  "frame_id": 43,
+  "result": "error",
+  "error": "crc_mismatch"
+}

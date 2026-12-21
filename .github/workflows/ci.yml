@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - name: Install font shaping for deterministic image tests
+        run: sudo apt-get update && sudo apt-get install -y libfribidi0
+      - name: Install
+        run: uv sync --locked
+      - name: Ruff lint and format check
+        run: make lint
+      - name: mypy
+        run: make typecheck
+      - name: pytest
+        run: uv run pytest --cov=pixelhub --cov-report=term:skip-covered --cov-fail-under=94 --cov-precision=2
+
+  windows-startup:
+    name: Windows server startup
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Check ordinary startup and reject unsupported privilege changes
+        run: uv run --locked pytest tests/test_portable_startup.py tests/test_privileges.py -q
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build
+      - name: Verify bundled licence notices
+        run: node --test dev/notices.test.ts
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-static
+          path: src/pixelhub/web/static/
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e:
+    name: End-to-end
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: web-static
+          path: src/pixelhub/web/static/
+      - name: Install
+        run: |
+          uv sync --locked
+          npm --prefix frontend ci
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        working-directory: frontend
+        run: npm run e2e
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+  security:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: pip-audit (hub and bridge, including optional and platform-specific packages)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in . bridge; do
+            echo "Checking $project/uv.lock"
+            # Ignore markers only for the advisory lookup so Linux also checks
+            # Windows and macOS pins. Never install from this audit-only list.
+            uv export --project "$project" --locked --all-extras --all-groups \
+              --no-emit-project --no-hashes --no-annotate --no-header \
+              --format requirements-txt | sed 's/ ; .*//' > "$RUNNER_TEMP/audit.txt"
+            test -s "$RUNNER_TEMP/audit.txt"
+            uvx pip-audit==2.10.1 --strict --disable-pip --no-deps -r "$RUNNER_TEMP/audit.txt"
+          done
+      - name: npm audit (runtime dependencies)
+        working-directory: frontend
+        run: npm audit --audit-level=high --omit=dev

@@ -1,0 +1,8 @@
+{
+  "app_id": "studio-sign",
+  "_copy_without_render": [
+    "golden/*",
+    "check.py"
+  ],
+  "__slug": "{{ cookiecutter.app_id | slugify }}"
+}

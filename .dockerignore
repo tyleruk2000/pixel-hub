@@ -1,0 +1,27 @@
+# Keep the build context to what the Dockerfile copies, and keep local state,
+# secrets and stale build output out of the image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!frontend/
+
+# Rebuilt inside the image; a stale local copy must not leak in.
+src/pixelhub/web/static/
+**/__pycache__/
+**/*.py[cod]
+
+frontend/node_modules/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/dist/
+
+**/.env
+**/.env.*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/setup-code

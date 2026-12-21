@@ -1,0 +1,10 @@
+{
+  "server_id": "srv_8f3a2c71d94b4e06",
+  "name": "PixelHub",
+  "version": "0.1.0",
+  "protocol_versions": [
+    1
+  ],
+  "time": "2026-11-29T12:00:00Z",
+  "pairing_open": true
+}

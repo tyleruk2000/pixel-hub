@@ -1,0 +1,71 @@
+id: generic-esp32-s3-devkitc-ssd1306
+manufacturer: Espressif (dev board) and Adafruit (display)
+model: ESP32-S3-DevKitC-1-N16R8 with Adafruit 0.96-inch 128x64 OLED STEMMA QT
+sku: "ESP32-S3-DevKitC-1-N16R8 and Adafruit #326"
+hardware_revision: "DevKitC-1 v1.1, display with STEMMA QT and automatic reset (August 2020 update)"
+product_url: https://www.adafruit.com/product/326
+status: experimental
+processor:
+  soc: ESP32-S3
+  module: ESP32-S3-WROOM-1-N16R8
+flash: 16 MB (quad)
+psram: 8 MB (OPI)
+display:
+  technology: oled
+  resolution: 128x64
+  size_inch: 0.96
+  controller: SSD1306
+  colour: mono
+  interface: "I2C, 400 kHz, 7-bit address 0x3D or 0x3C"
+  pixel_format: MONO1
+touch: null
+buttons:
+  - BOOT (local recovery only)
+gpio_mapping:
+  source: "PixelHub reference wiring using DevKitC-1 v1.1 header J1 pin 12 for SDA and pin 15 for SCL"
+  schematic: unknown
+  pins:
+    sda: 8
+    scl: 9
+    boot: 0
+usb:
+  interface: USB-to-UART bridge and ESP32-S3 native USB
+  download_mode: Hold BOOT and press Reset, release BOOT, then flash via USB-to-UART.
+power: USB-powered DevKitC. Connect the breakout VIN to 3V3 and GND to GND.
+battery_support: none
+firmware_target: { platformio_env: esp32s3-ssd1306, state: compiles, transport: push+pull }
+required_libraries:
+  - name: Arduino core for ESP32
+    platformio: platformio/espressif32
+    version_seen: "7.1.3 (Arduino 2.0.17)"
+    licence: LGPL-2.1-or-later (core), Apache-2.0 (ESP-IDF)
+    purpose: Wire, Wi-Fi, HTTP, WebSocket, NVS and mDNS
+  - name: ArduinoJson
+    platformio: bblanchon/ArduinoJson
+    version_seen: "7.4.3"
+    licence: MIT
+    purpose: Protocol JSON
+  - name: WiFiManager
+    platformio: tzapu/WiFiManager
+    version_seen: "2.0.17"
+    licence: MIT
+    purpose: Provisioning portal
+flashing:
+  - "Use the esp32s3-ssd1306 merged image at 0x0 on the N16R8. See docs/additional-displays.md."
+known_limitations:
+  - "Compiles only. No hardware test. Always awake, no display input. The 10 fps cap is a firmware policy."
+  - "Use a dedicated bus. Requires exactly one ACK from 0x3D and 0x3C combined. An ACK cannot identify the controller."
+  - "Exclude SH1106, SPI, 128x32, older breakouts requiring a reset line and other memory variants."
+evidence:
+  - url: https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+    supports: N16R8 processor, memory capacity, 3V3, GND, GPIO8, GPIO9, USB ports and BOOT
+  - url: https://www.adafruit.com/product/326
+    supports: Display size, resolution, I2C addressing, STEMMA QT, power, auto-reset and August 2020 board revision
+  - url: https://learn.adafruit.com/monochrome-oled-breakouts/wiring-128x64-oleds
+    supports: 128x64 I2C connection and SSD1306
+  - url: https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
+    revision: Solomon Systech SSD1306 revision 1.1 and charge pump application note
+    supports: Command set, I2C timing, page packing, horizontal addressing, contrast and internal charge pump
+  - url: https://github.com/adafruit/Adafruit_SSD1306/blob/master/Adafruit_SSD1306.cpp
+    supports: Adafruit 128x64 COM configuration and charge pump precharge. Library is not linked.
+last_verified: "2026-12-18"

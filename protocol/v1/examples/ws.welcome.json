@@ -1,0 +1,10 @@
+{
+  "type": "welcome",
+  "protocol": 1,
+  "server_id": "srv_8f3a2c71d94b4e06",
+  "session_id": "ws_71b2",
+  "heartbeat_s": 20,
+  "ack_timeout_s": 15,
+  "credits": 1,
+  "max_message_bytes": 15360
+}

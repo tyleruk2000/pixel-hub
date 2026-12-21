@@ -1,0 +1,49 @@
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+
+# Built frontend (produced by `make frontend-build`)
+src/pixelhub/web/static/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Built web UI (vite build output, packaged into the wheel; ADR-6)
+src/pixelhub/web/static/
+
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Throwaway data directory for local development (docs/development.md)
+/.dev-data/
+
+# Local test coverage reports
+.coverage
+.coverage.*
+htmlcov/
+frontend/coverage/

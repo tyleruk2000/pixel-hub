@@ -1,0 +1,33 @@
+import { expect, test } from "./helpers.ts";
+
+test("browse any scene and save only on the selected device", async ({ page }) => {
+  await page.goto("/devices");
+  await expect(page.getByRole("heading", {name:"Devices", exact:true})).toBeVisible();
+  const screen = await page.request.post("/api/targets/virtual", { data: { profile: "led-128x64", name: "Cliff" } });
+  expect(screen.status()).toBe(201);
+  const { id } = await screen.json() as { id: string };
+  const config = () => page.request.get(`/api/targets/${id}/apps/living_city/config`).then(r => r.json() as Promise<unknown>);
+  await page.setViewportSize({width: 360, height: 800});
+  await page.goto(`/apps/living_city?screen=${id}`);
+  await page.getByRole("button", {name: "Browse scenes"}).click();
+  const gallery = page.getByRole("group", {name:"Scene gallery"});
+  await expect(gallery.getByRole("button")).toHaveCount(27);
+  await expect.poll(() => gallery.locator("img").evaluateAll(images => images.every(img => (img as HTMLImageElement).naturalWidth === 160))).toBe(true);
+  await gallery.getByRole("button", {name:"Neon Alley"}).click();
+  await expect(page.getByLabel("Scene", {exact:true})).toHaveValue("alley");
+  expect(await config()).toMatchObject({ inherited:true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole("button", {name:"Save for this display"}).click();
+  await expect(page.getByText("Saved for this display only.")).toBeVisible();
+  expect(await config()).toMatchObject({ inherited:false,config:{scene:"alley"} });
+  await page.goto("/apps/living_city?screen=main");
+  const picker = page.getByLabel("Scene", {exact:true});
+  await expect(picker).not.toHaveValue("alley");
+  const save = page.getByRole("button", {name:"Save", exact:true});
+  await expect(save.locator("..")).toHaveCSS("position", "static");
+  await picker.selectOption("aurora");
+  await expect(save.locator("..")).toHaveCSS("position", "sticky");
+  await expect(page.getByRole("img",{name:"Aurora Lake illustration"})).toBeVisible();
+  await page.getByRole("button",{name:"Revert"}).click();
+  await expect(picker).not.toHaveValue("aurora");
+});

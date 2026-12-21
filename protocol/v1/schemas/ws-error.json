@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-error.json",
+  "title": "WebSocket server → device, sent before closing (§12)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "error"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,32}$"
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 120
+    }
+  },
+  "required": [
+    "type",
+    "code",
+    "detail"
+  ]
+}

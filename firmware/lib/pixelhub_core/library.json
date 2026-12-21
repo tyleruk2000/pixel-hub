@@ -1,0 +1,21 @@
+{
+  "name": "pixelhub_core",
+  "version": "0.1.0",
+  "description": "Hardware-independent PixelHub display protocol v1 device logic: codec, decoders, JSON messages, state machines. No Arduino dependencies.",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": {
+    "bblanchon/ArduinoJson": "7.4.3"
+  },
+  "build": {
+    "flags": [
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-Wshadow",
+      "-Wconversion",
+      "-Wno-sign-conversion"
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+.w-stack {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-width: 0;
+}
+
+.w-stack-pane { display: grid; min-width: 0; min-height: 0; }
+.w-stack-pane > .tile { --pad: clamp(4px, 3cqh, 8px); }
+.w-stack-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  margin-top: 3px;
+  border-top: 1px solid var(--line);
+}
+.w-stack-dots { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.w-stack-controls button {
+  display: inline-grid;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.w-stack-controls button:focus-visible { outline-offset: -2px; }
+.w-stack-controls button:hover { color: var(--ink); }
+.w-stack-toggle { font: 600 10px/1 var(--mono); }
+.w-stack-dots button::before {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+.w-stack-dots button[aria-pressed="true"] { color: var(--accent); }
+.w-stack-dots button[aria-pressed="true"]::before { background: currentColor; }

@@ -1,0 +1,89 @@
+name: Sim bridge
+
+# The PixelHub Sim Bridge (bridge/): its tests on Linux and Windows, and a
+# one-file Windows build with its original licence notices alongside.
+
+on:
+  push:
+    paths: ["bridge/**", "protocol/sim-bridge/**", "src/pixelhub/integrations/simbridge/**", ".github/workflows/sim-bridge.yml"]
+  pull_request:
+    paths: ["bridge/**", "protocol/sim-bridge/**", "src/pixelhub/integrations/simbridge/**", ".github/workflows/sim-bridge.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check src tests scripts
+      - run: uv run ruff format --check src tests scripts
+      - run: uv run mypy
+      - run: uv run pytest
+
+  build-windows:
+    name: Windows one-file build
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --locked --no-dev --extra iracing --group build
+      - name: PyInstaller
+        run: >
+          uv run --no-sync pyinstaller --onefile --console --name pixelhub-sim-bridge
+          --collect-submodules pixelhub_bridge --exclude-module zeroconf
+          src/pixelhub_bridge/__main__.py
+      - name: Smoke test
+        run: dist/pixelhub-sim-bridge.exe --version
+      - name: Check frozen modules and collect the original notices
+        run: |
+          uv run --no-sync pyi-archive_viewer -b -r dist/pixelhub-sim-bridge.exe > build/modules.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run --no-sync python scripts/notices.py build/modules.txt dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pixelhub-sim-bridge-windows
+          path: bridge/dist/
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        with:
+          name: pixelhub-sim-bridge-windows
+          path: bridge/build/downloaded
+      - name: Verify the downloaded executable and licence texts
+        run: |
+          uv run --no-sync python scripts/notices.py build/modules.txt build/downloaded --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash dist/pixelhub-sim-bridge.exe).Hash -ne (Get-FileHash build/downloaded/pixelhub-sim-bridge.exe).Hash) {
+            throw "The downloaded executable differs from the build"
+          }

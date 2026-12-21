@@ -1,0 +1,59 @@
+{
+  "format": "pixelhub-catalogue",
+  "version": 1,
+  "entries": [
+    {
+      "name": "Morning platform",
+      "description": "Give departures the left side. Keep the clock and current weather next to the platform board.",
+      "preset": {
+        "format": "pixelhub-layout", "version": 1, "theme": "instrument", "accent": "amber",
+        "pages": [{"rows": 8, "widgets": [
+          {"type": "rail.departures", "landscape": {"x": 0, "y": 0, "w": 8, "h": 8}},
+          {"type": "clock.digital", "landscape": {"x": 8, "y": 0, "w": 4, "h": 3}},
+          {"type": "weather.now", "landscape": {"x": 8, "y": 3, "w": 4, "h": 5}, "accent": "cyan"}
+        ]}]
+      }
+    },
+    {
+      "name": "Pit wall",
+      "description": "Follow race timing with a separate clock and local conditions.",
+      "preset": {
+        "format": "pixelhub-layout", "version": 1, "theme": "oled", "accent": "red",
+        "pages": [{"rows": 8, "widgets": [
+          {"type": "f1", "landscape": {"x": 0, "y": 0, "w": 12, "h": 5}},
+          {"type": "clock.digital", "landscape": {"x": 0, "y": 5, "w": 5, "h": 3}},
+          {"type": "weather.now", "landscape": {"x": 5, "y": 5, "w": 7, "h": 3}}
+        ]}]
+      }
+    },
+    {
+      "name": "Night shift",
+      "description": "A dim clock face with world times. Switch to the second page for upcoming satellite passes.",
+      "preset": {
+        "format": "pixelhub-layout", "version": 1, "theme": "oled", "accent": "violet",
+        "pages": [
+          {"rows": 8, "widgets": [
+            {"type": "clock.word", "landscape": {"x": 0, "y": 0, "w": 7, "h": 8}},
+            {"type": "clock.world", "landscape": {"x": 7, "y": 0, "w": 5, "h": 8}}
+          ]},
+          {"rows": 8, "widgets": [
+            {"type": "satellite.passes", "landscape": {"x": 0, "y": 0, "w": 7, "h": 8}},
+            {"type": "sun.moon", "landscape": {"x": 7, "y": 0, "w": 5, "h": 8}}
+          ]}
+        ]
+      }
+    },
+    {
+      "name": "Arrival hall",
+      "description": "A wide flight board with a digital clock and hourly forecast underneath.",
+      "preset": {
+        "format": "pixelhub-layout", "version": 1, "theme": "amber",
+        "pages": [{"rows": 8, "widgets": [
+          {"type": "airport.board", "landscape": {"x": 0, "y": 0, "w": 12, "h": 5}},
+          {"type": "clock.digital", "landscape": {"x": 0, "y": 5, "w": 4, "h": 3}},
+          {"type": "weather.hourly", "landscape": {"x": 4, "y": 5, "w": 8, "h": 3}}
+        ]}]
+      }
+    }
+  ]
+}

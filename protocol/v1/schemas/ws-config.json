@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/ws-config.json",
+  "title": "WebSocket server → device, current config (§4, §6)",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "config"
+    },
+    "config": {
+      "$ref": "config.json"
+    }
+  },
+  "required": [
+    "type",
+    "config"
+  ]
+}

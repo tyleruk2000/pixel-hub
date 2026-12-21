@@ -1,0 +1,43 @@
+.w-energy {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38% 38%;
+  grid-template-rows: 1fr 1fr;
+  justify-content: space-between;
+  height: 100%;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.w-energy::before {
+  content: "";
+  position: absolute;
+  inset: 25% auto 25% 50%;
+  width: 1px;
+  background: var(--dim);
+}
+.w-energy .chip { position: absolute; place-self: center; background: var(--panel); z-index: 1; }
+.w-energy-port {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: min(0.8cqw, 2cqh);
+  font-size: min(3.9cqw, 9cqh);
+  color: var(--dim);
+}
+.w-energy-port[data-port="Solar"] { --port: var(--warn); }
+.w-energy-port[data-port="Load"] { --port: var(--cyan); }
+.w-energy-port[data-port="Battery"] { --port: var(--good); }
+.w-energy-port > span { color: var(--port, var(--dim)); font-weight: 600; text-transform: uppercase; }
+.w-energy-port > strong { color: var(--ink); font-size: 1.55em; line-height: 1; }
+.w-energy-port > small { font-size: 0.95em; }
+.w-energy-port svg {
+  position: absolute;
+  left: 100%;
+  width: 31.58%;
+  height: min(5cqw, 14cqh);
+  color: var(--line-strong);
+}
+.w-energy-port svg[data-direction] { color: var(--port, var(--dim)); }
+.w-energy-port:is([data-port="Load"], [data-port="Battery"]) svg { left: auto; right: 100%; }

@@ -1,0 +1,19 @@
+{
+ "moon": {
+  "phase": "WANING GIBBOUS",
+  "illumination": 0.725,
+  "age_days": 20.0,
+  "next_new": "2026-12-09T00:54+00:00",
+  "next_full": "2026-12-24T01:34+00:00"
+ },
+ "sun": {
+  "sunrise": "2026-11-29T07:40:49+00:00",
+  "sunset": "2026-11-29T15:56:20+00:00",
+  "civil_dawn": "2026-11-29T07:02:05+00:00",
+  "civil_dusk": "2026-11-29T16:35:04+00:00",
+  "solar_noon": "2026-11-29T11:48:46+00:00",
+  "day_length_s": 29730,
+  "polar": null,
+  "elevation": -30.5
+ }
+}

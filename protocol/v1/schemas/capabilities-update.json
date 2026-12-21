@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/capabilities-update.json",
+  "title": "POST capabilities body (§3.7)",
+  "type": "object",
+  "properties": {
+    "capabilities": {
+      "$ref": "capabilities.json"
+    }
+  },
+  "required": [
+    "capabilities"
+  ]
+}

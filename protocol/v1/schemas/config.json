@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/config.json",
+  "title": "GET config response (§4)",
+  "type": "object",
+  "properties": {
+    "config_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "pull",
+        "push"
+      ]
+    },
+    "orientation": {
+      "type": "integer",
+      "enum": [
+        0,
+        90,
+        180,
+        270
+      ]
+    },
+    "brightness": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "pixel_format": {
+      "type": "string",
+      "enum": [
+        "RGB888",
+        "RGB565",
+        "GRAY8",
+        "GRAY4",
+        "GRAY2",
+        "MONO1"
+      ]
+    },
+    "compression": {
+      "type": "string",
+      "enum": [
+        "none",
+        "rle",
+        "deflate"
+      ]
+    },
+    "deflate_window_bits": {
+      "type": "integer",
+      "minimum": 9,
+      "maximum": 15
+    },
+    "poll_interval_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "status_interval_s": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 86400
+    },
+    "max_frame_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "max_bandwidth_bps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "full_refresh_every": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "sleep": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "enum": [
+            "awake",
+            "light_sleep",
+            "deep_sleep"
+          ]
+        },
+        "quiet": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "start": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            },
+            "end": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            },
+            "poll_interval_s": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "poll_interval_s"
+          ]
+        }
+      },
+      "required": [
+        "policy",
+        "quiet"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "raw_touch": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "raw_touch"
+      ]
+    },
+    "time": {
+      "type": "object",
+      "properties": {
+        "server_time": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "utc_offset_s": {
+          "type": "integer",
+          "minimum": -86400,
+          "maximum": 86400
+        },
+        "next_offset_change": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "server_time",
+        "timezone",
+        "utc_offset_s",
+        "next_offset_change"
+      ]
+    },
+    "heartbeat_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300
+    },
+    "commands": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "set_brightness",
+              "restart",
+              "identify",
+              "refetch_config",
+              "ota"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "duration_s": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "pattern": {
+            "type": "string",
+            "enum": [
+              "flash",
+              "test_pattern"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "command"
+        ]
+      }
+    }
+  },
+  "required": [
+    "config_version",
+    "name",
+    "mode",
+    "orientation",
+    "brightness",
+    "pixel_format",
+    "compression",
+    "deflate_window_bits",
+    "poll_interval_s",
+    "status_interval_s",
+    "max_frame_rate",
+    "max_bandwidth_bps",
+    "full_refresh_every",
+    "sleep",
+    "input",
+    "time",
+    "heartbeat_s",
+    "commands"
+  ]
+}

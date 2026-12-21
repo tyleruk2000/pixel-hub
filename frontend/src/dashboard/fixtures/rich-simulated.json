@@ -1,0 +1,264 @@
+{
+  "_note": "PixelHub app state() output from bundled simulated providers and the bundled iRacing replay. Long collections are trimmed for the fixture.",
+  "aircraft": {
+    "source": "online",
+    "layout": "friendly",
+    "idle": "summary",
+    "units": "metric",
+    "radius": "25KM",
+    "problem": null,
+    "aircraft": [
+      {"hex": "500000", "callsign": "BAW117", "registration": "G-STBA", "type": "B77W", "type_name": "777-300ER", "airline": "British Airways", "category": "A5", "silhouette": "airliner", "accent": "#5f87ff", "military": false, "emergency": null, "squawk": "4000", "latitude": 51.48383767995525, "longitude": -0.3810136606167589, "altitude_ft": 36000, "altitude": "10970M", "on_ground": false, "ground_speed_kt": 470.0, "track_deg": 282.0481056053291, "vertical_rate_fpm": 0, "position_age_s": null, "distance_km": 5.02, "distance": "5.0KM", "bearing_deg": 72.1, "status": "CRUISING AT 10,970 M · TO JFK · 5.0KM E", "route": {"from": "LHR", "from_name": "LHR (simulated)", "to": "JFK", "to_name": "JFK (simulated)", "progress": 0.268}},
+      {"hex": "500002", "callsign": "GBXYZ", "registration": "G-BXYZ", "type": "C172", "type_name": "Cessna 172", "airline": null, "category": "A1", "silhouette": "light", "accent": "#6eb9ff", "military": false, "emergency": null, "squawk": "4222", "latitude": 51.34002199195979, "longitude": -0.42348600691343563, "altitude_ft": 2300, "altitude": "700M", "on_ground": false, "ground_speed_kt": 98.0, "track_deg": 168.0339660107694, "vertical_rate_fpm": 0, "position_age_s": null, "distance_km": 14.57, "distance": "15KM", "bearing_deg": 172.7, "status": "LEVEL AT 700 M · 15KM S", "route": null},
+      {"hex": "500003", "callsign": "HLE71", "registration": "G-NHEM", "type": "EC35", "type_name": "H135", "airline": null, "category": "A7", "silhouette": "helicopter", "accent": "#6eb9ff", "military": false, "emergency": null, "squawk": "4333", "latitude": 51.57303056530776, "longitude": -0.6866843617202676, "altitude_ft": 500, "altitude": "150M", "on_ground": false, "ground_speed_kt": 125.0, "track_deg": 114.79794554591275, "vertical_rate_fpm": -300, "position_age_s": null, "distance_km": 19.99, "distance": "20KM", "bearing_deg": 305.1, "status": "DESCENDING THROUGH 150 M · 20KM NW", "route": null}
+    ],
+    "shown_count": 3,
+    "overflow_count": 0,
+    "beyond_count": 2,
+    "last_seen": {"label": "BAW117", "at": "2026-11-29T12:00:00+00:00"},
+    "metar_station": null,
+    "observed_at": "2026-11-29T12:00:00+00:00",
+    "fetched_at": "2026-11-29T12:00:00+00:00",
+    "simulated": true,
+    "attribution": [
+      "Aircraft data from adsb.lol (ODbL 1.0)",
+      "Routes from adsbdb.com (route data by David Taylor and Jim Mason)"
+    ]
+  },
+  "airport": {
+    "airport": {"icao": "EGLL", "iata": "LHR", "name": "London Heathrow Airport", "city": "London"},
+    "units": "metric",
+    "problem": null,
+    "live": {"arrivals": [{"callsign": "HLE71", "hex": "500003", "registration": "G-NHEM", "type": "EC35", "airline": null, "phase": "APPROACH", "distance_km": 19.99, "height_ft": 417, "ground_speed_kt": 125.0, "eta_min_est": 5.2, "runway_est": null, "from": null, "to": null}], "departures": [], "on_ground": 0, "landing_runway_est": null, "departure_runway_est": null, "times_are_estimates": true, "fetched_at": "2026-11-29T12:00:00+00:00", "simulated": true},
+    "scheduled": {"arrivals": [{"number": "ZZ278", "callsign": null, "airline": "Simulated Air", "status": "Canceled", "live_phase": null, "airport": "MAD", "airport_name": "Madrid", "scheduled": "2026-11-29T11:46:00+00:00", "revised": null, "runway_time": null, "terminal": "3", "gate": null, "runway": null, "codeshares": []}, {"number": "ZZ279", "callsign": null, "airline": "Simulated Air", "status": "Arrived", "live_phase": null, "airport": "DUB", "airport_name": "Dublin", "scheduled": "2026-11-29T11:53:00+00:00", "revised": "2026-11-29T11:53:00+00:00", "runway_time": null, "terminal": "1", "gate": null, "runway": null, "codeshares": []}, {"number": "ZZ280", "callsign": null, "airline": "Simulated Air", "status": "Delayed", "live_phase": null, "airport": "JFK", "airport_name": "New York JFK", "scheduled": "2026-11-29T12:00:00+00:00", "revised": "2026-11-29T12:45:00+00:00", "runway_time": null, "terminal": "2", "gate": null, "runway": null, "codeshares": []}, {"number": "ZZ281", "callsign": null, "airline": "Simulated Air", "status": "Approaching", "live_phase": null, "airport": "ORD", "airport_name": "Chicago", "scheduled": "2026-11-29T12:07:00+00:00", "revised": "2026-11-29T12:07:00+00:00", "runway_time": null, "terminal": "3", "gate": null, "runway": null, "codeshares": ["ZY123"]}, {"number": "ZZ282", "callsign": null, "airline": "Simulated Air", "status": "Canceled", "live_phase": null, "airport": "SIN", "airport_name": "Singapore", "scheduled": "2026-11-29T12:14:00+00:00", "revised": null, "runway_time": null, "terminal": "1", "gate": null, "runway": null, "codeshares": []}, {"number": "ZZ283", "callsign": null, "airline": "Simulated Air", "status": "Expected", "live_phase": null, "airport": "ORD", "airport_name": "Chicago", "scheduled": "2026-11-29T12:21:00+00:00", "revised": "2026-11-29T12:21:00+00:00", "runway_time": null, "terminal": "1", "gate": null, "runway": null, "codeshares": []}], "departures": [{"number": "ZZ272", "callsign": null, "airline": "Simulated Air", "status": "Departed", "live_phase": null, "airport": "FRA", "airport_name": "Frankfurt", "scheduled": "2026-11-29T11:04:00+00:00", "revised": "2026-11-29T11:49:00+00:00", "runway_time": null, "terminal": "1", "gate": "C10", "runway": null, "codeshares": []}, {"number": "ZZ276", "callsign": null, "airline": "Simulated Air", "status": "Boarding", "live_phase": null, "airport": "DUB", "airport_name": "Dublin", "scheduled": "2026-11-29T11:32:00+00:00", "revised": "2026-11-29T12:17:00+00:00", "runway_time": null, "terminal": "1", "gate": "C11", "runway": null, "codeshares": []}, {"number": "ZZ277", "callsign": null, "airline": "Simulated Air", "status": "GateClosed", "live_phase": null, "airport": "AMS", "airport_name": "Amsterdam", "scheduled": "2026-11-29T11:39:00+00:00", "revised": "2026-11-29T12:04:00+00:00", "runway_time": null, "terminal": "1", "gate": "B4", "runway": null, "codeshares": ["ZY123"]}, {"number": "ZZ278", "callsign": null, "airline": "Simulated Air", "status": "Departed", "live_phase": null, "airport": "AMS", "airport_name": "Amsterdam", "scheduled": "2026-11-29T11:46:00+00:00", "revised": "2026-11-29T11:46:00+00:00", "runway_time": null, "terminal": "1", "gate": "C19", "runway": null, "codeshares": []}, {"number": "ZZ279", "callsign": null, "airline": "Simulated Air", "status": "Departed", "live_phase": null, "airport": "MAD", "airport_name": "Madrid", "scheduled": "2026-11-29T11:53:00+00:00", "revised": "2026-11-29T11:53:00+00:00", "runway_time": null, "terminal": "3", "gate": "A19", "runway": null, "codeshares": []}, {"number": "ZZ280", "callsign": null, "airline": "Simulated Air", "status": "GateClosed", "live_phase": null, "airport": "JFK", "airport_name": "New York JFK", "scheduled": "2026-11-29T12:00:00+00:00", "revised": "2026-11-29T12:00:00+00:00", "runway_time": null, "terminal": "2", "gate": "A15", "runway": null, "codeshares": []}], "fetched_at": "2026-11-29T12:00:00+00:00", "simulated": true},
+    "last_movement": null,
+    "attribution": [
+      "Aircraft data from adsb.lol (ODbL 1.0)",
+      "Routes from adsbdb.com (route data by David Taylor and Jim Mason)",
+      "Flight schedules from AeroDataBox (API key required)",
+      "Airports: OurAirports (public domain)"
+    ]
+  },
+  "rail": {
+    "problem": null,
+    "stations": [
+      {"crs": "KGX", "name": "KGX (simulated)", "board": "departures", "filter": null, "generated_at": "2026-11-29T12:00:00+00:00", "messages": ["Disruption between Peterborough and Doncaster: trains may be delayed by up to 20 minutes. (Simulated message.)"], "services": [{"service_id": "SIM4988761", "kind": "train", "scheduled": "12:06", "estimate": "On time", "place": "Peterborough", "via": null, "platform": "9", "operator": "Thameslink", "operator_code": "TL", "cancelled": false, "cancel_reason": null, "delay_reason": null, "coaches": 8, "expected_display": "ON TIME", "calling_at": [{"name": "Finsbury Park", "crs": null, "scheduled": "12:18", "estimate": "On time", "cancelled": false}, {"name": "Hitchin", "crs": null, "scheduled": "12:30", "estimate": "On time", "cancelled": false}, {"name": "Huntingdon", "crs": null, "scheduled": "12:42", "estimate": "On time", "cancelled": false}, {"name": "Peterborough", "crs": null, "scheduled": "12:54", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988762", "kind": "train", "scheduled": "12:12", "estimate": "12:29", "place": "Edinburgh", "via": null, "platform": "11", "operator": "London North Eastern Railway", "operator_code": "GR", "cancelled": false, "cancel_reason": null, "delay_reason": "This train has been delayed by a fault with the signalling system", "coaches": 10, "expected_display": "12:29", "calling_at": [{"name": "Peterborough", "crs": null, "scheduled": "12:24", "estimate": "On time", "cancelled": false}, {"name": "York", "crs": null, "scheduled": "12:36", "estimate": "On time", "cancelled": false}, {"name": "Newcastle", "crs": null, "scheduled": "12:48", "estimate": "On time", "cancelled": false}, {"name": "Edinburgh", "crs": null, "scheduled": "13:00", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988763", "kind": "train", "scheduled": "12:18", "estimate": "12:26", "place": "Hull", "via": null, "platform": "6", "operator": "Hull Trains", "operator_code": "HT", "cancelled": false, "cancel_reason": null, "delay_reason": "This train has been delayed by a fault with the signalling system", "coaches": 5, "expected_display": "12:26", "calling_at": [{"name": "Grantham", "crs": null, "scheduled": "12:30", "estimate": "On time", "cancelled": false}, {"name": "Doncaster", "crs": null, "scheduled": "12:42", "estimate": "On time", "cancelled": false}, {"name": "Selby", "crs": null, "scheduled": "12:54", "estimate": "On time", "cancelled": false}, {"name": "Hull", "crs": null, "scheduled": "13:06", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988764", "kind": "train", "scheduled": "12:24", "estimate": "Cancelled", "place": "Leeds", "via": null, "platform": "4", "operator": "London North Eastern Railway", "operator_code": "GR", "cancelled": true, "cancel_reason": "This train has been cancelled because of a shortage of train crew", "delay_reason": null, "coaches": 9, "expected_display": "CANCELLED", "calling_at": [{"name": "Stevenage", "crs": null, "scheduled": "12:36", "estimate": "Cancelled", "cancelled": true}, {"name": "Peterborough", "crs": null, "scheduled": "12:48", "estimate": "Cancelled", "cancelled": true}, {"name": "Doncaster", "crs": null, "scheduled": "13:00", "estimate": "Cancelled", "cancelled": true}, {"name": "Leeds", "crs": null, "scheduled": "13:12", "estimate": "Cancelled", "cancelled": true}]}, {"service_id": "SIM4988765", "kind": "bus", "scheduled": "12:30", "estimate": "12:33", "place": "Leeds", "via": null, "platform": null, "operator": "London North Eastern Railway", "operator_code": "GR", "cancelled": false, "cancel_reason": null, "delay_reason": null, "coaches": null, "expected_display": "12:33", "calling_at": [{"name": "Stevenage", "crs": null, "scheduled": "12:42", "estimate": "On time", "cancelled": false}, {"name": "Peterborough", "crs": null, "scheduled": "12:54", "estimate": "On time", "cancelled": false}, {"name": "Doncaster", "crs": null, "scheduled": "13:06", "estimate": "On time", "cancelled": false}, {"name": "Leeds", "crs": null, "scheduled": "13:18", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988766", "kind": "train", "scheduled": "12:36", "estimate": "12:53", "place": "Hull", "via": null, "platform": "4", "operator": "Hull Trains", "operator_code": "HT", "cancelled": false, "cancel_reason": null, "delay_reason": "This train has been delayed by a fault with the signalling system", "coaches": 5, "expected_display": "12:53", "calling_at": [{"name": "Grantham", "crs": null, "scheduled": "12:48", "estimate": "On time", "cancelled": false}, {"name": "Doncaster", "crs": null, "scheduled": "13:00", "estimate": "On time", "cancelled": false}, {"name": "Selby", "crs": null, "scheduled": "13:12", "estimate": "On time", "cancelled": false}, {"name": "Hull", "crs": null, "scheduled": "13:24", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988767", "kind": "train", "scheduled": "12:42", "estimate": "On time", "place": "Hull", "via": null, "platform": "9", "operator": "Hull Trains", "operator_code": "HT", "cancelled": false, "cancel_reason": null, "delay_reason": null, "coaches": 5, "expected_display": "ON TIME", "calling_at": [{"name": "Grantham", "crs": null, "scheduled": "12:54", "estimate": "On time", "cancelled": false}, {"name": "Doncaster", "crs": null, "scheduled": "13:06", "estimate": "On time", "cancelled": false}, {"name": "Selby", "crs": null, "scheduled": "13:18", "estimate": "On time", "cancelled": false}, {"name": "Hull", "crs": null, "scheduled": "13:30", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988768", "kind": "train", "scheduled": "12:48", "estimate": "On time", "place": "Welwyn Garden City", "via": null, "platform": "8", "operator": "Great Northern", "operator_code": "GN", "cancelled": false, "cancel_reason": null, "delay_reason": null, "coaches": 6, "expected_display": "ON TIME", "calling_at": [{"name": "Finsbury Park", "crs": null, "scheduled": "13:00", "estimate": "On time", "cancelled": false}, {"name": "Alexandra Palace", "crs": null, "scheduled": "13:12", "estimate": "On time", "cancelled": false}, {"name": "Welwyn Garden City", "crs": null, "scheduled": "13:24", "estimate": "On time", "cancelled": false}]}, {"service_id": "SIM4988769", "kind": "train", "scheduled": "12:54", "estimate": "12:57", "place": "Leeds", "via": null, "platform": "7", "operator": "London North Eastern Railway", "operator_code": "GR", "cancelled": false, "cancel_reason": null, "delay_reason": null, "coaches": 9, "expected_display": "12:57", "calling_at": [{"name": "Stevenage", "crs": null, "scheduled": "13:06", "estimate": "On time", "cancelled": false}, {"name": "Peterborough", "crs": null, "scheduled": "13:18", "estimate": "On time", "cancelled": false}, {"name": "Doncaster", "crs": null, "scheduled": "13:30", "estimate": "On time", "cancelled": false}, {"name": "Leeds", "crs": null, "scheduled": "13:42", "estimate": "On time", "cancelled": false}]}], "fetched_at": "2026-11-29T12:00:00+00:00", "simulated": true}
+    ],
+    "walk_minutes": 0,
+    "attribution": "Train times: National Rail Enquiries (Darwin) via the Rail Data Marketplace"
+  },
+  "tfl": {
+    "status": {"lines": [{"id": "bakerloo", "name": "Bakerloo", "mode": "tube", "color": "#b26300", "good": false, "statuses": [{"severity": 5, "description": "Part Closure", "reason": "BAKERLOO: no service between two stations due to planned engineering work. (SIM)"}]}, {"id": "central", "name": "Central", "mode": "tube", "color": "#dc241f", "good": true, "statuses": [{"severity": 10, "description": "Good Service", "reason": null}]}, {"id": "circle", "name": "Circle", "mode": "tube", "color": "#ffc80a", "good": true, "statuses": [{"severity": 10, "description": "Good Service", "reason": null}]}, {"id": "district", "name": "District", "mode": "tube", "color": "#007d32", "good": true, "statuses": [{"severity": 10, "description": "Good Service", "reason": null}]}], "fetched_at": "2026-11-29T12:00:00+00:00", "simulated": true},
+    "stops": [
+      {"id": "490014585N", "name": "Simulated Stop", "arrivals": [{"line": "Victoria", "mode": "tube", "destination": "Brixton", "platform": "Platform 4", "expected": "2026-11-29T12:01:09+00:00"}, {"line": "Victoria", "mode": "tube", "destination": "Walthamstow Central", "platform": "Platform 5", "expected": "2026-11-29T12:02:32+00:00"}, {"line": "Central", "mode": "tube", "destination": "Ealing Broadway", "platform": "Platform 6", "expected": "2026-11-29T12:03:55+00:00"}, {"line": "Victoria", "mode": "tube", "destination": "Brixton", "platform": "Platform 4", "expected": "2026-11-29T12:04:09+00:00"}, {"line": "Victoria", "mode": "tube", "destination": "Walthamstow Central", "platform": "Platform 5", "expected": "2026-11-29T12:05:32+00:00"}, {"line": "24", "mode": "bus", "destination": "Pimlico", "platform": null, "expected": "2026-11-29T12:06:00+00:00"}, {"line": "88", "mode": "bus", "destination": "Clapham Common", "platform": null, "expected": "2026-11-29T12:06:23+00:00"}, {"line": "Victoria", "mode": "tube", "destination": "Brixton", "platform": "Platform 4", "expected": "2026-11-29T12:07:09+00:00"}, {"line": "Central", "mode": "tube", "destination": "Ealing Broadway", "platform": "Platform 6", "expected": "2026-11-29T12:07:55+00:00"}, {"line": "Victoria", "mode": "tube", "destination": "Walthamstow Central", "platform": "Platform 5", "expected": "2026-11-29T12:08:32+00:00"}, {"line": "N87", "mode": "bus", "destination": "Kingston", "platform": null, "expected": "2026-11-29T12:11:46+00:00"}, {"line": "Central", "mode": "tube", "destination": "Ealing Broadway", "platform": "Platform 6", "expected": "2026-11-29T12:11:55+00:00"}, {"line": "24", "mode": "bus", "destination": "Pimlico", "platform": null, "expected": "2026-11-29T12:12:00+00:00"}, {"line": "88", "mode": "bus", "destination": "Clapham Common", "platform": null, "expected": "2026-11-29T12:14:23+00:00"}, {"line": "24", "mode": "bus", "destination": "Pimlico", "platform": null, "expected": "2026-11-29T12:18:00+00:00"}, {"line": "88", "mode": "bus", "destination": "Clapham Common", "platform": null, "expected": "2026-11-29T12:22:23+00:00"}, {"line": "N87", "mode": "bus", "destination": "Kingston", "platform": null, "expected": "2026-11-29T12:26:46+00:00"}, {"line": "N87", "mode": "bus", "destination": "Kingston", "platform": null, "expected": "2026-11-29T12:41:46+00:00"}], "fetched_at": "2026-11-29T12:00:00+00:00", "simulated": true}
+    ],
+    "favourite_lines": [],
+    "attribution": "Powered by TfL Open Data. Contains OS data (c) Crown copyright and database rights"
+  },
+  "f1": {
+    "attribution": "Schedule and results: Jolpica F1 API (CC BY-NC-SA 4.0); Timing data: OpenF1 (unofficial, openf1.org). Unofficial.",
+    "unofficial": true,
+    "live_timing": {"enabled": false, "requires_paid_subscription": true, "problem": null},
+    "season": {"year": 2026, "simulated": true, "fetched_at": "2026-11-26T18:30:04+00:00", "next_session": {"round": 22, "race": "Qatar Grand Prix", "session": "FP1", "start": "2026-11-27T13:30:00+00:00", "under_way": false}, "races": [{"round": 21, "name": "Las Vegas Grand Prix", "circuit_id": "vegas", "country": "USA", "sessions": [{"name": "FP1", "start": "2026-11-20T00:30:00+00:00"}, {"name": "FP2", "start": "2026-11-20T04:00:00+00:00"}, {"name": "FP3", "start": "2026-11-21T00:30:00+00:00"}, {"name": "QUALI", "start": "2026-11-21T04:00:00+00:00"}, {"name": "RACE", "start": "2026-11-22T04:00:00+00:00"}]}, {"round": 22, "name": "Qatar Grand Prix", "circuit_id": "losail", "country": "Qatar", "sessions": [{"name": "FP1", "start": "2026-11-27T13:30:00+00:00"}, {"name": "FP2", "start": "2026-11-27T17:00:00+00:00"}, {"name": "FP3", "start": "2026-11-28T14:30:00+00:00"}, {"name": "QUALI", "start": "2026-11-28T18:00:00+00:00"}, {"name": "RACE", "start": "2026-11-29T16:00:00+00:00"}]}, {"round": 23, "name": "Abu Dhabi Grand Prix", "circuit_id": "yas_marina", "country": "UAE", "sessions": [{"name": "FP1", "start": "2026-12-04T09:30:00+00:00"}, {"name": "FP2", "start": "2026-12-04T13:00:00+00:00"}, {"name": "FP3", "start": "2026-12-05T10:30:00+00:00"}, {"name": "QUALI", "start": "2026-12-05T14:00:00+00:00"}, {"name": "RACE", "start": "2026-12-06T13:00:00+00:00"}]}], "standings_round": 22, "drivers": [{"position": 1, "code": "ANT", "team": "Mercedes", "points": 402.0, "wins": 9}, {"position": 2, "code": "VER", "team": "Red Bull", "points": 304.0, "wins": 4}, {"position": 3, "code": "HAM", "team": "Ferrari", "points": 267.0, "wins": 1}, {"position": 4, "code": "RUS", "team": "Mercedes", "points": 264.0, "wins": 3}, {"position": 5, "code": "NOR", "team": "McLaren", "points": 264.0, "wins": 3}, {"position": 6, "code": "LEC", "team": "Ferrari", "points": 250.0, "wins": 1}], "constructors": [{"position": 1, "team": "Mercedes", "points": 666.0, "wins": 12}, {"position": 2, "team": "Ferrari", "points": 517.0, "wins": 2}, {"position": 3, "team": "Red Bull", "points": 440.0, "wins": 4}, {"position": 4, "team": "McLaren", "points": 431.0, "wins": 3}, {"position": 5, "team": "RB F1 Team", "points": 114.0, "wins": 0}, {"position": 6, "team": "Alpine F1 Team", "points": 87.0, "wins": 0}], "last_result": {"round": 21, "race": "Las Vegas Grand Prix", "classification": [{"position": "1", "code": "VER", "team": "Red Bull", "time": "1:27:39.624", "status": "Finished", "points": 25.0}, {"position": "2", "code": "NOR", "team": "McLaren", "time": "+0.639", "status": "Finished", "points": 18.0}, {"position": "3", "code": "PIA", "team": "McLaren", "time": "+1.529", "status": "Finished", "points": 15.0}, {"position": "4", "code": "ANT", "team": "Mercedes", "time": "+2.574", "status": "Finished", "points": 12.0}]}},
+    "playback": {"state": "playing", "speed": 1, "delay_s": 0, "pending": false},
+    "replaying": true,
+    "can_play": false,
+    "can_pause": true,
+    "can_slow": false,
+    "can_speed_up": true,
+    "session": {"live": false, "session_key": 11420, "name": "Las Vegas Grand Prix", "session": "Race", "year": 2026, "circuit": "Las Vegas", "simulated": true, "time": "2026-11-22T04:42:46.118000+00:00", "lap": 22, "total_laps": 50, "track_status": "sc", "track_status_text": "SAFETY CAR", "message": "FIA STEWARDS: TURN 14 INCIDENT INVOLVING CARS 11 (PER) AND 51 (CAM) UNDER INVESTIGATION - CAUSING A COLLISION (20:33:38)", "classification": [{"position": 1, "number": 3, "code": "VER", "team": "Red Bull Racing", "gap_to_leader": 0.0, "interval": 0.0, "lap": 22, "compound": "MEDIUM", "tyre_age": 2, "in_pit": false}, {"position": 2, "number": 63, "code": "RUS", "team": "Mercedes", "gap_to_leader": 1.036, "interval": 1.036, "lap": 22, "compound": "MEDIUM", "tyre_age": 2, "in_pit": false}, {"position": 3, "number": 6, "code": "HAD", "team": "Red Bull Racing", "gap_to_leader": 2.352, "interval": 1.316, "lap": 22, "compound": "MEDIUM", "tyre_age": 2, "in_pit": false}, {"position": 4, "number": 10, "code": "GAS", "team": "Alpine", "gap_to_leader": 3.391, "interval": 1.039, "lap": 22, "compound": "MEDIUM", "tyre_age": 2, "in_pit": false}, {"position": 5, "number": 12, "code": "ANT", "team": "Mercedes", "gap_to_leader": 4.042, "interval": 0.904, "lap": 22, "compound": "SOFT", "tyre_age": 5, "in_pit": false}, {"position": 6, "number": 1, "code": "NOR", "team": "McLaren", "gap_to_leader": 5.019, "interval": 0.977, "lap": 22, "compound": "MEDIUM", "tyre_age": 2, "in_pit": false}]}
+  },
+  "satellites": {
+    "satellites": [
+      {"norad_id": 25544, "name": "ISS (ZARYA)", "short": "ISS", "group": "stations", "downlink_mhz": 437.8, "uplink_mhz": 145.99, "mode": "FM", "elements_epoch": "2026-11-28T17:59:33.313632+00:00", "missing": false, "failed": false}
+    ],
+    "location_set": true,
+    "min_elevation": 10,
+    "visible_only": false,
+    "passes": [
+      {"norad_id": 25544, "satellite": "ISS", "rise": "2026-11-29T16:00:21.471752+00:00", "rise_azimuth": 280.9, "peak": "2026-11-29T16:05:46.462690+00:00", "max_elevation": 71.1, "set": "2026-11-29T16:11:11.159252+00:00", "set_azimuth": 109.5, "visible": false, "track": [{"at": "2026-11-29T16:00:21.471752+00:00", "azimuth": 280.9, "elevation": 0.0}, {"at": "2026-11-29T16:00:48.542064+00:00", "azimuth": 280.6, "elevation": 1.8}, {"at": "2026-11-29T16:01:15.612377+00:00", "azimuth": 280.3, "elevation": 3.7}, {"at": "2026-11-29T16:01:42.682690+00:00", "azimuth": 280.0, "elevation": 5.8}, {"at": "2026-11-29T16:02:09.753002+00:00", "azimuth": 279.5, "elevation": 8.3}, {"at": "2026-11-29T16:02:36.823314+00:00", "azimuth": 278.8, "elevation": 11.1}, {"at": "2026-11-29T16:03:03.893627+00:00", "azimuth": 277.9, "elevation": 14.6}, {"at": "2026-11-29T16:03:30.963940+00:00", "azimuth": 276.7, "elevation": 18.9}, {"at": "2026-11-29T16:03:58.034252+00:00", "azimuth": 274.8, "elevation": 24.6}, {"at": "2026-11-29T16:04:25.104564+00:00", "azimuth": 271.6, "elevation": 32.4}, {"at": "2026-11-29T16:04:52.174877+00:00", "azimuth": 265.4, "elevation": 43.7}, {"at": "2026-11-29T16:05:19.245190+00:00", "azimuth": 249.7, "elevation": 59.2}, {"at": "2026-11-29T16:05:46.315502+00:00", "azimuth": 195.9, "elevation": 71.1}, {"at": "2026-11-29T16:06:13.385814+00:00", "azimuth": 141.1, "elevation": 59.5}, {"at": "2026-11-29T16:06:40.456127+00:00", "azimuth": 125.1, "elevation": 43.9}, {"at": "2026-11-29T16:07:07.526440+00:00", "azimuth": 118.9, "elevation": 32.5}, {"at": "2026-11-29T16:07:34.596752+00:00", "azimuth": 115.7, "elevation": 24.7}, {"at": "2026-11-29T16:08:01.667064+00:00", "azimuth": 113.7, "elevation": 19.0}, {"at": "2026-11-29T16:08:28.737377+00:00", "azimuth": 112.5, "elevation": 14.6}, {"at": "2026-11-29T16:08:55.807690+00:00", "azimuth": 111.6, "elevation": 11.2}, {"at": "2026-11-29T16:09:22.878002+00:00", "azimuth": 110.9, "elevation": 8.3}, {"at": "2026-11-29T16:09:49.948314+00:00", "azimuth": 110.4, "elevation": 5.8}, {"at": "2026-11-29T16:10:17.018627+00:00", "azimuth": 110.0, "elevation": 3.7}, {"at": "2026-11-29T16:10:44.088940+00:00", "azimuth": 109.7, "elevation": 1.8}, {"at": "2026-11-29T16:11:11.159252+00:00", "azimuth": 109.5, "elevation": 0.0}]},
+      {"norad_id": 25544, "satellite": "ISS", "rise": "2026-11-29T17:37:09.343289+00:00", "rise_azimuth": 282.7, "peak": "2026-11-29T17:42:11.797701+00:00", "max_elevation": 22.6, "set": "2026-11-29T17:47:13.093289+00:00", "set_azimuth": 145.5, "visible": true, "track": [{"at": "2026-11-29T17:37:09.343289+00:00", "azimuth": 282.7, "elevation": 0.0}, {"at": "2026-11-29T17:37:34.499539+00:00", "azimuth": 280.9, "elevation": 1.5}, {"at": "2026-11-29T17:37:59.655789+00:00", "azimuth": 278.9, "elevation": 3.1}, {"at": "2026-11-29T17:38:24.812039+00:00", "azimuth": 276.6, "elevation": 4.8}, {"at": "2026-11-29T17:38:49.968289+00:00", "azimuth": 273.7, "elevation": 6.7}, {"at": "2026-11-29T17:39:15.124539+00:00", "azimuth": 270.3, "elevation": 8.7}, {"at": "2026-11-29T17:39:40.280789+00:00", "azimuth": 266.1, "elevation": 10.9}, {"at": "2026-11-29T17:40:05.437039+00:00", "azimuth": 261.0, "elevation": 13.3}, {"at": "2026-11-29T17:40:30.593289+00:00", "azimuth": 254.7, "elevation": 15.7}, {"at": "2026-11-29T17:40:55.749539+00:00", "azimuth": 246.9, "elevation": 18.2}, {"at": "2026-11-29T17:41:20.905789+00:00", "azimuth": 237.4, "elevation": 20.4}, {"at": "2026-11-29T17:41:46.062039+00:00", "azimuth": 226.4, "elevation": 22.0}, {"at": "2026-11-29T17:42:11.218289+00:00", "azimuth": 214.4, "elevation": 22.6}, {"at": "2026-11-29T17:42:36.374539+00:00", "azimuth": 202.3, "elevation": 22.1}, {"at": "2026-11-29T17:43:01.530789+00:00", "azimuth": 191.3, "elevation": 20.5}, {"at": "2026-11-29T17:43:26.687039+00:00", "azimuth": 181.7, "elevation": 18.3}, {"at": "2026-11-29T17:43:51.843289+00:00", "azimuth": 173.8, "elevation": 15.8}, {"at": "2026-11-29T17:44:16.999539+00:00", "azimuth": 167.4, "elevation": 13.3}, {"at": "2026-11-29T17:44:42.155789+00:00", "azimuth": 162.3, "elevation": 11.0}, {"at": "2026-11-29T17:45:07.312039+00:00", "azimuth": 158.1, "elevation": 8.8}, {"at": "2026-11-29T17:45:32.468289+00:00", "azimuth": 154.6, "elevation": 6.7}, {"at": "2026-11-29T17:45:57.624539+00:00", "azimuth": 151.7, "elevation": 4.9}, {"at": "2026-11-29T17:46:22.780789+00:00", "azimuth": 149.3, "elevation": 3.1}, {"at": "2026-11-29T17:46:47.937039+00:00", "azimuth": 147.3, "elevation": 1.5}, {"at": "2026-11-29T17:47:13.093289+00:00", "azimuth": 145.5, "elevation": 0.0}]},
+      {"norad_id": 25544, "satellite": "ISS", "rise": "2026-11-30T11:59:10.607603+00:00", "rise_azimuth": 225.3, "peak": "2026-11-30T12:04:23.122188+00:00", "max_elevation": 31.9, "set": "2026-11-30T12:09:35.920103+00:00", "set_azimuth": 76.3, "visible": false, "track": [{"at": "2026-11-30T11:59:10.607603+00:00", "azimuth": 225.3, "elevation": 0.0}, {"at": "2026-11-30T11:59:36.662291+00:00", "azimuth": 224.0, "elevation": 1.6}, {"at": "2026-11-30T12:00:02.716978+00:00", "azimuth": 222.5, "elevation": 3.4}, {"at": "2026-11-30T12:00:28.771665+00:00", "azimuth": 220.7, "elevation": 5.3}, {"at": "2026-11-30T12:00:54.826353+00:00", "azimuth": 218.4, "elevation": 7.5}, {"at": "2026-11-30T12:01:20.881041+00:00", "azimuth": 215.7, "elevation": 9.9}, {"at": "2026-11-30T12:01:46.935728+00:00", "azimuth": 212.1, "elevation": 12.6}, {"at": "2026-11-30T12:02:12.990415+00:00", "azimuth": 207.6, "elevation": 15.7}, {"at": "2026-11-30T12:02:39.045103+00:00", "azimuth": 201.5, "elevation": 19.3}, {"at": "2026-11-30T12:03:05.099791+00:00", "azimuth": 193.3, "elevation": 23.3}, {"at": "2026-11-30T12:03:31.154478+00:00", "azimuth": 182.2, "elevation": 27.3}, {"at": "2026-11-30T12:03:57.209165+00:00", "azimuth": 167.7, "elevation": 30.6}, {"at": "2026-11-30T12:04:23.263853+00:00", "azimuth": 150.6, "elevation": 31.9}, {"at": "2026-11-30T12:04:49.318541+00:00", "azimuth": 133.5, "elevation": 30.6}, {"at": "2026-11-30T12:05:15.373228+00:00", "azimuth": 119.1, "elevation": 27.3}, {"at": "2026-11-30T12:05:41.427915+00:00", "azimuth": 108.1, "elevation": 23.2}, {"at": "2026-11-30T12:06:07.482603+00:00", "azimuth": 99.9, "elevation": 19.2}, {"at": "2026-11-30T12:06:33.537291+00:00", "azimuth": 93.9, "elevation": 15.7}, {"at": "2026-11-30T12:06:59.591978+00:00", "azimuth": 89.4, "elevation": 12.6}, {"at": "2026-11-30T12:07:25.646665+00:00", "azimuth": 85.9, "elevation": 9.9}, {"at": "2026-11-30T12:07:51.701353+00:00", "azimuth": 83.1, "elevation": 7.5}, {"at": "2026-11-30T12:08:17.756041+00:00", "azimuth": 80.9, "elevation": 5.3}, {"at": "2026-11-30T12:08:43.810728+00:00", "azimuth": 79.1, "elevation": 3.4}, {"at": "2026-11-30T12:09:09.865415+00:00", "azimuth": 77.6, "elevation": 1.7}, {"at": "2026-11-30T12:09:35.920103+00:00", "azimuth": 76.3, "elevation": 0.0}]}
+    ],
+    "ground_track": [
+      {"at": "2026-11-29T15:03:32.262666+00:00", "latitude": -30.668, "longitude": 114.785, "altitude_km": 431.0},
+      {"at": "2026-11-29T15:04:02.262666+00:00", "latitude": -32.002, "longitude": 116.298, "altitude_km": 431.6},
+      {"at": "2026-11-29T15:04:32.262666+00:00", "latitude": -33.314, "longitude": 117.859, "altitude_km": 432.2}
+    ],
+    "attribution": "Orbital elements from CelesTrak (celestrak.org)",
+    "simulated": true,
+    "fetched_at": "2026-11-29T15:50:00+00:00",
+    "saved_elements": false
+  },
+  "hf": {
+    "callsign": null,
+    "attribution": "Space weather data: NOAA Space Weather Prediction Center",
+    "simulated": true,
+    "fetched_at": "2026-11-29T12:00:00+00:00",
+    "bands_are_estimates": true,
+    "space_weather": {"sfi": 87.0, "kp": 1.0, "a_index": 4, "geomagnetic": "QUIET", "scales": {"R": 0, "S": 0, "G": 0}, "xray_class": "B3.1", "flare_class": "C1.2", "kp_history": [{"time": "2026-11-28T15:00:00+00:00", "kp": 2.0}, {"time": "2026-11-28T18:00:00+00:00", "kp": 1.3333333333333333}, {"time": "2026-11-28T21:00:00+00:00", "kp": 1.0}, {"time": "2026-11-29T00:00:00+00:00", "kp": 0.6666666666666666}, {"time": "2026-11-29T03:00:00+00:00", "kp": 0.3333333333333333}, {"time": "2026-11-29T06:00:00+00:00", "kp": 0.6666666666666666}, {"time": "2026-11-29T09:00:00+00:00", "kp": 0.6666666666666666}, {"time": "2026-11-29T12:00:00+00:00", "kp": 1.0}]},
+    "bands": [
+      {"band": "80-40", "day": "GOOD", "night": "GOOD"},
+      {"band": "30-20", "day": "GOOD", "night": "POOR"},
+      {"band": "17-15", "day": "POOR", "night": "POOR"},
+      {"band": "12-10", "day": "POOR", "night": "POOR"}
+    ]
+  },
+  "aprs": {
+    "source": "aprs-is",
+    "callsign": "M0ABC",
+    "problem": null,
+    "attribution": "APRS-IS: amateur radio stations via the APRS-IS network (aprs2.net)",
+    "simulated": true,
+    "fetched_at": "2026-11-29T12:00:00+00:00",
+    "receive_only": true,
+    "server": "SIMULATED",
+    "packets": 33,
+    "stations": [
+      {"callsign": "SIM1-9", "last_heard": "2026-11-29T12:00:00+00:00", "packets": 3, "latitude": 51.541333333333334, "longitude": -0.06416666666666666, "symbol": "/>", "class": "vehicle", "distance_km": 5.8, "bearing_deg": 49, "via": "IG SIM3-10", "comment": "Commuting", "status": null},
+      {"callsign": "SIM2", "last_heard": "2026-11-29T11:59:23+00:00", "packets": 4, "latitude": 51.394333333333336, "longitude": -0.18166666666666667, "symbol": "/-", "class": "home", "distance_km": 13.11, "bearing_deg": 197, "via": "IG SIM3-10", "comment": "Home station", "status": null},
+      {"callsign": "SIM6-5", "last_heard": "2026-11-29T11:59:18+00:00", "packets": 3, "latitude": 51.770833333333336, "longitude": 0.4216666666666667, "symbol": "/k", "class": "vehicle", "distance_km": 47.91, "bearing_deg": 52, "via": "IG SIM3-10", "comment": "", "status": null},
+      {"callsign": "SIM4-1", "last_heard": "2026-11-29T11:59:00+00:00", "packets": 4, "latitude": 51.473166666666664, "longitude": 0.3546666666666667, "symbol": "/#", "class": "relay", "distance_km": 33.62, "bearing_deg": 96, "via": "IG SIM3-10", "comment": "Hilltop digi", "status": null},
+      {"callsign": "SIM5-7", "last_heard": "2026-11-29T11:58:55+00:00", "packets": 4, "latitude": 51.495333333333335, "longitude": -0.16266666666666665, "symbol": "/[", "class": "person", "distance_km": 2.76, "bearing_deg": 241, "via": "IG SIM3-10", "comment": "Walking the dog", "status": null},
+      {"callsign": "SIM3-10", "last_heard": "2026-11-29T11:58:46+00:00", "packets": 3, "latitude": 51.62116666666667, "longitude": -0.353, "symbol": "I&", "class": "relay", "distance_km": 20.06, "bearing_deg": 309, "via": "IG SIM3-10", "comment": "RX-only iGate", "status": null}
+    ],
+    "tracked": [
+      {"callsign": "SIM1-9", "last_heard": "2026-11-29T12:00:00+00:00", "packets": 3, "latitude": 51.541333333333334, "longitude": -0.06416666666666666, "symbol": "/>", "class": "vehicle", "distance_km": 5.8, "bearing_deg": 49, "via": "IG SIM3-10", "comment": "Commuting", "status": null}
+    ],
+    "weather": [
+      {"callsign": "SIMWX", "last_heard": "2026-11-29T11:57:32+00:00", "packets": 3, "latitude": 51.437666666666665, "longitude": -0.06233333333333334, "symbol": "/_", "class": "weather", "distance_km": 8.98, "bearing_deg": 150, "via": "IG SIM3-10", "comment": "", "status": null, "temperature_c": 10.0, "wind_direction": 180, "wind_speed_ms": 3.12928, "gust_ms": 5.36448, "humidity": 87, "pressure_hpa": 1013.2, "rain_1h_mm": 0.0},
+      {"callsign": "SIMWX2", "last_heard": "2026-11-29T11:55:04+00:00", "packets": 3, "latitude": 51.819, "longitude": -0.4181666666666667, "symbol": "/_", "class": "weather", "distance_km": 40.02, "bearing_deg": 330, "via": "IG SIM3-10", "comment": "", "status": null, "temperature_c": 6.111111111111111, "wind_direction": 270, "wind_speed_ms": 6.7056, "gust_ms": 10.72896, "humidity": 92, "pressure_hpa": 1009.8, "rain_1h_mm": 0.508}
+    ],
+    "messages": [
+      {"at": "2026-11-29T11:59:00+00:00", "from": "SIM4-1", "to": "BLN1", "text": "Repeater maintenance Sat 10:00", "kind": "bulletin"},
+      {"at": "2026-11-29T11:56:00+00:00", "from": "SIM2", "to": "M0ABC", "text": "Net tonight 8pm on 2m?", "kind": "message"},
+      {"at": "2026-11-29T11:51:40+00:00", "from": "SIM5-7", "to": "M0ABC", "text": "Heard you on the hill, 59", "kind": "message"}
+    ],
+    "packets_per_minute": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      3,
+      1,
+      5,
+      4,
+      1
+    ]
+  },
+  "meshtastic": {
+    "problem": null,
+    "attribution": "Meshtastic mesh via your MQTT broker (gateway JSON uplink)",
+    "simulated": true,
+    "fetched_at": "2026-11-29T12:00:00+00:00",
+    "receive_only": true,
+    "privacy": {"channel_text": true, "direct_text": false},
+    "nodes": [
+      {"id": "!a1b2c3d4", "short_name": "HOME", "long_name": "Sim home base", "role": "CLIENT_BASE", "last_heard": "2026-11-29T12:00:00+00:00", "snr": 9.45, "rssi": -60, "hops": 0, "battery": 101, "voltage": 4.31, "channel_utilization": 8.5, "air_util_tx": 0.4, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.5017986, "longitude": -0.12, "distance_km": 0.82, "bearing_deg": 139, "favourite": false},
+      {"id": "!1f2e3d4c", "short_name": "HILL", "long_name": "Sim hilltop router", "role": "ROUTER", "last_heard": "2026-11-29T11:59:07+00:00", "snr": 6.0, "rssi": -88, "hops": 0, "battery": 88, "voltage": 4.18, "channel_utilization": 9.5, "air_util_tx": 0.5, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.5530666, "longitude": 0.0635165, "distance_km": 14.17, "bearing_deg": 69, "favourite": false},
+      {"id": "!5a6b7c8d", "short_name": "BIKE", "long_name": "Sim bicycle", "role": "TRACKER", "last_heard": "2026-11-29T11:58:14+00:00", "snr": null, "rssi": null, "hops": 1, "battery": 54, "voltage": 3.84, "channel_utilization": 10.5, "air_util_tx": 0.6000000000000001, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.4619691, "longitude": -0.14221609999999998, "distance_km": 5.15, "bearing_deg": 191, "favourite": false},
+      {"id": "!0badcafe", "short_name": "WX01", "long_name": "Sim garden sensor", "role": "SENSOR", "last_heard": "2026-11-29T11:57:21+00:00", "snr": 8.97, "rssi": -64, "hops": 0, "battery": 17, "voltage": 3.4699999999999998, "channel_utilization": 11.5, "air_util_tx": 0.7, "temperature_c": 7.5, "humidity": 81.0, "pressure_hpa": 1012.6, "latitude": 51.4905542, "longitude": -0.0937321, "distance_km": 3.01, "bearing_deg": 128, "favourite": false},
+      {"id": "!3c3c3c3c", "short_name": "TWR", "long_name": "Sim water tower", "role": "ROUTER", "last_heard": "2026-11-29T11:55:35+00:00", "snr": null, "rssi": null, "hops": 1, "battery": 101, "voltage": 4.31, "channel_utilization": 13.5, "air_util_tx": 0.9, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.825202399999995, "longitude": 0.0715987, "distance_km": 37.92, "bearing_deg": 21, "favourite": false},
+      {"id": "!42424242", "short_name": "ALEX", "long_name": "Sim handheld", "role": "CLIENT", "last_heard": "2026-11-29T11:54:42+00:00", "snr": null, "rssi": null, "hops": 1, "battery": 63, "voltage": 3.9299999999999997, "channel_utilization": 14.5, "air_util_tx": 1.0, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.4722539, "longitude": -0.24210379999999998, "distance_km": 8.83, "bearing_deg": 244, "favourite": false}
+    ],
+    "online": 7,
+    "messages": [
+      {"at": "2026-11-29T11:58:30+00:00", "from": "HILL", "to": "LongFast", "text": "Router check: all good up here", "direct": false},
+      {"at": "2026-11-29T11:26:50+00:00", "from": "ALEX", "to": "LongFast", "text": "Anyone near the station?", "direct": false},
+      {"at": "2026-11-29T10:55:10+00:00", "from": "VAN", "to": "LongFast", "text": "Parked up for the night, 3 hops out", "direct": false},
+      {"at": "2026-11-29T10:23:30+00:00", "from": "BIKE", "to": "HOME", "text": null, "direct": true}
+    ],
+    "messages_per_hour": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "best_dx": {"id": "!3c3c3c3c", "short_name": "TWR", "long_name": "Sim water tower", "role": "ROUTER", "last_heard": "2026-11-29T11:55:35+00:00", "snr": null, "rssi": null, "hops": 1, "battery": 101, "voltage": 4.31, "channel_utilization": 13.5, "air_util_tx": 0.9, "temperature_c": null, "humidity": null, "pressure_hpa": null, "latitude": 51.825202399999995, "longitude": 0.0715987, "distance_km": 37.92, "bearing_deg": 21, "favourite": false},
+    "gateways": [
+      "!a1b2c3d4"
+    ],
+    "as_of": "2026-11-29T12:00:00+00:00"
+  },
+  "iracing": {
+    "running": true,
+    "simulated": true,
+    "fetched_at": "2026-11-29T19:02:29.999000+00:00",
+    "flag": "green",
+    "telemetry": {"speed_mps": 33.907, "gear": 3, "rpm": 7039.352, "throttle": 1.0, "brake": 0.0, "lap": 14, "lap_completed": 13, "lap_dist_pct": 0.486, "lap_current_s": 41.35, "lap_last_s": 83.8, "lap_best_s": 80.92, "delta_best_s": -0.3, "delta_optimal_s": 0.01, "delta_session_best_s": 0.54, "fuel_l": 4.598, "fuel_pct": 0.044, "fuel_use_kg_h": 100.0, "position": 11, "class_position": 5, "incidents": 1, "session_num": 2, "session_time_s": 2559.999, "session_time_remain_s": null, "session_laps_remain": 3, "session_flags": 4, "session_state": 4, "on_pit_road": false, "in_pit_stall": false, "on_track": true, "track_surface": 3, "track_temp_c": 33.85, "air_temp_c": 24.4, "track_wetness": 1, "tyres": null},
+    "track": "Road Atlanta",
+    "fuel": {"per_lap_l": 3.231, "laps_left": 1.4230888269885484, "to_finish_l": 3.5247340000000014, "estimate": true},
+    "last_session": {"track": "Road Atlanta", "session_type": "Race", "position": 11, "class_position": 5, "laps": 13, "best_lap_s": 80.92, "incidents": 1, "irating": 2874, "licence": "A 3.41", "ended_at": null}
+  }
+}

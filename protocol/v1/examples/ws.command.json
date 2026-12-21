@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "id": "c13",
+  "command": "set_brightness",
+  "value": 40
+}

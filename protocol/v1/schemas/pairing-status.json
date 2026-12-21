@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pixelhub.invalid/protocol/v1/schemas/pairing-status.json",
+  "title": "GET pairing/{pairing_id} 200 response (§3)",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "pending"
+        },
+        "expires_in_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "poll_interval_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        }
+      },
+      "required": [
+        "status",
+        "expires_in_s",
+        "poll_interval_s"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "approved"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^phd1_[A-Za-z0-9_-]{43}$"
+        },
+        "device_key": {
+          "type": "string",
+          "pattern": "^dev_[A-Za-z0-9_-]{1,32}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "server_id": {
+          "type": "string",
+          "pattern": "^srv_[0-9a-f]{16}$"
+        }
+      },
+      "required": [
+        "status",
+        "token",
+        "device_key",
+        "name",
+        "server_id"
+      ]
+    }
+  ]
+}
